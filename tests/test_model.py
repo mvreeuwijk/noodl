@@ -2139,3 +2139,138 @@ def test_a_closure_captured_tensor_is_refused_by_name_when_stepped_under_no_grad
     with torch.no_grad(), pytest.raises(
             ValueError, match="KirchhoffLayer 'air': the residual depends on a tensor"):
         model.step({}, drivers, 60.0)
+
+
+# --- Newton steps on the iterated coupling ----------------------------------------------
+
+
+class _AmplifiedBoundary:
+    """Closure: the boundary potential is ``c - gain * phi_a`` of the FED state. The interior
+    node follows its boundary exactly, so one pass maps phi_a to c - gain * phi_a: fixed
+    point c / (1 + gain), pass Jacobian -gain. The relaxation feeds pass k+1 the mean of
+    the outputs of passes k-1 and k, so its error obeys e'' + (gain/2) e' + gain/2 = 0 per
+    pass, growing by sqrt(gain/2) = 1.22 per pass at gain 3; Newton is exact in one step.
+    (Gain 4 is avoided on purpose: there passes 4 and 5 are fed the same state and the
+    consecutive-output test stops on a state that is not a fixed point.)"""
+
+    def __init__(self, c, gain=3.0):
+        self.c = c
+        self.gain = gain
+
+    def __call__(self, state, drivers):
+        return {"toy.phi_boundary": self.c - self.gain * state["toy.phi"][..., 0:1]}
+
+
+def _amplified(c=1.0, gain=3.0, **model_kwargs):
+    net = Network(dtype=torch.float64)
+    net.add_node("a")
+    net.add_node("b")
+    net.add_edge("a", "b", kind="link")
+    layer = KirchhoffLayer(net, "toy", [PowerLaw(C=torch.tensor(1.0, dtype=torch.float64),
+                                                     n=torch.tensor(1.0, dtype=torch.float64),
+                                                     kind="link")], boundary=["b"])
+    kwargs = dict(coupling="iterate", iterate_tol={"toy": 1e-12}, iterate_max=60)
+    kwargs.update(model_kwargs)
+    model = Model(net, {"toy": layer}, closures=[_AmplifiedBoundary(c, gain)], **kwargs)
+    state = {"toy.phi": torch.zeros(2, dtype=torch.float64),
+             "toy.q": torch.zeros(1, dtype=torch.float64)}
+    drivers = {"toy.sources": torch.zeros(2, dtype=torch.float64)}
+    return model, state, drivers
+
+
+def test_a_diverging_relaxation_says_so_and_names_newton():
+    """The non-convergence message measures the contraction of the passes and, when they
+    diverge, says that more passes will not help and what to use instead."""
+    model, state, drivers = _amplified()
+    diag: dict = {}
+    with pytest.raises(RuntimeError, match=(
+            r"measured contraction per pass 1\.[12]\d*\b.*DIVERGE or cycle.*"
+            r"iterate_acceleration='newton'")):
+        model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)
+
+
+def test_the_contraction_of_a_converging_iteration_is_reported():
+    _, diag = _toy_steady(None, sources=(20.0, 0.0, 0.0))
+    assert 0.0 <= diag["contraction"] < 1.0
+    assert diag["newton"] is None
+
+
+@pytest.mark.parametrize("acceleration", ["newton", "auto"])
+def test_newton_converges_where_the_relaxation_diverges(acceleration):
+    """`"newton"` from the second pass on, `"auto"` once the relaxed passes have grown on
+    three passes running; both land on the fixed point c / (1 + gain) = 0.25."""
+    model, state, drivers = _amplified(iterate_acceleration=acceleration)
+    diag: dict = {}
+    out = model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)
+    assert bool(diag["converged"].all())
+    torch.testing.assert_close(out["toy.phi"], torch.tensor([0.25, 0.25], dtype=F64),
+                               rtol=0.0, atol=1e-12)
+    report = diag["newton"]
+    assert report["active"] and report["steps"] >= 1 and report["extra_passes"] >= 2
+    if acceleration == "auto":
+        assert report["switched_at"] is not None and report["switched_at"] >= 4
+    else:
+        assert report["switched_at"] is None
+        assert diag["passes"] <= 10          # pseudo-transient start, then Newton
+
+
+@pytest.mark.parametrize("acceleration", ["newton", "auto"])
+def test_newton_gradient_is_the_fixed_point_s(acceleration):
+    """The step chooses only the fed states: the implicit adjoint still differentiates the
+    fixed point, d phi_a / d c = 1 / (1 + gain) = 0.25, on a case the relaxation cannot
+    converge at all."""
+    c = torch.tensor(1.0, dtype=F64, requires_grad=True)
+    model, state, drivers = _amplified(c=c, iterate_acceleration=acceleration)
+    diag: dict = {}
+    model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)["toy.phi"][0].backward()
+    assert diag["adjoint"] == "implicit"
+    assert c.grad.item() == pytest.approx(0.25, rel=1e-9)
+
+
+def test_newton_reaches_the_relaxed_fixed_point_with_the_same_gradient():
+    """Where the relaxation converges, Newton lands on the same fixed point in fewer passes,
+    with the same gradient."""
+    plain, d_plain = _toy_steady(None, sources=(20.0, 0.0, 0.0))
+    fast, d_fast = _toy_steady("newton", sources=(20.0, 0.0, 0.0))
+    assert bool(d_fast["converged"].all()) and d_fast["passes"] < d_plain["passes"]
+    for key in ("toy.phi", "toy.q"):
+        torch.testing.assert_close(fast[key], plain[key], rtol=0.0, atol=1e-11)
+    grads = []
+    for acceleration in (None, "newton"):
+        k0 = torch.tensor(1.0, dtype=F64, requires_grad=True)
+        model, state, drivers, _ = _toy(k0=k0, coupling="iterate", iterate_tol={"toy": 1e-13},
+                                        iterate_max=300, iterate_acceleration=acceleration,
+                                        iterate_flow_tol={"toy": 1e-12})
+        drivers["toy.sources"] = torch.tensor([20.0, 0.0, 0.0], dtype=F64)
+        model.steady(state, drivers, atol=1e-14, rtol=1e-14)["toy.phi"][0].backward()
+        grads.append(k0.grad.item())
+    assert grads[1] == pytest.approx(grads[0], rel=1e-9)
+
+
+def test_newton_is_per_instance_under_batching():
+    """Each instance lands where it lands alone."""
+    sources = [[0.5, 0.0, 0.0], [40.0, 0.0, 0.0]]
+    batched, d_b = _toy_steady("newton", sources=sources)
+    assert bool(d_b["converged"].all())
+    for i, s in enumerate(sources):
+        single, _ = _toy_steady("newton", sources=s)
+        for key in ("toy.phi", "toy.q"):
+            torch.testing.assert_close(batched[key][i], single[key], rtol=0.0, atol=1e-11)
+
+
+def test_newton_coupling_options_are_refused_by_name():
+    with pytest.raises(ValueError, match="'newton' or 'auto'"):
+        _toy(coupling="iterate", iterate_tol={"toy": 1e-12}, iterate_acceleration="broyden")
+    with pytest.raises(ValueError, match="coupling='iterate'"):
+        _toy(iterate_acceleration="newton")
+
+
+def test_newton_contraction_measure():
+    from noodl.solvers.newton_coupling import _contraction, diverging
+
+    assert _contraction([1.0]) != _contraction([1.0])                  # NaN: one change
+    assert _contraction([4.0, 2.0, 1.0]) == pytest.approx(0.5)
+    assert _contraction([0.0, 1.0]) == 0.0
+    assert _contraction([float("inf"), 1.0, 3.0]) == pytest.approx(3.0)
+    assert diverging([1.0, 2.0, 3.0, 4.0]) and not diverging([1.0, 2.0, 1.5, 4.0])
+    assert not diverging([1.0, 2.0])

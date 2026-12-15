@@ -350,6 +350,7 @@ def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bo
                 species: int | Sequence[str] = 0, density: str = "ideal_gas",
                 density_kwargs=None,
                 coupling: str = "pingpong", iterate_tol=None, iterate_max: int = 20,
+                iterate_acceleration: str | None = None,
                 thermal_scheme: str | None = None, species_scheme: str = "backward_euler",
                 flow_kinds=None, closures: Sequence = (), flow_balanced: Sequence = (),
                 storage_free: Sequence = (), controls: ControlNetwork | None = None,
@@ -379,6 +380,11 @@ def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bo
        float64); at `dT/dF ~ 3.6e3 K.s/kg` that is ~5e-5 K of noise, so an `iterate_tol` of
        1e-9 K stalls and `steady` raises, naming the layer, the change and the tolerance. A
        tight `iterate_tol` requires a matching `atol`/`rtol` on the `steady`/`step` call.
+
+    `iterate_acceleration` is `Model`'s: `"newton"` (or `"auto"`, which relaxes first) for a
+    building whose airflow and heat are too strongly coupled for the relaxed passes to converge
+    -- large openings between buoyancy-driven zones, where a fraction of a kelvin redistributes
+    the flow. The error of a run that does not converge says when that is the case.
 
     `flow_kinds` NARROWS which edge kinds advect heat and species; it defaults to every air
     law's kind, which is what a building network wants. Naming a subset is deliberate
@@ -470,7 +476,7 @@ def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bo
     if controls is not None:
         controls.resolve(net, layers)
     model = Model(net, layers, closures=model_closures, coupling=coupling, iterate_tol=iterate_tol,
-                  iterate_max=iterate_max)
+                  iterate_max=iterate_max, iterate_acceleration=iterate_acceleration)
     if return_inputs:
         state, drivers = initial_state(model), initial_drivers(model)
         if controls is not None:

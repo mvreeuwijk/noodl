@@ -76,7 +76,13 @@ convergence, and name a potential layer (`{"water": 1e-6}`) when a closure compu
 coefficients from its own previous solution, as the sewer's dynamic wave does. Add
 `iterate_flow_tol` when the flows keep moving while the potentials do not. If plain relaxation is
 slow, `iterate_acceleration="anderson"` mixes the last passes (it needs an `iterate_flow_tol` for
-each potential layer it mixes); it changes the sequence of states, not the fixed point. The
+each potential layer it mixes); it changes the sequence of states, not the fixed point. If the
+passes do not converge at all -- the error then says they diverge or cycle -- the layers are too
+strongly coupled for relaxation: `iterate_acceleration="newton"` takes Newton steps on the coupled
+state, and `"auto"` relaxes first and switches to Newton steps only once the passes diverge
+([Model options](../reference/model-options.md)). Newton converges from a start in reach of the
+answer; from a poor start, a few `coupling="pingpong"` time steps or continuation from a converged
+neighbouring case first. The
 [layers page](../concepts/layers.md) explains the schemes; [Time stepping](time-stepping.md) shows
 the calls.
 

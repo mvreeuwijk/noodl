@@ -51,6 +51,36 @@ relaxed step, because the relaxed iteration only reaches fixed points that attra
 step can head for one that repels it (a closure may have both; the sewer's flat, near-dry conduits
 do). The sewer dynamic wave builds with it and needs two to four times fewer passes.
 
+`iterate_acceleration="newton"` takes Newton steps on the states of every layer named in
+`iterate_tol` (a transport layer's `.x`, a Kirchhoff layer's `.phi`, and its `.q` when
+`iterate_flow_tol` names it) from the second pass on: it solves `(I - G_z) dz = G(z) - z`, with
+`G` one pass and its Jacobian `G_z` from `N` vector-Jacobian products through one pass on the graph
+(`N` the size of those states per instance). Use it when the relaxation does not converge because
+the layers are too strongly coupled: relaxed substitution contracts only when every eigenvalue of
+`G_z` lies in the region the relaxation maps into the unit disc, and a buoyancy-driven building
+whose internal openings are large has eigenvalues of -40 and below. The steps are globalised by
+pseudo-transient continuation, `(1/dtau + I - G_z) dz = G(z) - z` with `dtau` starting at 1 (the
+0.5 relaxation, for an uncoupled pass) and growing as the residual falls, so they become Newton's
+and converge quadratically. The pseudo-time flow `dz/dtau = G(z) - z` is stable wherever the
+eigenvalues of `G_z` have real part below 1, so the steps are drawn to those fixed points rather than
+to whichever is nearest; with several steady states (Li & Delsante's three roots, a heated atrium
+that can reverse its top storey) start near the one wanted. Each Newton step costs one pass on the
+graph, `N` backward passes and one or more trial passes, outside the `iterate_max` count. Phasor
+layers are refused. The fixed point and its adjoint are unchanged.
+
+`iterate_acceleration="auto"` starts with the relaxation and switches to those Newton steps,
+started from the pass with the smallest change so far, when the relaxed passes diverge: the change
+(in units of each layer's tolerance) grows on three passes running, a potential solve fails, the
+change has not shrunk on average over the last passes, or half of `iterate_max` is used. A relaxed
+iteration that converges, possibly to another steady state, is kept.
+
+`diagnostics["contraction"]` is the measured factor by which the change shrinks per pass (the
+geometric mean over the last 20 passes); `diagnostics["newton"]` reports `active`, `switched_at`
+(`"auto"`), `steps` and `extra_passes` (`None` without Newton). When the iteration does not
+converge, the error states the contraction, and when the passes diverge or cycle -- the contraction
+is at least 1, or the change has not improved on its smallest value for 10 passes -- it says that
+more passes or looser tolerances will not help, and names `iterate_acceleration="newton"`.
+
 ### Key conventions
 
 State and driver keys are namespaced by layer name:
