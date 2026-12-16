@@ -65,11 +65,11 @@ The noodl mapping
 -----------------
 Compartment ``i`` of a door is one noodl edge from side A (``src``) to side B (``tgt``):
 
-* :class:`DoorCompartmentHead` is a head term (``noodl.heads`` protocol) returning
+* `DoorCompartmentHead` is a head term (``noodl.heads`` protocol) returning
   ``rho_A hAg[i] - rho_B hBg[i]``, so that the layer's ``dp = (phi_A - phi_B) + head`` is
   ``dpAB[i]`` (with ``phi = p - p_ref``, any fixed gauge reference -- the Modelica reader uses
   the first boundary's pressure -- the port pressures' difference is the potentials').
-* :class:`DoorCompartment` / :class:`OperableDoorCompartment` return that
+* `DoorCompartment` / `OperableDoorCompartment` return that
   compartment's share of the port mass flows, positive from A to B:
 
       q_i = rho_A dVAB_flow[i] - rho_B dVBA_flow[i]
@@ -287,7 +287,7 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
         raise NotImplementedError
 
     def stream_slope(self, dp: Tensor, drivers=None) -> Tensor | None:
-        """``d(mAB_flow - mBA_flow)/d dpAB[i]`` per compartment (:meth:`port_flows`), by the
+        """``d(mAB_flow - mBA_flow)/d dpAB[i]`` per compartment (`port_flows`), by the
         chain rule in the order of operations reverse-mode autograd applies to
         ``port_flows`` (``_band.power_law_band_slope``), so that it equals the autograd
         derivative bit for bit (checked in the tests). At a smoothHeaviside argument exactly on
@@ -343,7 +343,7 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
         These are the reference's ``m1_flow``/``m2_flow`` and ``mAB_flow``/``mBA_flow``
         outputs EXACTLY, including compartments inside the ``smoothHeaviside`` band, where the
         plain sums of the positive and negative edge flows differ from them (module
-        docstring); their difference is the sum of :meth:`flow`."""
+        docstring); their difference is the sum of `flow`."""
         self._check_width(dp)
         rho_A, rho_B = self._densities(drivers)
         dV, VZerCom = self._volume_flow(dp, drivers)
@@ -377,7 +377,7 @@ class DoorCompartment(_DoorCompartmentBase):
     ``DoorDiscretizedOpen.mo:10,22``). The smoothing width is
     ``VZerCom_flow = vZer A/nCom = vZer dA`` (``DoorDiscretized.mo:52``,
     ``TwoWayFlowElement.mo:83``). Defaults are MBL's: ``CD = 0.65``, ``dp_turbulent = 0.01``,
-    ``vZer = 0.001``. Build a whole door with :func:`discretized_door`.
+    ``vZer = 0.001``. Build a whole door with `discretized_door`.
 
     Alias: `MBLDoorCompartment` (MBL).
     """
@@ -667,7 +667,7 @@ def discretized_operable_door(
     p_key: str = "p_abs",
 ) -> tuple[OperableDoorCompartment, DoorCompartmentHead]:
     """One ``DoorDiscretizedOperable`` as ``nCom`` edges of ``kind``; see
-    :func:`discretized_door`. ``AOpe = wOpe hOpe`` (``DoorDiscretizedOperable.mo:35``);
+    `discretized_door`. ``AOpe = wOpe hOpe`` (``DoorDiscretizedOperable.mo:35``);
     ``LClo`` has no MBL default.
 
     Alias: `mbl_discretized_operable_door` (MBL).
@@ -716,9 +716,9 @@ class DoorPortStream(ConstitutiveLaw):
     It is one of the two port streams, as ONE edge from side A to side B: ``direction="ab"``
     returns ``port_a1.m_flow = mAB_flow``, ``"ba"`` returns
     ``port_b2.m_flow = -port_a2.m_flow = -mBA_flow`` (kg/s, both positive from A to B), from
-    the compartment law ``comp`` (:class:`DoorCompartment` or
-    :class:`OperableDoorCompartment`, one door) at the compartment pressure differences
-    ``dp + head(drivers)`` (:class:`DoorCompartmentHead`). The edge's own ``dp`` is the zones'
+    the compartment law ``comp`` (`DoorCompartment` or
+    `OperableDoorCompartment`, one door) at the compartment pressure differences
+    ``dp + head(drivers)`` (`DoorCompartmentHead`). The edge's own ``dp`` is the zones'
     potential difference ``phi_A - phi_B``.
 
     Why two stream edges and not ``nCom`` compartment edges: MBL moves a discretised door's
@@ -825,7 +825,7 @@ class DoorPortStream(ConstitutiveLaw):
         return self._shared("slope", dp, drivers, slope)
 
     def switching(self, dp: Tensor, drivers=None) -> Tensor:
-        """The compartments' switches (:meth:`_DoorCompartmentBase.switching`) at their
+        """The compartments' switches (`_DoorCompartmentBase.switching`) at their
         pressure differences ``dp + head``."""
         return self.comp.switching(dp + self.head(drivers), drivers)
 

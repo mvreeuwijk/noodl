@@ -165,8 +165,8 @@ class Switch:
 
 @dataclass(frozen=True)
 class IdealTransformer:
-    """An ideal transformer `v1 = n v2`, `i2 = -n i1` (turns ratio `n`). MSL
-    `Ideal.IdealTransformer` without magnetisation."""
+    """An ideal transformer `v1 = n v2` (V), `i2 = -n i1` (A) with dimensionless turns ratio
+    `n`. MSL `Ideal.IdealTransformer` without magnetisation."""
 
     name: str
     p1: str

@@ -11,7 +11,7 @@ and solids. The volume's constant is ``c_v = 1 - percent_solids - liquor_multipl
     solids[k]  = influent[k] - treated[k] - liquor[k]                      (``:207-208``)
 
 with ``T`` the influent's temperature and no temperature factor for the volume (``:195``). The
-power is :func:`~noodl.apps.wsimod.vqip.pow_python`, evaluated per instance by Python, and the
+power is `noodl.apps.wsimod.vqip.pow_python`, evaluated per instance by Python, and the
 products run left to right, so every value is bitwise WSIMOD's (``replay_bound = 0``). The
 factor rises as the temperature falls when ``exponent > 1``, and nothing caps ``constant x
 factor + liquor_multiplier``: where it exceeds 1 an additive solids column is negative (the
@@ -110,7 +110,7 @@ class WTW(Node):
     """``WTW`` (``wtw.py:14-220``): the treatment processes. A bare ``WTW`` denies pushes
     (``:95-96``) and has no orchestration method, so it is accepted and inert.
 
-    Parameters (:meth:`bind`): ``treatment_throughput_capacity``, ``percent_solids`` and
+    Parameters (`bind`): ``treatment_throughput_capacity``, ``percent_solids`` and
     ``liquor_multiplier`` (its volume entry, D6).
     """
 

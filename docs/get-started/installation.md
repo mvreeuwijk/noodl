@@ -32,8 +32,10 @@ Nothing below is needed to build, solve or differentiate a network. Install an e
 |---|---|---|
 | `sparse` | `scipy` | The SuperLU sparse-direct solver. Without it, symmetric positive definite solves fall back to conjugate gradients (correct, but about 4.6 times slower at a batch of one) and circuits with flow unknowns use batched dense LU. Install it if single-instance speed matters. |
 | `street_aq` | `scipy` | Writing the [street air quality](../applications/street/index.md) NetCDF product. |
+| `wsimod` | `pyyaml` | Reading WSIMOD `config.yml` files (`read_wsimod_config`) for [water resources](../applications/water-resources/wsimod-config.md). |
 | `contam` | `contamxpy` | Running NIST's ContamX directly, for comparisons with the [building application](../applications/building/index.md). Windows x86-64 only. |
-| `test` | pytest, hypothesis, ruff, `scipy` | The core test suite. |
+| `docs` | `mkdocs`, `mkdocs-material`, `mkdocstrings` | Building the documentation site and API reference locally. |
+| `test` | `pytest`, `pytest-xdist`, `pytest-cov`, `hypothesis`, `ruff`, `scipy`, `pyyaml` | The core test suite. |
 | `reference` | `pyswmm`, `wntr`, `wsimod` | The reference engines the comparisons run against. Large (`wntr` alone adds about 350 MB) and test-only. |
 | `dev` | `test` and `reference` | Everything the full test suite needs. |
 

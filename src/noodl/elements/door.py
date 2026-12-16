@@ -456,7 +456,7 @@ class OperableDoor(_Door):
 def open_door_pair(*, kind: str = "door", **kwargs) -> tuple[OpenDoor, OpenDoor]:
     """Both edges of one ``DoorOpen`` (or of several, with per-door ``src``/``tgt``): the
     ``"ab"`` edge (path 1) with kind ``f"{kind}_ab"`` and the ``"ba"`` edge (path 2) with kind
-    ``f"{kind}_ba"``, sharing every keyword argument of :class:`OpenDoor`.
+    ``f"{kind}_ba"``, sharing every keyword argument of `OpenDoor`.
 
     Alias: `mbl_door_pair` (MBL).
     """
@@ -469,7 +469,7 @@ def open_door_pair(*, kind: str = "door", **kwargs) -> tuple[OpenDoor, OpenDoor]
 def operable_door_pair(
     *, kind: str = "door", **kwargs
 ) -> tuple[OperableDoor, OperableDoor]:
-    """Both edges of one ``DoorOperable``; see :func:`open_door_pair`.
+    """Both edges of one ``DoorOperable``; see `open_door_pair`.
 
     Alias: `mbl_operable_door_pair` (MBL).
     """

@@ -4,12 +4,12 @@
 computes ``diff = t * min(constant * exponent ** (T - 20), 1)`` and ``t -= diff``. The factor
 depends only on the day's temperature and the element's parameters, and WSIMOD calls
 ``make_decay`` several times per element and day with the same ``T`` (``arcs.py:798-805``), so
-:class:`Decay` evaluates it once per element and day, when the parameters are bound (D5), and
-every :meth:`Decay.make_decay` applies the stored factor. The values are bitwise WSIMOD's: the
-inputs are identical, and the power is :func:`~noodl.apps.wsimod.vqip.pow_python` (X18).
+`Decay` evaluates it once per element and day, when the parameters are bound (D5), and
+every `Decay.make_decay` applies the stored factor. The values are bitwise WSIMOD's: the
+inputs are identical, and the power is `noodl.apps.wsimod.vqip.pow_python` (X18).
 
 The ``decays`` key set is structure (X9): which pollutants decay fixes ``present``. Driver
-entries at absent keys are inert ``(0, 1)`` and refused otherwise (:func:`check_inert`).
+entries at absent keys are inert ``(0, 1)`` and refused otherwise (`check_inert`).
 """
 
 from __future__ import annotations

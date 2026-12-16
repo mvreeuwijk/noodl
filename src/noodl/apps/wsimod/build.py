@@ -1,9 +1,9 @@
-"""A WSIMOD configuration as a noodl ``Model``: :func:`build_model`,
-:func:`initial_state` and :func:`initial_drivers`.
+"""A WSIMOD configuration as a noodl ``Model``: `build_model`,
+`initial_state` and `initial_drivers`.
 
-The model is a :class:`~noodl.topology.Network` with one node per WSIMOD node and one edge of
+The model is a `noodl.topology.Network` with one node per WSIMOD node and one edge of
 kind ``"arc"`` per arc, named as in the configuration, and no layers: the day is one
-integrating closure, :class:`~noodl.apps.wsimod.day.WsimodDay`, which owns every
+integrating closure, `noodl.apps.wsimod.day.WsimodDay`, which owns every
 ``"wsimod.*"`` state key. ``model.step(state, drivers, dt=86400, t=k * 86400)`` runs day
 ``k``, so the model couples with other noodl models::
 
@@ -42,8 +42,8 @@ def build_model(network: WsimodNetwork, *, pollutants: bool = True) -> tuple[Mod
     ``Groundwater``'s forcing, a ``filename`` on a class that reads none) is ``model.unread``.
     The closure runs one tracing day that fixes the call structure. ``model.wsimod_day`` is
     the closure and ``model.driver_template`` the configured drivers; ``state`` and ``drivers``
-    are :func:`initial_state` and
-    :func:`initial_drivers` without values.
+    are `initial_state` and
+    `initial_drivers` without values.
     """
     day = WsimodDay(network, pollutants=pollutants)
     net = Network(dtype=F64)

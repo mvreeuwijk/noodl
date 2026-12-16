@@ -1,16 +1,16 @@
 """One WSIMOD day as objects: the day context, and the engine that builds the nodes and arcs.
 
 The port runs WSIMOD 0.8.1's calls in WSIMOD's order (spec, Approach). Every node and arc holds
-the day's :class:`Ctx` as ``self.ctx``; :meth:`Engine.begin_day` sets it. The context carries
+the day's `Ctx` as ``self.ctx``; `Engine.begin_day` sets it. The context carries
 the batch shape, the pollutant columns and ``FLOAT_ACCURACY``, and it collects what a day
 reports: the branch decisions (D12), the warning events (D13), the ``MAXITER`` exits of the
 distribute loops, the sub-``FLOAT_ACCURACY`` water WSIMOD drops, and the mass-balance terms
 (D11).
 
-Every branch on data goes through :meth:`Ctx.decide`, which compares detached values, so the
+Every branch on data goes through `Ctx.decide`, which compares detached values, so the
 outcome is a bool tensor over the batch and the values stay in the autograd graph.
 
-Decision records (spec, Diagnostics). Each is a :class:`Decision`
+Decision records (spec, Diagnostics). Each is a `Decision`
 ``(site, call, round, active, outcome, margin)``:
 
 - ``site`` is ``"<node|arc>:<name>/<WSIMOD method>/<branch>"``, with the direction in the
@@ -87,7 +87,7 @@ Decision records (spec, Diagnostics). Each is a :class:`Decision`
   unstressed,stress_floor,stress_zero_denominator}`` (``:1531``, ``:1550``, ``:1560``, ``:1561``,
   ``:1564``; the last is noodl's guard for ``(1 - ET_depletion_factor) * TAW == 0``, whose event is
   ``"crop_water_stress_zero_denominator"``, Y17); its sowing, harvest and leap tests are
-  structural and record nothing (:meth:`GrowingSurface.set_dates`). With ``nitrate`` among
+  structural and record nothing (`GrowingSurface.set_dates`). With ``nitrate`` among
   the pollutants it adds ``node:N/surfaces.<name>/pull_storage/{empty,clip,no_din}``
   (``:1446``, ``:1450``; ``no_din`` is noodl's guard for the tank's ``nitrate + ammonia +
   nitrite == 0``, whose event is ``"pull_storage_no_din"``, L5, Y18) in place of the tank's
@@ -127,7 +127,7 @@ Decision records (spec, Diagnostics). Each is a :class:`Decision`
   ``:2416``) and the tank's ``get_excess`` sites; its push set makes none.
   Later classes extend the same pattern.
 - ``call`` is noodl's static per-day index of the enclosing ``(element, method)`` call
-  (:meth:`Ctx.call`, which :meth:`Ctx.loop_site` uses too). It counts the calls noodl's
+  (`Ctx.call`, which `Ctx.loop_site` uses too). It counts the calls noodl's
   structure makes, masked ones included, so it is the same on every day and for every
   instance; it is not WSIMOD's dynamic count of the calls it actually made.
 - ``round`` is the distribute loop's round, 1 to ``MAXITER``, or ``None`` outside a loop.
@@ -192,7 +192,7 @@ class Decision:
 class Ctx:
     """One day of one batch: shape, pollutants, ``FLOAT_ACCURACY`` and the day's records.
 
-    ``decisions`` is the list of :class:`Decision` records in call order, kept only when
+    ``decisions`` is the list of `Decision` records in call order, kept only when
     ``record_decisions``. ``events[condition][node]`` ORs the masks of WSIMOD's warning
     conditions. ``maxiter[(node, method, call index)]`` says whether that distribute loop ran
     all ``MAXITER`` rounds (WSIMOD prints "Maxiter reached", ``nodes.py:405-406``, ``:475-476``).
@@ -229,7 +229,7 @@ class Ctx:
         # treated); what is pushed in later vanishes at end_timestep (W69)
         self.treated_input: dict[str, Tensor] = {}
         self.frames: list[str] = []
-        # every (element, method, index) of :meth:`call`, in call order: the day's static call
+        # every (element, method, index) of `call`, in call order: the day's static call
         # sequence, which D2 fixes on the tracing day
         self.sequence: list[tuple[str, str, int]] = []
         self._calls: dict[tuple[str, str], int] = {}
@@ -246,7 +246,7 @@ class Ctx:
         self, site: str, lhs, op: str, rhs, *, active: Tensor, call: int, round: int | None = None
     ) -> Tensor:
         """``lhs op rhs`` on detached values: a bool tensor of the batch shape. When recording,
-        appends a :class:`Decision` with the ``active`` mask it was evaluated under (D12)."""
+        appends a `Decision` with the ``active`` mask it was evaluated under (D12)."""
         if not self.record_decisions:
             if isinstance(lhs, Tensor) and isinstance(rhs, (int, float)):
                 raw = _OPS[op](lhs.detach(), rhs)
@@ -370,7 +370,7 @@ def _register_all() -> None:
 
 
 class Engine:
-    """The nodes and arcs of a :class:`WsimodNetwork`, connected in configuration order (W30).
+    """The nodes and arcs of a `WsimodNetwork`, connected in configuration order (W30).
 
     WSIMOD fills a node's ``in_arcs`` and ``out_arcs`` in the arcs' construction order
     (``arcs.py:70-80``), so every sum over a node's arcs follows the configuration's arc order.

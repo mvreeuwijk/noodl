@@ -1,17 +1,17 @@
 """WSIMOD 0.8.1's demand and distribution nodes (``wsimod/nodes/demand.py``,
 ``nodes/distribution.py``), batched.
 
-A :class:`Demand` generates a demand (a VQIP per component), pulls the total from its in-arcs and
+A `Demand` generates a demand (a VQIP per component), pulls the total from its in-arcs and
 pushes each component where it belongs: ``garden`` to ``Land``, ``house`` to ``Sewer``, anything
 else to any node (``create_demand``, ``demand.py:79-119``). The pulled water's quality is
 discarded; what is pushed is the demand's own VQIP.
 
-A :class:`Distribution` conveys water: pulls pass to the in-arcs and a push is denied. When the
+A `Distribution` conveys water: pulls pass to the in-arcs and a push is denied. When the
 configured leakage is positive, WSIMOD wraps its two pull handlers (``distribution.py:13-98``):
 the request is divided by ``1 - leakage``, and the reply loses ``leakage`` of its volume, which
 is pushed to ``Groundwater`` nodes. Water that cannot leak is returned to the caller with the
 reply. Decoration is structural (``leakage > 0`` when the node is built), so
-:meth:`Distribution.bind` refuses a leakage batch that would change it.
+`Distribution.bind` refuses a leakage batch that would change it.
 
 Every method takes the caller's ``active`` mask; state is written only where it holds.
 """
@@ -224,7 +224,7 @@ class ResidentialDemand(Demand):
     """``ResidentialDemand`` (``demand.py:153-324``). WSIMOD renames the class ``Demand``
     (``:214``), which is the type other nodes' ``of_type`` filters see.
 
-    :meth:`bind` takes the day's ``"temperature"`` forcing ``(...)`` (air temperature, read
+    `bind` takes the day's ``"temperature"`` forcing ``(...)`` (air temperature, read
     whether or not it is a pollutant) besides the parameters.
     """
 
@@ -302,7 +302,7 @@ class Distribution(Node):
     """``Distribution`` (``distribution.py:101-153``): conveys pulls, denies pushes, leaks.
 
     ``leakage`` is a parameter ``(...)``. The node is *decorated* when the configured leakage is
-    positive (W17: once, however often the overrides are applied); :meth:`bind` refuses a batch
+    positive (W17: once, however often the overrides are applied); `bind` refuses a batch
     whose leakage would change that. A decorated node's pull set and pull check run
     ``distribution.py:13-98``.
     """

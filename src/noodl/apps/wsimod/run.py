@@ -1,24 +1,24 @@
 """``wsimod_run``: WSIMOD's loop over the configuration's dates, with WSIMOD's records, the
 diagnostics and a real mass balance.
 
-``wsimod_run(model, state, drivers, days=...)`` steps the model's :class:`WsimodDay` over the
+``wsimod_run(model, state, drivers, days=...)`` steps the model's `WsimodDay` over the
 first ``days`` dates (default all) from ``state`` (default the configured one) under
 ``drivers`` (default the configured ones), the same closure ``model.step`` runs, so the two
 agree exactly. It records each day as WSIMOD's ``Model.run(record_all=True)`` does and returns
-:class:`WsimodResults`. ``torch.no_grad()`` is on unless
+`WsimodResults`. ``torch.no_grad()`` is on unless
 a state or driver tensor requires grad.
 
 Diagnostics. ``diagnostics``, a dict, receives:
 
 - ``"maxiter"``: ``{(node, method, call index): (..., T) bool}``, whether that distribute loop
   ended at ``MAXITER`` (WSIMOD prints "Maxiter reached ... at <date>");
-- ``"events"``: ``{name: (..., T, n_nodes) bool}`` for every name in :data:`EVENT_NAMES` (D13;
+- ``"events"``: ``{name: (..., T, n_nodes) bool}`` for every name in `EVENT_NAMES` (D13;
   a condition that never fired is all False); an event recorded at an arc,
   ``"decay_arc_order_unknown"``, is ``(..., T, n_arcs)`` in ``WsimodDay.arc_names``'
   order;
 - ``"decisions"``, only when ``diagnostics["decisions"]`` is ``True`` on entry: a list over the
-  days of that day's :class:`~noodl.apps.wsimod.engine.Decision` records, in call order;
-- ``"mass_balance"``: the :class:`WsimodMassBalance`, also ``WsimodResults.mass_balance``.
+  days of that day's `noodl.apps.wsimod.engine.Decision` records, in call order;
+- ``"mass_balance"``: the `WsimodMassBalance`, also ``WsimodResults.mass_balance``.
 
 The mass balance. Per day, ``inflow`` sums the terms the nodes' ``mass_balance_in`` lists
 carry (catchment flows, precipitation, ``FWTW`` deficits, ``UnlimitedDistribution`` supply,
@@ -234,8 +234,8 @@ def wsimod_run(
     """Run ``model`` over its dates, or the first ``days`` of them (``1 <= days <=
     len(dates)``), and record each day (module text).
 
-    ``state`` defaults to :func:`~noodl.apps.wsimod.initial_state` and ``drivers`` to
-    :func:`~noodl.apps.wsimod.initial_drivers`; either may carry batch dimensions. The run is
+    ``state`` defaults to `noodl.apps.wsimod.initial_state` and ``drivers`` to
+    `noodl.apps.wsimod.initial_drivers`; either may carry batch dimensions. The run is
     under ``torch.no_grad()`` unless a state or driver tensor requires grad. ``diagnostics``
     receives ``"maxiter"``, ``"events"``, ``"mass_balance"`` and, when it holds
     ``"decisions": True`` on entry, ``"decisions"``.

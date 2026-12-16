@@ -1,7 +1,7 @@
 """VQIP algebra and decision primitives as float64 tensors.
 
 A VQIP is a tensor ``(..., 1 + K)``: column 0 is the volume, columns ``1..K`` the pollutants
-in the order of :class:`Pollutants`. Each operation transcribes WSIMOD 0.8.1's ``WSIObj``
+in the order of `Pollutants`. Each operation transcribes WSIMOD 0.8.1's ``WSIObj``
 (``wsimod/core/core.py``) in the same operation order, so results are bitwise equal.
 """
 
@@ -191,7 +191,7 @@ def ds_vqip(p: Pollutants, t1: Tensor, t2: Tensor) -> Tensor:
 
 
 class PythonMathError(ArithmeticError):
-    """Python's math, evaluated per instance (:func:`python_per_instance`), failed on some
+    """Python's math, evaluated per instance (`python_per_instance`), failed on some
     instance: ``math.log`` of a non-positive number (``ValueError``), ``0 ** negative``
     (``ZeroDivisionError``), an overflow, or a complex power that becomes a ``TypeError`` in
     ``torch.tensor``. The original error is its ``__cause__``. Every caller replaces an inactive
@@ -202,7 +202,7 @@ class PythonMathError(ArithmeticError):
 def python_per_instance(function, *columns: list, shape: torch.Size) -> Tensor:
     """``function`` of each instance's Python floats (``columns``, flat lists of one length),
     as a float64 tensor of ``shape``: the per-instance Python math of Approach rule 1. A
-    failure of the math, or of turning its results into a tensor, is a :class:`PythonMathError`
+    failure of the math, or of turning its results into a tensor, is a `PythonMathError`
     from the original error, so a caller can tell it from an error of noodl's own code."""
     try:
         values = [function(*args) for args in zip(*columns, strict=True)]
@@ -222,7 +222,7 @@ class _PowPython(torch.autograd.Function):
     IHACRES raises the moisture ratio to ``ihacres_p`` (``land.py:950``) and a treatment works
     raises its ``exponent`` to ``20 - T`` (``wtw.py:191-193``); ``torch.pow`` can
     differ from ``float.__pow__`` in the last bit, so the forward pass calls Python's, once per
-    instance (the :func:`~noodl.apps.wsimod.storage.pow_half` pattern). An ``int`` exponent in
+    instance (the `noodl.apps.wsimod.storage.pow_half` pattern). An ``int`` exponent in
     WSIMOD (the default ``10``) is converted to a double by ``float.__pow__``, so the float
     exponent here is the same call. The gradient in ``x`` is ``y x^y / x`` wherever ``x != 0``:
     exact for a positive base, and for a negative base, which reaches the forward only with an
@@ -259,7 +259,7 @@ class _PowPython(torch.autograd.Function):
 
 def pow_python(x: Tensor, y: Tensor) -> Tensor:
     """``x ** y`` bitwise as Python computes it for floats; gradient 0 where ``x == 0``, and in
-    ``y`` also where ``x < 0`` (:class:`_PowPython`)."""
+    ``y`` also where ``x < 0`` (`_PowPython`)."""
     if not isinstance(x, Tensor) or x.dtype != torch.float64:
         x = torch.as_tensor(x, dtype=torch.float64)
     if not isinstance(y, Tensor) or y.dtype != torch.float64:

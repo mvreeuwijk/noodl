@@ -57,7 +57,7 @@ Descriptions of the physical objects a network is built from.
 | [`Street`](../api/street.md#noodl.apps.street_aq.network.Street) | One street segment between junctions `u` and `v` (the azimuth points `u -> v`): its `length`, `width` and building `height` (m), the roughness length of its building walls `z0_b` (m, 0.15 by default) and `emission_scale`, a dimensionless factor applied to its emissions. |
 | [`StreetCase`](../api/street.md#noodl.apps.street_aq.case.StreetCase) | One street-network case: the network plus every array a `Model` built on it needs to run, independent of which source model (`source`) it came from. |
 | [`StreetResults`](../api/street.md#noodl.apps.street_aq.case.StreetResults) | One street model's own results, read format-neutral by `read_results` from a SIRANE result directory or a MUNICH `results/` directory. |
-| [`StreetGeometry`](../api/street.md#noodl.apps.street_aq.routing.StreetGeometry) | Everything `StreetFlows` needs about the streets, as plain tensors. |
+| [`StreetGeometry`](../api/street.md#noodl.apps.street_aq.routing.StreetGeometry) | Everything `StreetFlows` needs about the streets, as plain tensors: `length`, `width`, `height` and building roughness `z0_b` (m), and `azimuth` (rad, counter-clockwise from east, pointing `u -> v`). |
 | [`StreetNetwork`](../api/street.md#noodl.apps.street_aq.network.StreetNetwork) | Streets plus the x/y coordinates (metres) of every junction they name. |
 
 ## Layers and model

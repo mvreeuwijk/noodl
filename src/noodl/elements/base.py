@@ -1,6 +1,6 @@
 """Branch constitutive laws: q = flow(dp, drivers) mapping potential difference to flow.
 
-Every :class:`ConstitutiveLaw` is a ``torch.nn.Module`` so its numeric parameters register as
+Every `ConstitutiveLaw` is a ``torch.nn.Module`` so its numeric parameters register as
 ``nn.Parameter`` and participate in gradient-based calibration whenever ``learnable=True``.
 
 Elementwise assumption: ``flow`` maps each entry of ``dp`` independently of every other
@@ -149,7 +149,7 @@ def memo(owner, name: str, deps: tuple, fn):
 def band_edges(x: Tensor, width) -> Tensor:
     """``((x - w)/w, (x + w)/w)`` side by side on the last dimension: the two edges
     ``x = -w`` and ``x = +w`` of a regularisation band ``|x| < w`` as switching values
-    (:meth:`ConstitutiveLaw.switching`), in units of the band's width."""
+    (`ConstitutiveLaw.switching`), in units of the band's width."""
     w = torch.as_tensor(width, dtype=x.dtype, device=x.device)
     shape = broadcast_shapes(x.shape, w.shape)
     return torch.cat([torch.broadcast_to((x - w) / w, shape),
@@ -159,8 +159,8 @@ def band_edges(x: Tensor, width) -> Tensor:
 class ConstitutiveLaw(torch.nn.Module):
     """Abstract branch law: flow as a function of potential difference.
 
-    Subclasses implement :meth:`flow`. :meth:`dflow` and :meth:`linear_init` have working
-    defaults built on :meth:`flow` and autograd; subclasses may override either with an
+    Subclasses implement `flow`. `dflow` and `linear_init` have working
+    defaults built on `flow` and autograd; subclasses may override either with an
     analytic form for speed and exactness where autograd is ill-conditioned.
 
     ``dp_independent`` (default ``False``) is a class-level DECLARATION, not something
@@ -242,7 +242,7 @@ class ConstitutiveLaw(torch.nn.Module):
 
     def forward(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None,
                 ctx: LawContext | None = None) -> Tensor:
-        """Alias for :meth:`flow` so ``Module.__call__``/``torch.func.functional_call`` work.
+        """Alias for `flow` so ``Module.__call__``/``torch.func.functional_call`` work.
 
         Delegates to ``self.flow`` (rather than being assigned ``forward = flow`` in the
         class body) so that subclass overrides of ``flow`` remain reachable. A law whose
@@ -365,7 +365,7 @@ class ConstitutiveLaw(torch.nn.Module):
                   ) -> Tensor | None:
         """Where the law's smoothness breaks: values (last dimension of any length), each of
         which changes sign where ``flow`` switches between two analytic pieces (the edges of
-        a regularisation band, :func:`band_edges`), in units of the piece's own scale. ``None``
+        a regularisation band, `band_edges`), in units of the piece's own scale. ``None``
         (the default): the law is smooth in ``dp`` and in its drivers. A time integrator can
         put a step boundary on every switch (``noodl.apps.building_physics.modelica.run``), so
         that the flows are smooth within every step."""

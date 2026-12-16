@@ -1,8 +1,8 @@
 """WSIMOD 0.8.1's soil nutrient pools (``wsimod/nodes/nutrient_pool.py``), batched.
 
-A growing surface holds one :class:`NutrientPool` (``np.py:11-564``, ``land.py:1273``).
+A growing surface holds one `NutrientPool` (``np.py:11-564``, ``land.py:1273``).
 WSIMOD's five ``NutrientStore``s, each a dict ``{"N": ..., "P": ...}``, are one dense
-``storage`` tensor ``(..., 5, 2)``: the pools in WSIMOD's ``self.pools`` order (:data:`POOLS`,
+``storage`` tensor ``(..., 5, 2)``: the pools in WSIMOD's ``self.pools`` order (`POOLS`,
 ``np.py:130-136``) and the nutrients ``N``, then ``P`` (``constants.NUTRIENTS``). WSIMOD's
 in-place ``+=`` and ``-=`` become functional writes under the caller's ``active`` mask, in
 WSIMOD's statement order, and every request is computed before its pool changes.
@@ -77,7 +77,7 @@ class NutrientPool:
     ``storage`` is ``(..., 5, 2)``, zeros at construction (``NutrientStore.init_store``,
     ``np.py:187-190``). ``temperature_dependence_factor`` and ``soil_moisture_dependence_factor``
     are the day's factors ``(...)``, 0 until the owner sets them (``np.py:102-103``). The
-    parameters start at WSIMOD's defaults; :meth:`bind` replaces them.
+    parameters start at WSIMOD's defaults; `bind` replaces them.
 
     Every method takes the caller's ``active`` mask and writes ``storage`` only where it holds.
     A method's replies are computed on every instance; only the active ones are WSIMOD's.
@@ -111,7 +111,7 @@ class NutrientPool:
 
     # --- parameters -------------------------------------------------------------------------
     def bind(self, parameters: Mapping[str, Tensor]) -> None:
-        """Set all seven parameters: ``(..., 2)`` for each of the :data:`NUTRIENT_POOL_PAIRS`
+        """Set all seven parameters: ``(..., 2)`` for each of the `NUTRIENT_POOL_PAIRS`
         and ``(...)`` for ``fraction_dry_n_to_dissolved_inorganic``. A missing or unknown name
         is refused by name, and so is a ``fraction_dry_n_to_dissolved_inorganic`` that is
         neither 0-d nor of the pairs' batch shape (it would broadcast against the nutrient

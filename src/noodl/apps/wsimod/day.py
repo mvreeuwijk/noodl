@@ -1,4 +1,4 @@
-"""One WSIMOD day as a noodl integrating closure: :class:`WsimodDay`.
+"""One WSIMOD day as a noodl integrating closure: `WsimodDay`.
 
 ``model.step(state, drivers, dt=86400, t=k * 86400)`` runs day ``k`` of the configuration's
 dates through the closure, which owns every ``"wsimod.*"`` state key:
@@ -17,7 +17,7 @@ dates through the closure, which owns every ``"wsimod.*"`` state key:
    ``(..., T, n_catchments, K)``;
 3. the orchestration runs slot by slot, each slot's nodes in configuration order, then
   ``River.distribute`` in the river order;
-4. the day is recorded (:class:`DayRecord`, ``:1063-1170``), at the state it has reached;
+4. the day is recorded (`DayRecord`, ``:1063-1170``), at the state it has reached;
 5. ``end_timestep`` runs on every node, then on every arc, and the carried
    stores are dumped into the returned state.
 
@@ -119,7 +119,7 @@ STATE_KEYS = (
     "wsimod.ground_cover",
     "wsimod.surface_climate",
 )
-"""The state keys :class:`WsimodDay` carries (spec, State)."""
+"""The state keys `WsimodDay` carries (spec, State)."""
 
 # keys that are not water held: a QueueTank's active storage is inside its storage, and an
 # FWTW's previous_pulled is the quality of yesterday's pulled water (W75)
@@ -446,21 +446,21 @@ def _f64(x) -> Tensor:
 class WsimodDay:
     """WSIMOD 0.8.1's daily step as an integrating closure.
 
-    ``WsimodDay(network, pollutants=...)`` refuses what cannot run (:func:`check_network`),
-    builds the :class:`Engine`, the river order and the orchestration plan, and runs the
+    ``WsimodDay(network, pollutants=...)`` refuses what cannot run (`check_network`),
+    builds the `Engine`, the river order and the orchestration plan, and runs the
     tracing day. ``pollutants=False`` runs on the volumes alone (``K = 0``).
 
     Called by ``Model.step`` with a ``StepContext``: ``t`` must be a whole number of days
     inside the configuration's dates and ``dt`` one day, each refused by name
     otherwise; called with ``ctx=None`` (a query) it returns nothing. A driver key left out of
-    the drivers takes the configured value (:meth:`driver_template`). :meth:`run_days` steps
+    the drivers takes the configured value (`driver_template`). `run_days` steps
     the same day without a ``Model`` and yields each day's context at the record point.
 
     Attributes: ``engine``, ``river`` (the river order), ``plan``
-    (:func:`orchestration_plan`), ``ignored_by_quantity_only``, ``tank_names``,
+    (`orchestration_plan`), ``ignored_by_quantity_only``, ``tank_names``,
     ``surface_names``, ``arc_names``, ``call_sequence`` (the traced day's ``Ctx.sequence``),
     ``loop_sites`` (its distribute loops), ``last_record`` (the last day's
-    :class:`DayRecord`), ``last_call_sequence``, and ``record_decisions`` (default
+    `DayRecord`), ``last_call_sequence``, and ``record_decisions`` (default
     ``False``).
     """
 
@@ -556,7 +556,7 @@ class WsimodDay:
 
     # --- drivers (D6) -----------------------------------------------------------------------
     def _node_parameters(self, node: Node) -> dict[str, Tensor]:
-        """A node's configured parameters by name, as :meth:`Node.bind` takes them: 0-d, or
+        """A node's configured parameters by name, as `Node.bind` takes them: 0-d, or
         ``(C,)`` for a pollutant-keyed one (``pollutant_load``)."""
         from noodl.apps.wsimod.demand import Distribution
         from noodl.apps.wsimod.sewer import Sewer
@@ -766,7 +766,7 @@ class WsimodDay:
 
     @staticmethod
     def _fits(d: _Driver) -> bool:
-        """Whether the driver's layout is a :class:`Field`'s: rows, or rows by columns."""
+        """Whether the driver's layout is a `Field`'s: rows, or rows by columns."""
         return not (d.forcing and d.columns is not None)
 
     def _driver_field(self, d: _Driver) -> Field:
@@ -1228,9 +1228,9 @@ class WsimodDay:
         start: int = 0,
     ) -> Iterator[tuple[int, Ctx, Engine]]:
         """Step days ``start, start + 1, ...`` (all the remaining dates, or ``days`` of them)
-        from ``state`` (default :meth:`initial_state`) with ``drivers`` (default the configured
+        from ``state`` (default `initial_state`) with ``drivers`` (default the configured
         ones), yielding ``(day, ctx, engine)`` after each day's orchestration, record and river
-        order, before ``end_timestep``; the day's :class:`DayRecord` is ``last_record``, whose
+        order, before ``end_timestep``; the day's `DayRecord` is ``last_record``, whose
         ``storage_end`` is ``None`` until the generator resumes and completes it. The
         state after the last day is ``last_state``."""
         state = dict(self.initial_state() if state is None else state)
@@ -1349,7 +1349,7 @@ class WsimodDay:
 
     def _events(self, ctx: Ctx) -> dict[str, Tensor]:
         """``ctx.events`` as ``{condition: (..., n_nodes) bool}``, or ``(..., n_arcs)`` for an
-        event recorded at an arc (:meth:`event_columns`)."""
+        event recorded at an arc (`event_columns`)."""
         off = torch.zeros((), dtype=torch.bool)
         return {
             condition: torch.stack(

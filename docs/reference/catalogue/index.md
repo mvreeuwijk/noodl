@@ -4,7 +4,7 @@
 
 Every public name with a one-line description, by application. Each name links to its entry in the [API reference](../api/index.md), which gives the signature and every parameter.
 
-- [Core library](core.md): The framework every application builds on: the network, the layers (including the flow allocation layer), the model, the set-up helpers, and the general-purpose constitutive laws and heads.
+- [Core library](core.md): The framework every application builds on: the network, components, the layers (including the flow allocation layer), the model, the set-up helpers, the general-purpose constitutive laws and heads, linear operators and solvers, and the shared Modelica helpers.
 - [Building physics](building_physics.md): Multi-zone airflow, heat and contaminants (CONTAM's physics; CONTAM `.prj`/`.wth`, EPW and Modelica Buildings Library readers). The airflow constitutive laws and heads a building uses come from the core library and are listed here too.
 - [Street air quality](street_aq.md): Street-canyon networks: canyon exchange, junction routing, above-roof plumes, chemistry and exposure (SIRANE and MUNICH physics, case readers and writers).
 - [Sewers](sewer.md): Gravity sewers: hydraulics, headspace air and sulfide (SWMM `.inp` reader).

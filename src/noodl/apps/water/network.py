@@ -270,9 +270,9 @@ class Emitter:
 
 @dataclass(frozen=True)
 class EnergyOptions:
-    """`[ENERGY]` defaults: `global_efficiency` (percent), `global_price` ($/kWh) with an
-    optional `global_pattern` and the monthly `demand_charge` ($/kW). Reporting only: none
-    of them changes a head or a flow."""
+    """`[ENERGY]` defaults: `global_efficiency` (%), `global_price` (currency/kWh) with an
+    optional dimensionless `global_pattern`, and monthly `demand_charge` (currency/kW).
+    Reporting only: none of them changes a head or a flow."""
 
     global_efficiency: float = 75.0
     global_price: float = 0.0

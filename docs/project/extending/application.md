@@ -185,6 +185,10 @@ directories do.
 - [ ] **An application page** under `docs/applications/` whose examples run: add it to
   `PAGES` in `tests/test_docs_usage.py`, and mark any snippet that is not meant to run on
   its own as `py`.
+- [ ] **CI, test selection and overview pages.** Add the application to `APPS` in
+  `.github/scripts/select_tests.py` and the matching table in `AGENTS.md`, import it in the
+  `wheel-smoke` job of `.github/workflows/tests.yml`, and list its entry point, readers and
+  optional extras (if any) in `README.md` and `docs/get-started/installation.md`.
 
 The catalogue and documentation tests fail until all of the documentation items are in place,
 and whenever a later change leaves them behind the code.

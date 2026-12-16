@@ -10,7 +10,7 @@ Batching (spec, Approach). Every method takes the caller's ``active`` mask. The 
 loops run exactly ``MAXITER`` masked rounds; a round runs where ``active`` and WSIMOD's loop
 condition both still hold, so an instance WSIMOD would have left the loop for is unchanged by
 every later round. The structure (which arcs, which tags, the single-arc shortcut) is Python
-control flow; every data-dependent branch is a :meth:`Ctx.decide`.
+control flow; every data-dependent branch is a `Ctx.decide`.
 """
 
 from __future__ import annotations
@@ -79,9 +79,9 @@ class Node:
 
     ``wsimod_type`` is the class name WSIMOD gives the instance after its renames; ``of_type``
     filters and the river order use it. ``store_paths`` names the node's stores by WSIMOD
-    attribute path (the keys of :meth:`stores`), ``carried_paths`` the carried ones among them
+    attribute path (the keys of `stores`), ``carried_paths`` the carried ones among them
     (the rest are per-day values); ``step_methods`` the zero-argument methods an
-    orchestration slot may name; ``mass_balance`` the terms :meth:`record_terms` adds, with
+    orchestration slot may name; ``mass_balance`` the terms `record_terms` adds, with
     their side (``"in"`` or ``"out"``; D11).
     """
 
@@ -152,7 +152,7 @@ class Node:
         return {}
 
     def configured_parameters(self, date: datetime) -> dict[str, Tensor]:
-        """The configuration's values for ``date`` (unbatched), in :meth:`bind`'s form; the
+        """The configuration's values for ``date`` (unbatched), in `bind`'s form; the
         replay harness uses it to load a call's day forcing."""
         return {}
 

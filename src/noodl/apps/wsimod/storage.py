@@ -1,26 +1,26 @@
 """WSIMOD 0.8.1's storage family (``wsimod/nodes/storage.py``): ``Storage``, ``Groundwater``,
 ``QueueGroundwater``, ``Reservoir`` and ``RiverReservoir``, batched.
 
-A storage node wraps one tank under the attribute ``tank`` (:mod:`noodl.apps.wsimod.tanks`) and
+A storage node wraps one tank under the attribute ``tank`` (`noodl.apps.wsimod.tanks`) and
 answers the four calls with the tank's methods (``storage.py:70-73``). The orchestration methods
 (``distribute``, ``infiltrate``, ``make_abstractions``, ``satisfy_environmental``) call the tank
 and the node's own ``push_distributed``/``pull_distributed``, in WSIMOD's order and with its
 arithmetic, so every value is bitwise WSIMOD's.
 
 Every method takes the caller's ``active`` mask. The tank's state is written only where it holds
-(D3), and a data-dependent branch is a :meth:`Ctx.decide` (D12). WSIMOD's warning prints are
+(D3), and a data-dependent branch is a `Ctx.decide` (D12). WSIMOD's warning prints are
 events (D13).
 
 ``decays`` ``None`` builds a plain ``Tank``; a dict, ``{}`` included, builds a ``DecayTank``
 (``storage.py:53-59``) that decays its storage at the end of the day
-(:mod:`noodl.apps.wsimod.tanks`). Each node binds its tank's
-:class:`~noodl.apps.wsimod.decay.Decay` from its bound ``decays.constant`` and
+(`noodl.apps.wsimod.tanks`). Each node binds its tank's
+`noodl.apps.wsimod.decay.Decay` from its bound ``decays.constant`` and
 ``decays.exponent`` and the day's ``temperature`` (D15), and refuses a changed inert entry on a
 node whose ``decays`` does not list the pollutant (X9). A ``Groundwater`` and a
 ``QueueGroundwater`` lose their configured forcing and read their temperature only from a
 ``filename`` override (``storage.py:202-203``, ``:291-292``, X11), so a decaying one needs such
-an override (:meth:`Groundwater.validate`, :meth:`QueueGroundwater.validate`). A decaying
-``QueueGroundwater``'s tank is a :class:`~noodl.apps.wsimod.tanks.DecayQueueTank`
+an override (`Groundwater.validate`, `QueueGroundwater.validate`). A decaying
+``QueueGroundwater``'s tank is a `noodl.apps.wsimod.tanks.DecayQueueTank`
 (``storage.py:307-315``).
 """
 
@@ -123,7 +123,7 @@ class _ExpPython(torch.autograd.Function):
 
     ``torch.exp`` differs from the C library's ``exp`` in the last bit for about 1 % of the
     arguments on the developer machine, so ``River.get_riverrc`` calls the same ``math.exp``
-    WSIMOD does, once per instance (the :func:`pow_half` pattern). The gradient is
+    WSIMOD does, once per instance (the `pow_half` pattern). The gradient is
     ``exp(x)``.
     """
 
@@ -159,10 +159,10 @@ def riverrc(kt: Tensor) -> Tensor:
 
 
 class Storage(Node):
-    """``Storage`` (``storage.py:15-143``): a node around one :class:`Tank`.
+    """``Storage`` (``storage.py:15-143``): a node around one `Tank`.
 
     Constructor parameters come from ``spec.parameters`` (``capacity``, ``area``, ``datum``,
-    ``initial_storage``: a volume or a VQIP mapping); :meth:`bind` replaces them with the day's
+    ``initial_storage``: a volume or a VQIP mapping); `bind` replaces them with the day's
     (batched) values. The tank is ``self.tank``.
     """
 
@@ -212,7 +212,7 @@ class Storage(Node):
         return _f64(initial)
 
     def _decay_spec(self, decays: Mapping | None) -> DecaySpec | None:
-        """The configured ``decays`` (checked by the reader and again by :meth:`validate`) on the
+        """The configured ``decays`` (checked by the reader and again by `validate`) on the
         run's pollutants: a quantity-only run decays nothing, as it carries no pollutant."""
         if decays is None:
             return None
@@ -280,13 +280,13 @@ class Storage(Node):
 
     def configured_parameters(self, date: datetime) -> dict[str, Tensor]:
         """The day's ``temperature`` forcing of a node with a ``decays`` dict (the replay loads
-        it, as :meth:`WsimodDay._bind` does from the driver)."""
+        it, as `WsimodDay._bind` does from the driver)."""
         if self.spec.parameters.get("decays") is None:
             return {}
         return {"temperature": _f64(self.spec.data[("temperature", date)])}
 
     def _bind_decay(self) -> None:
-        """Bind the tank's :class:`Decay` from the day's ``decays.*`` and ``temperature`` (D15,
+        """Bind the tank's `Decay` from the day's ``decays.*`` and ``temperature`` (D15,
         R5). A node without decay, or whose ``decays`` does not list a pollutant, refuses a
         changed inert entry by name (X9); a quantity-only run has no pollutant to decay."""
         if self.p.K == 0:
@@ -407,7 +407,7 @@ class Groundwater(Storage):
         """``storage.py:231-245``: ``(max(V - capacity x threshold, 0) x pct) ** 0.5`` pushed to
         Sewer nodes, the rest left in the tank.
 
-        The root is Python's ``** 0.5`` (:func:`pow_half`), with gradient 0 where the argument
+        The root is Python's ``** 0.5`` (`pow_half`), with gradient 0 where the argument
         is 0: the slope of the root is infinite at 0+ and is not propagated.
         """
         ctx, tank = self.ctx, self.tank
@@ -458,7 +458,7 @@ def _needs_filename_temperature(
 
 class QueueGroundwater(Storage):
     """``QueueGroundwater`` (``storage.py:248-433``): baseflow routed by a time-area diagram
-    through a :class:`QueueTank`. WSIMOD renames the class ``Groundwater`` (``:294``).
+    through a `QueueTank`. WSIMOD renames the class ``Groundwater`` (``:294``).
 
     Its push check is a **frozen plain tank's** ``get_excess``: ``Storage.__init__`` binds the
     handler to the tank it builds first (``storage.py:53-59``, ``:71``), and ``QueueGroundwater``
@@ -466,7 +466,7 @@ class QueueGroundwater(Storage):
     therefore reports ``max(capacity - initial storage, 0)`` for ever, which ``check_tank``
     reproduces (it is never pushed into). The pull handlers are rebound (``:297-298``).
 
-    With ``decays`` (a dict) the tank is a :class:`~noodl.apps.wsimod.tanks.DecayQueueTank`
+    With ``decays`` (a dict) the tank is a `noodl.apps.wsimod.tanks.DecayQueueTank`
     (``:307-315``), whose internal arc decays the queued water and whose end of day extracts
     the previous day's decay from ``storage`` and does not flush slot 0 (X13). Its
     ``number_of_timesteps`` is WSIMOD's default 1 (``tanks.py:648``, X12); the override
@@ -551,7 +551,7 @@ class QueueGroundwater(Storage):
 
     def bind(self, parameters: Mapping[str, Tensor]) -> None:
         """The day's parameters; ``"timearea"`` ``(..., L+1)`` holds the fractions by travel
-        time (W56, :func:`~noodl.apps.wsimod.tanks.bind_timearea`)."""
+        time (W56, `noodl.apps.wsimod.tanks.bind_timearea`)."""
         super().bind(parameters)
         if "timearea" in self.params:
             self.timearea = bind_timearea(
@@ -616,7 +616,7 @@ class QueueGroundwater(Storage):
     def pull_set_active(self, vqip: Tensor, *, active: Tensor) -> Tensor:
         """``storage.py:386-433``: pull ``min(total storage, request)`` pro rata from every
         queue slot and the active store, each in proportion to its volume over the **total**
-        storage (inconsistent with :meth:`pull_check_active`, as WSIMOD notes), then take the
+        storage (inconsistent with `pull_check_active`, as WSIMOD notes), then take the
         sum out of ``storage``. A pull below ``FLOAT_ACCURACY`` returns empty.
 
         WSIMOD walks the queue dict in insertion order; the slots are walked in ascending time,
@@ -854,7 +854,7 @@ def _din(columns: Mapping[str, Tensor]) -> Tensor:
     """``sum([S[x] for x in din_components])`` (``storage.py:733-735``): Python's ``sum`` from 0,
     ammonia then nitrate. ``0 + x`` and ``+0.0 + x`` agree for every ``x``, ``-0.0`` included.
     On 3.12 the two-term compensated sum equals ``(0.0 + a) + b`` bitwise (Fast2Sum is exact), so
-    it needs no :func:`window_sum`."""
+    it needs no `window_sum`."""
     total = 0.0 + columns["ammonia"]
     return total + columns["nitrate"]
 
@@ -889,26 +889,26 @@ def window_sum(register: Tensor, length: int) -> Tensor:
 
 class River(Storage):
     """``River`` (``storage.py:452-955``): a tank that is never full, discharged by the routing
-    coefficient :func:`riverrc` and pulled from with a minimum residual flow, with WSIMOD's
-    in-river biochemistry (:meth:`biochemical_processes`, ``:738-898``) when ``"nitrate"`` is a
+    coefficient `riverrc` and pulled from with a minimum residual flow, with WSIMOD's
+    in-river biochemistry (`biochemical_processes`, ``:738-898``) when ``"nitrate"`` is a
     pollutant (``:917-924``).
 
-    A ``decays`` dict builds a ``DecayTank`` as for any :class:`Storage`: the tank decays at the
+    A ``decays`` dict builds a ``DecayTank`` as for any `Storage`: the tank decays at the
     end of the day, from the river's own ``temperature`` forcing (``storage.py:53-59``). The
-    tank's ``area`` and ``capacity`` are derived (:func:`river_derived`) and re-derived by
-    :meth:`bind`. The ``("RiparianBuffer", "volume")`` check (``:589``, ``:938-949``) is refused for
+    tank's ``area`` and ``capacity`` are derived (`river_derived`) and re-derived by
+    `bind`. The ``("RiparianBuffer", "volume")`` check (``:589``, ``:938-949``) is refused for
     good (Y10).
 
     With biochemistry (D9: ``"nitrate"`` among the run's pollutants, so never in a
     quantity-only run) the river has:
 
-    - the ten parameters of :data:`RIVER_BIOCHEMISTRY_DEFAULTS` as drivers
+    - the ten parameters of `RIVER_BIOCHEMISTRY_DEFAULTS` as drivers
       ``"wsimod.River.<p>"``; WSIMOD sets them after ``Storage.__init__`` (``:539-558``), so they
       reach a configuration only through overrides (``:620-644``);
     - ``lag_sizes = (max_temp_lag + 1, max_phosphorus_lag + 1)``, structural, and the carried
       registers ``lagged_temperatures`` and ``lagged_total_phosphorus`` of those sizes, slot 0
       the oldest, zero-padded at the front (X17): after ``n`` calls their last ``min(n, size)``
-      slots are WSIMOD's lists, and every window sum is Python's (:func:`window_sum`, X31);
+      slots are WSIMOD's lists, and every window sum is Python's (`window_sum`, X31);
     - ``bio_in`` and ``bio_out``, the last call's gains and losses, **assigned** at every call
       (``:923-924``) and emptied at the end of the day (``:951-955``); per-day stores. The
       mass-balance terms ``"River.bio_in"`` and ``"River.bio_out"`` **add** every call's (X16).
@@ -974,7 +974,7 @@ class River(Storage):
         derived from them again (``storage.py:524-533``). With biochemistry, a batched
         ``T_wdays`` of 0 (``:748`` divides by it), ``halfsatINwater <= 0`` (``:781-783``
         divides by ``c + halfsatINwater``, 0 where ``din`` is) and an ``area`` of 0
-        (``update_depth`` divides by it, ``:725``) are refused, as :meth:`validate` refuses the
+        (``update_depth`` divides by it, ``:725``) are refused, as `validate` refuses the
         configured ones."""
         super().bind(parameters)
         where = f"node {self.name!r}"
@@ -1008,7 +1008,7 @@ class River(Storage):
         return out
 
     def get_riverrc(self) -> Tensor:
-        """``storage.py:900-915``: ``kt = damp * (length / velocity)``, then :func:`riverrc`."""
+        """``storage.py:900-915``: ``kt = damp * (length / velocity)``, then `riverrc`."""
         total_time = self._param("length") / self._param("velocity")
         return riverrc(self._param("damp") * total_time)
 
@@ -1125,7 +1125,7 @@ class River(Storage):
 
         In WSIMOD's order (spec, River biochemistry, steps 1-8):
 
-        1. ``current_depth = V / area`` (:meth:`update_depth`);
+        1. ``current_depth = V / area`` (`update_depth`);
         2. the temperature relaxes towards the river's ``temperature`` forcing,
            ``(1 - 1/T_wdays) S_T + (1/T_wdays) T_air``, on every active instance, dry or
            frozen;
@@ -1135,7 +1135,7 @@ class River(Storage):
            VQIPs: steps 5-8 run where ``active & ~dry & ~frozen``;
         5. denitrification, ``min(denpar_w * area * 2^((T-20)/10) [* T/5 below 5] * c / (c +
            halfsatINwater), 0.5 din)``, taken from ammonia and nitrate pro rata;
-        6. the means (:meth:`lagged_means`), ``tempfcn = T/20 * (T10 - T20)/5`` and
+        6. the means (`lagged_means`), ``tempfcn = T/20 * (T10 - T20)/5`` and
            ``totalphosfcn``, which compares the phosphorus **mass** with concentrations (X14);
         7. production (``minprodN > 0``: DIN and phosphate to the organic pools, each capped at
            half its pool) or mineralisation (the reverse, capped at half the organic pools).
@@ -1149,7 +1149,7 @@ class River(Storage):
         vocabulary) with ``call`` the index of the day's call, recorded under the mask it is
         evaluated under. The four 50 % caps keep their operand orders: ``min(denitri_water,
         0.5 din)``, and ``min(0.5 pool, x)`` at the others. The powers are Python's
-        (:func:`~noodl.apps.wsimod.vqip.pow_python`). Masked-out instances compute on safe
+        (`noodl.apps.wsimod.vqip.pow_python`). Masked-out instances compute on safe
         denominators and bases, so their values and gradients are finite and discarded.
         """
         p, ctx = self.p, self.ctx
@@ -1304,7 +1304,7 @@ class River(Storage):
     # --- orchestration ----------------------------------------------------------------------
     def calculate_discharge(self, *, active: Tensor) -> None:
         """``storage.py:917-924``: with ``"nitrate"`` among the pollutants, run
-        :meth:`biochemical_processes` and **assign** ``bio_in``/``bio_out``; the terms
+        `biochemical_processes` and **assign** ``bio_in``/``bio_out``; the terms
         ``"River.bio_in"`` and ``"River.bio_out"`` add every call's (X16). Nothing otherwise."""
         if not self.biochemistry:
             return

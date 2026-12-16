@@ -11,7 +11,7 @@ Two densities matter, and MBL keeps them structurally separate:
 
 * ``rho_default``: the medium's density at its own *fixed* default state
   (``p_default``/``T_default``/``X_default``), used to build the flow coefficient ``C``/``k``
-  of every power-law element in :mod:`noodl.elements.powerlaw_regularized`
+  of every power-law element in `noodl.elements.powerlaw_regularized`
   (``BaseClasses/PartialOneWayFlowElement.mo:23-28``: ``sta_default =
   Medium.setState_pTX(T=Medium.T_default, p=Medium.p_default, X=Medium.X_default)``,
   ``rho_default = Medium.density(sta_default)``). It is a plain Python ``float``, computed once
@@ -120,11 +120,11 @@ class AirMedium:
     """An air medium's default state and the two densities its flow elements need.
 
     Each is one MBL/MSL medium (``name`` is its Modelica class path); build one with
-    :func:`medium`.
+    `medium`.
 
     ``buoyancy_density`` is stored as a private callable rather than dispatched by ``name``,
     so each medium's own ideal-gas law (or, for ``Buildings.Media.Air``, ``density_pTX``) is
-    fixed at construction time in :func:`medium` below and never re-derived from ``name`` at
+    fixed at construction time in `medium` below and never re-derived from ``name`` at
     call time.
 
     Alias: `MBLMedium` (MBL).
@@ -153,7 +153,7 @@ class AirMedium:
 
     def density(self, p: Tensor, T: Tensor | float, X_w: Tensor | float) -> Tensor:
         """``Medium.density(setState_pTX(p, T, X))``: the medium's OWN density function at the
-        actual pressure ``p`` (Pa), unlike :meth:`buoyancy_density`. For
+        actual pressure ``p`` (Pa), unlike `buoyancy_density`. For
         ``Buildings.Media.Air`` it is pressure-only (``Air.mo:210-215``,
         ``d = p dStp/pStp``); for the two ideal gases ``p/(R T)`` with their own gas constant.
         MBL uses it for a volume's fluid mass (``ConservationEquation.mo:246-258``) and for

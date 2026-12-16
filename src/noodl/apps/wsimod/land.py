@@ -5,7 +5,7 @@ three residence tanks, ``surface_runoff``, ``subsurface_runoff`` and ``percolati
 (``land.py:138-149``). ``run`` (``:200-244``) runs every surface in order, then sends the
 percolation to ``Groundwater`` and the surface and subsurface runoff to ``River`` and ``Node``.
 
-A surface is a :class:`~noodl.apps.wsimod.tanks.DecayTank` with empty ``decays`` whose
+A surface is a `noodl.apps.wsimod.tanks.DecayTank` with empty ``decays`` whose
 ``run`` (``:425-449``) walks its ``inflows``, ``processes`` and ``outflows``, adding what each
 returns to the land's ``running_inflow_mb`` and ``running_outflow_mb`` (the mass-balance terms
 ``"Land.running_inflow_mb"`` and ``"Land.running_outflow_mb"``, ``:158-162``; D11). In 3a these
@@ -14,20 +14,20 @@ impervious surface, ``ihacres``/``calculate_soil_temperature``/``route`` of a pe
 ``simple_deposition`` when a ``pollutant_load`` is configured, and ``atmospheric_deposition`` and
 ``precipitation_deposition`` ahead of them when the surface was constructed with ``nhx-dry``
 data (``:375-382``). That data is monthly (``get_data_input_surface``, ``:462-471``): day ``t``
-reads the row of the first of its month (:func:`month_start`). A quantity-only run ignores the
+reads the row of the first of its month (`month_start`). A quantity-only run ignores the
 data, as its volumes do not depend on it, but its forcing is still checked (D9, D21).
 
 The arithmetic is WSIMOD's ``+ - * /``, ``min``/``max`` in WSIMOD's order, and IHACRES's
 ``exp`` and ``**`` evaluated per instance by Python's own ``math.exp`` and ``float.__pow__``
-(:func:`~noodl.apps.wsimod.storage.exp_python`, :func:`~noodl.apps.wsimod.vqip.pow_python`), so
+(`noodl.apps.wsimod.storage.exp_python`, `noodl.apps.wsimod.vqip.pow_python`), so
 every value is bitwise WSIMOD's (``replay_bound = 0``). Every method takes the caller's
 ``active`` mask and writes state only where it holds (D3); data branches are
-:meth:`Ctx.decide` (D12).
+`Ctx.decide` (D12).
 
 The surfaces' sites (engine.py, Decision records) are their owner's with the attribute path
 ``surfaces.<name>``: ``node:N/surfaces.<name>/precipitation_evaporation/dry``,
 ``node:N/surfaces.<name>/ihacres/{infiltration,excess,evaporation_kink,outflow_kink,moisture,
-through_soil}``, and the tank sites of :class:`~noodl.apps.wsimod.tanks.Tank`. ``run`` adds
+through_soil}``, and the tank sites of `noodl.apps.wsimod.tanks.Tank`. ``run`` adds
 ``node:N/run/{percolation_reply,runoff,rejected,rejected_surface,rejected_subsurface}``.
 """
 
@@ -219,14 +219,14 @@ class Surface(DecayTank):
     """``Surface`` (``land.py:303-581``): a tank of ``capacity = area * depth`` whose ``run``
     walks ``inflows + processes + outflows``.
 
-    Parameters (``parameter_defaults``, WSIMOD's defaults) come from the spec; :meth:`bind`
+    Parameters (``parameter_defaults``, WSIMOD's defaults) come from the spec; `bind`
     replaces them with the day's (batched) values and derives the capacity again. ``parent``
-    is the :class:`Land`: its bound ``"precipitation"``, ``"et0"`` and ``"temperature"`` are the
+    is the `Land`: its bound ``"precipitation"``, ``"et0"`` and ``"temperature"`` are the
     surface's forcing (``get_data_input``, ``:451-460``), and ``"temperature"`` is what the
     end-of-day decay reads (``DecayTank``).
 
     A surface is a ``DecayTank`` whose ``decays`` default to ``{}``: with entries it owns a
-    :class:`~noodl.apps.wsimod.decay.Decay`, bound once per day from the Land's *air*
+    `noodl.apps.wsimod.decay.Decay`, bound once per day from the Land's *air*
     temperature (``DecayObj`` reads ``parent``'s ``data_input_dict``, ``core.py:462-468``; not
     the soil temperature, ``:1060-1079``). The decayed mass of the end of day ``d`` is
     ``total_decayed``; when ``nitrite`` is a pollutant, ``Surface.run`` of day ``d + 1`` turns it
@@ -309,25 +309,25 @@ class Surface(DecayTank):
             self.inflows.append(self.simple_deposition)
         self.processes: list = []
         self.outflows: list = []
-        # the network's date labels, which a failure in :meth:`run` names (:meth:`set_dates`)
+        # the network's date labels, which a failure in `run` names (`set_dates`)
         self.date_labels: tuple[str, ...] = ()
 
     def set_dates(self, dates: Sequence[datetime], labels: Sequence[str]) -> None:
-        """Learn the network's dates, so that a failure of :meth:`run` names its date. A growing
-        surface also builds its crop calendar here (:meth:`GrowingSurface.set_dates`, D7)."""
+        """Learn the network's dates, so that a failure of `run` names its date. A growing
+        surface also builds its crop calendar here (`GrowingSurface.set_dates`, D7)."""
         self.date_labels = tuple(labels)
 
     @classmethod
     def validate_spec(
         cls, surface: SurfaceSpec, network: WsimodNetwork, where: str, *, pollutants: bool
     ) -> list[str]:
-        """The refusals of a class beyond :func:`_validate_surface`'s common ones, from the
+        """The refusals of a class beyond `_validate_surface`'s common ones, from the
         spec alone; returns what a quantity-only run ignores (``[]`` for these surfaces)."""
         return []
 
     @classmethod
     def carried_fields_of(cls, *, nutrients: bool) -> tuple[str, ...]:
-        """The registers of :meth:`state_fields` that the Land carries (D5): ``carried_fields``
+        """The registers of `state_fields` that the Land carries (D5): ``carried_fields``
         here; a growing surface adds its pool with ``nutrients``."""
         return cls.carried_fields
 
@@ -366,7 +366,7 @@ class Surface(DecayTank):
         self._set_derived(_derive(type(self).surface_class, values))
 
     def bind_decay(self, ctx: Ctx, temperature: Tensor | None) -> None:
-        """Bind the surface's :class:`Decay` from the day's ``decays.*`` and the Land's air
+        """Bind the surface's `Decay` from the day's ``decays.*`` and the Land's air
         ``temperature`` (D15, R5). A surface whose ``decays`` lists no pollutant refuses a
         changed inert entry by name (X9); a quantity-only run has no pollutant to decay."""
         if self.p.K == 0:
@@ -401,7 +401,7 @@ class Surface(DecayTank):
         }
 
     def load_store(self, field: str, value: Tensor) -> None:
-        """Set the store ``field`` (a path of :meth:`stores`) from ``value``."""
+        """Set the store ``field`` (a path of `stores`) from ``value``."""
         setattr(self, field, value)
 
     def _with_temperature(self, vqip: Tensor, temperature: Tensor) -> Tensor:
@@ -461,13 +461,13 @@ class Surface(DecayTank):
             )
 
     def _failure(self, function: str, error: PythonMathError) -> ValueError:
-        """The error of :meth:`run` when ``function`` raises in Python's math on an active
+        """The error of `run` when ``function`` raises in Python's math on an active
         instance (I1): a parameter or a state outside the domain WSIMOD computes in, such as a
         negative eroding flow raised to ``1.3`` or an adsorption first guess that underflows to 0
         and is raised to ``nfr - 1``. WSIMOD raises at the same step on the same input, and
         Python's math has no per-instance error, so one instance stops the whole batch; the
         message names the surface, the function, the day and the cause (the
-        :class:`~noodl.apps.wsimod.vqip.PythonMathError`'s own cause). Any other error of a
+        `noodl.apps.wsimod.vqip.PythonMathError`'s own cause). Any other error of a
         surface function, noodl's own, propagates untouched."""
         day = self.ctx.day
         on = f"day {day}"
@@ -1135,7 +1135,7 @@ class Land(Node):
         """Refused by name: a residence time of 0 (``tanks.py:398`` divides), missing forcing
         (``precipitation``, ``et0`` and ``temperature`` on every date, spec Forcing checks),
         duplicate surface names or names with a ``"."`` (the store paths), and per surface
-        :func:`_validate_surface`. Returns what a quantity-only run ignores."""
+        `_validate_surface`. Returns what a quantity-only run ignores."""
         super().validate(spec, network, pollutants=pollutants)
         where = f"node {spec.name!r}"
         for name, default in cls.parameter_defaults.items():
@@ -1226,7 +1226,7 @@ def _validate_surface(
     - ``pollutant_load``: any value is accepted (``simple_deposition``); a quantity-only run
       ignores it, and the pollutants of a VQIP ``initial_storage``.
     - ``PerviousSurface`` and the growing classes (whose physical depth is ``rooting_depth``, D18),
-      then the class's own :meth:`Surface.validate_spec`: ``total_porosity`` above
+      then the class's own `Surface.validate_spec`: ``total_porosity`` above
       ``field_capacity`` and ``wilting_point`` (``:942``, ``:950`` divide by the difference), a
       positive simulated depth less either, a non-zero ``area`` (``get_cmd`` divides, ``:893``)
       and ``ihacres_p >= 0`` (``0 ** p`` with ``p < 0`` raises ``ZeroDivisionError`` on a

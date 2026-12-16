@@ -16,7 +16,7 @@ mass-flow units *before* ``splineDerivatives``/``interpolate`` ever see it:
 
     mMea_flow_nominal = VMea_flow_nominal * rho_default    (``Table_V_flow.mo:5``)
 
-This is a different order to :mod:`noodl.elements.powerlaw_regularized`'s volume form, which
+This is a different order to `noodl.elements.powerlaw_regularized`'s volume form, which
 multiplies ``rho_default`` in *after* evaluating the volumetric law -- correct there because
 that law is a plain algebraic function of ``dp``, so pre- and post-scaling agree trivially. Here
 the
@@ -80,7 +80,7 @@ def _spline_derivatives(x: Tensor, y: Tensor) -> Tensor:
     which interval ``i - 1``'s own update may have just overwritten (each interior knot is
     shared by two consecutive intervals) -- so it is transcribed as a Python loop over knots,
     exactly as MBL's own ``for i in 1:n - 1`` is, rather than vectorised. This runs once per
-    :class:`SplineFlowTable` construction, never inside :meth:`SplineFlowTable.flow`, over the
+    `SplineFlowTable` construction, never inside `SplineFlowTable.flow`, over the
     table's typically small number of knots.
     """
     n = x.shape[-1]

@@ -8,6 +8,9 @@ dist/
 .ruff_cache/
 .mypy_cache/
 .coverage
+.coverage.*
+.hypothesis/
+junit*.xml
 htmlcov/
 .venv/
 venv/
