@@ -156,9 +156,11 @@ class Model:
     water quality (`apps.sewer` builds with it). The step sequence is the same either way;
     only the sampling point differs.
 
-    `"iterate"` (the "onion") repeats that pass within the one step until the transport
-    states named in `iterate_tol` stop changing, at most `iterate_max` times. Successive
-    substitution with 0.5 relaxation, which takes a pass to start: pass 1 sees the state at
+    `"iterate"` (the "onion") repeats that pass within the one step until the states named in
+    `iterate_tol` stop changing, at most `iterate_max` times: both the change from the
+    previous pass's output and the fixed-point residual (this pass's output against the state
+    it was fed) must be within `iterate_tol`. Successive substitution with 0.5 relaxation,
+    which takes a pass to start: pass 1 sees the state at
     the start of the step, pass 2 sees pass 1's transport states UNRELAXED (there is no
     earlier pass to average them with), and pass 3 is the first to see a mean -- from there
     on, pass k sees the mean of passes k-2 and k-1. Every pass re-advances the transport
@@ -204,8 +206,8 @@ class Model:
     `iterate_memory` passes and requires `iterate_flow_tol` for each of them; it changes the
     sequence of fed states, never the fixed point or its adjoint (`_iterate`,
     `_AndersonHistory`). A conduction-only transport layer (`flow_kind=()`, a heat network)
-    named in `iterate_tol` is mixed and judged on its fixed-point residual like a Kirchhoff
-    layer's `phi`; advective transport layers stay relaxed.
+    named in `iterate_tol` is mixed like a Kirchhoff layer's `phi`; advective transport
+    layers stay relaxed.
 
     `iterate_acceleration="newton"` takes Newton steps, globalised by pseudo-transient
     continuation, on the states of the layers named in `iterate_tol`, for layers too strongly
@@ -1276,9 +1278,10 @@ class _ModelPasses:
     """`Model._iterate`'s side of `noodl._fixed_point_loop.PassProblem`.
 
     `z` is the fed state; a pass's output is `(new, diag)`. `judge` gives no verdict on
-    pass 1 (it has no predecessor) and from pass 2 on applies the change, Anderson-residual,
-    flow-tolerance and stall rules; `advance` relaxes (or Anderson-mixes) toward the pass's
-    output. `produced`, `change` and `inner_failed` are read by `_iterate` after the loop.
+    pass 1 (it has no predecessor) and from pass 2 on applies the change, fixed-point
+    residual, flow-tolerance and stall rules; `advance` relaxes (or Anderson-mixes) toward
+    the pass's output. `produced`, `change` and `inner_failed` are read by `_iterate` after
+    the loop.
     """
 
     def __init__(self, model: Model, state: State, drivers: Drivers, dt, pass_kwargs: dict,
@@ -1376,35 +1379,36 @@ class _ModelPasses:
         for name, tol in model.iterate_tol.items():
             if name in model.transport:
                 layer = model.transport[name]
-                d = (new[f"{name}.x"] - prev[f"{name}.x"]).abs()
+                key = f"{name}.x"
                 if newton:
-                    key = f"{name}.x"
                     d = (new[key] - z.get(key, prev[key])).abs()
-                if self.anderson is not None and name in self.anderson.mixed_transport:
-                    # A mixed state's fixed-point residual, as a Kirchhoff layer's below.
-                    key = f"{name}.x"
-                    d = torch.maximum(d, (new[key] - z.get(key, prev[key])).abs())
+                else:
+                    d = (new[key] - prev[key]).abs()
+                    if key in z:
+                        # Fixed-point residual (output against fed state) too: consecutive
+                        # outputs can agree while neither is a fixed point (e.g. an
+                        # oscillating relaxation, small `iterate_relaxation`, or stalled
+                        # Anderson mixing).
+                        d = torch.maximum(d, (new[key] - z[key]).abs())
                 d_s, _ = layer._to_stacked(d, layer.n_i, "x")
                 change[name] = d_s.amax(-1)
             else:
                 layer = model.kirchhoff[name]
-                d = (new[f"{name}.phi"] - prev[f"{name}.phi"]).abs()
+                key = f"{name}.phi"
                 if newton:
-                    key = f"{name}.phi"
                     d = (new[key] - z.get(key, prev[key])).abs()
+                else:
+                    d = (new[key] - prev[key]).abs()
+                    if key in z:
+                        # Fixed-point residual (output against fed state) too: consecutive
+                        # outputs can agree while neither is a fixed point (e.g. an
+                        # oscillating relaxation, small `iterate_relaxation`, or stalled
+                        # Anderson mixing).
+                        d = torch.maximum(d, (new[key] - z[key]).abs())
                 # Boundary entries too: a closure may write `phi_boundary`
                 # from the previous pass (the sewer's outfall heads).
                 nodes = torch.cat((layer.interior, layer.bound))
                 change[name] = d[..., nodes].amax(-1)
-                if self.anderson is not None:
-                    # Mixing can stall: two passes fed nearly the same mixed
-                    # state agree with each other while neither is a fixed
-                    # point. The fixed-point residual (this pass's output
-                    # against its own fed potential) must be within `tol` too.
-                    key = f"{name}.phi"
-                    res = (new[key] - z.get(key, prev[key])).abs()
-                    change[name] = torch.maximum(
-                        change[name], res[..., nodes].amax(-1))
                 if name in model.iterate_flow_tol:
                     # The flows' own fixed-point residual: a head solve whose
                     # warm start already meets its residual tolerance returns

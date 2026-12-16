@@ -204,7 +204,7 @@ model.check(state, drivers, names=names).raise_for_errors(strict=True)
 state = model.step(state, drivers, dt=60.0)
 print(rooms)
 print(sorted(th.temperature.named(state[th.temperature])))
-print(abs(float(names.boundary_flows("B", "airpath", state[air.flow]))) < 1e-9)
+print(abs(float(names.boundary_flows("B", "airpath", state[air.flow]))) < 1e-7)
 ```
 
 ```text

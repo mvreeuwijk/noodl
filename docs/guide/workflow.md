@@ -83,7 +83,7 @@ the closures first; a direct `model.kirchhoff["air"].solve(...)` on the raw driv
 head, so apply the model's closures before it.
 
 ```text
-{'A': 304.13, 'B': 300.93}
+{'A': 304.14, 'B': 300.95}
 ```
 
 Build the network completely before constructing layers or models over it. A layer keeps the
