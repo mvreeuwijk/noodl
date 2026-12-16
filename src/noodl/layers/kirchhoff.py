@@ -78,24 +78,6 @@ _LINEAR_SOLVERS = ("auto", "cg", "gmres", "direct", "sparse_direct")
 _DC = LawContext(mode="dc")
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def _autograd_slope(fn, z: torch.Tensor) -> torch.Tensor:
     """`d fn(z) / d z` of a withdrawal's or storage's value `fn` at its nodes' potentials `z`
     (each value reads its own node only), by autograd, per instance, without a graph."""
@@ -159,10 +141,6 @@ def _autograd_law_slope(i: int, el, dp, drivers, call, ctx=None,
         except RuntimeError as exc:
             raise _dp_dependence_error(el, i) from exc
     return torch.zeros_like(dp_slice.detach()) if grad is None else grad
-
-
-
-
 
 
 class KirchhoffLayer(
