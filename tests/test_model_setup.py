@@ -134,6 +134,8 @@ def test_coupling_options_values():
     ({"adjoint_rtol": 0.0}, ValueError, "adjoint_rtol must be positive"),
     ({"coupling": "iterate"}, ValueError, "coupling='iterate' requires iterate_tol"),
     ({"coupling": "iterate", "iterate_tol": {"nope": 1.0}}, KeyError, "'nope'"),
+    ({"coupling": "iterate", "iterate_tol": {"air": 0.0}}, ValueError,
+     "iterate_tol must be positive"),
     ({"coupling": "iterate", "iterate_tol": {"air": 1.0}, "iterate_max": 1}, ValueError,
      "iterate_max >= 2, got 1"),
     ({"iterate_tol": {"air": 1.0}, "iterate_flow_tol": {"nope": 1e-9}}, KeyError,
@@ -163,3 +165,15 @@ def test_check_acceleration_refusals():
     with pytest.raises(ValueError, match=r"iterate_flow_tol for the .* \['air'\]"):
         _options(coupling="iterate", iterate_tol={"air": 1.0}, kirchhoff=kirchhoff,
                  iterate_acceleration="anderson").check_acceleration(kirchhoff)
+    for acc in ("newton", "auto"):
+        # Newton / auto allow transport-only and Kirchhoff layers without iterate_flow_tol,
+        # and refuse phasor layers and non-iterate coupling.
+        _options(coupling="iterate", iterate_tol={"species": 1.0}, kirchhoff=kirchhoff,
+                 iterate_acceleration=acc).check_acceleration(kirchhoff)
+        _options(coupling="iterate", iterate_tol={"air": 1.0}, kirchhoff=kirchhoff,
+                 iterate_acceleration=acc).check_acceleration(kirchhoff)
+        with pytest.raises(ValueError, match="needs coupling='iterate', got coupling='pingpong'"):
+            _options(iterate_acceleration=acc).check_acceleration(kirchhoff)
+        with pytest.raises(ValueError, match=r"phasor layer\(s\) \['ac'\]"):
+            _options(coupling="iterate", iterate_tol={"ac": 1.0}, kirchhoff=kirchhoff,
+                     iterate_acceleration=acc).check_acceleration(kirchhoff)

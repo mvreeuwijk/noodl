@@ -60,11 +60,14 @@ What the building physics application does not model, and where it differs on pu
   that floor stalls, and `steady` raises an error naming the layer, the change reached and the
   tolerance asked for. Loosen `iterate_tol`, or tighten the airflow solve by passing Newton's
   `atol`/`rtol` as keyword arguments to `step` or `steady` (they reach the potential solve).
-- **Multiple steady states: `"iterate"` may not find the one you want.** On Li and Delsante's
-  opposing-wind single-zone case, which has three steady states, `coupling="iterate"` (a fixed
-  0.5 relaxation) cannot hold the wind-driven, upward-flow state: it moves away from it even when
-  started on it. Time stepping with the default `"pingpong"` coupling resolves all three states
-  correctly, so for a case like this, step to steady state instead of calling `.steady()`.
+- **Multiple steady states and strongly coupled zones: plain `"iterate"` may not converge.** On
+  Li and Delsante's opposing-wind single-zone case, which has three steady states, plain
+  `coupling="iterate"` (a fixed 0.5 relaxation) cannot hold the wind-driven, upward-flow state: it
+  moves away from it even when started on it. Similarly, buoyancy-driven zones joined by large
+  internal openings can have pass-Jacobian eigenvalues far below $-1$, so the relaxed passes
+  diverge or cycle. Pass `iterate_acceleration="newton"` (or `"auto"`, which relaxes first and
+  switches to Newton once the passes diverge) to converge `.steady()` on such cases, starting near
+  the desired root when several exist — or step to steady state with `"pingpong"` coupling first.
 - **A zone without airflow has no steady contaminant state.** At a `.prj` file's steady instant
   the ambient may sit at the zone temperature with no wind (the one-zone stack projects NIST ships
   do): no air moves, the zone keeps whatever enters it, and its steady mass fraction is undefined

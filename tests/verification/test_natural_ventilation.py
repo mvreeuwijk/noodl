@@ -54,7 +54,8 @@ def _positive_real_roots(coeffs) -> list[float]:
 
 
 def _single_zone(*, A: float, h: float, E: float, UA: float = 0.0, cp_low: float = 0.0,
-                 cp_high: float = 0.0, T_start: float = T_O, coupling: str = "iterate"):
+                 cp_high: float = 0.0, T_start: float = T_O, coupling: str = "iterate",
+                 iterate_acceleration=None):
     net = Network(dtype=F64)
     net.add_node("ambient", z_ref=0.0)
     add_zone(net, Zone("z", volume=100.0, T0=T_start))
@@ -70,6 +71,7 @@ def _single_zone(*, A: float, h: float, E: float, UA: float = 0.0, cp_low: float
         net, air_laws=[el], heads=heads, density="linear",
         density_kwargs={"rho_0": RHO_0, "T_0": T_O},
         coupling=coupling, iterate_tol={"thermal": 1e-9}, iterate_max=300,
+        iterate_acceleration=iterate_acceleration,
     )
     sources = torch.zeros(net.n, dtype=F64)
     sources[net.node_index("z")] = E
@@ -150,7 +152,7 @@ def test_assisting_wind_matches_the_cubic_root(record_property):
     record_property("measured_rel", float(abs(q / root - 1.0)))
 
 
-def _opposing_wind_case(coupling: str = "iterate"):
+def _opposing_wind_case(coupling: str = "iterate", iterate_acceleration=None):
     """Li and Delsante's beta = 0, alpha = 0.9, gamma = 1 three-root example, built HERE for
     both tests below so the two can never drift into describing different cases.
 
@@ -163,7 +165,8 @@ def _opposing_wind_case(coupling: str = "iterate"):
     cp_low, cp_high = -0.3, 0.5                      # top windward: opposes the upflow
     V = math.sqrt(1.5 / (0.5 * 0.8))                 # |dP_w| = 1.5 -> gamma = 1
     _, model, state, drivers = _single_zone(
-        A=A, h=h, E=E, cp_low=cp_low, cp_high=cp_high, coupling=coupling
+        A=A, h=h, E=E, cp_low=cp_low, cp_high=cp_high, coupling=coupling,
+        iterate_acceleration=iterate_acceleration,
     )
     drivers["V_met"] = torch.tensor(V, dtype=F64)
     return model, state, drivers, alpha, E
@@ -257,8 +260,7 @@ def test_opposing_wind_three_root_case_newton_reaches_each_stable_root(record_pr
     there), the cold start the stable downward one. Pseudo-transient continuation draws the
     steps to fixed points where the pass Jacobian has real part below 1, which both stable
     roots are and the unstable middle root is not."""
-    model, state, drivers, alpha, _ = _opposing_wind_case()
-    model.iterate_acceleration = "newton"
+    model, state, drivers, alpha, _ = _opposing_wind_case(iterate_acceleration="newton")
     starts = dict(state, **{"thermal.x": torch.tensor([[T_O], [T_O + 40.0]], dtype=F64)})
     diag: dict = {}
     ss = model.steady(starts, drivers, diagnostics=diag, **TIGHT)

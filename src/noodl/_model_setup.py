@@ -240,6 +240,9 @@ class CouplingOptions:
                     f"({sorted(transport)}) nor Kirchhoff layers "
                     f"({sorted(kirchhoff)}) of this model"
                 )
+            bad_tol = {k: v for k, v in tol.items() if not float(v) > 0.0}
+            if bad_tol:
+                raise ValueError(f"Model: iterate_tol must be positive, got {bad_tol}")
             # Refused HERE rather than left to fail at the first `step`: one pass has no
             # second pass to compare against, so it can never report convergence -- a budget
             # below two is a configuration that always raises, and a `iterate_max=0` would

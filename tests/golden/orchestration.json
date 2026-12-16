@@ -5716,7 +5716,7 @@
         {
           "adjoint": null,
           "adjoint_batched": false,
-          "contraction": 0.2798069487913732,
+          "contraction": 0.2966640816935842,
           "converged": {
             "data": true,
             "dtype": "torch.bool",
@@ -5758,7 +5758,7 @@
         {
           "adjoint": null,
           "adjoint_batched": false,
-          "contraction": 0.16040668685344403,
+          "contraction": 0.19117619442176026,
           "converged": {
             "data": true,
             "dtype": "torch.bool",
@@ -5800,7 +5800,7 @@
         {
           "adjoint": null,
           "adjoint_batched": false,
-          "contraction": 0.19244738297063005,
+          "contraction": 0.21407937609216254,
           "converged": {
             "data": true,
             "dtype": "torch.bool",
@@ -5842,7 +5842,7 @@
         {
           "adjoint": null,
           "adjoint_batched": false,
-          "contraction": 0.21960602891884104,
+          "contraction": 0.20837165653334344,
           "converged": {
             "data": true,
             "dtype": "torch.bool",

@@ -1313,14 +1313,15 @@ class _ModelPasses:
         )
         self.newton = (
             _NewtonCoupling(model, self._primal_run, model._unsolved,
-                            auto=model.iterate_acceleration == "auto")
+                            auto=model.iterate_acceleration == "auto",
+                            jac_run=self._jac_run)
             if model.iterate_acceleration in ("newton", "auto") else None
         )
         # Per judged pass, the largest change over the named layers in units of each
         # layer's tolerance (the measure `contraction` and the "auto" switch read), and
-        # the output with the smallest such change (where "auto" starts Newton from).
+        # the pass with the smallest finite such change (where "auto" starts Newton from).
         self.scaled_changes: list[float] = []
-        self.best: tuple[float, State] | None = None
+        self.best: tuple[float, State, State] | None = None
         self.batch: tuple[int, ...] = ()
 
     def _primal_run(self, z: State) -> tuple[State, dict]:
@@ -1328,6 +1329,19 @@ class _ModelPasses:
         `produced`, which belongs to the loop's passes."""
         new, diag, _ = self.model._pass(
             z, self.drivers, self.dt, self.pass_kwargs, step_from=self.state, t=self.t,
+            boundary_transfers=self.boundary_transfers, warm_start=self.warm_start,
+        )
+        return new, diag
+
+    def _jac_run(self, z: State) -> tuple[State, dict]:
+        """One differentiable pass for Newton's Jacobian: overrides a caller's
+        `differentiable=False` or `on_failure='return'` so the potential solves expose
+        their derivatives to `_NewtonCoupling._jacobian` and refuse an unconverged solve."""
+        kw = dict(self.pass_kwargs)
+        kw["differentiable"] = True
+        kw["on_failure"] = "raise"
+        new, diag, _ = self.model._pass(
+            z, self.drivers, self.dt, kw, step_from=self.state, t=self.t,
             boundary_transfers=self.boundary_transfers, warm_start=self.warm_start,
         )
         return new, diag
@@ -1418,13 +1432,18 @@ class _ModelPasses:
             stalled = ok & inner_failed
             ok = ok & ~inner_failed
         converged = ok
-        scaled = max(float((change[name] / tol).max()) for name, tol in model.iterate_tol.items())
+        scaled = max(
+            [float((change[name] / tol).max()) for name, tol in model.iterate_tol.items()]
+            + [float((change[f"{name}.q"] / tol).max())
+               for name, tol in model.iterate_flow_tol.items()]
+        )
         if inner_failed is not None and bool(inner_failed.any()):
             scaled = float("inf")
         self.scaled_changes.append(scaled)
         self.batch = tuple(converged.shape)
-        if self.newton is not None and (self.best is None or scaled < self.best[0]):
-            self.best = (scaled, new)
+        if (self.newton is not None and scaled != float("inf")
+                and (self.best is None or scaled < self.best[0])):
+            self.best = (scaled, new, z)
         # Every instance not converged was fed a state within the tolerances of the
         # previous pass's and its potential solve failed again: the next pass would repeat
         # it. The step is going to raise anyway, so it raises now rather than after
@@ -1448,14 +1467,18 @@ class _ModelPasses:
                     or (len(self.scaled_changes) > 5 and self.contraction >= 1.0)
                     or len(self.scaled_changes) + 1 >= model.iterate_max // 2):
                 # "auto": the relaxed passes diverge, stopped shrinking, or will not finish
-                # within half the budget: Newton from here on, from the best output so far.
+                # within half the budget: Newton from here on, from the best pass so far.
                 newton.active = True
                 newton.switched_at = len(self.scaled_changes) + 1
-                base = self.best[1] if self.best is not None else new
-                fed = newton.step(base, {k: base[k] for k in newton.keys}, self.batch)
+                if self.best is not None:
+                    _, base, best_z = self.best
+                else:
+                    base, best_z = (prev if prev is not None else new), z
+                fed = newton.step(base, {k: best_z.get(k, base[k]) for k in newton.keys},
+                                  self.batch)
             elif newton.active:
                 fed = newton.step(new, {k: z.get(k, new[k]) for k in newton.keys},
-                                  self.batch)
+                                  self.batch, converged=verdict.converged)
             else:
                 fed = None
             if fed is not None:
