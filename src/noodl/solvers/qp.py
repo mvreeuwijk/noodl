@@ -50,6 +50,7 @@ def solve_qp(g: Tensor, a: Tensor, c: Tensor, b: Tensor, tol: float,
     chol = torch.linalg.cholesky(g)
     g_inv = torch.cholesky_inverse(chol)
     x = -(g_inv @ a)
+    eps = max(1e-12, 100.0 * float(torch.finfo(g.dtype).eps))
     active: list[int] = []
     u: list[float] = []
     for _ in range(100 * (c.shape[0] + 1) * (g.shape[0] + 1)):
@@ -73,10 +74,10 @@ def solve_qp(g: Tensor, a: Tensor, c: Tensor, b: Tensor, tol: float,
             z_n = float(z @ n_p)
             t1, drop = math.inf, None
             for j, (u_j, r_j) in enumerate(zip(u, r, strict=True)):
-                if r_j > 1e-12 and u_j / r_j < t1:
+                if r_j > eps and u_j / r_j < t1:
                     t1, drop = u_j / r_j, j
             s_p = float(n_p @ x - b[p])
-            t2 = math.inf if z_n <= 1e-12 else -s_p / z_n
+            t2 = math.inf if z_n <= eps else -s_p / z_n
             t = min(t1, t2)
             if t == math.inf:
                 raise InfeasibleConstraints([p, *active])

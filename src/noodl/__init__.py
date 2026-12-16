@@ -1,4 +1,4 @@
-"""Network topology and conservative physics on graphs for building simulation (PyTorch)."""
+"""Differentiable network modelling of physical systems on graphs (PyTorch)."""
 
 from noodl.model import Model
 from noodl.storage import LinearStorage, NodeStorage

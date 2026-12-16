@@ -131,17 +131,18 @@ def _direct(A: Tensor, b: Tensor) -> SolveResult:
     backward-stable, forward-inaccurate answer marked CONVERGED, and Newton's own residual test will
     not catch it either.
     """
+    dtype = torch.result_type(A, b)
     batch = broadcast_shapes(A.shape[:-2], b.shape[:-1])
     m = A.shape[-1]
-    A_b = A.expand(*batch, m, m)
-    b_b = b.expand(*batch, m)
+    A_b = A.to(dtype=dtype).expand(*batch, m, m)
+    b_b = b.to(dtype=dtype).expand(*batch, m)
     LU, pivots, info = torch.linalg.lu_factor_ex(A_b)
     singular = info != 0  # (...,) per instance; info>0 = zero pivot
     x = torch.linalg.lu_solve(LU, pivots, b_b.unsqueeze(-1)).squeeze(-1)
     x = torch.where(singular.unsqueeze(-1), torch.zeros_like(x), x)
     r = torch.einsum("...ij,...j->...i", A_b, x) - b_b
     b_norm = torch.linalg.vector_norm(b_b, dim=-1)
-    residual = torch.linalg.vector_norm(r, dim=-1) / b_norm.clamp_min(torch.finfo(b.dtype).tiny)
+    residual = torch.linalg.vector_norm(r, dim=-1) / b_norm.clamp_min(torch.finfo(dtype).tiny)
     residual = torch.where(b_norm > 0, residual, torch.zeros_like(residual))
     finite = torch.isfinite(x).all(dim=-1)
     converged = finite & ~singular
@@ -401,6 +402,7 @@ def _sparse_direct(op, b: Tensor, where: str, triplet=None) -> SolveResult:
             f"under torch.no_grad(), or use method='auto', 'cg' or 'direct'."
         )
 
+    out_dtype = torch.result_type(values, b)
     m = int(b.shape[-1])
     nnz = int(row.shape[-1])
     batch = broadcast_shapes(values.shape[:-1], b.shape[:-1])
@@ -415,7 +417,7 @@ def _sparse_direct(op, b: Tensor, where: str, triplet=None) -> SolveResult:
     # SuperLU has single- and double-precision kernels only; anything narrower is factorised
     # in float64 and cast back, which is strictly better than refusing (and than silently
     # truncating the factorisation to a dtype SciPy would have rejected outright).
-    work_dtype = b.dtype if b.dtype in (torch.float32, torch.float64) else torch.float64
+    work_dtype = out_dtype if out_dtype in (torch.float32, torch.float64) else torch.float64
     row_np = row.detach().cpu().numpy()
     col_np = col.detach().cpu().numpy()
     values_np = values_flat.detach().cpu().to(work_dtype).numpy()
@@ -438,14 +440,15 @@ def _sparse_direct(op, b: Tensor, where: str, triplet=None) -> SolveResult:
             continue
         x_np[i] = lu.solve(b_np[i])
 
-    x = torch.from_numpy(x_np).to(device=b.device, dtype=b.dtype).reshape(*batch, m)
+    x = torch.from_numpy(x_np).to(device=b.device, dtype=out_dtype).reshape(*batch, m)
     singular = singular_flat.to(b.device).reshape(batch)
     # Residual through the operator's OWN action rather than a re-assembled matrix: same
     # definition as `_direct`'s (relative, zero for a zero right-hand side), one matvec
     # instead of an (..., m, m) einsum, and it cannot drift from the operator being solved.
-    r = op.matvec(x) - b.expand(*batch, m)
-    b_norm = torch.linalg.vector_norm(b.expand(*batch, m), dim=-1)
-    residual = torch.linalg.vector_norm(r, dim=-1) / b_norm.clamp_min(torch.finfo(b.dtype).tiny)
+    b_out = b.to(dtype=out_dtype).expand(*batch, m)
+    r = op.matvec(x).to(dtype=out_dtype) - b_out
+    b_norm = torch.linalg.vector_norm(b_out, dim=-1)
+    residual = torch.linalg.vector_norm(r, dim=-1) / b_norm.clamp_min(torch.finfo(out_dtype).tiny)
     residual = torch.where(b_norm > 0, residual, torch.zeros_like(residual))
     finite = torch.isfinite(x).all(dim=-1)
     converged = finite & ~singular

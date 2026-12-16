@@ -1156,3 +1156,29 @@ def test_gmres_explicit_preconditioner_is_still_forwarded_when_requested(monkeyp
     torch.testing.assert_close(
         result.x, torch.linalg.solve(_A_NS, _B_NS), rtol=1e-6, atol=1e-6
     )
+
+
+def test_direct_and_sparse_direct_promote_mixed_dtypes():
+    """Mixed operator/rhs dtypes promote via `torch.result_type` in `_direct` and
+    `_sparse_direct` rather than crashing or silently downcasting float64 to float32."""
+    from noodl.operators.dense import DenseOperator
+    from noodl.operators.graph import GraphLaplacianOperator
+
+    A64 = torch.tensor([[4.0, -1.0], [-1.0, 3.0]], dtype=torch.float64)
+    b32 = torch.tensor([1.0, 2.0], dtype=torch.float32)
+    res_direct = solve(DenseOperator(A64, symmetric=True), b32, method="direct")
+    assert res_direct.x.dtype == torch.float64
+    torch.testing.assert_close(
+        res_direct.x, torch.linalg.solve(A64, b32.to(torch.float64)), rtol=1e-12, atol=1e-14
+    )
+
+    # Sparse direct with float64 GraphLaplacianOperator and float32 rhs stays float64.
+    op64 = GraphLaplacianOperator(
+        torch.tensor([0, 1]), torch.tensor([1, 2]),
+        torch.tensor([2.0, 3.0], dtype=torch.float64), 2,
+        torch.tensor([0, 1, -1]), boundary_mask=torch.tensor([False, False, True]),
+    )
+    res_sparse = solve(op64, b32, method="sparse_direct")
+    assert res_sparse.x.dtype == torch.float64
+    ref = torch.linalg.solve(op64.assemble(), b32.to(torch.float64))
+    torch.testing.assert_close(res_sparse.x, ref, rtol=1e-12, atol=1e-14)

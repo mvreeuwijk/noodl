@@ -54,3 +54,22 @@ def test_an_infeasible_program_is_refused():
     with pytest.raises(InfeasibleConstraints):
         solve_qp(g, torch.zeros(1, dtype=F64), c,
                          torch.tensor([2.0, -1.0], dtype=F64), 1e-9)
+
+
+def test_solve_qp_handles_float32_feasible_and_infeasible():
+    f32 = torch.float32
+    g = torch.tensor([[3.0, -1.0], [-1.0, 12.0]], dtype=f32)
+    a = torch.tensor([-155.0, -60.0], dtype=f32)
+    c = torch.tensor([[1.0, 0.0], [-1.0, 1.0], [0.0, 1.0]], dtype=f32)
+    b = torch.tensor([90.0, 0.0, 60.0], dtype=f32)
+    x, active, u = solve_qp(g, a, c, b, 1e-4)
+    assert x.dtype == f32
+    assert x.tolist() == pytest.approx([90.0, 90.0], abs=1e-3)
+    assert sorted(active) == [0, 1]
+
+    # Linearly dependent infeasible constraints in float32 (non-trivial normal combination)
+    g2 = torch.tensor([[2.0, 0.3], [0.3, 1.7]], dtype=f32)
+    c2 = torch.tensor([[1.0, 2.0], [-1.0, -2.0]], dtype=f32)
+    b2 = torch.tensor([3.0, -2.0], dtype=f32)
+    with pytest.raises(InfeasibleConstraints):
+        solve_qp(g2, torch.zeros(2, dtype=f32), c2, b2, 1e-4)

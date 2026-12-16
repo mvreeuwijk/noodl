@@ -85,3 +85,32 @@ def test_implicit_step_is_storage_minus_alpha_base(storage):
     coo = torch.zeros(4).index_add(-1, row * 2 + col, values).reshape(2, 2)
     torch.testing.assert_close(coo, expected)
     assert op.symmetric is True  # inherited from the base; the wrapper adds no asymmetry
+
+
+def test_shifted_and_transpose_operators_forward_spd_diagnosis():
+    from noodl.solvers.implicit import TransposeOperator
+    from noodl.solvers.select import solve
+
+    # Unshifted: edge (1, 2) has zero slope -> interior nodes 0 and 1 are ungrounded.
+    base = _chain(torch.tensor([1.0, 0.0]))
+    shifted_ungrounded = ShiftedOperator(base, torch.tensor([0.0, 0.0]))
+    diag = shifted_ungrounded.spd_diagnosis()
+    assert len(diag) == 1 and diag[0]["reason"] == "ungrounded" and diag[0]["nodes"] == [0, 1]
+    assert TransposeOperator(shifted_ungrounded).spd_diagnosis() == diag
+    with pytest.raises(RuntimeError, match="ungrounded interior nodes"):
+        solve(shifted_ungrounded, torch.ones(2), method="cg")
+    with pytest.raises(RuntimeError, match="ungrounded interior nodes"):
+        solve(TransposeOperator(shifted_ungrounded), torch.ones(2), method="cg")
+
+    # Positive shift on node 0 grounds both nodes via edge (0, 1) -> empty diagnosis.
+    shifted_grounded = ShiftedOperator(base, torch.tensor([0.5, 0.0]))
+    assert bool(shifted_grounded.spd_certificate())
+    assert shifted_grounded.spd_diagnosis() == []
+    assert TransposeOperator(shifted_grounded).spd_diagnosis() == []
+
+    # Negative slope on base -> diagnosed through both ShiftedOperator and TransposeOperator.
+    neg_base = _chain(torch.tensor([-1.0, 1.0]))
+    shifted_neg = ShiftedOperator(neg_base, torch.tensor([0.0, 0.0]))
+    neg_diag = shifted_neg.spd_diagnosis()
+    assert len(neg_diag) == 1 and neg_diag[0]["reason"] == "negative_slope"
+    assert TransposeOperator(shifted_neg).spd_diagnosis() == neg_diag

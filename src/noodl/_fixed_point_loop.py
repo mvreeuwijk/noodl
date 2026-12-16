@@ -17,6 +17,7 @@ function on a state, with its own `PassProblem` (`_FixedPointPasses`).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Generic, Protocol, TypeVar
@@ -257,10 +258,14 @@ def fixed_point(
     watch = list(watch)
     if not watch:
         raise ValueError(f"{where}: watch must name at least one state key")
+    if not (math.isfinite(tol) and tol >= 0.0):
+        raise ValueError(f"{where}: tol must be finite and >= 0, got {tol!r}")
     if int(max_passes) < 1:
         raise ValueError(f"{where}: max_passes must be >= 1, got {max_passes!r}")
     if not 0.0 < relaxation <= 1.0:
         raise ValueError(f"{where}: relaxation must be in (0, 1], got {relaxation!r}")
+    if not (math.isfinite(adjoint_rtol) and adjoint_rtol > 0.0):
+        raise ValueError(f"{where}: adjoint_rtol must be finite and > 0, got {adjoint_rtol!r}")
     problem = _FixedPointPasses(pass_fn, watch, tol, relaxation, measure, where)
     outcome = run_passes(problem, dict(state), max_passes=int(max_passes))
     report: dict = {}

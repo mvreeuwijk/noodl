@@ -877,3 +877,64 @@ def test_steady_preserves_float32_dtype_and_matches_float64():
     assert isinstance(res_fold, SolveResult)
     assert res_fold.x.dtype == torch.float32
     torch.testing.assert_close(res_fold.x, got_fold, rtol=1e-6, atol=1e-5)
+
+
+def test_construction_rejects_nonpositive_and_nan_capacity_and_step_rejects_bad_dt():
+    net = flow_through_zone()
+    with pytest.raises(ValueError, match="strictly positive"):
+        TransportLayer(net, "co2", capacity=torch.tensor([0.0]), flow_kind="airpath",
+                       boundary=["ambient"])
+    with pytest.raises(ValueError, match="strictly positive"):
+        TransportLayer(net, "co2", capacity=torch.tensor([float("nan")]), flow_kind="airpath",
+                       boundary=["ambient"])
+
+    layer = TransportLayer(net, "co2", capacity=torch.tensor([10.0]), flow_kind="airpath",
+                           boundary=["ambient"])
+    x0 = torch.tensor([1.0], dtype=torch.float64)
+    q = torch.tensor([0.5, 0.5], dtype=torch.float64)
+    src = torch.zeros(net.n, dtype=torch.float64)
+    xb = torch.tensor([0.0], dtype=torch.float64)
+    for bad_dt in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="dt must be finite and positive"):
+            layer.step(x0, q, src, xb, bad_dt)
+        with pytest.raises(ValueError, match="dt must be finite and positive"):
+            layer.step_with_transfer(x0, q, src, xb, bad_dt)
+
+
+def test_steady_with_hold_honours_on_failure_return():
+    from noodl.operators.base import SolveResult
+
+    # Non-folded layer with hold + on_failure="return"
+    net = flow_through_zone()
+    layer = TransportLayer(net, "co2", capacity=torch.tensor([10.0], dtype=torch.float64),
+                           flow_kind="airpath", boundary=["ambient"])
+    hold = torch.tensor([2.5], dtype=torch.float64)
+    res = layer.steady(
+        torch.tensor([0.5, 0.5], dtype=torch.float64),
+        torch.zeros(net.n, dtype=torch.float64),
+        torch.tensor([1.0], dtype=torch.float64),
+        hold=hold, on_failure="return",
+    )
+    assert isinstance(res, SolveResult) and bool(res.converged.all())
+    torch.testing.assert_close(res.x, hold)
+
+    # Folded storage-free layer with hold + on_failure="return"
+    net_f = Network(dtype=torch.float64)
+    for name in ("ambient", "wall", "surf"):
+        net_f.add_node(name)
+    net_f.add_edge("ambient", "surf", kind="cond")
+    net_f.add_edge("surf", "wall", kind="cond")
+    fold = TransportLayer(
+        net_f, "T", capacity=torch.tensor([100.0, 0.0], dtype=torch.float64),
+        flow_kind=(), boundary=["ambient"], conduction_kind="cond",
+        conductance=torch.tensor([2.0, 3.0], dtype=torch.float64),
+        storage_free=["surf"],
+    )
+    hold_f = torch.tensor([300.0, 0.0], dtype=torch.float64)
+    src_f = torch.zeros(net_f.n, dtype=torch.float64)
+    xb_f = torch.tensor([290.0], dtype=torch.float64)
+    want = fold.steady(torch.zeros(0, dtype=torch.float64), src_f, xb_f, hold=hold_f)
+    res_f = fold.steady(torch.zeros(0, dtype=torch.float64), src_f, xb_f, hold=hold_f,
+                        on_failure="return")
+    assert isinstance(res_f, SolveResult) and bool(res_f.converged.all())
+    torch.testing.assert_close(res_f.x, want)

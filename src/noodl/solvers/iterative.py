@@ -47,6 +47,11 @@ def _result(
     )
 
 
+def _jacobi_inv(diag: Tensor) -> Tensor:
+    """`1 / diag`, falling back to `1` on any zero entry to avoid `inf`/`nan`."""
+    return 1.0 / torch.where(diag != 0, diag, torch.ones_like(diag))
+
+
 def pcg(
     op,
     b: Tensor,
@@ -82,7 +87,7 @@ def pcg(
 
     if preconditioner == "jacobi":
         diag = op.diagonal().expand(batch_shape + (m,))
-        m_inv = 1.0 / diag
+        m_inv = _jacobi_inv(diag)
     elif preconditioner is None:
         m_inv = torch.ones(batch_shape + (m,), dtype=dtype, device=device)
     else:
@@ -167,7 +172,7 @@ def _gmres_jacobi_preconditioner(op, batch_shape: torch.Size, m: int) -> Callabl
     Arnoldi step as an elementwise product (no dependence on `k`).
     """
     diag = op.diagonal().expand(*batch_shape, m)
-    m_inv_flat = (1.0 / diag).reshape(-1, m)
+    m_inv_flat = _jacobi_inv(diag).reshape(-1, m)
 
     def apply(v_flat: Tensor) -> Tensor:
         return m_inv_flat * v_flat
@@ -318,13 +323,10 @@ def gmres(
     can overshoot the true step (by up to `restart - 1`) but is guaranteed to never
     undershoot it, unlike the in-cycle estimate.
 
-    `"jacobi"` divides by `op.diagonal()` unguarded: a zero diagonal entry produces `inf`
-    then `nan` in that entry of `M^-1 r`, which fails safe through the true-residual gate
-    (an instance whose Arnoldi state has gone non-finite will not satisfy `beta <= tol` and
-    so is reported MAX_ITER, never a wrong CONVERGED) but silently -- there is no explicit
-    check or message, matching pcg's own pre-existing Jacobi. A caller with a zero (or
-    near-zero) diagonal entry should treat `"jacobi"` as unusable for that operator and use
-    `None`, `"ilu"` or a callable instead.
+    `"jacobi"` guards zero diagonal entries by falling back to unit scaling (`1.0`) on those
+    rows, avoiding silent `inf`/`nan` values in `M^-1 r` (matching `pcg`'s Jacobi). A caller
+    with zero diagonal entries can still expect better conditioning from `None`, `"ilu"` or a
+    custom callable.
     """
     if restart < 1:
         raise ValueError(f"gmres: restart must be >= 1, got {restart!r}")

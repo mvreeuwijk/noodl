@@ -12,6 +12,8 @@ which is what a later reader needs.
 """
 from __future__ import annotations
 
+import math
+
 import torch
 
 from noodl import layout
@@ -96,6 +98,12 @@ class AllocatedFlowLayer(TopologyGuard):
             raise ValueError(
                 f"AllocatedFlowLayer {name!r}: c_arc has trailing size "
                 f"{c_arc.shape[-1]}, expected {n_edges} (edge kind {kind!r})"
+            )
+        if not bool((c_arc >= 0).all()):
+            bad = (~(c_arc >= 0)).nonzero().tolist()
+            raise ValueError(
+                f"AllocatedFlowLayer {name!r}: c_arc must be >= 0 everywhere (and not NaN); "
+                f"entries {bad} are not"
             )
         if s_max.shape[-1] != net.n:
             raise ValueError(
@@ -483,6 +491,11 @@ class AllocatedFlowLayer(TopologyGuard):
         approximation of a different algorithm).
         """
         self._require_current_topology()
+        dt_f = float(dt)
+        if not (math.isfinite(dt_f) and dt_f > 0.0):
+            raise ValueError(
+                f"AllocatedFlowLayer {self.name!r}: dt must be finite and positive, got {dt!r}"
+            )
         key = f"{self.name}.requests"
         r = drivers.get(key)
         if r is None:

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from typing import ClassVar
 
 import torch
 
@@ -370,7 +371,7 @@ class Tabular(Shape):
 
     #: table names (``A`` area v. depth, ``R`` hydraulic radius v. depth, ``Y`` depth v.
     #: area, ``S`` section factor v. area, ``W`` width v. depth); None where SWMM has none
-    tabs: dict[str, str | None] = {}
+    tabs: ClassVar[dict[str, str | None]] = {}
 
     @classmethod
     def area(cls, p, t, y):

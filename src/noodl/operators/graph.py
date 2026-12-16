@@ -289,6 +289,15 @@ class GraphLaplacianOperator:
             self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask
         )
 
+    def _extra_grounded(self, shift: Tensor) -> Tensor:
+        idx = self.interior_of_node
+        interior = idx >= 0
+        positive = shift > 0
+        extra = torch.zeros(positive.shape[:-1] + idx.shape, dtype=torch.bool,
+                            device=positive.device)
+        extra[..., interior] = positive[..., idx[interior]]
+        return extra
+
     def spd_certificate_with_shift(self, shift: Tensor) -> Tensor:
         """SPD certificate of this Laplacian plus `diag(shift)`, for a NON-NEGATIVE `shift`
         of shape `(..., n_interior)`.
@@ -297,14 +306,18 @@ class GraphLaplacianOperator:
         rule the layer's own grounding check applies): a network with no boundary path held
         only by its withdrawals (a closed building of compressible volumes) is SPD.
         """
-        idx = self.interior_of_node
-        interior = idx >= 0
-        positive = shift > 0
-        extra = torch.zeros(positive.shape[:-1] + idx.shape, dtype=torch.bool,
-                            device=positive.device)
-        extra[..., interior] = positive[..., idx[interior]]
-        return _spd_certificate(self.src, self.tgt, self.slopes, idx, self.boundary_mask,
-                                extra_grounded=extra)
+        return _spd_certificate(
+            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask,
+            extra_grounded=self._extra_grounded(shift),
+        )
+
+    def spd_diagnosis_with_shift(self, shift: Tensor) -> list[dict]:
+        """Delegate to solvers.grounding.spd_diagnosis, crediting positive `shift` entries
+        with grounding their node to match `spd_certificate_with_shift`."""
+        return _spd_diagnosis(
+            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask,
+            extra_grounded=self._extra_grounded(shift),
+        )
 
     def spd_diagnosis(self) -> list[dict]:
         """Delegate to solvers.grounding.spd_diagnosis with the operator's parameters."""

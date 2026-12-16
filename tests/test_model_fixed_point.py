@@ -232,10 +232,18 @@ def test_bad_arguments_are_refused(model):
     z0 = {"z": torch.zeros(1, dtype=F64)}
     with pytest.raises(ValueError, match="watch must name"):
         model.fixed_point(lambda s: s, z0, watch=[], tol=1e-9)
+    with pytest.raises(ValueError, match="tol must be finite and >= 0"):
+        model.fixed_point(lambda s: s, z0, watch=["z"], tol=-1e-9)
+    with pytest.raises(ValueError, match="tol must be finite and >= 0"):
+        model.fixed_point(lambda s: s, z0, watch=["z"], tol=float("nan"))
     with pytest.raises(ValueError, match="max_passes must be >= 1"):
         model.fixed_point(lambda s: s, z0, watch=["z"], tol=1e-9, max_passes=0)
     with pytest.raises(ValueError, match=r"relaxation must be in \(0, 1\]"):
         model.fixed_point(lambda s: s, z0, watch=["z"], tol=1e-9, relaxation=1.5)
+    with pytest.raises(ValueError, match="adjoint_rtol must be finite and > 0"):
+        model.fixed_point(lambda s: s, z0, watch=["z"], tol=1e-9, adjoint_rtol=0.0)
+    with pytest.raises(ValueError, match="adjoint_rtol must be finite and > 0"):
+        model.fixed_point(lambda s: s, z0, watch=["z"], tol=1e-9, adjoint_rtol=float("nan"))
 
 
 # ----------------------------------------------------------------- street_steady

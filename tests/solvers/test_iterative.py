@@ -848,3 +848,21 @@ def test_gmres_early_exit_gradcheck():
 
     A_leaf = A.clone().requires_grad_(True)
     assert torch.autograd.gradcheck(f, (A_leaf,), eps=1e-6, atol=1e-5)
+
+
+def test_jacobi_preconditioner_guards_zero_diagonal_without_nan():
+    """Zero diagonal entries fall back to unit scaling in Jacobi rather than `1/0 -> inf/nan`."""
+    A_perm = torch.tensor([[0.0, 2.0], [3.0, 0.0]], dtype=torch.float64)
+    b = torch.tensor([4.0, 9.0], dtype=torch.float64)
+    res_g = gmres(DenseOperator(A_perm, symmetric=False), b, preconditioner="jacobi", rtol=1e-12)
+    assert bool(res_g.converged)
+    assert torch.isfinite(res_g.x).all()
+    torch.testing.assert_close(res_g.x, torch.tensor([3.0, 2.0], dtype=torch.float64),
+                               rtol=1e-10, atol=1e-12)
+
+    A_zero = torch.tensor([[0.0, 0.0], [0.0, 2.0]], dtype=torch.float64)
+    res_p = pcg(DenseOperator(A_zero, symmetric=True), torch.tensor([1.0, 2.0],
+                dtype=torch.float64), preconditioner="jacobi")
+    assert not bool(res_p.converged)
+    assert torch.isfinite(res_p.x).all()
+    assert torch.isfinite(res_p.residual).all()

@@ -2397,21 +2397,21 @@ class KirchhoffLayer(
                 f"unknown(s){', each a (Re, Im) pair: the real view' if u.w == 2 else ''}); "
                 f"got {got}")
 
-    def power_residual(self, phi, q, drivers, sources=None):
+    def power_residual(self, phi, q, drivers, sources=None, storage_flow=None):
         """Tellegen's power identity, zero at a converged solution.
 
         (dp*conj(q)).sum() - (head*conj(q)).sum() - (phi_bound * conj(A_bound @ q)).sum()
-        - (phi_interior * conj(sources_interior)).sum()
+        - (phi_interior * conj(sources_interior - withdrawals - storage)).sum()
 
         The conjugates change nothing on a real layer; on a phasor layer the identity is the
         complex power balance (real and imaginary parts both zero).
 
-        Derivation: dp = A^T phi + head, so dp^T q = phi^T (A q) + head^T q. Splitting
-        phi^T (A q) into interior and boundary parts and using A_I q = sources_I at a
-        converged solution (`residual` is exactly this equation) gives
-        dp^T q - head^T q - phi_bound.(A_bound q) - phi_interior.sources_I == 0.
-        `sources=None` (the default) means zero interior sources, matching `residual` and
-        `linear_init`.
+        Derivation: dp = A^T phi + head, so dp^T conj(q) = phi^T conj(A q) + head^T conj(q).
+        Splitting phi^T conj(A q) into interior and boundary parts and using
+        `A_I q - sources_I + withdrawals + storage = 0` at a converged solution (`balance` is
+        exactly this equation) gives the identity above. `sources=None` (the default) means
+        zero interior sources, matching `balance`, `residual` and `linear_init`; `storage_flow`
+        matches `balance` (`None` leaves storage out, a steady state).
         """
         drivers = drivers or {}
         d = self.dp(phi, drivers)
@@ -2420,9 +2420,14 @@ class KirchhoffLayer(
         phi_b = phi[..., self.bound]
         phi_i = phi[..., self.interior]
         s_I = self._source_interior(sources, phi_i)
+        w = self._node_withdrawal(phi, drivers, call=self._module_call())
+        if storage_flow is not None and self._storage:
+            w = self._add(w, self._scatter_storage(
+                lambda j, st: storage_flow[..., slice(*self._storage_slices[j])]))
+        net_s = s_I if w is None else s_I - w
         return (
             (d * q.conj()).sum(-1)
             - (head_only * q.conj()).sum(-1)
             - (phi_b * boundary_flow.conj()).sum(-1)
-            - (phi_i * s_I.conj()).sum(-1)
+            - (phi_i * net_s.conj()).sum(-1)
         )

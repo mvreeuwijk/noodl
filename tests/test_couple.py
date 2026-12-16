@@ -993,3 +993,57 @@ def test_the_ambient_density_of_a_conversion_is_evaluated_at_the_step_clock(k):
     stale = building.step(b_state, {**b_drivers, "species.x_boundary": torch.tensor(
         [3.0 / 1.2], dtype=F64)}, dt, t=t)
     assert not torch.allclose(stale["species.x"], expected["species.x"], rtol=1e-6)
+
+
+def test_value_link_layer_properties_preserve_dotted_layer_names():
+    link = ValueLink("A", "air.zone.x", 0, "B", "room.co2.x_boundary", 0)
+    assert link.from_layer == "air.zone"
+    assert link.to_layer == "room.co2"
+
+
+def test_coupled_model_domain_validation():
+    from noodl.couple import DriverAlias
+
+    a = _compartment("a", scheme="backward_euler")
+    b = _compartment("b", scheme="backward_euler", circulation=True)
+    link = ValueLink("A", "a.x", 0, "B", "b.x_boundary", 0, two_way=True)
+    models = {"A": a, "B": b}
+
+    for bad_relax in (0.0, -0.5, 1.5, float("nan")):
+        with pytest.raises(ValueError, match="relaxation"):
+            union(models, [link], relaxation=bad_relax)
+    for bad_rtol in (-1e-6, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="iterate_rtol"):
+            union(models, [link], iterate_rtol=bad_rtol)
+    for bad_atol in (-1e-6, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="iterate_atol"):
+            union(models, [link], iterate_atol=bad_atol)
+    for bad_adj in (0.0, -1e-6, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="adjoint_rtol"):
+            union(models, [link], adjoint_rtol=bad_adj)
+
+    # Out-of-bounds / negative ValueLink indices
+    with pytest.raises(ValueError, match="from_index"):
+        union(models, [ValueLink("A", "a.x", -1, "B", "b.x_boundary", 0)])
+    with pytest.raises(ValueError, match="from_index"):
+        union(models, [ValueLink("A", "a.x", 1, "B", "b.x_boundary", 0)])
+    with pytest.raises(ValueError, match="to_index"):
+        union(models, [ValueLink("A", "a.x", 0, "B", "b.x_boundary", -1)])
+    with pytest.raises(ValueError, match="to_index"):
+        union(models, [ValueLink("A", "a.x", 0, "B", "b.x_boundary", 1)])
+
+    # Unknown DriverAlias model tags
+    with pytest.raises(KeyError, match="unknown model 'NOPE'"):
+        union(models, [DriverAlias(("NOPE", "k"), (("B", "k", None),))])
+    with pytest.raises(KeyError, match="unknown model 'NOPE'"):
+        union(models, [DriverAlias(("A", "k"), (("NOPE", "k", None),))])
+
+    # union() refuses non-ValueLink / non-DriverAlias items in shared
+    with pytest.raises(TypeError, match="ValueLink or DriverAlias"):
+        union(models, ["not-a-link"])
+
+    # CoupledModel.step refuses dt <= 0 or non-finite
+    coupled, state, drivers = union(models, [link])
+    for bad_dt in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="dt must be finite and positive"):
+            coupled.step(state, drivers, dt=bad_dt)

@@ -184,3 +184,20 @@ def test_the_product_has_the_umask_mode_not_mkstemps_0600(tmp_path):
     finally:
         os.umask(old)
     assert stat.S_IMODE(dest.stat().st_mode) == 0o640
+
+
+def test_missing_scipy_raises_informative_import_error(tmp_path, monkeypatch):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "scipy.io" or name.startswith("scipy"):
+            raise ImportError("no scipy")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    with pytest.raises(ImportError, match=r"pip install 'noodl-physics\[street_aq\]'"):
+        write_network_concentration(
+            tmp_path / "out.nc", **_kwargs(torch.zeros(2, 3, dtype=DT), tmp_path)
+        )

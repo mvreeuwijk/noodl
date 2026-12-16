@@ -646,6 +646,16 @@ class TransportLayer(TopologyGuard):
             raise ValueError(
                 f"TransportLayer '{name}': capacity must not be negative; negative at {names}"
             )
+        free = self.storage_free_mask.to(capacity.device)
+        invalid = (~(capacity > 0) & ~free) | torch.isnan(capacity)
+        if bool(invalid.any()):
+            flat = invalid.reshape(-1, self.n_i).any(0)
+            names = [net.nodes[int(self.interior_idx[i])]
+                     for i in flat.nonzero().flatten().tolist()]
+            raise ValueError(
+                f"TransportLayer '{name}': capacity must be strictly positive on every "
+                f"non-storage-free active interior node (and not NaN); invalid at {names}"
+            )
         self.capacity = self._effective(capacity)
         self.carrier = torch.as_tensor(carrier, dtype=net.dtype, device=net.device)
 
@@ -1177,7 +1187,9 @@ class TransportLayer(TopologyGuard):
             return _recovered_only(self._stacked_of(x).to(out_dtype))
         return self._from_stacked(self._stacked_of(x).to(out_dtype), self.n_i, reduced)
 
-    def _held_steady(self, sources, x_boundary, hold, conductance) -> torch.Tensor:
+    def _held_steady(
+        self, sources, x_boundary, hold, conductance, *, on_failure: str = "raise"
+    ) -> torch.Tensor | SolveResult:
         """`steady(..., hold=...)`: the stored nodes held at `hold`, the folded nodes
         recovered from them, the boundary values and the sources."""
         if bool((self.storage_free_mask & ~self.folded_mask).any()):
@@ -1186,13 +1198,19 @@ class TransportLayer(TopologyGuard):
                 f"(hold=) is not implemented for storage-free nodes with throughflow"
             )
         if getattr(self, "_fold_plan", None) is None:
+            if on_failure == "return":
+                x_s, _ = self._to_stacked(hold, self.n_i, "hold")
+                return _recovered_only(x_s)
             return hold
         x_n, reduced = self._node_major_f64(hold, self.n_i, "hold")
         folded = self._fold_conductance(*self._folded_conductance_arg(conductance))
         _, ys = self._fold_sources(folded, self._interior_sources(sources)[0])
         xb_n, _ = self._node_major_f64(x_boundary, self.n_b, "x_boundary")
         x = self._recover(folded, ys, x_n.index_select(-2, self._fold_plan.kept), xb_n, x_n)
-        return self._from_stacked(self._stacked_of(x).to(hold.dtype), self.n_i, reduced)
+        x_s = self._stacked_of(x).to(hold.dtype)
+        if on_failure == "return":
+            return _recovered_only(x_s)
+        return self._from_stacked(x_s, self.n_i, reduced)
 
     def _effective(self, cap: torch.Tensor) -> torch.Tensor:
         """`cap` with 1 at the storage-free nodes: their rows are balances of amount rates,
@@ -1386,7 +1404,7 @@ class TransportLayer(TopologyGuard):
                 f"(shape {tuple(cap.shape)}), expected {self.n_i} active interior nodes"
             )
         free = self.storage_free_mask.to(cap.device)
-        nonpositive = (cap < 0) | ((cap <= 0) & ~free)
+        nonpositive = ~(cap >= 0) | (~(cap > 0) & ~free)
         if bool(nonpositive.any()):
             flat = nonpositive.reshape(-1, nonpositive.shape[-1]).any(0)
             names = [
@@ -1877,6 +1895,11 @@ class TransportLayer(TopologyGuard):
         `_step_folded`) the second entry is instead the state's time integral over the
         step, stacked, in float64, when `want_transfer`.
         """
+        dt_f = float(dt)
+        if not (math.isfinite(dt_f) and dt_f > 0.0):
+            raise ValueError(
+                f"TransportLayer '{self.name}': dt must be finite and positive, got {dt!r}"
+            )
         if on_failure not in ("raise", "return"):
             raise ValueError(
                 f"TransportLayer '{self.name}': unknown on_failure {on_failure!r}; "
@@ -2085,7 +2108,9 @@ class TransportLayer(TopologyGuard):
                 f"expected 'raise' or 'return'"
             )
         if hold is not None:
-            return self._held_steady(sources, x_boundary, hold, conductance)
+            return self._held_steady(
+                sources, x_boundary, hold, conductance, on_failure=on_failure
+            )
         if getattr(self, "_fold_plan", None) is not None:  # absent from an older pickle
             return self._steady_folded(
                 q, sources, x_boundary, on_failure=on_failure, capacity=capacity,

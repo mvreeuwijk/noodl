@@ -231,3 +231,72 @@ def test_a_temperature_that_looks_like_celsius_is_a_warning():
     (issue,) = [i for i in report.issues if i.code == "value-range"]
     assert issue.key == "thermal.x_boundary" and "kelvin" in issue.message
     assert not [i for i in model.check(state, drivers).issues if i.code == "value-range"]
+
+
+def test_closure_carrying_sources_in_state_keys_validates_both_state_and_driver():
+    """C5: `check_setup` still validates `"thermal.sources"` as a driver and accepts it in
+    `state` when a closure carries it in `state_keys`, while requiring it in `state`."""
+    net, base, state, drivers = _setup()
+
+    class CarriesSources:
+        state_keys = ("thermal.sources",)
+        integrates = False
+
+        def __call__(self, st, drv):
+            return {"thermal.sources": drv.get("thermal.sources", torch.zeros(net.n, dtype=F64))}
+
+    model = Model(net, base.layers, closures=[*base.closures, CarriesSources()])
+    # Missing from state -> missing-state error
+    missing = model.check(state, drivers)
+    assert ("missing-state", "thermal.sources") in _codes(missing)
+
+    # Present in both state and drivers -> clean (no wrong-dictionary)
+    state_with_src = {**state, "thermal.sources": torch.zeros(net.n, dtype=F64)}
+    clean = model.check(state_with_src, drivers)
+    assert clean.ok, str(clean)
+
+    # Bad driver shape on thermal.sources is STILL caught (driver Field was not clobbered)
+    bad_drv = {**drivers, "thermal.sources": torch.zeros(net.n - 1, dtype=F64)}
+    assert ("shape", "thermal.sources") in _codes(model.check(state_with_src, bad_drv))
+
+
+def test_caller_supplied_capacity_driver_requires_state_capacity():
+    _, model, state, drivers = _setup()
+    cap = model.transport["thermal"].capacity.clone()
+    drv_with_cap = {**drivers, "thermal.capacity": cap}
+    report = model.check(state, drv_with_cap)
+    assert ("missing-state", "thermal.capacity") in _codes(report)
+    assert model.check({**state, "thermal.capacity": cap}, drv_with_cap).ok
+
+
+def test_conduction_only_layer_q_driver_gives_clear_message():
+    from noodl.layers.transport import TransportLayer
+    from noodl.topology import Network
+
+    net = Network(dtype=F64)
+    net.add_node("ambient")
+    net.add_node("wall")
+    net.add_edge("ambient", "wall", kind="cond")
+    heat = TransportLayer(
+        net, "heat", capacity=torch.tensor([10.0], dtype=F64), flow_kind=(),
+        boundary=["ambient"], conduction_kind="cond",
+        conductance=torch.tensor([1.0], dtype=F64),
+    )
+    model = Model(net, {"heat": heat})
+    report = model.check(
+        {"heat.x": torch.tensor([290.0], dtype=F64)},
+        {"heat.x_boundary": torch.tensor([280.0], dtype=F64),
+         "heat.q": torch.zeros(1, dtype=F64)},
+    )
+    (issue,) = [i for i in report.errors if i.key == "heat.q"]
+    assert "conduction-only" in issue.message
+    assert "None" not in issue.message
+
+
+def test_direct_check_setup_catches_attributes_changed():
+    from noodl.validation import check_setup
+
+    net, model, state, drivers = _setup()
+    net.graph.nodes["A"]["volume"] = 999.0
+    report = check_setup(model, state, drivers)
+    assert any(i.code == "attributes-changed" for i in report.errors)

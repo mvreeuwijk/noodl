@@ -12,7 +12,7 @@ from __future__ import annotations
 import numbers
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import torch
 
@@ -220,7 +220,7 @@ class _DensityClosure:
     # Declared driver keys (`noodl.validation`): read optionally, and written.
     inputs = ("P_ref",)
     outputs = ("rho", "rho_amb")
-    output_units = {"rho": "kg/m3", "rho_amb": "kg/m3"}
+    output_units: ClassVar[dict[str, str]] = {"rho": "kg/m3", "rho_amb": "kg/m3"}
 
     def __init__(self, thermal: TransportLayer, *, ambient_index: int) -> None:
         self.thermal = thermal
