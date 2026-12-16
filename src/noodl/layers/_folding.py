@@ -43,6 +43,7 @@ from typing import NamedTuple
 import torch
 
 from noodl._broadcast import broadcast_shapes
+from noodl._unionfind import UnionFind
 from noodl.operators.stencil import laplacian_coo_indices, laplacian_coo_values
 
 Tensor = torch.Tensor
@@ -112,23 +113,14 @@ def plan_folding(
     boundary = set(boundary_idx.tolist())
     s_list, t_list = src.tolist(), tgt.tolist()
 
-    parent = {v: v for v in folded_nodes}
-
-    def find(v):
-        while parent[v] != v:
-            parent[v] = parent[parent[v]]
-            v = parent[v]
-        return v
-
+    uf = UnionFind(folded_nodes)
     for s, t in zip(s_list, t_list, strict=True):
         if s in is_folded and t in is_folded:
-            a, b = find(s), find(t)
-            if a != b:
-                parent[max(a, b)] = min(a, b)
+            uf.union(s, t)
 
     members: dict[int, list[int]] = {}
     for v in folded_nodes:                       # interior order within each group
-        members.setdefault(find(v), []).append(v)
+        members.setdefault(uf.find(v), []).append(v)
     edges_of: dict[int, list[int]] = {root: [] for root in members}
     neighbours_of: dict[int, list[int]] = {root: [] for root in members}
     kept_edges, touching = [], []
@@ -137,7 +129,7 @@ def plan_folding(
             kept_edges.append(e)
             continue
         touching.append(e)
-        root = find(s if s in is_folded else t)
+        root = uf.find(s if s in is_folded else t)
         edges_of[root].append(e)
         for end in (s, t):
             if end not in is_folded and end not in neighbours_of[root]:

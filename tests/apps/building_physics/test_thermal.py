@@ -357,3 +357,40 @@ def test_a_wall_thermal_layer_declares_its_conductance_unit():
     assert model.refs.fields()["thermal.conductance"].unit == "W/K"
     undeclared = {i.key for i in model.check().issues if i.code == "unit-undeclared"}
     assert "thermal.conductance" not in undeclared
+
+
+def test_build_model_sets_driver_template():
+    from noodl.apps.building_physics.thermal import initial_drivers
+    from noodl.refs import initial_drivers as refs_initial_drivers
+
+    model = _single_zone()[1]
+    expected = initial_drivers(model)
+    assert set(model.driver_template) == set(expected)
+    copied = refs_initial_drivers(model)
+    for k in expected:
+        assert torch.equal(copied[k], expected[k])
+        assert copied[k] is not model.driver_template[k]
+
+
+def test_check_head_order_uses_closure_spec():
+    from noodl.apps.building_physics.thermal import check_head_order
+    from noodl.heads import EdgeHeads
+
+    model = _single_zone()[1]
+    head = next(c for c in model.closures if isinstance(c, EdgeHeads))
+
+    class NoOutputs:
+        outputs = None
+
+        def __call__(self, state, drivers):
+            return {}
+
+    class BadOutputs:
+        outputs = "rho"
+
+        def __call__(self, state, drivers):
+            return {}
+
+    check_head_order([head, NoOutputs()])
+    with pytest.raises(TypeError, match="outputs"):
+        check_head_order([head, BadOutputs()])

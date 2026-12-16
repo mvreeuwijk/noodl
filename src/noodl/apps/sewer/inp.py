@@ -625,12 +625,14 @@ def read_swmm_inp(
                           ("outlet", regulators["OUTLETS"]), ("pump", pumps)):
         link_kinds.update({d.name: kind for d in devices})
     series_rows = _tseries(sections, path)
+    read_series = _series_reader(sections, start, path, series_rows=series_rows)
     outfalls = [_with_stage_series(o, series_rows, start, lf, path) for o in outfalls]
 
     def control_series(name):
-        if name not in series_rows:
-            raise ValueError(f"time series {name!r} is not in [TIMESERIES]")
-        return _read_series(name, series_rows[name], start, path)
+        try:
+            return read_series(name)
+        except KeyError:
+            raise ValueError(f"time series {name!r} is not in [TIMESERIES]") from None
 
     controls = read_controls(
         sections.get("CONTROLS", []), links=link_kinds, nodes=set(invert), curves=all_curves,
@@ -666,7 +668,7 @@ def read_swmm_inp(
 
     inflow, loads, schedule, full_schedule = _lateral_inflows(
         sections, {m.name for m in manholes}, pollutants, cdwf, start, qf, path,
-        frozenset(o.name for o in outfalls))
+        frozenset(o.name for o in outfalls), read_series=read_series)
 
     manholes = [
         dataclasses.replace(m, inflow=inflow[m.name])
@@ -675,10 +677,11 @@ def read_swmm_inp(
     if hydro:
         schedule, dynamic_wave = _hydrology(
             sections, path, start, manholes, outfalls, flow_units in _US_UNITS, pollutants,
-            full_schedule, dynamic_wave, dynamic)
+            full_schedule, dynamic_wave, dynamic, read_series=read_series)
     climate = None
     if dynamic and not hydro:
-        climate = _climate(sections, path, start, flow_units in _US_UNITS, manholes, pipes)
+        climate = _climate(sections, path, start, flow_units in _US_UNITS, manholes, pipes,
+                           read_series=read_series)
     network = SewerNetwork(
         manholes=tuple(manholes), pipes=tuple(pipes), outfalls=tuple(outfalls),
         routing=routing, geometry=geometry, dynamic_wave=dynamic_wave,
@@ -691,7 +694,7 @@ def read_swmm_inp(
 
 
 def _hydrology(sections, path, start, manholes, outfalls, us: bool, pollutants: dict,
-               schedule, dynamic_wave: DynamicWaveOptions, dynamic: bool):
+               schedule, dynamic_wave: DynamicWaveOptions, dynamic: bool, *, read_series):
     """`(inflows, dynamic_wave)`: the file's hydrology (`inp_hydrology.read_hydrology`) combined
     with the inflow `schedule` into `RunoffInflows`, and under DYNWAVE the routing step lowered
     to the effective WET_STEP (SWMM lowers it after `gage_validate` has lowered WET_STEP to the
@@ -699,16 +702,6 @@ def _hydrology(sections, path, start, manholes, outfalls, us: bool, pollutants: 
     options = {line.fields[0].upper(): (line, line.fields[1].upper() if len(line.fields) > 1
                                         else "")
                for line in sections.get("OPTIONS", [])}
-    rows = _tseries(sections, path)
-    cache: dict[str, TimeSeries] = {}
-
-    def read_series(name: str) -> TimeSeries:
-        if name not in rows:
-            raise KeyError(name)
-        if name not in cache:
-            cache[name] = _read_series(name, rows[name], start, path)
-        return cache[name]
-
     rain = any(len(line.fields) > 2 and _is_nonzero(line.fields[2])
                for line in sections.get("POLLUTANTS", []))
     junctions = {m.name for m in manholes}
@@ -728,7 +721,7 @@ def _hydrology(sections, path, start, manholes, outfalls, us: bool, pollutants: 
     return inflows, dynamic_wave
 
 
-def _climate(sections, path, start, us: bool, manholes, pipes):
+def _climate(sections, path, start, us: bool, manholes, pipes, *, read_series):
     """The `runoff.Hydrology` (no gages or subcatchments) that holds the evaporation and
     adjustments of a DYNWAVE file with no `[SUBCATCHMENTS]`, or ``None`` when nothing reads
     them: only a conduit that seeps or is open, and a storage unit with an evaporation factor
@@ -741,13 +734,6 @@ def _climate(sections, path, start, us: bool, manholes, pipes):
     options = {line.fields[0].upper(): (line, line.fields[1].upper() if len(line.fields) > 1
                                         else "")
                for line in sections.get("OPTIONS", [])}
-    rows = _tseries(sections, path)
-
-    def read_series(name: str) -> TimeSeries:
-        if name not in rows:
-            raise KeyError(name)
-        return _read_series(name, rows[name], start, path)
-
     climate = read_climate(sections, path, options, start, us=us, read_series=read_series,
                            evaporation=needed)
     return climate if needed else None
@@ -1361,8 +1347,24 @@ def _read_series(name, rows, start, path) -> TimeSeries:
         raise ValueError(f"{path}: line {rows[0][0]}: {err}") from None
 
 
+def _series_reader(sections, start, path, *, series_rows=None):
+    """A cached `name -> TimeSeries` reader over `[TIMESERIES]` (raises `KeyError` when
+    absent)."""
+    rows = _tseries(sections, path) if series_rows is None else series_rows
+    cache: dict[str, TimeSeries] = {}
+
+    def read_series(name: str) -> TimeSeries:
+        if name not in rows:
+            raise KeyError(name)
+        if name not in cache:
+            cache[name] = _read_series(name, rows[name], start, path)
+        return cache[name]
+
+    return read_series
+
+
 def _lateral_inflows(sections, junctions: set, pollutants: dict, cdwf: list, start, qf: float,
-                     path, outfalls: frozenset = frozenset()):
+                     path, outfalls: frozenset = frozenset(), *, read_series=None):
     """`(inflow, loads, schedule, full)` from `[INFLOWS]`, `[DWF]`, `[PATTERNS]` and
     `[TIMESERIES]`: `inflow` the m3/s of each junction at the start of the run, `loads` the
     constant pollutant concentrations (kg/m3), `schedule` the `InflowSchedule` when any flow
@@ -1378,8 +1380,8 @@ def _lateral_inflows(sections, junctions: set, pollutants: dict, cdwf: list, sta
     patterns = patterns_from_lines(
         [(line.number, tokens(line.raw)) for line in sections.get("PATTERNS", [])
          if tokens(line.raw)], path)
-    rows = _tseries(sections, path)
-    series: dict[str, TimeSeries] = {}
+    if read_series is None:
+        read_series = _series_reader(sections, start, path)
 
     def pattern(line, label: str) -> TimePattern:
         if label not in patterns:
@@ -1414,14 +1416,16 @@ def _lateral_inflows(sections, junctions: set, pollutants: dict, cdwf: list, sta
                 raise ValueError(
                     f"{path}: line {line.number}: inflow at {node!r}, which is not a "
                     f"junction")
-            if has_series and label not in series:
-                if label not in rows:
+            ts = None
+            if has_series:
+                try:
+                    ts = read_series(label)
+                except KeyError:
                     raise ValueError(
                         f"{path}: line {line.number}: inflow at {node!r} names the time "
-                        f"series {label!r}, which has no [TIMESERIES] entry")
-                series[label] = _read_series(label, rows[label], start, path)
+                        f"series {label!r}, which has no [TIMESERIES] entry") from None
             made = ExternalInflow(
-                node, series[label] if has_series else None, sfactor * qf, baseline * qf,
+                node, ts, sfactor * qf, baseline * qf,
                 pattern(line, label_pattern) if label_pattern else None)
             if node in junctions:
                 external[node] = made

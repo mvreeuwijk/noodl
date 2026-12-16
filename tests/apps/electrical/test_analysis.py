@@ -23,8 +23,10 @@ from noodl.apps.electrical import (
     ac_sweep,
     build_model,
     device_values,
+    initial_drivers,
     initial_state,
     operating_point,
+    read_modelica_circuit,
     transient,
 )
 
@@ -304,3 +306,28 @@ def test_transient_gradients_of_inductance_coupling_gain_and_resistance_match_di
             with torch.no_grad():
                 fd = (_coupled_run(up)[0] - _coupled_run(down)[0]) / (2 * h)
             torch.testing.assert_close(p.grad[j], fd, rtol=1e-8, atol=0)
+
+
+def test_initial_drivers_copies_template_and_applies_overrides():
+    model, _, drivers = build_model(_rc())
+    copied = initial_drivers(model)
+    assert set(copied) == set(drivers) == set(model.driver_template)
+    assert torch.equal(copied[f"{LAYER}.phi_boundary"], drivers[f"{LAYER}.phi_boundary"])
+    assert copied[f"{LAYER}.phi_boundary"] is not model.driver_template[f"{LAYER}.phi_boundary"]
+    shifted = initial_drivers(model, values={f"{LAYER}.phi_boundary": {"0": 1.5}})
+    assert float(shifted[f"{LAYER}.phi_boundary"][0]) == 1.5
+
+    phasor, _, pdrivers = build_model(_rc(), phasor=True, frequency=50.0)
+    pcopy = initial_drivers(phasor)
+    assert set(pcopy) == set(pdrivers)
+    assert float(pcopy[f"{LAYER}.frequency"]) == 50.0
+    assert callable(read_modelica_circuit)
+
+
+def test_transient_forwards_diagnostics_dict():
+    model, _, drivers = build_model(_rc())
+    state = initial_state(model, drivers)
+    diag: dict = {}
+    out = transient(model, state, drivers, [0.0, 1e-4, 2e-4, 3e-4], diagnostics=diag)
+    assert diag["schemes"] == out["scheme"]
+    assert diag["schemes"] == ["backward_euler", "trapezoidal", "trapezoidal"]

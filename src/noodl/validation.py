@@ -308,12 +308,12 @@ def check_setup(
                           f"among its `inputs`", key))
             last_writer[key] = i
             head, dot, tail = key.rpartition(".")
-            if dot and head in model.layers:
+            if dot and head in model.layers and key not in known:
                 ref = model.refs[head]
                 suffixes = {str(ref.fields[o]).rpartition(".")[2] for o in ref.inputs}
                 if tail not in suffixes:
                     hint = difflib.get_close_matches(tail, sorted(suffixes), 1, 0.6)
-                    add(Issue("warning", "unknown-layer-key",
+                    add(Issue("warning" if hint else "info", "unknown-layer-key",
                               f"closure {spec.label} declares output {key!r}, which is not a "
                               f"driver key of layer {head!r} (its driver keys: "
                               f"{sorted(str(ref.fields[o]) for o in ref.inputs)})"

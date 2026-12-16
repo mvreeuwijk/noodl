@@ -30,6 +30,7 @@ from noodl.apps.wsimod.constants import UNBOUNDED_CAPACITY
 from noodl.apps.wsimod.node import NODE_CLASSES, Node, Tag
 from noodl.apps.wsimod.vqip import (
     Pollutants,
+    _f64,
     empty,
     extract_vqip,
     sum_vqip,
@@ -56,10 +57,6 @@ DIRECTIONS: dict[str, tuple[str | None, Tag]] = {
 }
 # distribution.py:34-36: where the leak goes
 LEAK_TYPES = "Groundwater"
-
-
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 class Demand(Node):

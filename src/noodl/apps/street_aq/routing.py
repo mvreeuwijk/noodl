@@ -588,6 +588,8 @@ class StreetFlows:
         self.pblh_floor = bool(pblh_floor)
         self.meteo = meteo
         self.layer_name = layer_name
+        self.outputs = (f"{layer_name}.q", f"{layer_name}.u_canyon")
+        self.output_units = {f"{layer_name}.q": "m3/s", f"{layer_name}.u_canyon": "m/s"}
         self.h_mean = geometry.height.mean()
         # The canopy log-law origin, `d = 2 h_mean / 3` and `z0 = h_mean / 10` (as in
         # `boundary_layer`), for the `u_star` path, which needs no log law and so no

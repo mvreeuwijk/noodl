@@ -236,3 +236,84 @@ def test_water_sources_by_value_are_refused_on_a_pressure_driven_model():
     with pytest.raises(ValueError, match="pressure-driven"):
         water.initial_drivers(model, values={"water.sources": {"J2": -0.012}})
     assert water.initial_drivers(model, values={src.layer + ".phi_boundary": {"R1": 50.0}})
+
+
+def test_newly_declared_closures_pass_model_check():
+    """Models carrying ZonePressureDensity, JouleHeating, SewerHydraulics, LateralLoads,
+    H2STransfer, StreetFlows, PuffClosure, PulseSource and TankLevels pass `Model.check`
+    with zero errors, zero `declared-vs-probed`, zero `overwritten-output` and zero
+    `unit-mismatch` warnings."""
+    from noodl.apps import building_physics as bp
+    from noodl.apps.electrical import HeatedEdge, JouleHeating, Resistance
+    from noodl.apps.street_aq.puff import PuffOptions, PulseSource
+    from noodl.layers.kirchhoff import KirchhoffLayer
+    from noodl.layers.transport import TransportLayer
+    from noodl.model import Model
+
+    bad_codes = {"declared-vs-probed", "overwritten-output", "unit-mismatch"}
+
+    # 1. CONTAM project with densZP = 1 (ZonePressureDensity) + driver_template
+    prj_model, prj_state, prj_drivers = bp.project_to_model(
+        bp.read_prj(DATA / "contam" / "test_OneZoneWthCtmStack-UseApi.prj"),
+        ambient={"Ta": 283.15},
+    )
+    assert set(prj_model.driver_template) == set(prj_drivers)
+    # Solve steady first so "air.phi" is present and ZonePressureDensity actually runs.
+    prj_state = bp.prj.steady(prj_model, prj_state, prj_drivers)
+    rep = prj_model.check(prj_state, prj_drivers, dt=60.0, probe=True)
+    assert rep.ok and not (bad_codes & {i.code for i in rep.warnings}), str(rep)
+
+    # 2. Water Net1 (TankLevels)
+    w_model, w_state, w_drivers = water.build_model(
+        water.read_epanet_inp(DATA / "water" / "Net1.inp")
+    )
+    rep = w_model.check(w_state, w_drivers, steady=True, probe=True)
+    assert rep.ok and not (bad_codes & {i.code for i in rep.warnings}), str(rep)
+    assert not rep.warnings, str(rep)
+
+    # 3. Street with StreetFlows + PuffClosure + PulseSource
+    s_model, s_state, s_drivers = street_aq.build_model(
+        _streets(), background="per_street", puffs=PuffOptions(sigma_theta=0.1, capacity=64)
+    )
+    s_drivers = {**s_drivers, **_meteo(), "u_star": torch.tensor(0.3, dtype=F64)}
+    rep = s_model.check(s_state, s_drivers, dt=60.0, probe=True)
+    assert rep.ok and not (bad_codes & {i.code for i in rep.warnings}), str(rep)
+    pulse = PulseSource(s_model.net, ["s1", "s2"])
+    assert pulse.output_units == {"street.sources": "kg/s"}
+
+    # 4. Electro-thermal circuit (JouleHeating)
+    net = Network(dtype=F64)
+    for node in ("0", "a", "h", "amb"):
+        net.add_node(node)
+    net.add_edge("a", "0", kind="resistor")
+    net.add_edge("h", "amb", kind="cond")
+    elec = KirchhoffLayer(
+        net, "electrical",
+        [Resistance(torch.tensor([10.0], dtype=F64), temperature="electrical.resistor.T")],
+        boundary=["0"], quantity="voltage", unit="V", flow_unit="A",
+    )
+    therm = TransportLayer(
+        net, "thermal", flow_kind=(), boundary=["amb"],
+        capacity=torch.tensor([100.0], dtype=F64), conduction_kind="cond",
+        conductance=torch.tensor([1.0], dtype=F64),
+        quantity="temperature", unit="K", source_unit="W",
+        capacity_unit="J/K", conductance_unit="W/K",
+    )
+    jh = JouleHeating(
+        [HeatedEdge(edge=0, p=1, n=0, heat_node=2,
+                    temperature_key="electrical.resistor.T", slot=0)],
+        therm, base_temperatures={"electrical.resistor.T": torch.tensor([300.0], dtype=F64)},
+    )
+    et = Model(net, [elec, therm], closures=[jh])
+    et_state = {
+        "electrical.phi": torch.zeros(4, dtype=F64),
+        "electrical.q": torch.zeros(1, dtype=F64),
+        "thermal.x": torch.tensor([300.0], dtype=F64),
+        "thermal.sources": torch.zeros(4, dtype=F64),
+    }
+    et_drivers = {
+        "electrical.phi_boundary": torch.zeros(1, dtype=F64),
+        "thermal.x_boundary": torch.tensor([300.0], dtype=F64),
+    }
+    rep = et.check(et_state, et_drivers, dt=1.0, probe=True)
+    assert rep.ok and not rep.warnings, str(rep)

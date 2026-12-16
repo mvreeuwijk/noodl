@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 import torch
 
 from noodl._broadcast import broadcast_shapes
+from noodl._unionfind import UnionFind
 from noodl.elements._slopes import _colour_blocks
 from noodl.elements.base import ConstitutiveLaw, ImplicitLaw, LawContext
 from noodl.layers._boundary_storage import _BoundaryStorageMixin
@@ -555,19 +556,12 @@ class KirchhoffLayer(
                 )
         # Every connected part of this layer's edges must hold a boundary node: the
         # potential of a part with none is defined only up to a constant.
-        parent = list(range(self._n_nodes))
-
-        def find(i: int) -> int:
-            while parent[i] != i:
-                parent[i] = parent[parent[i]]
-                i = parent[i]
-            return i
-
+        uf = UnionFind(range(self._n_nodes))
         for u, v in zip(self._src.tolist(), self._tgt.tolist(), strict=True):
-            parent[find(v)] = find(u)
-        grounded = {find(i) for i in self.bound.tolist()}
+            uf.union(u, v)
+        grounded = {uf.find(i) for i in self.bound.tolist()}
         floating = [
-            self.net.nodes[i] for i in self.interior.tolist() if find(i) not in grounded
+            self.net.nodes[i] for i in self.interior.tolist() if uf.find(i) not in grounded
         ]
         if floating:
             raise ValueError(

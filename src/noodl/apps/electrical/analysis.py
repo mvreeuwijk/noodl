@@ -11,6 +11,7 @@ import torch
 from noodl.apps.electrical.circuit import LAYER, Circuit, build_model
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.model import Model
+from noodl.refs import initial_drivers as refs_initial_drivers
 
 Tensor = torch.Tensor
 F64 = torch.float64
@@ -40,6 +41,12 @@ def operating_point(model: Model, drivers: Mapping[str, Tensor], *, t: float = 0
     reach the layer solve). On a phasor model, the AC steady state."""
     _layer(model)
     return model.steady({}, drivers, t=t, **solve_kwargs)
+
+
+def initial_drivers(model: Model, *, values: Mapping | None = None) -> dict[str, Tensor]:
+    """`build_model`'s driver template (copied), then `values` by name (see
+    `noodl.refs.drivers_from`)."""
+    return refs_initial_drivers(model, values=values)
 
 
 def initial_state(model: Model, drivers: Mapping[str, Tensor], *, t: float = 0.0,
@@ -78,7 +85,7 @@ def _times(times) -> list[float]:
 
 def transient(model: Model, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor],
               times: Sequence[float] | Tensor, *, scheme: str = "trapezoidal",
-              **solve_kwargs) -> dict:
+              diagnostics: dict | None = None, **solve_kwargs) -> dict:
     """March the circuit over the time grid `times` (s), from `state` at `times[0]` (usually
     `initial_state`), one `Model.step` per interval.
 
@@ -91,7 +98,9 @@ def transient(model: Model, state: Mapping[str, Tensor], drivers: Mapping[str, T
     sees the source at the step end. A circuit without capacitors or inductors is solved at
     each step end as a DC operating point. `drivers` is one mapping for the whole run, so a
     `Signal` source holds its driver value throughout (a time-varying input is a waveform).
-    `solve_kwargs`, such as Newton's `atol` and `rtol`, reach every step's layer solve.
+    When `diagnostics` is given, `Model.march` writes per-step diagnostics (including
+    `"schemes"`) into it. `solve_kwargs`, such as Newton's `atol` and `rtol`, reach every
+    step's layer solve.
 
     Returns `{"time": (T,), "electrical.phi": (T, ..., n), "electrical.q": (T, ..., b),
     "scheme": [scheme of each step]}`, the start state as row 0 (rows broadcast to the
@@ -116,14 +125,14 @@ def transient(model: Model, state: Mapping[str, Tensor], drivers: Mapping[str, T
                 or any(src.breakpoints(evaluated, end) for src in sources)):
             restarts.add(k)
         evaluated = end
-    diagnostics: dict = {}
+    diag: dict = {} if diagnostics is None else diagnostics
     history = model.march(state, drivers, grid, restarts=restarts, scheme=scheme,
-                          diagnostics=diagnostics, **solve_kwargs)
+                          diagnostics=diag, **solve_kwargs)
     out = {
         "time": history["time"],
         PHI: history[PHI],
         Q: history[Q],
-        "scheme": diagnostics["schemes"],
+        "scheme": diag["schemes"],
     }
     if layer.storage:
         out[SF] = history[SF]
@@ -180,4 +189,7 @@ def device_values(model: Model, state: Mapping[str, Tensor]) -> dict[str, tuple[
     return out
 
 
-__all__ = ["ac_sweep", "device_values", "initial_state", "operating_point", "transient"]
+__all__ = [
+    "ac_sweep", "device_values", "initial_drivers", "initial_state", "operating_point",
+    "transient",
+]

@@ -142,6 +142,29 @@ class SewerHydraulics:
         self.ambient_idx = (
             node_index["ambient"] if "ambient" in node_index else None
         )
+        outputs = [
+            "sewer.q", "sewer.h", "sewer.v", "sewer.A_air", "sewer.D_h",
+            "sewer.T", "sewer.d_m", "sewer.R_h", "sewer.V_wet", "sewer.V_air",
+            f"{self.quality_layer}.q",
+            f"{self.quality_layer}.capacity",
+            f"{self.air_quality_layer}.capacity",
+        ]
+        output_units = {
+            "sewer.q": "m3/s", "sewer.h": "m", "sewer.v": "m/s",
+            "sewer.A_air": "m2", "sewer.D_h": "m", "sewer.T": "m",
+            "sewer.d_m": "m", "sewer.R_h": "m", "sewer.V_wet": "m3",
+            "sewer.V_air": "m3",
+            f"{self.quality_layer}.q": "m3/s",
+            f"{self.quality_layer}.capacity": "m3",
+            f"{self.air_quality_layer}.capacity": "m3",
+        }
+        if self.ambient_idx is not None:
+            outputs.append("rho_air_nodes")
+            output_units["rho_air_nodes"] = "kg/m3"
+        if self.storage:
+            output_units["sewer.H"] = "m"
+        self.outputs = tuple(outputs)
+        self.output_units = output_units
         # Each manhole's OUTGOING pipe: a tree guarantees exactly one, and `SewerNetwork`
         # has already refused anything else by name. The map is a position into the per-pipe
         # order, so every per-manhole quantity is a single gather.

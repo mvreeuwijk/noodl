@@ -57,20 +57,11 @@ import math
 import torch
 
 from noodl.elements._band import power_law_band, power_law_band_coeffs, power_law_band_slope
+from noodl.elements._utils import _f64
 from noodl.elements.base import ConstitutiveLaw, band_edges, memo
 from noodl.elements.door import _slope_is_exact
 
 Tensor = torch.Tensor
-
-def _f64(value) -> Tensor:
-    """A caller's tensor keeps its own dtype; a bare Python number becomes float64 -- this
-    package is explicit-float64 throughout, unlike
-    ``noodl.elements.powerlaw``'s default-dtype convenience, which this new package has no
-    need to mirror.
-    """
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.as_tensor(value, dtype=torch.float64)
 
 
 class RegularizedPowerLaw(ConstitutiveLaw):

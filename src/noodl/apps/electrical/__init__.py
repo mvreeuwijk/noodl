@@ -13,6 +13,7 @@ circuit to a thermal network (Joule heat out, heat-port temperatures back).
 from noodl.apps.electrical.analysis import (
     ac_sweep,
     device_values,
+    initial_drivers,
     initial_state,
     operating_point,
     transient,
@@ -47,14 +48,15 @@ from noodl.apps.electrical.laws import (
     TransformerRatio,
 )
 from noodl.apps.electrical.loads import ConstantPowerLoad, Impedance
+from noodl.apps.electrical.modelica import read_modelica_circuit
 from noodl.apps.electrical.thermal import HeatedEdge, JouleHeating
 from noodl.apps.electrical.waveforms import Constant, Pulse, Ramp, Signal, Sine, Step
 
 __all__ = [
     "LAYER", "Capacitor", "Circuit", "Conductor", "ControlledSource", "CurrentSource",
     "Diode", "IdealTransformer", "Inductor", "Resistor", "Switch", "Transformer",
-    "VoltageSource", "ac_sweep", "build_model", "device_values", "initial_state",
-    "operating_point", "transient",
+    "VoltageSource", "ac_sweep", "build_model", "device_values", "initial_drivers",
+    "initial_state", "operating_point", "read_modelica_circuit", "transient",
     "Capacitance", "Constant", "ConstantPowerLoad", "DependentSource", "HeatedEdge",
     "Impedance", "ImpedanceTransformer", "Inductance", "JouleHeating", "JunctionDiode",
     "MutualInductance",

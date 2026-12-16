@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 import torch
 
+from noodl._unionfind import UnionFind
 from noodl.apps.electrical.laws import (
     Capacitance,
     DependentSource,
@@ -316,18 +317,12 @@ class Circuit:
         return list(out)
 
     def _check_grounded(self, nodes: list[str]) -> None:
-        parent = {v: v for v in nodes}
-
-        def find(v):
-            while parent[v] != v:
-                parent[v] = parent[parent[v]]
-                v = parent[v]
-            return v
-
+        uf = UnionFind(nodes)
         for d in self.devices:
             for u, v in _ports(d):
-                parent[find(v)] = find(u)
-        floating = [v for v in nodes if find(v) != find(self.ground)]
+                uf.union(u, v)
+        ground_root = uf.find(self.ground)
+        floating = [v for v in nodes if uf.find(v) != ground_root]
         if floating:
             names = [d.name for d in self.devices
                      if any(v in floating for pair in _ports(d) for v in pair)]
@@ -509,6 +504,7 @@ def build_model(
     drivers: Drivers = {f"{LAYER}.phi_boundary": torch.zeros(1, dtype=dtype)}
     if phasor:
         drivers[layer.frequency_key] = torch.as_tensor(frequency, dtype=F64)
+    model.driver_template = dict(drivers)
     return model, {}, drivers
 
 

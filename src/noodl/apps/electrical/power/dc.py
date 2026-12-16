@@ -77,7 +77,7 @@ def _f64(values) -> Tensor:
     return torch.tensor([float(v) for v in values], dtype=F64)
 
 
-def dc_power_flow(net: PowerNetwork) -> tuple[Model, State, Drivers]:
+def dc_power_flow(net: PowerNetwork, *, learnable: bool = False) -> tuple[Model, State, Drivers]:
     """The DC power flow of `net` as `(model, state, drivers)`, by the build rules of
     `noodl.apps.electrical.power.dc`; solve it with `solve_power_flow`.
 
@@ -88,8 +88,10 @@ def dc_power_flow(net: PowerNetwork) -> tuple[Model, State, Drivers]:
     layer must be positive), every bus connected to the slack bus through
     in-service branches (otherwise a `ValueError` naming the offending branch, bus or
     buses). A network without an in-service branch is
-    refused too. `model.power_index` is the `PowerFlowIndex`,
-    `model.power_network` the network; the state is empty (the solve is linear).
+    refused too. `learnable=True` registers the branch susceptances as an `nn.Parameter`,
+    reached as `model.kirchhoff["power_dc"].law_for("branch")[0]`. `model.power_index` is
+    the `PowerFlowIndex`, `model.power_network` the network; the state is empty (the solve
+    is linear).
     """
     index = _analyse(net, dc=True).index
     base = net.base_mva
@@ -106,7 +108,8 @@ def dc_power_flow(net: PowerNetwork) -> tuple[Model, State, Drivers]:
         )
     for br in branches:
         graph.add_edge(str(br.from_bus), str(br.to_bus), kind="branch")
-    law = Conductance(_f64(1.0 / (br.x * (br.ratio or 1.0)) for br in branches), kind="branch")
+    law = Conductance(_f64(1.0 / (br.x * (br.ratio or 1.0)) for br in branches),
+                      kind="branch", learnable=learnable)
     layer = KirchhoffLayer(graph, DC_LAYER, [law], boundary=[str(slack)],
                            quantity="voltage angle", unit="rad", flow_unit="p.u.")
     model = Model(graph, [layer])
@@ -128,6 +131,7 @@ def dc_power_flow(net: PowerNetwork) -> tuple[Model, State, Drivers]:
         f"{DC_LAYER}.sources": _f64(injection[b.id] / base for b in net.buses),
         f"{DC_LAYER}.edge_head": _f64(-math.radians(br.shift_deg) for br in branches),
     }
+    model.driver_template = dict(drivers)
     return model, {}, drivers
 
 

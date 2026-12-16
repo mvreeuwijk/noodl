@@ -462,6 +462,19 @@ class TankLevels:
         self._rule_valve = torch.tensor([r[3] == "valve" for r in rules])
         self._is_pump = torch.zeros(len(self.link_names), dtype=torch.bool)
         self._is_pump[self.pump_links] = True
+        outputs = ["water.phi_boundary", STATUS_KEY]
+        output_units = {
+            "water.phi_boundary": "m" if self.head_scale == 1.0 else "Pa",
+            STATUS_KEY: "-",
+            "water.link_status": "-",
+        }
+        if self._setting_links.numel():
+            outputs.append(SETTING_KEY)
+        if self._rule_links.numel():
+            outputs.append(ONE_WAY_KEY)
+            output_units[ONE_WAY_KEY] = "-"
+        self.outputs = tuple(outputs)
+        self.output_units = output_units
 
     def levels(self, state) -> Tensor:
         """Every tank's level (m above its bottom) in `state`."""

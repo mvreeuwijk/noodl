@@ -164,3 +164,20 @@ def test_a_network_without_branches_is_refused():
                        generators=(Generator(1, 50.0),), loads=(Load(1, 50.0, 0.0),))
     with pytest.raises(ValueError, match="at least one in-service branch"):
         dc_power_flow(net)
+
+
+def test_dc_power_flow_learnable_and_driver_template():
+    net = four_bus()
+    model, state, drivers = dc_power_flow(net, learnable=True)
+    assert set(model.driver_template) == set(drivers)
+    for k in drivers:
+        assert torch.equal(model.driver_template[k], drivers[k])
+    law = model.kirchhoff[DC_LAYER].law_for("branch")[0]
+    assert isinstance(law.g, torch.nn.Parameter) and law.g.requires_grad
+    solved = solve_power_flow(model, state, drivers)
+    solved[f"{DC_LAYER}.phi"].pow(2).sum().backward()
+    assert law.g.grad is not None and bool(torch.isfinite(law.g.grad).all())
+    assert float(law.g.grad.abs().max()) > 0.0
+
+    ac_model, _, ac_drivers = build_power_flow(net)
+    assert set(ac_model.driver_template) == set(ac_drivers)

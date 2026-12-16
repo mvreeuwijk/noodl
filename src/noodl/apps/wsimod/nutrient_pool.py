@@ -30,6 +30,7 @@ import torch
 from torch import Tensor
 
 from noodl.apps.wsimod.engine import Ctx, dmin
+from noodl.apps.wsimod.vqip import _f64
 
 __all__ = [
     "ADS",
@@ -65,10 +66,6 @@ NUTRIENT_POOL_PAIRS: dict[str, tuple[float, float]] = {
     "fraction_manure_to_dissolved_inorganic": (0.5, 0.1),
 }
 NUTRIENT_POOL_SCALARS: dict[str, float] = {"fraction_dry_n_to_dissolved_inorganic": 0.9}
-
-
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 class NutrientPool:

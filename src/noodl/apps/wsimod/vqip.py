@@ -18,6 +18,13 @@ from torch.autograd.function import once_differentiable
 from noodl._broadcast import broadcast_shapes
 
 
+def _f64(x) -> Tensor:
+    """Coerce `x` to a float64 tensor (keeping an existing float64 tensor as-is)."""
+    if isinstance(x, Tensor) and x.dtype == torch.float64:
+        return x
+    return torch.as_tensor(x, dtype=torch.float64)
+
+
 @dataclass(frozen=True)
 class Pollutants:
     """The pollutant columns of a VQIP and which of them blend or add."""

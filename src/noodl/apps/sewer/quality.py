@@ -184,6 +184,8 @@ class LateralLoads:
         self.columns = dict(columns)
         self.n_species = int(n_species)
         self.water_layer = water_layer
+        self.outputs = (f"{self.water_layer}.sources",)
+        self.output_units = {f"{self.water_layer}.sources": "kg/s"}
 
     @property
     def species_columns(self) -> dict[str, dict[str, int]]:
@@ -380,6 +382,16 @@ class H2STransfer:
         # the columns this closure addresses by index, checked against the layer's
         # species_names at construction (`contracts.check_species_columns`)
         self.species_columns = {self.water_layer: {"sulfide": self.sulfide}}
+        self.inputs = (
+            f"{self.water_layer}.x", f"{self.air_layer}.x",
+            f"{self.water_layer}.sources", f"{self.air_layer}.sources",
+            "sewer.V_wet", "sewer.q_slope", "sewer.v", "sewer.d_m", "T_head", "pH",
+        )
+        self.outputs = (f"{self.water_layer}.sources", f"{self.air_layer}.sources")
+        self.output_units = {
+            f"{self.water_layer}.sources": "kg/s",
+            f"{self.air_layer}.sources": "kg/s",
+        }
         self.notes: dict[str, str] = {
             "pka": "pKa = 7.0 is held constant; its temperature dependence is approximated",
             "species": "dissolved sulfide is carried as S and headspace H2S as H2S; the "

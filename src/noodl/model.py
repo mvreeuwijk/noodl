@@ -515,7 +515,7 @@ class Model:
         and dtype. Refused when the network's topology or attributes changed since the
         layers were built (rebuild instead). See `docs/guide/devices.md`.
         """
-        from noodl.layers._device import Mover
+        from noodl._device import Mover
 
         for layer in self.layers.values():
             layer._require_current()

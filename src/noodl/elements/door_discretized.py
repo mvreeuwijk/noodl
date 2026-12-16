@@ -91,6 +91,7 @@ from collections.abc import Mapping
 import torch
 
 from noodl.elements._band import power_law_band, power_law_band_coeffs, power_law_band_slope
+from noodl.elements._utils import _f64
 from noodl.elements.base import ConstitutiveLaw, band_edges, memo
 from noodl.elements.door import _slope_is_exact
 from noodl.elements.media import _R_AIR, _R_H2O, AirMedium
@@ -99,12 +100,6 @@ Tensor = torch.Tensor
 
 _G_N = 9.80665  # MSL Modelica/Constants.mo:38
 _M_FIXED = 0.5  # DoorDiscretizedOpen.mo:10
-
-
-def _f64(value) -> Tensor:
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.as_tensor(value, dtype=torch.float64)
 
 
 def _density_pTX(p: Tensor, T: Tensor, X_w) -> Tensor:

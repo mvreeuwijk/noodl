@@ -32,6 +32,7 @@ from noodl.apps.wsimod.constants import UNBOUNDED_CAPACITY
 from noodl.apps.wsimod.engine import Ctx, dmax, dmin
 from noodl.apps.wsimod.vqip import (
     Pollutants,
+    _f64,
     empty,
     extract_vqip,
     sum_vqip,
@@ -41,10 +42,6 @@ from noodl.apps.wsimod.vqip import (
 )
 
 __all__ = ["DecayQueueTank", "DecayTank", "QueueTank", "ResidenceTank", "Tank", "bind_timearea"]
-
-
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 def bind_timearea(where: str, name: str, keys: tuple[int, ...], value) -> dict[int, Tensor]:

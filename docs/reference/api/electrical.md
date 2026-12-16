@@ -6,6 +6,7 @@ Circuits and power flow. Application guide: [Electrical circuits](../../applicat
     options:
       members:
         - operating_point
+        - initial_drivers
         - initial_state
         - transient
         - ac_sweep

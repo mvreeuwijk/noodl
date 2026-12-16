@@ -618,3 +618,18 @@ def test_sulfide_without_bod_and_duplicate_species_are_refused_by_name():
         build_model(tree_steady(), species=("sulfide", "tracer"))
     with pytest.raises(ValueError, match="distinct"):
         build_model(tree_steady(), species=("bod", "bod"))
+
+
+def test_initial_state_defaults_drivers_from_driver_template():
+    for kw in ({}, {"storage": True}):
+        model, _, drivers = build_model(tree_steady(), **kw)
+        from_template = initial_state(model)
+        from_explicit = initial_state(model, drivers)
+        assert set(from_template) == set(from_explicit)
+        for key in from_explicit:
+            assert torch.equal(from_template[key], from_explicit[key])
+
+    model, _, _ = build_model(tree_steady())
+    del model.driver_template
+    with pytest.raises(ValueError, match="drivers are required"):
+        initial_state(model)

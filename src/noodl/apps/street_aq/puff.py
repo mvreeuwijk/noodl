@@ -1210,6 +1210,7 @@ class PulseSource:
         )
         self.inputs = ("pulse.weights", "pulse.rate", "pulse.start", "pulse.duration")
         self.outputs = (f"{layer_name}.sources",)
+        self.output_units = {f"{layer_name}.sources": "kg/s"}
 
     def __repr__(self) -> str:
         return f"PulseSource(layer_name={self.layer_name!r}, n_streets={len(self.street_nodes)})"
@@ -1412,6 +1413,8 @@ class PuffClosure:
         self.extent = float(options.x_max) + (diagonal if options.retire == "domain" else 0.0)
         self.receptor_owner = torch.arange(self.n_streets)
         self.state_keys = (*(f"puff.{n}" for n in _STATE_FIELDS), *_CARRIED)
+        self.outputs = (f"{layer_name}.x_boundary",)
+        self.output_units = {f"{layer_name}.x_boundary": "kg/m3"}
         self.model = None
         self.wiring = None
         self.tables: PuffTables | None = None

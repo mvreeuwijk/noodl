@@ -1241,11 +1241,14 @@ def initial_state(
     its geometry at this all-zero, dry state (`sewer.H = 0` from the block above) WITHOUT
     advancing it; the wetted volumes come out at the documented floor `CAPACITY_FLOOR`
     (`hydraulics.py`), so the first real step conserves the (negligible) initial amount.
-    `drivers` is required for that -- there is no drivers-free way to evaluate a closure --
-    so its absence is refused by name whenever it would actually be needed (a transport layer
-    exists and some closure is a `SewerHydraulics`), rather than only once the missing key is
-    discovered deep inside `Model.step`.
+    `drivers` defaults to `model.driver_template` (recorded by `build_model` and
+    `build_dynamic_wave_model`) when omitted; its absence is refused by name whenever it is
+    needed (a hand-built model with a transport layer and a `SewerHydraulics` closure and no
+    driver template), rather than only once the missing key is discovered deep inside
+    `Model.step`.
     """
+    if drivers is None:
+        drivers = getattr(model, "driver_template", None)
     dynamic = [c for c in model.closures if isinstance(c, DynamicWaveHydraulics)]
     if dynamic and any(layer.quantity == "head" for layer in model.kirchhoff.values()):
         state = dynamic[0].initial_state(drivers)

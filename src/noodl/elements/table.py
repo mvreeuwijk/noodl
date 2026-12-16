@@ -44,6 +44,7 @@ import sys
 
 import torch
 
+from noodl.elements._utils import _f64
 from noodl.elements.base import ConstitutiveLaw
 
 Tensor = torch.Tensor
@@ -52,16 +53,6 @@ Tensor = torch.Tensor
 # ModelicaServices.Machine.small): for IEEE754 double precision this is DBL_MIN,
 # 2.2250738585072014e-308, identical to Python's sys.float_info.min.
 _SMALL = sys.float_info.min
-
-
-def _f64(value) -> Tensor:
-    """A caller's tensor keeps its own dtype; a bare Python number/sequence becomes float64
-    -- see ``noodl.elements.powerlaw_regularized._f64`` (duplicated locally: ``noodl.elements`` has
-    no shared-utility module yet).
-    """
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.as_tensor(value, dtype=torch.float64)
 
 
 def _spline_derivatives(x: Tensor, y: Tensor) -> Tensor:

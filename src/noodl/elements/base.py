@@ -339,7 +339,7 @@ class ConstitutiveLaw(torch.nn.Module):
     def _coloured_jacobian(self, dp, q, drivers, ctx) -> tuple[Tensor, ...]:
         """`_colour_blocks` of `forward` with respect to `dp` (and `q`, for an implicit law, and
         the heads `ctx.phi_from`, `ctx.phi_to` for one that `reads_heads`)."""
-        from noodl.layers._device import complex_of
+        from noodl._device import complex_of
         w = 2 if dp.is_complex() else 1
         cdtype = complex_of(dp.dtype)
         if self.reads_heads:

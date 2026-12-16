@@ -42,8 +42,8 @@ import math
 import torch
 
 from noodl._broadcast import broadcast_shapes
+from noodl._device import complex_of
 from noodl.elements._slopes import _complex
-from noodl.layers._device import complex_of
 from noodl.operators.sparse import SparseOperator
 from noodl.solvers.errors import SingularSystemError
 from noodl.solvers.newton import newton_tolerances

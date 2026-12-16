@@ -134,6 +134,11 @@ class JouleHeating:
                     torch.tensor([interior[h.heat_node] for h in inner], dtype=torch.long),
                     torch.tensor([h.slot for h in fixed], dtype=torch.long),
                     torch.tensor([boundary[h.heat_node] for h in fixed], dtype=torch.long))
+        self.outputs = (self.sources_key, *self._slots)
+        self.output_units = {
+            self.sources_key: thermal.source_unit or "W",
+            **dict.fromkeys(self._slots, "K"),
+        }
 
     def __call__(self, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor]
                  ) -> dict[str, Tensor]:

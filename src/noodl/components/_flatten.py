@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 import torch
 
+from noodl._unionfind import UnionFind
 from noodl.components import _registry
 from noodl.components._component import Component, ComponentError, PortRef
 from noodl.components._names import ComponentInfo, NameMap
@@ -84,7 +85,7 @@ class _Flattener:
         self.index: dict[tuple, int] = {}
         self.used_ports: set[tuple[int, str]] = set()
         self.external: set[int] = set()      # slots reached through a port from outside
-        self.parent: list[int] = []
+        self.uf: UnionFind[int] = UnionFind()
 
     def where(self, visit: _Visit) -> str:
         return visit.path or self.root.name
@@ -100,7 +101,7 @@ class _Flattener:
             for end in v.comp._ports.values():
                 if isinstance(end, PortRef):            # a re-export uses the child's port
                     self.used_ports.add((id(end.component), end.name))
-        self.parent = list(range(len(self.slots)))
+        self.uf = UnionFind(range(len(self.slots)))
 
     def _new(self, key, v: _Visit, name: str, attrs) -> None:
         self.index[key] = len(self.slots)
@@ -108,17 +109,12 @@ class _Flattener:
                                 v.offset))
 
     def find(self, i: int) -> int:
-        while self.parent[i] != i:
-            self.parent[i] = self.parent[self.parent[i]]
-            i = self.parent[i]
-        return i
+        return self.uf.find(i)
 
     def union(self, i, j) -> None:
         if i is None or j is None:
             return
-        ri, rj = self.find(i), self.find(j)
-        if ri != rj:
-            self.parent[max(ri, rj)] = min(ri, rj)
+        self.uf.union(i, j)
 
     def port_slot(self, ref: PortRef) -> int:
         comp, name = ref.component, ref.name

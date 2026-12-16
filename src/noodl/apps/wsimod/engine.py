@@ -152,7 +152,7 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from noodl.apps.wsimod.vqip import Pollutants, empty, sum_vqip
+from noodl.apps.wsimod.vqip import Pollutants, _f64, empty, sum_vqip
 
 if TYPE_CHECKING:  # pragma: no cover
     from noodl.apps.wsimod.arcs import Arc
@@ -169,12 +169,6 @@ _OPS = {
     "==": operator.eq,
     "!=": operator.ne,
 }
-
-
-def _f64(x) -> Tensor:
-    if isinstance(x, Tensor) and x.dtype == torch.float64:
-        return x
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 @dataclass(frozen=True)

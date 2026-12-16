@@ -87,7 +87,7 @@ from noodl.apps.wsimod.structure import (
     surface_forcing_readers,
 )
 from noodl.apps.wsimod.tanks import DecayQueueTank, DecayTank
-from noodl.apps.wsimod.vqip import QUANTITY_ONLY, Pollutants
+from noodl.apps.wsimod.vqip import QUANTITY_ONLY, Pollutants, _f64
 from noodl.refs import Field
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -439,10 +439,6 @@ def _drive(generator) -> object:
         return stop.value
 
 
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=F64)
-
-
 class WsimodDay:
     """WSIMOD 0.8.1's daily step as an integrating closure.
 
@@ -548,7 +544,7 @@ class WsimodDay:
         )
 
     def _move_with(self, mover) -> None:
-        """The hook ``Model.to`` calls for a noodl-module closure (``layers/_device.py``)."""
+        """The hook ``Model.to`` calls for a noodl-module closure (``noodl/_device.py``)."""
         self.to(device=mover.device, dtype=mover.precision)
 
     def __repr__(self) -> str:

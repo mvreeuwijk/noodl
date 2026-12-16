@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from noodl.layers._device import Movable, Mover
+from noodl._device import Movable, Mover
 
 
 class TopologyGuard(Movable):

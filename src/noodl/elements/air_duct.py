@@ -13,6 +13,7 @@ from collections.abc import Mapping
 
 import torch
 
+from noodl.elements._utils import _f64
 from noodl.elements.base import ConstitutiveLaw
 from noodl.solvers.scalar import solve_monotone
 
@@ -121,14 +122,6 @@ def _least_quadratic_loss(rho, L, D, eps, C, A) -> Tensor:
 
 def _scaled_residual(x, scale, target, rho, mu, L, D, eps, C, A, f_3500):
     return _duct_loss(scale * x, rho, mu, L, D, eps, C, A, f_3500=f_3500) - target
-
-
-def _f64(value):
-    """A Python number or sequence as float64 (never the float32 default); a tensor keeps
-    its own dtype."""
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.as_tensor(value, dtype=torch.float64)
 
 
 class _UpstreamAir(ConstitutiveLaw):

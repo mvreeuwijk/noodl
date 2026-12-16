@@ -77,6 +77,7 @@ import torch
 
 from noodl._broadcast import broadcast_shapes
 from noodl.elements._band import power_law_band, power_law_band_coeffs, power_law_band_slope
+from noodl.elements._utils import _f64
 from noodl.elements.base import ConstitutiveLaw, band_edges, memo
 from noodl.elements.media import _R_AIR, AirMedium
 
@@ -89,12 +90,6 @@ _D_STP_AIR = 1.2  # Buildings/Media/Air.mo:45 (dStp)
 _CON_TP = _D_STP_AIR * _R_AIR
 
 _DIRECTIONS = ("ab", "ba")
-
-
-def _f64(value) -> Tensor:
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.as_tensor(value, dtype=torch.float64)
 
 
 def _power_law(C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float) -> Tensor:

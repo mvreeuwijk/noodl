@@ -351,7 +351,7 @@ def test_a_closure_shared_by_two_coupled_models_stays_one_object_when_its_hook_c
 
 
 def test_a_copying_hook_is_called_once_and_every_reference_gets_the_replacement():
-    from noodl.layers._device import Mover
+    from noodl._device import Mover
 
     closure = _Copying()
     holder = {"one": closure, "two": [closure, (closure,)]}
@@ -363,7 +363,7 @@ def test_a_copying_hook_is_called_once_and_every_reference_gets_the_replacement(
 
 
 def test_a_hook_that_moves_in_place_and_returns_none_keeps_the_original_shared():
-    from noodl.layers._device import Mover
+    from noodl._device import Mover
 
     class InPlace:
         def __init__(self):
@@ -380,8 +380,8 @@ def test_a_hook_that_moves_in_place_and_returns_none_keeps_the_original_shared()
 
 
 def test_a_noodl_object_shared_by_two_holders_is_one_object_after_to():
+    from noodl._device import Mover
     from noodl.elements import PowerLaw
-    from noodl.layers._device import Mover
 
     law = PowerLaw(torch.tensor([0.01, 0.02], dtype=F64), 0.65)
     holder = {"one": law, "two": [law]}
@@ -393,7 +393,7 @@ def test_a_noodl_object_shared_by_two_holders_is_one_object_after_to():
 def test_mover_clears_stream_shared_and_held_cache():
     """`Mover` / `Model.to` clears `_held_cache` (non-dict -> None) and `_stream_shared`
     (dict -> emptied) because their entries key on pre-move tensor identities and dtypes."""
-    from noodl.layers._device import Mover
+    from noodl._device import Mover
 
     _, model, state, drivers, law, _ = _build(learnable=True)
     _step(model, state, drivers)

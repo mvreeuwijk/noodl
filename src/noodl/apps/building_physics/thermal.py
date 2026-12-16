@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, ClassVar
 import torch
 
 from noodl.components import Component
+from noodl.contracts import closure_spec
 from noodl.elements import PrescribedFlow
 from noodl.heads import EdgeHeads
 from noodl.layers.kirchhoff import KirchhoffLayer
@@ -329,13 +330,14 @@ def check_head_order(closures: Sequence) -> None:
     declares no `outputs`, is not checked.
     """
     for i, closure in enumerate(closures):
-        if not isinstance(closure, EdgeHeads) or closure.inputs is None:
+        if not isinstance(closure, EdgeHeads):
             continue
-        reads = set(closure.inputs)
-        for later in closures[i + 1:]:
-            try:
-                written = set(later.outputs)
-            except AttributeError:
+        reads = closure_spec(closure, index=i, owner="check_head_order").reads
+        if reads is None:
+            continue
+        for j, later in enumerate(closures[i + 1:], start=i + 1):
+            written = closure_spec(later, index=j, owner="check_head_order").writes
+            if written is None:
                 continue  # a closure that declares no outputs is not checked
             clash = sorted(reads & written)
             if clash:
@@ -477,11 +479,16 @@ def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bo
         controls.resolve(net, layers)
     model = Model(net, layers, closures=model_closures, coupling=coupling, iterate_tol=iterate_tol,
                   iterate_max=iterate_max, iterate_acceleration=iterate_acceleration)
+    template = initial_drivers(model)
+    if controls is not None:
+        template.update(controls.initial_drivers())
+    model.driver_template = template
     if return_inputs:
-        state, drivers = initial_state(model), initial_drivers(model)
+        state = initial_state(model)
         if controls is not None:
             state.update(controls.initial_state())
-            drivers.update(controls.initial_drivers())
+        drivers = {k: v.clone() if isinstance(v, torch.Tensor) else v
+                   for k, v in template.items()}
         return model, state, drivers
     return model
 

@@ -2161,6 +2161,14 @@ class ZonePressureDensity:
         self.key = f"{layer}.phi"
         self.capacity_key = capacity_key
         self.capacity_nodes = capacity_nodes
+        self.outputs = (("rho",) if self.densities else ()) + (
+            (self.capacity_key,) if self.capacity_key is not None else ())
+        self.inputs = (self.key, "P_ref") + self.outputs
+        self.output_units: dict[str, str] = {}
+        if self.densities:
+            self.output_units["rho"] = "kg/m3"
+        if self.capacity_key is not None:
+            self.output_units[self.capacity_key] = "kg"
 
     def __call__(self, state, drivers):
         phi = state.get(self.key)
@@ -2464,6 +2472,7 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
         rho_now = density(state, drivers)
         drivers["rho"], drivers["rho_amb"] = rho_now["rho"], rho_now["rho_amb"]
     state.update(model.initial_capacities(state, drivers))
+    model.driver_template = dict(drivers)
     return model, state, drivers
 
 

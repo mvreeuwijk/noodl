@@ -45,6 +45,7 @@ from dataclasses import dataclass
 
 import torch
 
+from noodl._unionfind import UnionFind
 from noodl.apps.electrical.loads import ConstantPowerLoad
 from noodl.apps.electrical.power.laws import PiBranch, Shunt, VoltageControlledGenerator
 from noodl.apps.electrical.power.network import PowerNetwork
@@ -171,19 +172,12 @@ def _analyse(net: PowerNetwork, dc: bool) -> _Analysis:
                 f"flow's conductance layer needs positive branch susceptance 1 / (x tau)"
             )
 
-    parent = {b.id: b.id for b in net.buses}
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
+    uf = UnionFind(b.id for b in net.buses)
     for k in rows:
         br = net.branches[k]
-        parent[find(br.from_bus)] = find(br.to_bus)
-    root = find(slack)
-    island = [b.id for b in net.buses if find(b.id) != root]
+        uf.union(br.from_bus, br.to_bus)
+    root = uf.find(slack)
+    island = [b.id for b in net.buses if uf.find(b.id) != root]
     if island:
         raise ValueError(
             f"PowerNetwork {net.name!r}: buses not connected to the slack bus {slack} "
@@ -318,6 +312,7 @@ def build_power_flow(
         f"{POWER_LAYER}.phi_boundary": boundary,
         layer.frequency_key: torch.tensor(float(frequency), dtype=F64),
     }
+    model.driver_template = dict(drivers)
     return model, state, drivers
 
 
