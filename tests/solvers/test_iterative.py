@@ -765,3 +765,86 @@ def test_gmres_rejects_unknown_preconditioner_name():
     op = _SparseTestOperator(A, symmetric=False)
     with pytest.raises(ValueError, match="preconditioner"):
         gmres(op, b, preconditioner="bogus")
+
+
+class _CountingOperator:
+    """Thin `LinearOperator` wrapper that counts `matvec` calls."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.shape = inner.shape
+        self.dtype = inner.dtype
+        self.device = inner.device
+        self.symmetric = inner.symmetric
+        self.matvecs = 0
+
+    def matvec(self, x: torch.Tensor) -> torch.Tensor:
+        self.matvecs += 1
+        return self.inner.matvec(x)
+
+    def rmatvec(self, x: torch.Tensor) -> torch.Tensor:
+        return self.inner.rmatvec(x)
+
+    def diagonal(self) -> torch.Tensor:
+        return self.inner.diagonal()
+
+    def assemble(self) -> torch.Tensor:
+        return self.inner.assemble()
+
+    def spd_certificate(self):
+        return self.inner.spd_certificate()
+
+
+def test_gmres_early_exit_stops_arnoldi_cycle_once_converged():
+    """With `restart=100`, an unpreconditioned system converging in 4 or 19 steps must exit
+    the Arnoldi loop immediately instead of executing all 100 steps of the cycle (which would
+    cost 102 matvecs: 1 initial + 100 Arnoldi + 1 cycle-end)."""
+    n = 120
+    g = torch.Generator().manual_seed(17)
+    b = torch.randn(n, generator=g, dtype=torch.float64)
+
+    # Case 1: 4 distinct eigenvalues -> exact Krylov convergence in 4 steps (6 matvecs total).
+    eigs4 = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64).repeat(n // 4)
+    A4 = torch.diag(eigs4)
+    op4 = _CountingOperator(DenseOperator(A4, symmetric=False))
+    res4 = gmres(op4, b, restart=100, max_iter=120, rtol=1e-10)
+    assert bool(res4.converged)
+    assert int(res4.iterations) == 4
+    assert op4.matvecs == 6  # 1 initial + 4 Arnoldi + 1 cycle-end
+    torch.testing.assert_close(res4.x, torch.linalg.solve(A4, b), atol=1e-8, rtol=1e-8)
+
+    # Case 2: nonsymmetric perturbation converging in ~19 steps via the Givens residual
+    # estimate (no invariant-subspace breakdown), still far below restart=100.
+    R = torch.randn(n, n, generator=g, dtype=torch.float64)
+    A19 = torch.eye(n, dtype=torch.float64) + 0.028 * R
+    op19 = _CountingOperator(DenseOperator(A19, symmetric=False))
+    res19 = gmres(op19, b, restart=100, max_iter=120, rtol=1e-10)
+    assert bool(res19.converged)
+    steps19 = int(res19.iterations)
+    assert steps19 == 19
+    assert op19.matvecs == 21  # 1 initial + 19 Arnoldi + 1 cycle-end
+    torch.testing.assert_close(res19.x, torch.linalg.solve(A19, b), atol=1e-8, rtol=1e-8)
+
+
+def test_gmres_early_exit_gradcheck():
+    """Autograd (`gradcheck`) remains exact when `gmres` exits an Arnoldi cycle early
+    (list-based Arnoldi/Givens/back-sub storage without in-place mutation)."""
+    g = torch.Generator().manual_seed(23)
+    n = 6
+    A = torch.eye(n, dtype=torch.float64) + 0.005 * torch.randn(n, n, generator=g,
+                                                                dtype=torch.float64)
+    b = torch.randn(n, generator=g, dtype=torch.float64)
+
+    # Confirm the solve actually exits early well before restart=20 (and even before n=6).
+    counter = _CountingOperator(DenseOperator(A, symmetric=False))
+    probe = gmres(counter, b, restart=20, max_iter=20, rtol=1e-10)
+    assert bool(probe.converged)
+    assert int(probe.iterations) < n
+    assert counter.matvecs == int(probe.iterations) + 2
+
+    def f(A_):
+        return gmres(DenseOperator(A_, symmetric=False), b, restart=20, max_iter=20,
+                     rtol=1e-10).x
+
+    A_leaf = A.clone().requires_grad_(True)
+    assert torch.autograd.gradcheck(f, (A_leaf,), eps=1e-6, atol=1e-5)

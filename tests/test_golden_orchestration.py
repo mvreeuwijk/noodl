@@ -21,13 +21,17 @@ Exactness is a property of the recording platform, not of the code. Set `NOODL_G
 `==`. Without it (the default: GitHub's Linux, Windows and macOS/ARM runners all differ from the
 recording in the last ulp or two, and run to run on Windows) the discrete content stays
 exact -- keys, shapes, dtypes, ints, booleans, strings, error types and messages, pass counts --
-and floats are compared with `|a - b| <= RTOL * |b| + RTOL * max|tensor|`, RTOL = 1e-12. Why
+and floats are compared with `|a - b| <= RTOL * |b| + RTOL * max|tensor| + ZERO_ATOL`,
+RTOL = 1e-12, ZERO_ATOL = 1e-14. Why
 1e-12: a different BLAS or vectorised reduction reassociates sums, which moves a result by a few
 ulp (1e-16 relative) per operation; a short chain of solves and reductions accumulates 1e-15 to
 1e-14, with a few orders of margin below 1e-12. A real behaviour change moves values by more
 than ~1e-10 relative, which this still rejects. The `max|tensor|` term (the largest golden
 entry of the same tensor) keeps entries that are zero or cancel to rounding from being compared
-against a bare relative tolerance. Convergence figures (`residual_norm`, `residual`,
+against a bare relative tolerance; `ZERO_ATOL` handles tensors whose EVERY entry cancels to
+rounding (such as `grads/C` = O(1e-17) on a steady uniform-concentration case whose true
+derivative is identically zero, where `max|tensor|` itself is O(1e-17) and a PyTorch/BLAS
+upgrade moves the rounding noise by 2.8e-17). Convergence figures (`residual_norm`, `residual`,
 `max_change`) are rounding noise once a solve has converged (1e-16 .. 1e-12) and differ by
 order-one factors between platforms: they are compared with an absolute floor of `NOISE_ATOL`
 = 1e-8 as well, which still tells "converged" from "not converged". `contraction` is a root
@@ -81,6 +85,7 @@ F64 = torch.float64
 #: Exact float comparison (the recording environment); see the module docstring.
 EXACT = os.environ.get("NOODL_GOLDEN_EXACT", "") not in ("", "0")
 RTOL = 1e-12
+ZERO_ATOL = 1e-14
 NOISE_ATOL = 1e-8
 CONTRACTION_ATOL = 1e-3
 _NOISE_KEYS = frozenset({"residual_norm", "residual", "max_change"})
@@ -93,7 +98,7 @@ def _close(a: float, b: float, scale: float, noise: bool,
         return True
     if math.isnan(a) or math.isnan(b) or math.isinf(a) or math.isinf(b):
         return False
-    atol = RTOL * scale + (NOISE_ATOL if noise else 0.0) + atol_floor
+    atol = RTOL * scale + (NOISE_ATOL if noise else ZERO_ATOL) + atol_floor
     return abs(a - b) <= RTOL * abs(b) + atol
 
 

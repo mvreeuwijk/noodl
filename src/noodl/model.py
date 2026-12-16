@@ -652,7 +652,7 @@ class Model:
         """Step the model through `times` (s, increasing; `state` is at `times[0]`) and return
         the history, stacked on a new leading axis with the start state as row 0 and rows
         broadcast to the batch shape of the steps: `"time"`; every key of the first recorded
-        row that ends in `.phi`, `.q`, `.x`, `.storage_flow` or `.capacity`, or that a
+        row that ends in `.phi`, `.q`, `.x`, `.s`, `.storage_flow` or `.capacity`, or that a
         closure carries in the state (`closure_state_keys`: a pump's status, a manhole
         level); and `"<layer>.storage_flow"` of every Kirchhoff layer with storage, which a
         start state need not carry (its row 0 is then the layer's own with no step: zero for

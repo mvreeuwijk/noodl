@@ -365,3 +365,25 @@ def test_a_closure_key_labels_value_that_is_a_ready_field_is_used_as_given():
     state = model.refs.closure_state
     assert state["demo.rows"] is field
     assert state["demo.plain"] == "demo.plain" and not isinstance(state["demo.plain"], Field)
+
+
+def test_model_to_updates_cached_refs_fields_dtype():
+    """Accessing `model.refs` caches `Field` objects (which subclass `str` while carrying
+    `.dtype` and `.device`). Calling `model.to(dtype=...)` afterwards must move every cached
+    `Field` so subsequent `field.build(...)` calls produce tensors in the moved dtype."""
+    _, model = _two_zone_with_wall()
+    refs = model.refs
+    fields = refs.fields()
+    assert fields and all(f.dtype == F64 for f in fields.values())
+    assert refs.thermal.sources.build({"A": 100.0}).dtype == F64
+
+    model.to(dtype=torch.float32)
+    assert model.refs is refs
+    assert all(f.dtype == torch.float32 for f in refs.fields().values())
+    assert refs.thermal.sources.build({"A": 100.0}).dtype == torch.float32
+    assert refs.thermal.x.build({"A": 293.0, "A_wall": 290.0, "B": 291.0}).dtype == torch.float32
+    assert refs.air.phi_boundary.build({"ambient": 0.0}).dtype == torch.float32
+
+    model.to(dtype=F64)
+    assert all(f.dtype == F64 for f in refs.fields().values())
+    assert refs.thermal.sources.build({"A": 100.0}).dtype == F64

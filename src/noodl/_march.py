@@ -12,8 +12,9 @@ import torch
 if TYPE_CHECKING:
     from noodl.model import Model
 
-#: The state keys `march` keeps: potentials, flows, stored amounts, storage flows, capacities.
-RECORDED_SUFFIXES = (".phi", ".q", ".x", ".storage_flow", ".capacity")
+#: The state keys `march` keeps: potentials, flows, transport states, allocation storages,
+#: storage flows, capacities.
+RECORDED_SUFFIXES = (".phi", ".q", ".x", ".s", ".storage_flow", ".capacity")
 
 
 def march(model: Model, state, drivers, times, *, restarts: Collection[int] = (),
