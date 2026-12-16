@@ -335,3 +335,34 @@ def test_the_history_records_the_closure_carried_state():
     out = clocked.march(state, drivers, GRID, restarts={0})
     torch.testing.assert_close(out["clock.t"], torch.tensor(GRID, dtype=F64), rtol=0,
                                atol=1e-15)
+
+
+def test_march_records_allocation_layer_storage_and_matches_hand_rolled_steps_bitwise():
+    """`Model.march` on an `AllocatedFlowLayer`-only model records `"<layer>.s"` and matches
+    hand-rolled `model.step` calls bitwise."""
+    from noodl.layers.allocation import AllocatedFlowLayer
+
+    net = Network(dtype=F64)
+    for name in ("A", "B", "C"):
+        net.add_node(name)
+    net.add_edge("A", "B", kind="link")
+    net.add_edge("B", "C", kind="link")
+    layer = AllocatedFlowLayer(
+        net, "cap", "link",
+        s_max=torch.tensor([100.0, 100.0, 5.0], dtype=F64),
+        c_arc=torch.tensor([3.0, 2.0], dtype=F64),
+    )
+    model = Model(net, [layer])
+    state = {"cap.s": torch.tensor([10.0, 0.0, 0.0], dtype=F64)}
+    drivers = {"cap.requests": torch.tensor([2.5, 2.0], dtype=F64)}
+    times = [0.0, 1.0, 2.0, 4.0]
+
+    out = model.march(state, drivers, times)
+    assert set(out) == {"cap.s", "time"}
+
+    cur, rows = state, [state["cap.s"]]
+    for t0, t1 in zip(times[:-1], times[1:], strict=True):
+        cur = model.step(cur, drivers, dt=t1 - t0, t=t0)
+        rows.append(cur["cap.s"])
+    assert torch.equal(out["cap.s"], torch.stack(rows))
+    assert torch.equal(out["time"], torch.tensor(times, dtype=F64))

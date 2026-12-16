@@ -390,6 +390,36 @@ def test_a_noodl_object_shared_by_two_holders_is_one_object_after_to():
     assert law.C.dtype == F32
 
 
+def test_mover_clears_stream_shared_and_held_cache():
+    """`Mover` / `Model.to` clears `_held_cache` (non-dict -> None) and `_stream_shared`
+    (dict -> emptied) because their entries key on pre-move tensor identities and dtypes."""
+    from noodl.layers._device import Mover
+
+    _, model, state, drivers, law, _ = _build(learnable=True)
+    _step(model, state, drivers)
+    air = model.kirchhoff["air"]
+    assert air._held_cache is not None
+
+    # Populate a `_stream_shared` dict cache on the law module (mirroring DiscretizedDoor).
+    shared = {"flows": (torch.zeros(1, dtype=F64),)}
+    law._stream_shared = shared
+
+    model.to(dtype=F32)
+    assert air._held_cache is None
+    assert law._stream_shared is shared and law._stream_shared == {}
+
+    # Stepping the moved model succeeds and repopulates `_held_cache` cleanly.
+    out = model.step(_cast(state), _cast(drivers), 10.0, atol=1e-6, rtol=1e-6)
+    assert out["air.q"].dtype == F32
+    assert air._held_cache is not None
+
+    # Direct Mover coverage for both dict and non-dict caches on a noodl object.
+    air._stream_shared = {"k": torch.ones(2, dtype=F32)}
+    Mover(dtype=F64).visit(air)
+    assert air._held_cache is None
+    assert air._stream_shared == {}
+
+
 # ---- Direct graph and attribute edits ----------------------------------------------------
 
 

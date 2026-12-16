@@ -25,6 +25,8 @@ twice to the same place changes nothing.
 
 from __future__ import annotations
 
+import enum
+
 import torch
 
 _COMPLEX_OF = {
@@ -38,9 +40,9 @@ _REAL_OF = {c: r for r, c in _COMPLEX_OF.items()}
 # among them (parameters and buffers) and the rest holds none.
 _MODULE_INTERNALS = frozenset(vars(torch.nn.Module()))
 
-# Caches that are recomputed on demand: emptied rather than moved (their keys are tensor
-# identities, which a move changes).
-_CACHES = frozenset({"_memo_cache"})
+# Caches that are recomputed on demand: emptied rather than moved (their keys or signatures
+# hold tensor identities, which a move changes).
+_CACHES = frozenset({"_memo_cache", "_stream_shared", "_held_cache"})
 
 
 def real_of(dtype: torch.dtype) -> torch.dtype:
@@ -98,7 +100,10 @@ class Mover:
     def visit(self, obj):
         """`obj` moved: the same object for a mutable holder, a new one for a tensor or a
         tuple whose contents moved."""
-        if obj is None or isinstance(obj, (bool, int, float, complex, str, bytes, type)):
+        # Exact-type check for primitives (not `isinstance`): `noodl.refs.Field` subclasses
+        # `str` while carrying `.dtype` and `.device` attributes that MUST move with the model.
+        if (obj is None or isinstance(obj, (type, enum.Enum))
+                or type(obj) in (bool, int, float, complex, str, bytes)):
             return obj
         key = id(obj)
         if key in self._seen:
@@ -171,8 +176,11 @@ class Mover:
         for name, value in list(state.items()):
             if name in skip:
                 continue
-            if name in _CACHES and isinstance(value, dict):
-                value.clear()
+            if name in _CACHES:
+                if isinstance(value, dict):
+                    value.clear()
+                else:
+                    state[name] = None
                 continue
             new = self.visit(value)
             if new is not value:

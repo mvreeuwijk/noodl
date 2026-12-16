@@ -398,17 +398,18 @@ def gmres(
     # never report a wrong answer as CONVERGED.
     break_rtol = torch.finfo(dtype).eps ** 0.75
 
-    while (not bool(torch.all(converged))) and int(total_matvecs.max().item()) < max_iter:
+    zero_b = torch.zeros(B, dtype=dtype, device=device)
+    one_b = torch.ones(B, dtype=dtype, device=device)
+    zero_bm = torch.zeros(B, m, dtype=dtype, device=device)
+
+    while not bool(torch.all(converged)):
+        max_matvecs = int(total_matvecs.max().item())
+        if max_matvecs >= max_iter:
+            break
         active = ~converged
-        cycle_len = min(restart, max_iter - int(total_matvecs.max().item()))
+        cycle_len = min(restart, max_iter - max_matvecs)
         if cycle_len <= 0:
             break
-
-        V = torch.zeros(B, cycle_len + 1, m, dtype=dtype, device=device)
-        H = torch.zeros(B, cycle_len + 1, cycle_len, dtype=dtype, device=device)
-        cs = torch.zeros(B, cycle_len, dtype=dtype, device=device)
-        sn = torch.zeros(B, cycle_len, dtype=dtype, device=device)
-        g = torch.zeros(B, cycle_len + 1, dtype=dtype, device=device)
 
         # `r0`/`beta0` are what Arnoldi actually starts from: the TRUE residual `r`/`beta`
         # when unpreconditioned (aliased, not recomputed -- this is the bit-identical path),
@@ -420,9 +421,18 @@ def gmres(
         else:
             r0 = precond_apply(r)
             beta0 = torch.linalg.vector_norm(r0, dim=-1)
-        beta0_safe = torch.where(beta0 > 0, beta0, torch.ones_like(beta0))
-        V[:, 0, :] = torch.where(active.unsqueeze(-1), r0 / beta0_safe.unsqueeze(-1), V[:, 0, :])
-        g[:, 0] = torch.where(active, beta0, g[:, 0])
+        beta0_safe = torch.where(beta0 > 0, beta0, one_b)
+        # Arnoldi basis, rotated Hessenberg columns, Givens rotations and rotated RHS are
+        # kept as Python lists of fresh tensors rather than mutated in place in pre-allocated
+        # buffers: this avoids both O(restart^2) `.clone()` calls for autograd safety and
+        # allocating unused columns when the cycle exits early.
+        v0 = torch.where(active.unsqueeze(-1), r0 / beta0_safe.unsqueeze(-1), zero_bm)
+        V_cols: list[Tensor] = [v0]
+        H_cols: list[list[Tensor]] = []
+        cs_list: list[Tensor] = []
+        sn_list: list[Tensor] = []
+        g_list: list[Tensor] = []
+        g_curr = torch.where(active, beta0, zero_b)
 
         step_converged_at = torch.full((B,), cycle_len, dtype=torch.long, device=device)
 
@@ -431,31 +441,25 @@ def gmres(
         # the best available solution (the EXACT one, in exact arithmetic), so the cycle
         # must stop there FOR THAT INSTANCE rather than extend the basis with noise -- its
         # siblings, which have not broken down, still need the remaining steps, which is
-        # why this is a mask and not a `break`. Freezing the instance leaves its H columns,
-        # its Givens pair and its `g` entries at zero beyond k, and that is exactly what
-        # collapses the back-substitution below onto the leading (k+1)x(k+1) system: `y` is
-        # exactly zero wherever the rotated diagonal is zero, and those zero entries drop
-        # out of every earlier row's cross terms.
+        # why this is a mask and not an immediate break until every active instance is done.
+        # Freezing the instance leaves its H columns, Givens pair and `g` entries at zero
+        # beyond k, collapsing back-substitution onto its leading (k+1)x(k+1) system.
         broken = torch.zeros(B, dtype=torch.bool, device=device)
 
         for k in range(cycle_len):
             live = active & ~broken
             live_col = live.unsqueeze(-1)
-            # V is read here and mutated again later (a new column, but the SAME tensor's
-            # storage) before backward runs; every operand read from it must be `.clone()`d
-            # first, or autograd's version counter (tracked per-storage, not per-slice) sees
-            # a mismatch at backward time. Same reasoning as the `h_j`/`h_j1`/`g_k` clones
-            # below and the `h_kk` clone above.
             # `mv_pre` is `M^-1 A` (or plain `A` when unpreconditioned) -- Arnoldi's own
             # matvec, distinct from the plain `mv` used below to recompute the TRUE
             # residual at cycle end. Breakdown detection (`w_norm`, `h_next` below) operates
             # on whatever this is, per the docstring.
-            w = mv_pre(V[:, k, :].clone())
+            w = mv_pre(V_cols[k])
             w_norm = torch.linalg.vector_norm(w, dim=-1)
+            h_col: list[Tensor] = []
             for j in range(k + 1):
-                v_j = V[:, j, :].clone()
+                v_j = V_cols[j]
                 h_jk = torch.einsum("bi,bi->b", w, v_j)
-                H[:, j, k] = torch.where(live, h_jk, H[:, j, k])
+                h_col.append(torch.where(live, h_jk, zero_b))
                 w = w - h_jk.unsqueeze(-1) * v_j
             h_next = torch.linalg.vector_norm(w, dim=-1)
             newly_broken = live & (h_next <= break_rtol * w_norm)
@@ -473,65 +477,72 @@ def gmres(
             newly_exhausted = newly_broken & (k + 1 < cycle_len)
             exhausted = exhausted | newly_exhausted
             # A detected breakdown is treated as the exact one it numerically is: forcing
-            # `h_next` to zero makes the Givens rotation below zero `g[k+1]` outright, so
+            # `h_next` to zero makes the Givens rotation below zero `g_next` outright, so
             # the k+1 system's residual estimate is exactly zero and the cycle's answer is
-            # that system's solution. `h_next_safe` then falls back to 1, leaving
-            # `V[:, k+1, :]` holding the unnormalised noise remainder -- harmless, because
-            # `H[k+1, k+1]` stays zero for a frozen instance and back-substitution
-            # therefore multiplies that column by an exactly-zero `y`.
-            h_next = torch.where(newly_broken, torch.zeros_like(h_next), h_next)
-            h_next_safe = torch.where(h_next > tiny, h_next, torch.ones_like(h_next))
+            # that system's solution.
+            h_next = torch.where(newly_broken, zero_b, h_next)
+            h_next_safe = torch.where(h_next > tiny, h_next, one_b)
             v_next = w / h_next_safe.unsqueeze(-1)
-            V[:, k + 1, :] = torch.where(live_col, v_next, V[:, k + 1, :])
+            V_cols.append(torch.where(live_col, v_next, zero_bm))
 
             # apply every earlier cycle's Givens rotation to this new Hessenberg column.
-            # cs/sn are read here (for j < k, set in an earlier k-iteration) and mutated
-            # again below (cs[:, k], sn[:, k]) before backward runs -- the same
-            # read-then-mutate-same-storage hazard, so these reads need `.clone()` too.
             for j in range(k):
-                h_j = H[:, j, k].clone()
-                h_j1 = H[:, j + 1, k].clone()
-                cs_j = cs[:, j].clone()
-                sn_j = sn[:, j].clone()
-                H[:, j, k] = torch.where(live, cs_j * h_j + sn_j * h_j1, H[:, j, k])
-                H[:, j + 1, k] = torch.where(
-                    live, -sn_j * h_j + cs_j * h_j1, H[:, j + 1, k]
-                )
+                h_j = h_col[j]
+                h_j1 = h_col[j + 1]
+                cs_j = cs_list[j]
+                sn_j = sn_list[j]
+                h_col[j] = torch.where(live, cs_j * h_j + sn_j * h_j1, zero_b)
+                h_col[j + 1] = torch.where(live, -sn_j * h_j + cs_j * h_j1, zero_b)
 
-            h_kk = H[:, k, k].clone()
+            h_kk = h_col[k]
             h_k1k = h_next
             denom = torch.sqrt(h_kk**2 + h_k1k**2)
-            denom_safe = torch.where(denom > tiny, denom, torch.ones_like(denom))
-            cs_k = torch.where(denom > tiny, h_kk / denom_safe, torch.ones_like(denom))
-            sn_k = torch.where(denom > tiny, h_k1k / denom_safe, torch.zeros_like(denom))
-            cs[:, k] = torch.where(live, cs_k, cs[:, k])
-            sn[:, k] = torch.where(live, sn_k, sn[:, k])
-            H[:, k, k] = torch.where(live, cs_k * h_kk + sn_k * h_k1k, H[:, k, k])
+            denom_safe = torch.where(denom > tiny, denom, one_b)
+            cs_k = torch.where(denom > tiny, h_kk / denom_safe, one_b)
+            sn_k = torch.where(denom > tiny, h_k1k / denom_safe, zero_b)
+            cs_list.append(torch.where(live, cs_k, zero_b))
+            sn_list.append(torch.where(live, sn_k, zero_b))
+            h_col[k] = torch.where(live, cs_k * h_kk + sn_k * h_k1k, zero_b)
+            H_cols.append(h_col)
 
-            g_k = g[:, k].clone()
-            g[:, k] = torch.where(live, cs_k * g_k, g[:, k])
-            g[:, k + 1] = torch.where(live, -sn_k * g_k, g[:, k + 1])
+            g_k_rot = torch.where(live, cs_k * g_curr, g_curr)
+            g_next = torch.where(live, -sn_k * g_curr, zero_b)
+            g_list.append(g_k_rot)
+            g_curr = g_next
 
-            residual_est = g[:, k + 1].abs()
+            residual_est = g_curr.abs()
             just_met = live & (residual_est <= tol) & (step_converged_at == cycle_len)
             step_converged_at = torch.where(
                 just_met, torch.full_like(step_converged_at, k + 1), step_converged_at
             )
+            # Early exit within the cycle once every active instance has either met the
+            # true-scale Givens residual estimate (unpreconditioned only: preconditioned
+            # estimates live in M^-1-norm and cannot certify `||b - A x|| <= tol`) or hit
+            # an invariant Krylov subspace (`broken`). The true residual `b - A x` is still
+            # recomputed and checked right below, so rounding drift in `residual_est` can
+            # never produce a false convergence.
+            if k + 1 < cycle_len:
+                if precond_apply is None:
+                    cycle_done = (~active) | broken | (step_converged_at <= k + 1)
+                else:
+                    cycle_done = (~active) | broken
+                if bool(torch.all(cycle_done)):
+                    break
 
-        # back-substitution: upper-triangular H[:, :cycle_len, :cycle_len] @ y = g[:, :cycle_len]
-        # y is written at the end of each k-iteration below and read (for larger j, already
-        # computed) by every subsequent iteration -- the identical read-then-mutate-same-
-        # storage hazard as V/H above, so every operand read from it needs `.clone()` too.
-        y = torch.zeros(B, cycle_len, dtype=dtype, device=device)
-        for k in range(cycle_len - 1, -1, -1):
-            s = g[:, k].clone()
-            for j in range(k + 1, cycle_len):
-                s = s - H[:, k, j].clone() * y[:, j].clone()
-            diag = H[:, k, k]
-            diag_safe = torch.where(diag.abs() > tiny, diag, torch.ones_like(diag))
-            y[:, k] = torch.where(diag.abs() > tiny, s / diag_safe, torch.zeros_like(s))
+        steps = len(H_cols)
+        # back-substitution: upper-triangular H[:steps, :steps] @ y = g[:steps]
+        y_list: list[Tensor] = [zero_b] * steps
+        for k in range(steps - 1, -1, -1):
+            s = g_list[k]
+            for j in range(k + 1, steps):
+                s = s - H_cols[j][k] * y_list[j]
+            diag = H_cols[k][k]
+            diag_safe = torch.where(diag.abs() > tiny, diag, one_b)
+            y_list[k] = torch.where(diag.abs() > tiny, s / diag_safe, zero_b)
 
-        dx = torch.einsum("bk,bkm->bm", y, V[:, :cycle_len, :])
+        y = torch.stack(y_list, dim=-1)
+        V_mat = torch.stack(V_cols[:steps], dim=1)
+        dx = torch.einsum("bk,bkm->bm", y, V_mat)
         x_candidate = x_flat + dx
         x_flat = torch.where(active.unsqueeze(-1), x_candidate, x_flat)
 
@@ -542,22 +553,20 @@ def gmres(
         # `step_converged_at` is measured in PRECONDITIONED units (the Givens estimate is
         # ||M^-1(b - A x_k)||, compared above against `tol`, which is built from the
         # TRUE-scale ||b||): unpreconditioned, that estimate already IS the true-scale
-        # residual, so the within-cycle count is exact and this is the untouched, bit-
-        # identical original expression. Preconditioned, the two scales generally
-        # disagree -- reproduced on the shipped stiff fixture, where the estimate crosses
-        # `tol` one step before the TRUE residual (recomputed as `beta` just above) actually
-        # does -- so the within-cycle count cannot be trusted there; this reports the
-        # CYCLE-GRANULAR count instead (every matvec actually spent in the cycle that
-        # produced the `x` whose true residual just met `tol`), which can only be >= the
-        # true step and is therefore never a false "converged early".
+        # residual, so the within-cycle count is exact. Preconditioned, the two scales
+        # generally disagree -- reproduced on the shipped stiff fixture, where the estimate
+        # crosses `tol` one step before the TRUE residual (recomputed as `beta` just above)
+        # actually does -- so the within-cycle count cannot be trusted there; this reports
+        # the cycle-granular count (`steps`, every matvec actually spent in this cycle),
+        # which can only be >= the true step and is therefore never a false "converged early".
         cycle_count = (
-            step_converged_at.clamp(max=cycle_len)
+            step_converged_at.clamp(max=steps)
             if precond_apply is None
-            else torch.full_like(step_converged_at, cycle_len)
+            else torch.full_like(step_converged_at, steps)
         )
         iterations = torch.where(active, total_matvecs + cycle_count, iterations)
         total_matvecs = total_matvecs + torch.where(
-            active, torch.full_like(total_matvecs, cycle_len), torch.zeros_like(total_matvecs)
+            active, torch.full_like(total_matvecs, steps), torch.zeros_like(total_matvecs)
         )
         converged = converged | newly_converged
 

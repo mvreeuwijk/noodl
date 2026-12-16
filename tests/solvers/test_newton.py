@@ -294,3 +294,94 @@ def test_step_floor_ends_a_solve_stuck_at_its_round_off_floor():
     result = newton(residual, jacobian, x0, atol=1e-12, rtol=0.0, step_floor=16.0)
     assert bool(result.converged)
     torch.testing.assert_close(result.x, c, atol=1e-13, rtol=0.0)
+
+
+def test_step_floor_does_not_mark_singular_jacobian_converged():
+    """A singular inner solve returns `dx = 0` with `result.converged = False`. Even with
+    `step_floor` active, a nonzero residual with a singular Jacobian must never be declared
+    converged."""
+    x0 = torch.tensor([1.0], dtype=torch.float64)
+
+    def residual(x):
+        return torch.full_like(x, 5.0)
+
+    def jacobian(x):
+        return torch.zeros(x.shape[:-1] + (1, 1), dtype=x.dtype)
+
+    result = newton(
+        residual, jacobian, x0, max_iter=5, atol=1e-12, rtol=0.0,
+        step_floor=16.0, on_failure="return",
+    )
+    assert not bool(result.converged)
+    assert result.iterations == 5
+    assert float(result.residual_norm) == pytest.approx(5.0)
+    with pytest.raises(RuntimeError, match="failed to converge"):
+        newton(residual, jacobian, x0, max_iter=5, atol=1e-12, rtol=0.0, step_floor=16.0)
+
+
+def test_step_floor_convergence_is_monotone_across_batch_siblings():
+    """Instance 0 hits `step_floor` on iteration 1 while its residual stays at the round-off
+    floor above `atol`, and instance 1 needs many more iterations. Convergence must be
+    monotone so instance 0 stays converged and frozen instead of flipping back to unconverged
+    on iteration 2."""
+    c0 = 17.3
+    c1 = 1000.0
+    x0 = torch.tensor([[c0], [1.0]], dtype=torch.float64)
+
+    def residual(x):
+        r0 = 1e8 * x[0] - 1e8 * c0 + 0.3e-6 * torch.sin(1e9 * x[0])
+        r1 = x[1] ** 3 - c1
+        return torch.stack([r0, r1], dim=0)
+
+    def jacobian(x):
+        j0 = torch.full((1, 1), 1e8, dtype=x.dtype)
+        j1 = (3.0 * x[1] ** 2).unsqueeze(-1)
+        return torch.stack([j0, j1], dim=0)
+
+    # After 2 iterations instance 1 is still far from converged; instance 0 hit the floor on
+    # iteration 1 and must remain converged on iteration 2 (not flip back to False).
+    mid = newton(
+        residual, jacobian, x0, max_iter=2, atol=1e-12, rtol=0.0,
+        step_floor=16.0, on_failure="return",
+    )
+    assert bool(mid.converged[0])
+    assert not bool(mid.converged[1])
+
+    full = newton(residual, jacobian, x0, max_iter=50, atol=1e-12, rtol=0.0, step_floor=16.0)
+    assert bool(full.converged.all())
+    assert full.iterations > 2
+    # Instance 0 stayed frozen once it hit the floor.
+    assert torch.equal(full.x[0], mid.x[0])
+    torch.testing.assert_close(full.x[0], torch.tensor([c0], dtype=torch.float64),
+                               atol=1e-13, rtol=0.0)
+    torch.testing.assert_close(full.x[1], torch.tensor([10.0], dtype=torch.float64),
+                               atol=1e-10, rtol=0.0)
+
+
+@pytest.mark.parametrize("line_search", [None, "convex"])
+def test_non_finite_inner_step_does_not_overwrite_x_or_break_siblings(line_search):
+    """When an inner linear solve produces a non-finite step `dx` for one batch instance,
+    that instance's iterate must NOT be overwritten with NaN/Inf (including under
+    `line_search="convex"`), must not be marked converged, and must not corrupt healthy
+    siblings."""
+    x0 = torch.tensor([[2.0], [0.0]], dtype=torch.float64)
+
+    def residual(x):
+        return torch.stack([x[0] - 1.0, 2.0 * x[1] - 6.0], dim=0)
+
+    def jacobian(x):
+        j0 = torch.full((1, 1), float("nan"), dtype=x.dtype)
+        j1 = torch.full((1, 1), 2.0, dtype=x.dtype)
+        return torch.stack([j0, j1], dim=0)
+
+    result = newton(
+        residual, jacobian, x0, max_iter=5, atol=1e-12, rtol=0.0,
+        line_search=line_search, step_floor=16.0, on_failure="return",
+    )
+    assert not bool(result.converged[0])
+    assert bool(result.converged[1])
+    assert bool(torch.isfinite(result.x[0]).all())
+    assert torch.equal(result.x[0], x0[0])
+    torch.testing.assert_close(
+        result.x[1], torch.tensor([3.0], dtype=torch.float64), atol=1e-12, rtol=0.0
+    )

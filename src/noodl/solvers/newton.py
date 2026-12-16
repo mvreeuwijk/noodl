@@ -311,8 +311,16 @@ def newton(
         linear_iterations = (
             inner.clone() if linear_iterations is None else torch.maximum(linear_iterations, inner)
         )
+        # Never overwrite `x` with a non-finite step from a failed/broken inner solve; an
+        # already-converged instance is also held fixed. Note: a finite inexact step from an
+        # iterative inner solve that hit MAX_ITER is still taken (inexact Newton), whereas
+        # `step_floor` below requires `inner_ok` so a singular solve returning `dx = 0` is
+        # never declared converged.
+        finite_dx = torch.isfinite(dx).all(dim=-1)
+        inner_ok = result.converged.to(device=converged.device).expand(converged.shape) & finite_dx
+        zero_step = converged | ~finite_dx
         step = torch.where(
-            converged.unsqueeze(-1), torch.zeros_like(dx), omega_i.unsqueeze(-1) * dx
+            zero_step.unsqueeze(-1), torch.zeros_like(dx), omega_i.unsqueeze(-1) * dx
         )
         x_start, r_start = x, r
         cut = None
@@ -322,12 +330,14 @@ def newton(
         norm = r.abs().amax(dim=-1)
         if line_search == "convex":
             x, r, norm, cut = _convex_line_search(
-                residual, x_start, r_start, dx, omega_i, x, r, norm, prev_norm, converged
+                residual, x_start, r_start, dx, omega_i, x, r, norm, prev_norm, zero_step
             )
         if step_floor is not None:
             # A step at the round-off of the iterate: no representable step improves it.
+            # Requires a converged, finite inner solve: a singular solve returns `dx = 0`
+            # with `result.converged = False` and must never be marked converged here.
             floor = step_floor * torch.finfo(x.dtype).eps * x_start.abs().clamp_min(1.0)
-            at_floor = (dx.abs() <= floor).all(dim=-1) & ~converged
+            at_floor = inner_ok & (dx.abs() <= floor).all(dim=-1) & ~converged
         else:
             at_floor = None
         ratio = norm / prev_norm.clamp_min(tiny)
@@ -338,15 +348,19 @@ def newton(
         # the iterate sat at constant residual until ``max_iter``. Return that instance to
         # the relaxed step; the switch above re-arms once its residual shrinks again.
         omega_i = torch.where(ratio >= 1.0, torch.full_like(omega_i, omega), omega_i)
-        converged = norm < tol
+        newly_converged = norm < tol
         if cut is not None:
             # A cut-back ends where the secant search's slope test does, not where Newton's
             # quadratic convergence would: its residual can sit just under `tol` (error
             # ~ tol / slope, 1.5e-7 m on a flat full-pipe force main). One more, full
             # Newton step from there costs an iteration and removes the leftover.
-            converged = converged & ~cut
+            newly_converged = newly_converged & ~cut
         if at_floor is not None:
-            converged = converged | at_floor
+            newly_converged = newly_converged | at_floor
+        # Convergence is monotone: an instance already converged (including via `at_floor`,
+        # whose residual sits at the round-off floor above `tol`) stays frozen and converged
+        # while slower batch siblings finish.
+        converged = converged | newly_converged
         iterations += 1
 
     if not bool(torch.all(converged)):
