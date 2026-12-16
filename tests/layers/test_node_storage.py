@@ -33,8 +33,9 @@ def test_step_rate_backward_euler_and_trapezoidal():
     change = torch.tensor([0.6, -1.2])
     previous = torch.tensor([0.5, 0.25])
     assert torch.equal(step_rate(change, _ctx("backward_euler")), change / 0.3)
-    assert torch.equal(step_rate(change, _ctx("trapezoidal"), previous),
-                       2.0 * change / 0.3 - previous)
+    assert torch.equal(
+        step_rate(change, _ctx("trapezoidal"), previous), 2.0 * change / 0.3 - previous
+    )
     assert step_rate_factor(_ctx("backward_euler")) == 1.0 / 0.3
     assert step_rate_factor(_ctx("trapezoidal")) == 2.0 / 0.3
 
@@ -93,9 +94,9 @@ def test_mutual_inductance_residual_is_unchanged(scheme):
 # ------------------------------------------------------------------ an RC network
 
 NODES = ["gnd", "a", "b", "c"]
-G = torch.tensor([2.0, 1.5, 0.5], dtype=F64)        # gnd-a, a-b, b-c
-CAP = torch.tensor([0.4, 1.1, 0.7], dtype=F64)      # at a, b, c
-PB = torch.tensor([1.25], dtype=F64)                # the boundary potential at gnd
+G = torch.tensor([2.0, 1.5, 0.5], dtype=F64)  # gnd-a, a-b, b-c
+CAP = torch.tensor([0.4, 1.1, 0.7], dtype=F64)  # at a, b, c
+PB = torch.tensor([1.25], dtype=F64)  # the boundary potential at gnd
 SRC = torch.tensor([0.0, 0.3, -0.2, 0.5], dtype=F64)  # full-node injections
 
 
@@ -111,8 +112,14 @@ def _net(nodes=NODES, edges=(("gnd", "a"), ("a", "b"), ("b", "c"))):
 def _rc(scheme="backward_euler", *, learnable=False, capacity=CAP):
     net = _net()
     storage = LinearStorage([1, 2, 3], capacity.clone(), learnable=learnable)
-    layer = KirchhoffLayer(net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"],
-                           storage=[storage], scheme=scheme)
+    layer = KirchhoffLayer(
+        net,
+        "heat",
+        [Conductance(G.clone(), kind="g")],
+        boundary=["gnd"],
+        storage=[storage],
+        scheme=scheme,
+    )
     return layer, storage
 
 
@@ -155,8 +162,9 @@ def test_rc_backward_euler_step_matches_the_closed_form():
     rhs = CAP * phi_prev[1:] / dt + SRC[1:] - L_IB @ PB
     want = torch.linalg.solve(L_II + torch.diag(CAP / dt), rhs)
     for differentiable in (False, True):
-        phi, _ = layer.solve(PB, {}, SRC, dt=dt, history=(phi_prev, None),
-                             differentiable=differentiable)
+        phi, _ = layer.solve(
+            PB, {}, SRC, dt=dt, history=(phi_prev, None), differentiable=differentiable
+        )
         torch.testing.assert_close(phi[1:], want, rtol=1e-12, atol=1e-12)
     flows = layer.storage_flows(phi, {}, dt=dt, history=(phi_prev, None))
     torch.testing.assert_close(flows, CAP * (phi[1:] - phi_prev[1:]) / dt)
@@ -172,20 +180,19 @@ def test_rc_trapezoidal_step_matches_the_closed_form_with_storage_flow():
     want = torch.linalg.solve(L_II + torch.diag(k), rhs)
     phi, q = layer.solve(PB, {}, SRC, dt=dt, history=(phi_prev, None), storage_flow=w_prev)
     torch.testing.assert_close(phi[1:], want, rtol=1e-12, atol=1e-12)
-    flows = layer.storage_flows(phi, {}, dt=dt, history=(phi_prev, None),
-                                storage_flow=w_prev)
+    flows = layer.storage_flows(phi, {}, dt=dt, history=(phi_prev, None), storage_flow=w_prev)
     torch.testing.assert_close(flows, k * (phi[1:] - phi_prev[1:]) - w_prev)
     # the balance of the solved state with its storage flows closes
-    torch.testing.assert_close(layer.balance(phi, q, SRC, {}, storage_flow=flows),
-                               torch.zeros(3), rtol=0, atol=1e-12)
+    torch.testing.assert_close(
+        layer.balance(phi, q, SRC, {}, storage_flow=flows), torch.zeros(3), rtol=0, atol=1e-12
+    )
     with pytest.raises(ValueError, match="storage_flow"):
         layer.solve(PB, {}, SRC, dt=dt, history=(phi_prev, None))
 
 
 def test_steady_solve_has_no_storage():
     layer, _ = _rc()
-    plain = KirchhoffLayer(_net(), "heat", [Conductance(G.clone(), kind="g")],
-                           boundary=["gnd"])
+    plain = KirchhoffLayer(_net(), "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"])
     phi, _ = layer.solve(PB, {}, SRC)
     want, _ = plain.solve(PB, {}, SRC)
     torch.testing.assert_close(phi, want, rtol=0, atol=0)
@@ -199,11 +206,15 @@ def test_node_grounded_only_by_storage():
         net2.add_node(n)
     net2.add_edge("gnd", "a", kind="g")
     net2.add_edge("d", "e", kind="g")
-    layer = KirchhoffLayer(net2, "heat", [Conductance(torch.tensor([1.0, 1.0]), kind="g")],
-                           boundary=["gnd"], storage=[LinearStorage([2, 3], 0.5)])
+    layer = KirchhoffLayer(
+        net2,
+        "heat",
+        [Conductance(torch.tensor([1.0, 1.0]), kind="g")],
+        boundary=["gnd"],
+        storage=[LinearStorage([2, 3], 0.5)],
+    )
     phi_prev = torch.tensor([0.0, 0.0, 1.0, 3.0])
-    phi, _ = layer.solve(torch.zeros(1), dt=0.1, history=(phi_prev, None),
-                         scheme="backward_euler")
+    phi, _ = layer.solve(torch.zeros(1), dt=0.1, history=(phi_prev, None), scheme="backward_euler")
     # the d-e pair conserves its stored amount: (phi_d + phi_e) stays 4
     torch.testing.assert_close(phi[2] + phi[3], torch.tensor(4.0))
     with pytest.raises(RuntimeError, match="floating"):
@@ -212,14 +223,25 @@ def test_node_grounded_only_by_storage():
 
 def test_repeated_entries_at_one_node_add_up():
     net = _net()
-    one = KirchhoffLayer(net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"],
-                         storage=[LinearStorage([1, 2, 3], CAP.clone())],
-                         scheme="backward_euler")
+    one = KirchhoffLayer(
+        net,
+        "heat",
+        [Conductance(G.clone(), kind="g")],
+        boundary=["gnd"],
+        storage=[LinearStorage([1, 2, 3], CAP.clone())],
+        scheme="backward_euler",
+    )
     split = KirchhoffLayer(
-        net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"],
-        storage=[LinearStorage([1, 2, 3, 2], torch.tensor([0.4, 0.6, 0.7, 0.5])),
-                 LinearStorage([1], 0.0)],
-        scheme="backward_euler")
+        net,
+        "heat",
+        [Conductance(G.clone(), kind="g")],
+        boundary=["gnd"],
+        storage=[
+            LinearStorage([1, 2, 3, 2], torch.tensor([0.4, 0.6, 0.7, 0.5])),
+            LinearStorage([1], 0.0),
+        ],
+        scheme="backward_euler",
+    )
     phi_prev = _phi_prev(one)
     want, _ = one.solve(PB, {}, SRC, dt=0.5, history=(phi_prev, None))
     got, _ = split.solve(PB, {}, SRC, dt=0.5, history=(phi_prev, None))
@@ -227,22 +249,36 @@ def test_repeated_entries_at_one_node_add_up():
     flows = split.storage_flows(got, {}, dt=0.5, history=(phi_prev, None))
     assert flows.shape == (5,)
     total_b = flows[1] + flows[3]
-    torch.testing.assert_close(total_b, one.storage_flows(want, {}, dt=0.5,
-                                                          history=(phi_prev, None))[1])
+    torch.testing.assert_close(
+        total_b, one.storage_flows(want, {}, dt=0.5, history=(phi_prev, None))[1]
+    )
 
 
 def test_construction_and_argument_refusals():
     net = _net()
     with pytest.raises(ValueError, match="not interior unknowns"):
-        KirchhoffLayer(net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"],
-                       storage=[LinearStorage([0], 1.0)])
+        KirchhoffLayer(
+            net,
+            "heat",
+            [Conductance(G.clone(), kind="g")],
+            boundary=["gnd"],
+            storage=[LinearStorage([0], 1.0)],
+        )
     with pytest.raises(TypeError, match="NodeStorage"):
-        KirchhoffLayer(net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"],
-                       storage=[object()])
+        KirchhoffLayer(
+            net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"], storage=[object()]
+        )
     # a layer with flow unknowns takes storage (tests/layers/test_mna_storage.py)
-    assert KirchhoffLayer(net, "heat", [Capacitance(torch.ones(3), kind="g")],
-                          boundary=["gnd"],
-                          storage=[LinearStorage([1], 1.0)]).implicit_edges.numel() > 0
+    assert (
+        KirchhoffLayer(
+            net,
+            "heat",
+            [Capacitance(torch.ones(3), kind="g")],
+            boundary=["gnd"],
+            storage=[LinearStorage([1], 1.0)],
+        ).implicit_edges.numel()
+        > 0
+    )
     plain = KirchhoffLayer(net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"])
     with pytest.raises(ValueError, match="no storage"):
         plain.solve(PB, dt=0.1)
@@ -252,7 +288,7 @@ def test_construction_and_argument_refusals():
         plain.solve(PB, scheme="exact")
     with pytest.raises(ValueError, match="expected one of"):
         plain.solve(PB, scheme="euler")
-    plain.solve(PB, scheme="backward_euler")   # a valid scheme is accepted and ignored
+    plain.solve(PB, scheme="backward_euler")  # a valid scheme is accepted and ignored
     layer, _ = _rc()
     with pytest.raises(ValueError, match="history"):
         layer.solve(PB, dt=0.1)
@@ -266,17 +302,23 @@ def test_initial_mode_holds_the_storage_nodes_on_the_classic_path():
     """Every interior node is held at 0.5: the flows follow from the potentials, and the
     flow into storage balances each node."""
     net = _net()
-    layer = KirchhoffLayer(net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"],
-                           storage=[LinearStorage([1, 2, 3], CAP.clone(), initial=0.5)])
+    layer = KirchhoffLayer(
+        net,
+        "heat",
+        [Conductance(G.clone(), kind="g")],
+        boundary=["gnd"],
+        storage=[LinearStorage([1, 2, 3], CAP.clone(), initial=0.5)],
+    )
     assert layer.implicit_edges.numel() == 0
     phi, q = layer.solve(PB, mode="initial")
-    torch.testing.assert_close(phi, torch.tensor([1.25, 0.5, 0.5, 0.5], dtype=F64),
-                               rtol=0, atol=1e-14)
-    torch.testing.assert_close(q, G * torch.tensor([0.75, 0.0, 0.0], dtype=F64),
-                               rtol=1e-14, atol=1e-14)
+    torch.testing.assert_close(
+        phi, torch.tensor([1.25, 0.5, 0.5, 0.5], dtype=F64), rtol=0, atol=1e-14
+    )
+    torch.testing.assert_close(
+        q, G * torch.tensor([0.75, 0.0, 0.0], dtype=F64), rtol=1e-14, atol=1e-14
+    )
     w = layer.storage_flows(phi, {}, dt=None, mode="initial", q=q)
-    torch.testing.assert_close(w, torch.tensor([1.5, 0.0, 0.0], dtype=F64), rtol=1e-14,
-                               atol=1e-14)
+    torch.testing.assert_close(w, torch.tensor([1.5, 0.0, 0.0], dtype=F64), rtol=1e-14, atol=1e-14)
     # without an initial value, "initial" is the steady point
     plain, _ = _rc()
     plain.solve(PB, mode="initial")
@@ -289,17 +331,24 @@ def test_a_custom_storage_overrides_amount_only():
             self.c = torch.nn.Parameter(torch.as_tensor(c), requires_grad=False)
 
         def amount(self, phi_nodes, drivers=None):
-            return self.c * (phi_nodes + phi_nodes ** 3 / 3)
+            return self.c * (phi_nodes + phi_nodes**3 / 3)
 
     net = _net()
-    layer = KirchhoffLayer(net, "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"],
-                           storage=[Cubic([1, 2, 3], 0.8)], scheme="backward_euler")
+    layer = KirchhoffLayer(
+        net,
+        "heat",
+        [Conductance(G.clone(), kind="g")],
+        boundary=["gnd"],
+        storage=[Cubic([1, 2, 3], 0.8)],
+        scheme="backward_euler",
+    )
     assert not layer.linear
     phi_prev, dt = _phi_prev(layer), 0.4
     phi, q = layer.solve(PB, {}, SRC, dt=dt, history=(phi_prev, None), atol=1e-13)
     flows = layer.storage_flows(phi, {}, dt=dt, history=(phi_prev, None))
-    torch.testing.assert_close(layer.balance(phi, q, SRC, {}, storage_flow=flows),
-                               torch.zeros(3), rtol=0, atol=1e-11)
+    torch.testing.assert_close(
+        layer.balance(phi, q, SRC, {}, storage_flow=flows), torch.zeros(3), rtol=0, atol=1e-11
+    )
     # capacity by autograd: c (1 + phi^2)
     st = layer.storage[0]
     torch.testing.assert_close(st.capacity(phi[1:], phi_prev[1:]), 0.8 * (1 + phi[1:] ** 2))
@@ -327,8 +376,7 @@ def test_model_steps_carry_storage_flow():
         new = model.step(state, drivers, 0.25)
         want_phi, _ = layer.solve(PB, {}, SRC, dt=0.25, history=(phi, None), storage_flow=w)
         torch.testing.assert_close(new["heat.phi"], want_phi, rtol=1e-12, atol=1e-12)
-        want_w = layer.storage_flows(want_phi, {}, dt=0.25, history=(phi, None),
-                                     storage_flow=w)
+        want_w = layer.storage_flows(want_phi, {}, dt=0.25, history=(phi, None), storage_flow=w)
         torch.testing.assert_close(new["heat.storage_flow"], want_w, rtol=1e-12, atol=1e-12)
         state, phi, w = new, want_phi, want_w
 
@@ -336,7 +384,7 @@ def test_model_steps_carry_storage_flow():
 def test_model_takes_a_missing_storage_flow_as_zero_under_trapezoidal():
     model, layer, _ = _model()
     state = model.steady({"heat.phi": _phi_prev(layer)}, _drivers())
-    want = model.step(state, _drivers(), 0.25)              # zeros after the steady solve
+    want = model.step(state, _drivers(), 0.25)  # zeros after the steady solve
     del state["heat.storage_flow"]
     got = model.step(state, _drivers(), 0.25)
     assert torch.equal(got["heat.phi"], want["heat.phi"])
@@ -357,7 +405,7 @@ def test_model_refs_and_validation_know_storage_flow():
     state = model.steady({"heat.phi": _phi_prev(layer)}, _drivers())
     report = check_setup(model, state, _drivers())
     assert not [i for i in report.errors + report.warnings if "storage_flow" in str(i)]
-    del state["heat.storage_flow"]                          # zero when missing
+    del state["heat.storage_flow"]  # zero when missing
     report = check_setup(model, state, _drivers())
     assert not [i for i in report.errors if "storage_flow" in str(i)]
 
@@ -369,8 +417,7 @@ def test_gradcheck_through_two_model_steps():
 
     def two_steps(phi0, C, s):
         drivers = _drivers(s)
-        state = {"heat.phi": phi0, "heat.q": torch.zeros(3),
-                 "heat.storage_flow": torch.zeros(3)}
+        state = {"heat.phi": phi0, "heat.q": torch.zeros(3), "heat.storage_flow": torch.zeros(3)}
         for _ in range(2):
             state = model.step(state, drivers, 0.3)
         return torch.cat([state["heat.phi"], state["heat.storage_flow"]])
@@ -388,8 +435,7 @@ def test_residual_jacobian_and_adjoint_include_the_step_storage():
     torch.testing.assert_close(r, torch.zeros(3), rtol=0, atol=1e-12)
     # without dt it is the steady residual: off by exactly the storage withdrawal
     flows = layer.storage_flows(phi, {}, **step)
-    torch.testing.assert_close(layer.residual(phi[1:], PB, {}, SRC), -flows,
-                               rtol=0, atol=1e-12)
+    torch.testing.assert_close(layer.residual(phi[1:], PB, {}, SRC), -flows, rtol=0, atol=1e-12)
     L_II, _ = _laplacian(layer)
     want = L_II + torch.diag(CAP / dt)
     torch.testing.assert_close(layer.jacobian(phi[1:], PB, {}, **step), want)
@@ -397,8 +443,7 @@ def test_residual_jacobian_and_adjoint_include_the_step_storage():
     g = torch.tensor([1.0, -2.0, 0.5])
     lam = layer.adjoint(phi[1:], PB, {}, g, **step)
     torch.testing.assert_close(lam, torch.linalg.solve(want.T, g), rtol=1e-10, atol=1e-12)
-    plain = KirchhoffLayer(_net(), "heat", [Conductance(G.clone(), kind="g")],
-                           boundary=["gnd"])
+    plain = KirchhoffLayer(_net(), "heat", [Conductance(G.clone(), kind="g")], boundary=["gnd"])
     with pytest.raises(ValueError, match="no storage"):
         plain.residual(phi[1:], PB, {}, SRC, dt=dt)
 
@@ -425,8 +470,14 @@ def _tank_net():
 
 def _tank_layer(storage=None, scheme="forward_euler"):
     storage = LinearStorage([3], TANK_C.clone()) if storage is None else storage
-    return KirchhoffLayer(_tank_net(), "w", [Conductance(G.clone(), kind="g")],
-                          boundary=["gnd", "t"], storage=[storage], scheme=scheme)
+    return KirchhoffLayer(
+        _tank_net(),
+        "w",
+        [Conductance(G.clone(), kind="g")],
+        boundary=["gnd", "t"],
+        storage=[storage],
+        scheme=scheme,
+    )
 
 
 def test_boundary_storage_advances_by_dt_inflow_over_capacity_exactly():
@@ -434,13 +485,16 @@ def test_boundary_storage_advances_by_dt_inflow_over_capacity_exactly():
     assert not layer.dynamic and len(layer.storage) == 1
     model = Model(layer.net, [layer])
     # the driver gives the other boundary node only: the pass holds the tank at the state's 2.0
-    drivers = {"w.phi_boundary": torch.tensor([1.25]),
-               "w.sources": torch.tensor([0.0, 0.3, -0.2, 0.0])}
+    drivers = {
+        "w.phi_boundary": torch.tensor([1.25]),
+        "w.sources": torch.tensor([0.0, 0.3, -0.2, 0.0]),
+    }
     state = {"w.phi": torch.tensor([1.25, 0.0, 0.0, 2.0])}
     dt = 0.7
     new = model.step(state, drivers, dt)
-    held, _ = layer.solve(torch.tensor([1.25]), {}, drivers["w.sources"],
-                          history=(state["w.phi"], None))
+    held, _ = layer.solve(
+        torch.tensor([1.25]), {}, drivers["w.sources"], history=(state["w.phi"], None)
+    )
     torch.testing.assert_close(new["w.phi"][:3], held[:3], rtol=0, atol=1e-14)
     # the flow into the tank is what the step's own flows deliver to it, and the tank
     # moves by exactly dt * inflow / C
@@ -455,8 +509,9 @@ def test_boundary_storage_advances_by_dt_inflow_over_capacity_exactly():
     # the layer's own step from a solve, as `noodl.apps.water.water_run` takes it
     solved = dict(new, **{"w.phi": new["w.phi"].clone()})
     solved["w.phi"][3] = 2.0
-    torch.testing.assert_close(layer.advance_storage(solved["w.phi"], inflow, dt),
-                               new["w.phi"], rtol=0, atol=0)
+    torch.testing.assert_close(
+        layer.advance_storage(solved["w.phi"], inflow, dt), new["w.phi"], rtol=0, atol=0
+    )
     assert model.refs["w"].phi.required == "always"
     assert "w.phi" in required_state_keys(model)
 
@@ -464,17 +519,21 @@ def test_boundary_storage_advances_by_dt_inflow_over_capacity_exactly():
 def test_boundary_storage_gradient_reaches_the_capacity():
     storage = LinearStorage([3], TANK_C.clone(), learnable=True)
     layer = _tank_layer(storage)
-    phi, q = layer.solve(torch.tensor([1.25]), {}, torch.tensor([0.0, 0.3, -0.2, 0.0]),
-                         history=(torch.tensor([1.25, 0.0, 0.0, 2.0]), None))
+    phi, q = layer.solve(
+        torch.tensor([1.25]),
+        {},
+        torch.tensor([0.0, 0.3, -0.2, 0.0]),
+        history=(torch.tensor([1.25, 0.0, 0.0, 2.0]), None),
+    )
     inflow = layer.storage_flows(phi, {}, dt=None, q=q)
     layer.advance_storage(phi, inflow, 0.7)[3].backward()
-    torch.testing.assert_close(storage.C.grad, -0.7 * inflow.detach() / TANK_C ** 2)
+    torch.testing.assert_close(storage.C.grad, -0.7 * inflow.detach() / TANK_C**2)
 
 
 def test_a_nonlinear_boundary_storage_without_an_inverse_is_refused():
     class Cubic(NodeStorage):
         def amount(self, phi_nodes, drivers=None):
-            return phi_nodes + phi_nodes ** 3 / 3
+            return phi_nodes + phi_nodes**3 / 3
 
     assert Cubic([3]).potential_of(torch.ones(1)) is None
     with pytest.raises(ValueError, match="Cubic at boundary nodes is not linear and"):
@@ -499,7 +558,7 @@ class _SquareRoot(NodeStorage):
     """S = phi^2 (phi > 0), with its inverse: a storage whose capacity changes."""
 
     def amount(self, phi_nodes, drivers=None):
-        return phi_nodes ** 2
+        return phi_nodes**2
 
     def potential_of(self, amount, drivers=None):
         return amount.sqrt()
@@ -511,10 +570,14 @@ def test_a_potential_of_that_returns_none_is_refused_by_name():
             return None
 
     layer = _tank_layer(Declines([3]))
-    with pytest.raises(ValueError, match=r"Declines at boundary nodes \[3\] is not linear "
-                                         "and its potential_of returned None"):
-        layer.advance_storage(torch.tensor([1.25, 0.1, 0.2, 2.0], dtype=F64),
-                              torch.tensor([0.3], dtype=F64), 0.5)
+    with pytest.raises(
+        ValueError,
+        match=r"Declines at boundary nodes \[3\] is not linear "
+        "and its potential_of returned None",
+    ):
+        layer.advance_storage(
+            torch.tensor([1.25, 0.1, 0.2, 2.0], dtype=F64), torch.tensor([0.3], dtype=F64), 0.5
+        )
 
 
 def test_a_storage_with_an_inverse_advances_by_its_amount():
@@ -541,9 +604,14 @@ def test_forward_euler_refusals():
         _tank_layer(scheme="backward_euler")
     # one entry per node
     with pytest.raises(ValueError, match="given twice"):
-        KirchhoffLayer(_tank_net(), "w", [Conductance(G.clone(), kind="g")],
-                       boundary=["gnd", "t"], scheme="forward_euler",
-                       storage=[LinearStorage([3], TANK_C), LinearStorage([3], TANK_C)])
+        KirchhoffLayer(
+            _tank_net(),
+            "w",
+            [Conductance(G.clone(), kind="g")],
+            boundary=["gnd", "t"],
+            scheme="forward_euler",
+            storage=[LinearStorage([3], TANK_C), LinearStorage([3], TANK_C)],
+        )
     # a per-call scheme other than forward_euler on boundary storage
     layer = _tank_layer()
     with pytest.raises(ValueError, match="step by scheme='forward_euler' only"):
@@ -556,9 +624,16 @@ def test_forward_euler_refusals():
         rc.advance_storage(_phi_prev(rc), torch.zeros(3), 0.3)
     # a transport layer takes no forward_euler
     from noodl.layers.transport import TransportLayer
+
     with pytest.raises(ValueError, match="unknown scheme 'forward_euler'"):
-        TransportLayer(_net(), "x", capacity=torch.ones(3), flow_kind="g", boundary=["gnd"],
-                       scheme="forward_euler")
+        TransportLayer(
+            _net(),
+            "x",
+            capacity=torch.ones(3),
+            flow_kind="g",
+            boundary=["gnd"],
+            scheme="forward_euler",
+        )
     # the pass needs the step-start potentials it holds the storage at
     model = Model(layer.net, [layer])
     with pytest.raises(KeyError, match="held at its potential at the step start"):
@@ -570,8 +645,10 @@ def test_the_layer_holds_boundary_storage_on_every_model_path():
     potential: the driver gives the other boundary node only."""
     layer = _tank_layer()
     model = Model(layer.net, [layer])
-    drivers = {"w.phi_boundary": torch.tensor([1.25]),
-               "w.sources": torch.tensor([0.0, 0.3, -0.2, 0.0])}
+    drivers = {
+        "w.phi_boundary": torch.tensor([1.25]),
+        "w.sources": torch.tensor([0.0, 0.3, -0.2, 0.0]),
+    }
     steady = model.steady({"w.phi": torch.tensor([1.25, 0.0, 0.0, 2.0])}, drivers)
     assert layer.holds_storage and float(steady["w.phi"][3]) == 2.0
     residual = model.residuals(steady, drivers)["w"]
@@ -597,12 +674,16 @@ def test_a_direct_call_without_history_is_refused_by_name():
         layer.solve(torch.tensor([1.25, 2.0]), {}, src, history=(start, None))
     phi, _ = layer.solve(torch.tensor([1.25]), {}, src, history=(start, None))
     assert float(phi[3]) == 2.0
-    r = layer.residual(phi[layer.interior], torch.tensor([1.25]), {}, src,
-                       history=(start, None))
+    r = layer.residual(phi[layer.interior], torch.tensor([1.25]), {}, src, history=(start, None))
     torch.testing.assert_close(r, torch.zeros_like(r), rtol=0, atol=1e-12)
 
 
 def test_forward_euler_without_storage_is_refused():
     with pytest.raises(ValueError, match="this layer has none"):
-        KirchhoffLayer(_tank_net(), "w", [Conductance(G.clone(), kind="g")],
-                       boundary=["gnd", "t"], scheme="forward_euler")
+        KirchhoffLayer(
+            _tank_net(),
+            "w",
+            [Conductance(G.clone(), kind="g")],
+            boundary=["gnd", "t"],
+            scheme="forward_euler",
+        )

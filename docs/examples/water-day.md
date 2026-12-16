@@ -17,11 +17,13 @@ levels = {}
 for scale in (0.8, 1.0, 1.2):
     scaled = {**drivers, "water.sources": drivers["water.sources"] * scale}
     run = water_run(model, drivers=scaled, quality=False)
-    levels[scale] = run.tank_level[:, 0]            # tank 2, m, at each report time
+    levels[scale] = run.tank_level[:, 0]  # tank 2, m, at each report time
     pump = run.link_names.index("9")
     hours_off = int((run.status[:-1, pump] == 0).sum())
-    print(f"demand x{scale}: final level {float(levels[scale][-1]):.3f} m, "
-          f"pump closed for {hours_off} of {len(run.time) - 1} hours")
+    print(
+        f"demand x{scale}: final level {float(levels[scale][-1]):.3f} m, "
+        f"pump closed for {hours_off} of {len(run.time) - 1} hours"
+    )
 ```
 
 ```text

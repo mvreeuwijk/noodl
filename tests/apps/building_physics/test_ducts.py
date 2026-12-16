@@ -40,9 +40,10 @@ def _system(fan_flow=0.05, T_j=(293.15,) * 4, z_j=(1.5,) * 4, T_amb=293.15):
     net.add_edge("j2", "j3", kind="fan")
     net.add_edge("room", "ambient", kind="vent", z_path=1.5)
     elements, heads = duct_laws_from_edges(net, g=G)
-    elements += [FixedFlow(torch.tensor([fan_flow], dtype=F64), kind="fan"),
-                 PowerLaw(torch.tensor([0.5], dtype=F64), torch.tensor([0.5], dtype=F64),
-                          kind="vent")]
+    elements += [
+        FixedFlow(torch.tensor([fan_flow], dtype=F64), kind="fan"),
+        PowerLaw(torch.tensor([0.5], dtype=F64), torch.tensor([0.5], dtype=F64), kind="vent"),
+    ]
     heads.append(Stack.from_network(net, "vent", g=G))
     layer = KirchhoffLayer(net, "air", elements, boundary=["ambient"])
     densities = rho(net.node_attr("T0"))
@@ -75,16 +76,16 @@ def test_a_python_duct_system_gives_contamx_s_pressure_drops():
     room_at_j4 = phi[i["room"]] - d[i["room"]] * G * 1.5
     assert (phi[i["j4"]] - room_at_j4).item() == pytest.approx(0.13147981464862823, rel=tol)
     ambient_at_j1 = -d[i["ambient"]] * G * 1.5
-    assert (phi[i["j1"]] - ambient_at_j1).item() == pytest.approx(-0.13147981464862823,
-                                                                  rel=tol)
+    assert (phi[i["j1"]] - ambient_at_j1).item() == pytest.approx(-0.13147981464862823, rel=tol)
 
 
 def test_a_vertical_duct_carries_the_column_at_its_junctions_mean_temperature():
     """c2h: no flow (the fan stopped); j1 at 1.5 m and 273.15 K, j2 at 4.5 m and 313.15 K,
     the room at 293.15 K, the ambient at 273.15 K. ContamX: j2's gauge pressure against the
     room at its own height is 0 (the column is at 293.15 K)."""
-    net, phi, q, d = _system(fan_flow=0.0, T_j=(273.15, 313.15, 313.15, 313.15),
-                             z_j=(1.5, 4.5, 4.5, 1.5), T_amb=273.15)
+    net, phi, q, d = _system(
+        fan_flow=0.0, T_j=(273.15, 313.15, 313.15, 313.15), z_j=(1.5, 4.5, 4.5, 1.5), T_amb=273.15
+    )
     j2, room = net.node_index("j2"), net.node_index("room")
     gauge = phi[j2] - (phi[room] - d[room] * G * 4.5)
     assert abs(gauge.item()) < 1e-9
@@ -100,8 +101,7 @@ def test_a_duct_network_adds_to_a_component_too():
     ducts.junction("k", z_ref=2.0)
     ducts.segment("j", "k", length=2.0, diameter=0.2)
     ducts.terminal("k", "room", area=0.03)
-    ducts.terminal("j", Component.outer("ambient"), area=0.03, Ch=0.1225, azimuth=180.0,
-                   profile=1)
+    ducts.terminal("j", Component.outer("ambient"), area=0.03, Ch=0.1225, azimuth=180.0, profile=1)
     ducts.add_to(c)
     assert c.nodes == ["room", "j", "k"]
     with pytest.raises(KeyError, match="'x'"):
@@ -120,15 +120,18 @@ def test_a_duct_network_refuses_a_bad_description_by_name():
         ducts.terminal("x", "room", area=0.03)
 
 
-@pytest.mark.parametrize("bad, message", [
-    (dict(length=0.0), "length must be positive"),
-    (dict(diameter=-0.2), "diameter must be positive"),
-    (dict(roughness=0.0), "roughness must be positive"),
-    (dict(area=-0.05), "area must be positive"),
-    (dict(area=float("nan")), "area must be positive"),
-    (dict(loss=-0.1), "loss must be non-negative"),
-    (dict(roughness=0.75), "roughness must be below 3.7 diameters"),
-])
+@pytest.mark.parametrize(
+    "bad, message",
+    [
+        (dict(length=0.0), "length must be positive"),
+        (dict(diameter=-0.2), "diameter must be positive"),
+        (dict(roughness=0.0), "roughness must be positive"),
+        (dict(area=-0.05), "area must be positive"),
+        (dict(area=float("nan")), "area must be positive"),
+        (dict(loss=-0.1), "loss must be non-negative"),
+        (dict(roughness=0.75), "roughness must be below 3.7 diameters"),
+    ],
+)
 def test_a_segment_is_checked_when_it_is_described_and_named(bad, message):
     ducts = DuctNetwork()
     ducts.junction("j", z_ref=0.0)
@@ -141,16 +144,19 @@ def test_a_segment_is_checked_when_it_is_described_and_named(bad, message):
     assert ducts.volumes() == {"j": 0.0, "k": 0.0}
 
 
-@pytest.mark.parametrize("bad, message", [
-    (dict(area=0.0), "area must be positive"),
-    (dict(area=-0.03), "area must be positive"),
-    (dict(loss=0.0), "loss must be positive"),
-    (dict(loss=-1.0), "loss must be positive"),
-    (dict(profile=0), "profile must be a wind profile number"),
-    (dict(Ch=0.5), "Ch given without a profile or a Cp"),
-    (dict(azimuth=90.0), "azimuth given without a profile or a Cp"),
-    (dict(facade="south"), "facade given without a profile or a Cp"),
-])
+@pytest.mark.parametrize(
+    "bad, message",
+    [
+        (dict(area=0.0), "area must be positive"),
+        (dict(area=-0.03), "area must be positive"),
+        (dict(loss=0.0), "loss must be positive"),
+        (dict(loss=-1.0), "loss must be positive"),
+        (dict(profile=0), "profile must be a wind profile number"),
+        (dict(Ch=0.5), "Ch given without a profile or a Cp"),
+        (dict(azimuth=90.0), "azimuth given without a profile or a Cp"),
+        (dict(facade="south"), "facade given without a profile or a Cp"),
+    ],
+)
 def test_a_terminal_is_checked_when_it_is_described_and_named(bad, message):
     ducts = DuctNetwork()
     ducts.junction("j", z_ref=0.0)
@@ -175,8 +181,11 @@ def _wind_net(**wind):
     return net
 
 
-WIND = {"rho_amb": torch.tensor(1.2, dtype=F64), "V_met": torch.tensor(4.0, dtype=F64),
-        "theta_w": torch.tensor(90.0, dtype=F64)}
+WIND = {
+    "rho_amb": torch.tensor(1.2, dtype=F64),
+    "V_met": torch.tensor(4.0, dtype=F64),
+    "theta_w": torch.tensor(90.0, dtype=F64),
+}
 
 
 def test_a_terminal_with_a_wind_profile_feels_the_wind_as_an_envelope_path():
@@ -215,14 +224,17 @@ def test_terminals_without_wind_get_no_wind_drive():
     assert [type(d).__name__ for d in heads] == ["DuctStack", "Stack"]
 
 
-@pytest.mark.parametrize("zone, wind, message", [
-    ("ambient", dict(Cp=0.0, Ch=0.5), "Ch given with Cp = 0"),
-    ("ambient", dict(Cp=0.0, azimuth=90.0), "azimuth given with Cp = 0"),
-    ("ambient", dict(Cp=0.0, facade="south"), "facade given with Cp = 0"),
-    ("ambient", dict(profile=1, Cp=0.4), "both a profile and a Cp"),
-    ("room", dict(profile=1), "wind on a terminal into 'room'"),
-    ("room", dict(Cp=0.4), "wind on a terminal into 'room'"),
-])
+@pytest.mark.parametrize(
+    "zone, wind, message",
+    [
+        ("ambient", dict(Cp=0.0, Ch=0.5), "Ch given with Cp = 0"),
+        ("ambient", dict(Cp=0.0, azimuth=90.0), "azimuth given with Cp = 0"),
+        ("ambient", dict(Cp=0.0, facade="south"), "facade given with Cp = 0"),
+        ("ambient", dict(profile=1, Cp=0.4), "both a profile and a Cp"),
+        ("room", dict(profile=1), "wind on a terminal into 'room'"),
+        ("room", dict(Cp=0.4), "wind on a terminal into 'room'"),
+    ],
+)
 def test_a_terminal_whose_wind_would_be_inert_is_refused_by_name(zone, wind, message):
     ducts = DuctNetwork()
     ducts.junction("j", z_ref=0.0)

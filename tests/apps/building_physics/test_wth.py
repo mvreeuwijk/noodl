@@ -90,8 +90,8 @@ def test_drivers_at_emits_the_keys_a_built_model_actually_consumes(tmp_path):
     drivers.update(d)
     after = closure(state, drivers)["rho"][amb].item()
 
-    assert d["thermal.x_boundary"].item() == pytest.approx(285.0)      # interpolated Ta
-    assert d["P_ref"].item() == pytest.approx(101100.0)                # interpolated Pb
+    assert d["thermal.x_boundary"].item() == pytest.approx(285.0)  # interpolated Ta
+    assert d["P_ref"].item() == pytest.approx(101100.0)  # interpolated Pb
     assert after == pytest.approx(101100.0 / (R_AIR * 285.0))
     assert after != before
 
@@ -161,16 +161,22 @@ def test_weather_signals_follow_the_calendar_and_the_files_own_start():
     assert ta.value(12 * 3600.0 + 300.0, Calendar()).item() == 293.15
     assert ta.value(0.0, Calendar(start_day=1, start_time=12 * 3600.0 + 150.0)).item() == 283.15
     assert ta.breakpoints(0.0, 2 * 3600.0, Calendar(start_day=1, start_time=12 * 3600.0)) == [
-        300.0, 3600.0, 3900.0]
+        300.0,
+        3600.0,
+        3900.0,
+    ]
 
 
 def test_wind_direction_signal_takes_the_shorter_arc():
     from noodl.apps.building_physics.schedules import Calendar
 
-    w = Weather(t=torch.tensor([0.0, 100.0], dtype=torch.float64),
-                Ta=torch.zeros(2, dtype=torch.float64), Pb=torch.zeros(2, dtype=torch.float64),
-                Ws=torch.zeros(2, dtype=torch.float64),
-                Wd=torch.tensor([350.0, 10.0], dtype=torch.float64))
+    w = Weather(
+        t=torch.tensor([0.0, 100.0], dtype=torch.float64),
+        Ta=torch.zeros(2, dtype=torch.float64),
+        Pb=torch.zeros(2, dtype=torch.float64),
+        Ws=torch.zeros(2, dtype=torch.float64),
+        Wd=torch.tensor([350.0, 10.0], dtype=torch.float64),
+    )
     assert w.signal("Wd").value(50.0, Calendar()).item() == pytest.approx(0.0, abs=1e-9)
     with pytest.raises(ValueError, match="unknown column"):
         w.signal("Hr")
@@ -179,7 +185,7 @@ def test_wind_direction_signal_takes_the_shorter_arc():
 def test_weather_signal_outside_the_file_raises():
     from noodl.apps.building_physics.schedules import Calendar
 
-    w = read_wth(DATA / "valThreeZonesWthCtm.wth")          # one day, 1/1
+    w = read_wth(DATA / "valThreeZonesWthCtm.wth")  # one day, 1/1
     with pytest.raises(ValueError, match="outside"):
         w.signal("Ta").value(86400.0 + 300.0, Calendar())
 
@@ -204,7 +210,8 @@ def test_write_wth_round_trips_the_day_types_and_humidity(tmp_path):
 
 
 def test_weather_inputs_write_the_thermal_boundary_when_the_model_has_no_node_temperatures(
-        tmp_path):
+    tmp_path,
+):
     from noodl.apps.building_physics.inputs import apply_inputs, bind_inputs
     from noodl.apps.building_physics.schedules import Calendar
 

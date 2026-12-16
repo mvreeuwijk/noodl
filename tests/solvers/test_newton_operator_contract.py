@@ -61,9 +61,7 @@ def _grounded_chain():
         return g * x
 
     def operator(x):
-        return GraphLaplacianOperator(
-            src, tgt, g, 1, interior_of_node, boundary_mask=boundary_mask
-        )
+        return GraphLaplacianOperator(src, tgt, g, 1, interior_of_node, boundary_mask=boundary_mask)
 
     return residual, operator
 
@@ -121,9 +119,7 @@ def _leaky_chain(dtype: torch.dtype, m: int = 128):
     interior_of_node = torch.tensor([-1] + list(range(m)), dtype=torch.long)
     boundary_mask = torch.tensor([True] + [False] * m)
 
-    op = GraphLaplacianOperator(
-        src, tgt, slopes, m, interior_of_node, boundary_mask=boundary_mask
-    )
+    op = GraphLaplacianOperator(src, tgt, slopes, m, interior_of_node, boundary_mask=boundary_mask)
     b = torch.linspace(1.0, 2.0, m, dtype=dtype)
 
     def residual(x):
@@ -194,9 +190,7 @@ def test_the_float32_inner_solve_floor_costs_no_accuracy_against_float64(monkeyp
     assert pcg_calls["count"] >= 2
 
     assert bool(torch.all(result32.converged)) and bool(torch.all(result64.converged))
-    torch.testing.assert_close(
-        result32.x.to(torch.float64), result64.x, atol=1e-6, rtol=1e-6
-    )
+    torch.testing.assert_close(result32.x.to(torch.float64), result64.x, atol=1e-6, rtol=1e-6)
 
 
 def test_inner_solve_rtol_leaves_float64_at_the_pinned_default():
@@ -239,16 +233,19 @@ def test_linear_iterations_is_the_max_over_newton_steps_not_the_last(monkeypatch
             converged=torch.zeros(batch_shape, dtype=torch.bool),
             iterations=torch.full(batch_shape, it, dtype=torch.long),
             residual=torch.zeros(batch_shape, dtype=r.dtype),
-            status=torch.full(
-                batch_shape, int(SolverStatus.MAX_ITER), dtype=torch.long
-            ),
+            status=torch.full(batch_shape, int(SolverStatus.MAX_ITER), dtype=torch.long),
         )
 
     monkeypatch.setattr(newton_mod, "select_solve", stub_select_solve)
 
     x0 = torch.tensor([100.0], dtype=torch.float64)
     result = newton_mod.newton(
-        residual, operator, x0, omega=0.4, switch_ratio=0.05, max_iter=200,
+        residual,
+        operator,
+        x0,
+        omega=0.4,
+        switch_ratio=0.05,
+        max_iter=200,
     )
 
     assert bool(torch.all(result.converged))

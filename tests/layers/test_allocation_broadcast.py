@@ -22,8 +22,13 @@ def _chain_net() -> Network:
 def test_batched_requests_broadcast_against_an_unbatched_state(mode):
     net = _chain_net()
     layer = AllocatedFlowLayer(
-        net, "cap", "link", mode=mode, tau=0.01 if mode == "smooth" else None,
-        s_max=torch.full((net.n,), 10.0, dtype=F64), c_arc=torch.ones(2, dtype=F64),
+        net,
+        "cap",
+        "link",
+        mode=mode,
+        tau=0.01 if mode == "smooth" else None,
+        s_max=torch.full((net.n,), 10.0, dtype=F64),
+        c_arc=torch.ones(2, dtype=F64),
     )
     s = torch.zeros(net.n, dtype=F64)
     r = torch.tensor([[0.5, 0.0], [2.0, 0.5], [0.0, 0.0]], dtype=F64)
@@ -38,7 +43,11 @@ def test_a_batched_capacity_broadcasts_against_unbatched_requests_and_state():
     net = _chain_net()
     c_arc = torch.tensor([[1.0, 1.0], [0.2, 1.0]], dtype=F64)
     layer = AllocatedFlowLayer(
-        net, "cap", "link", s_max=torch.full((net.n,), 10.0, dtype=F64), c_arc=c_arc,
+        net,
+        "cap",
+        "link",
+        s_max=torch.full((net.n,), 10.0, dtype=F64),
+        c_arc=c_arc,
     )
     s_new, f = layer.step(
         torch.zeros(net.n, dtype=F64), {"cap.requests": torch.ones(2, dtype=F64)}, 1.0
@@ -67,12 +76,19 @@ def test_batched_gradients_equal_the_per_instance_ones(mode):
     c_arc = torch.tensor([2.0, 2.0, 0.3], dtype=F64, requires_grad=True)
     pref = torch.tensor([1.0, 3.0, 1.0], dtype=F64, requires_grad=True)
     layer = AllocatedFlowLayer(
-        _merge_net(), "cap", "link", mode=mode, tau=0.01 if mode == "smooth" else None,
-        s_max=s_max, c_arc=c_arc, preference=pref,
+        _merge_net(),
+        "cap",
+        "link",
+        mode=mode,
+        tau=0.01 if mode == "smooth" else None,
+        s_max=s_max,
+        c_arc=c_arc,
+        preference=pref,
     )
     s = torch.tensor([5.0, 5.0, 0.2, 0.0], dtype=F64, requires_grad=True)
-    r = torch.tensor([[1.0, 1.0, 0.1], [0.5, 2.0, 0.5], [0.0, 0.0, 0.0]], dtype=F64,
-                     requires_grad=True)
+    r = torch.tensor(
+        [[1.0, 1.0, 0.1], [0.5, 2.0, 0.5], [0.0, 0.0, 0.0]], dtype=F64, requires_grad=True
+    )
     w = torch.randn(3, 3, dtype=F64)
     s_new, f = layer.step(s, {"cap.requests": r}, 1.0)
     batched = torch.autograd.grad((f * w).sum() + (s_new**2).sum(), (s, r, s_max, c_arc, pref))
@@ -80,8 +96,7 @@ def test_batched_gradients_equal_the_per_instance_ones(mode):
     for i in range(r.shape[0]):
         r_i = r[i].detach().clone().requires_grad_(True)
         s_i, f_i = layer.step(s, {"cap.requests": r_i}, 1.0)
-        g = torch.autograd.grad((f_i * w[i]).sum() + (s_i**2).sum(),
-                                (s, r_i, s_max, c_arc, pref))
+        g = torch.autograd.grad((f_i * w[i]).sum() + (s_i**2).sum(), (s, r_i, s_max, c_arc, pref))
         expected[1][i] = g[1]
         for k in (0, 2, 3, 4):
             expected[k] += g[k]
@@ -92,12 +107,14 @@ def test_batched_gradients_equal_the_per_instance_ones(mode):
 
 def test_a_batch_that_does_not_broadcast_is_refused_naming_the_layer():
     layer = AllocatedFlowLayer(
-        _merge_net(), "cap", "link", s_max=torch.full((4,), 10.0, dtype=F64),
+        _merge_net(),
+        "cap",
+        "link",
+        s_max=torch.full((4,), 10.0, dtype=F64),
         c_arc=torch.ones(3, dtype=F64),
     )
     with pytest.raises(RuntimeError, match=r"AllocatedFlowLayer 'cap'.*batch shapes do not"):
-        layer.step(torch.zeros(2, 4, dtype=F64), {"cap.requests": torch.ones(3, 3, dtype=F64)},
-                   1.0)
+        layer.step(torch.zeros(2, 4, dtype=F64), {"cap.requests": torch.ones(3, 3, dtype=F64)}, 1.0)
 
 
 def test_projection_bracket_is_per_instance_for_a_batch_mixing_scales(monkeypatch):
@@ -122,7 +139,10 @@ def test_projection_bracket_is_per_instance_for_a_batch_mixing_scales(monkeypatc
 
     monkeypatch.setattr(allocation, "solve_monotone", spy)
     layer = AllocatedFlowLayer(
-        _merge_net(), "cap", "link", mode="projection",
+        _merge_net(),
+        "cap",
+        "link",
+        mode="projection",
         s_max=torch.tensor([1e5, 1e5, 1e4, 1e5], dtype=F64),
         c_arc=torch.tensor([1e5, 1e5, 1e4], dtype=F64),
     )

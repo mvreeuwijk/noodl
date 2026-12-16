@@ -54,14 +54,15 @@ def initial_segments(pool, chain: int, model: str, volume, c, vmz: float) -> Non
         pool.add(chain, volume, c)
         return
     stagnant = volume - vmz
-    if detached(stagnant) <= 0.0:                    # MAX(0, v - V1max)
+    if detached(stagnant) <= 0.0:  # MAX(0, v - V1max)
         stagnant = 0.0
     pool.add(chain, stagnant, c)
     pool.add(chain, volume - stagnant, c)
 
 
-def mix_tank(pool, chain: int, model: str, vmz: float, ctol: QualityTolerance, vin, win, vnet,
-             c_tank):
+def mix_tank(
+    pool, chain: int, model: str, vmz: float, ctol: QualityTolerance, vin, win, vnet, c_tank
+):
     """`mixtank` (`qualreact.c`): tank chain `chain` mixed by `model` ("MIXED", "2COMP",
     "FIFO", "LIFO") with inflow volume `vin`, inflow mass `win` and `vnet = vin - vout` over
     the step; `vmz` is the 2COMP mixing zone's full volume `V1max` and `ctol` the quality
@@ -88,7 +89,7 @@ def _tankmix1(pool, chain, vin, win, vnet, c_tank):
     if detached(vnew) > 0.0:
         cs[seg] = (cs[seg] * vs[seg] + win) / vnew
     vs[seg] = vs[seg] + vnet
-    if detached(vs[seg]) < 0.0:                       # MAX(0.0, seg->v)
+    if detached(vs[seg]) < 0.0:  # MAX(0.0, seg->v)
         vs[seg] = 0.0
     return cs[seg]
 
@@ -103,17 +104,17 @@ def _tankmix2(pool, chain, vmz, vin, win, vnet, c_tank):
     cs, vs = pool.cs, pool.vs
     vt = 0.0
     net = detached(vnet)
-    if net > 0.0:                                     # filling
+    if net > 0.0:  # filling
         vt = vs[mix] + vnet - vmz
-        if detached(vt) <= 0.0:                       # MAX(0.0, mix->v + vnet - vmz)
+        if detached(vt) <= 0.0:  # MAX(0.0, mix->v + vnet - vmz)
             vt = 0.0
         if detached(vin) > 0.0:
             cs[mix] = (cs[mix] * vs[mix] + win) / (vs[mix] + vin)
         if detached(vt) > 0.0:
             cs[stag] = (cs[stag] * vs[stag] + cs[mix] * vt) / (vs[stag] + vt)
-    elif net < 0.0:                                   # emptying
+    elif net < 0.0:  # emptying
         if detached(vs[stag]) > 0.0:
-            vt = vs[stag] if detached(vs[stag]) < detached(-vnet) else -vnet   # MIN
+            vt = vs[stag] if detached(vs[stag]) < detached(-vnet) else -vnet  # MIN
         if detached(vin + vt) > 0.0:
             cs[mix] = (cs[mix] * vs[mix] + win + cs[stag] * vt) / (vs[mix] + vin + vt)
     if detached(vt) > 0.0:
@@ -122,12 +123,12 @@ def _tankmix2(pool, chain, vmz, vin, win, vnet, c_tank):
             vs[stag] = vs[stag] + vt
         else:
             left = vs[stag] - vt
-            vs[stag] = left if detached(left) > 0.0 else 0.0              # MAX(0, .)
+            vs[stag] = left if detached(left) > 0.0 else 0.0  # MAX(0, .)
     else:
         v = vs[mix] + vnet
-        if detached(v) > detached(vmz):               # MIN(v, vmz)
+        if detached(v) > detached(vmz):  # MIN(v, vmz)
             v = vmz
-        if detached(v) < 0.0:                         # MAX(0.0, v)
+        if detached(v) < 0.0:  # MAX(0.0, v)
             v = 0.0
         vs[mix] = v
         vs[stag] = 0.0
@@ -145,7 +146,7 @@ def _withdraw(pool, chain, volume):
         if seg < 0:
             break
         vseg = vs[seg]
-        if not detached(vseg) < detached(volume):     # MIN(vseg, volume)
+        if not detached(vseg) < detached(volume):  # MIN(vseg, volume)
             vseg = volume
         if seg == pool.last[chain]:
             vseg = volume
@@ -207,5 +208,5 @@ def _tankmix4(pool, chain, ctol, vin, win, vnet, c_tank):
         pool.reverse(chain)
         vsum, wsum = _withdraw(pool, chain, -vnet)
         pool.reverse(chain)
-        c_tank = (wsum + win) / (vsum + vin)       # the water released and any inflow
+        c_tank = (wsum + win) / (vsum + vin)  # the water released and any inflow
     return c_tank

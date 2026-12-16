@@ -143,15 +143,27 @@ class ConduitGeometry:
     seep_rect: Tensor | None = None
 
     @classmethod
-    def from_si(cls, diameter: Tensor, roughness: Tensor, slope: Tensor, length: Tensor,
-                invert1: Tensor, invert2: Tensor, offset1: Tensor, offset2: Tensor,
-                outfall1: Tensor, outfall2: Tensor, *, barrels: Tensor | None = None,
-                length_factor: Tensor | None = None,
-                sections: Sequence[Xsect | None] | None = None,
-                force_main_equation: str = "H-W",
-                losses: tuple[Tensor, Tensor, Tensor] | None = None,
-                transect_factor: Tensor | None = None,
-                culverts: Tensor | None = None) -> ConduitGeometry:
+    def from_si(
+        cls,
+        diameter: Tensor,
+        roughness: Tensor,
+        slope: Tensor,
+        length: Tensor,
+        invert1: Tensor,
+        invert2: Tensor,
+        offset1: Tensor,
+        offset2: Tensor,
+        outfall1: Tensor,
+        outfall2: Tensor,
+        *,
+        barrels: Tensor | None = None,
+        length_factor: Tensor | None = None,
+        sections: Sequence[Xsect | None] | None = None,
+        force_main_equation: str = "H-W",
+        losses: tuple[Tensor, Tensor, Tensor] | None = None,
+        transect_factor: Tensor | None = None,
+        culverts: Tensor | None = None,
+    ) -> ConduitGeometry:
         """From SI inputs: ``diameter`` (m), Manning ``roughness`` (s m^(-1/3), numerically
         SWMM's n), ``slope`` (m/m), ``length`` (m), node inverts and conduit offsets (m),
         outfall flags (bool), the ``barrels`` count (default 1) and the Courant
@@ -175,32 +187,44 @@ class ConduitGeometry:
             idx = ((culverts > 0) & (culverts <= MAX_CULVERT_CODE)).nonzero().flatten()
             if idx.numel():
                 extra["culvert_mask"] = torch.zeros(culverts.shape, dtype=torch.bool).index_fill(
-                    0, idx, True)
+                    0, idx, True
+                )
                 extra["culvert_args"] = (idx, culverts[idx], torch.abs(slope)[idx])
         culvert_args = extra.pop("culvert_args", None)
-        brl = (torch.ones_like(diameter) if barrels is None
-               else torch.as_tensor(barrels, dtype=F64))
-        if sections is not None and any(s is not None and s.kind != "CIRCULAR"
-                                        for s in sections):
+        brl = torch.ones_like(diameter) if barrels is None else torch.as_tensor(barrels, dtype=F64)
+        if sections is not None and any(s is not None and s.kind != "CIRCULAR" for s in sections):
             data = _section_data(diameter, roughness, slope, sections, force_main_equation)
             tf = torch.ones_like(diameter) if transect_factor is None else transect_factor
             n_phi = data.roughness / torch.sqrt(factor) / PHI
             beta = PHI * torch.sqrt(torch.abs(slope)) / data.roughness
             if data.force_main is not None:
-                extra.update(force_main=data.force_main, fm_roughness=data.fm_roughness,
-                             fm_factor=_fm_rough_factor(data.fm_roughness, factor,
-                                                        force_main_equation == "D-W"),
-                             fm_darcy=force_main_equation == "D-W")
+                extra.update(
+                    force_main=data.force_main,
+                    fm_roughness=data.fm_roughness,
+                    fm_factor=_fm_rough_factor(
+                        data.fm_roughness, factor, force_main_equation == "D-W"
+                    ),
+                    fm_darcy=force_main_equation == "D-W",
+                )
             geo = cls(
-                y_full=data.y_full, a_full=data.a_full, s_full=data.s_full, beta=beta,
+                y_full=data.y_full,
+                a_full=data.a_full,
+                s_full=data.s_full,
+                beta=beta,
                 rough_factor=GRAVITY_FT * (n_phi * n_phi),
                 length=length / LCF,
                 mod_length=torch.where(factor != 1.0, factor * length / LCF, length * tf / LCF),
-                barrels=brl, invert1=invert1 / LCF, invert2=invert2 / LCF,
-                offset1=offset1 / LCF, offset2=offset2 / LCF,
+                barrels=brl,
+                invert1=invert1 / LCF,
+                invert2=invert2 / LCF,
+                offset1=offset1 / LCF,
+                offset2=offset2 / LCF,
                 outfall1=torch.as_tensor(outfall1).bool(),
                 outfall2=torch.as_tensor(outfall2).bool(),
-                xsect=data.xsect, r_full=data.r_full, w_max=data.w_max, is_open=data.is_open,
+                xsect=data.xsect,
+                r_full=data.r_full,
+                w_max=data.w_max,
+                is_open=data.is_open,
                 **extra,
             )
             return _with_culverts(geo, culvert_args)
@@ -209,13 +233,18 @@ class ConduitGeometry:
         # the slope by the same factor)
         n_phi = roughness / torch.sqrt(factor) / PHI
         geo = cls(
-            y_full=y_full, a_full=a_full, s_full=s_full, beta=beta,
-            rough_factor=GRAVITY_FT * (n_phi * n_phi),           # link.c:1130
+            y_full=y_full,
+            a_full=a_full,
+            s_full=s_full,
+            beta=beta,
+            rough_factor=GRAVITY_FT * (n_phi * n_phi),  # link.c:1130
             length=length / LCF,
-            mod_length=factor * length / LCF,                    # link.c:1115
+            mod_length=factor * length / LCF,  # link.c:1115
             barrels=brl,
-            invert1=invert1 / LCF, invert2=invert2 / LCF,
-            offset1=offset1 / LCF, offset2=offset2 / LCF,
+            invert1=invert1 / LCF,
+            invert2=invert2 / LCF,
+            offset1=offset1 / LCF,
+            offset2=offset2 / LCF,
             outfall1=torch.as_tensor(outfall1).bool(),
             outfall2=torch.as_tensor(outfall2).bool(),
             critical_flows=critical_flow_stations(y_full, a_full),
@@ -249,11 +278,19 @@ def _with_culverts(geo: ConduitGeometry, args: tuple | None) -> ConduitGeometry:
     idx, codes, slope = args
     if geo.xsect is not None:
         xs = geo.xsect.take(idx)
-    else:                       # the circle's own constants, as an XsectSet of circles
+    else:  # the circle's own constants, as an XsectSet of circles
         y = geo.y_full[idx]
-        xs = XsectSet(["CIRCULAR"] * idx.numel(), {
-            "y_full": y, "a_full": geo.a_full[idx], "r_full": 0.2500 * y,
-            "s_full": geo.s_full[idx], "s_max": 1.08 * geo.s_full[idx], "w_max": y})
+        xs = XsectSet(
+            ["CIRCULAR"] * idx.numel(),
+            {
+                "y_full": y,
+                "a_full": geo.a_full[idx],
+                "r_full": 0.2500 * y,
+                "s_full": geo.s_full[idx],
+                "s_max": 1.08 * geo.s_full[idx],
+                "w_max": y,
+            },
+        )
     cv = CulvertSet(idx, codes, slope, geo.y_full[idx], geo.a_full[idx], xs)
     return dataclasses.replace(geo, culvert=cv)
 
@@ -309,8 +346,13 @@ def _fm_rough_factor(roughness: Tensor, length_factor: Tensor, darcy: bool) -> T
     return GRAVITY_FT / torch.pow(r, 1.852)
 
 
-def _section_data(diameter: Tensor, roughness: Tensor, slope: Tensor,
-                  sections: Sequence[Xsect | None], force_main_equation: str) -> _SectionData:
+def _section_data(
+    diameter: Tensor,
+    roughness: Tensor,
+    slope: Tensor,
+    sections: Sequence[Xsect | None],
+    force_main_equation: str,
+) -> _SectionData:
     """The section constants (ft) of a network with a non-circular shape, from each
     `xsect_spec.Xsect.params` and, for the plain circles, `conduit_constants`; plus a
     FORCE_MAIN's equivalent Manning n (`forcemain_getEquivN`: ``1.067 / C (d / slope)^0.04``
@@ -319,8 +361,7 @@ def _section_data(diameter: Tensor, roughness: Tensor, slope: Tensor,
     from noodl.apps.sewer.xsect_spec import custom_tables, transect_tables
 
     if force_main_equation not in ("H-W", "D-W"):
-        raise ValueError(f"FORCE_MAIN_EQUATION must be 'H-W' or 'D-W', got "
-                         f"{force_main_equation!r}")
+        raise ValueError(f"FORCE_MAIN_EQUATION must be 'H-W' or 'D-W', got {force_main_equation!r}")
     n = len(sections)
     y_c, a_c, s_c, _ = conduit_constants(diameter, roughness, slope)
     kinds = ["CIRCULAR" if s is None else s.kind for s in sections]
@@ -346,8 +387,14 @@ def _section_data(diameter: Tensor, roughness: Tensor, slope: Tensor,
             r = p["roughness"]
             fm_rough[i] = r / LCF if force_main_equation == "D-W" else r
     dense = {k: torch.tensor(v, dtype=F64) for k, v in vals.items()}
-    base = {"y_full": y_c, "a_full": a_c, "r_full": 0.2500 * y_c, "s_full": s_c,
-            "s_max": 1.08 * s_c, "w_max": y_c}
+    base = {
+        "y_full": y_c,
+        "a_full": a_c,
+        "r_full": 0.2500 * y_c,
+        "s_full": s_c,
+        "s_max": 1.08 * s_c,
+        "w_max": y_c,
+    }
     values = {k: torch.where(nc, dense[k], base[k]) if k in base else dense[k] for k in dense}
     xs = XsectSet(kinds, values, tables)
     is_fm = torch.tensor([k == "FORCE_MAIN" for k in kinds])
@@ -361,13 +408,30 @@ def _section_data(diameter: Tensor, roughness: Tensor, slope: Tensor,
         else:
             equiv = 1.067 / fm_r * torch.pow(d / slope, 0.04)
         n_eff = torch.where(is_fm, equiv, roughness)
-    return _SectionData(xs, values["y_full"], values["a_full"], values["r_full"],
-                        values["s_full"], values["w_max"], xs.open, n_eff, fm, fm_r)
+    return _SectionData(
+        xs,
+        values["y_full"],
+        values["a_full"],
+        values["r_full"],
+        values["s_full"],
+        values["w_max"],
+        xs.open,
+        n_eff,
+        fm,
+        fm_r,
+    )
 
 
-def lengthening_factor(diameter: Tensor, roughness: Tensor, slope: Tensor, length: Tensor,
-                       step: float, *, sections: Sequence[Xsect | None] | None = None,
-                       force_main_equation: str = "H-W") -> Tensor:
+def lengthening_factor(
+    diameter: Tensor,
+    roughness: Tensor,
+    slope: Tensor,
+    length: Tensor,
+    step: float,
+    *,
+    sections: Sequence[Xsect | None] | None = None,
+    force_main_equation: str = "H-W",
+) -> Tensor:
     """`link.c::conduit_getLengthFactor` (link.c:1217-1254): the factor (>= 1, -) by which
     SWMM lengthens a conduit to the Courant length ``(sqrt(g yFull) + vFull) t`` of the
     shorter of the routing step and ``LENGTHENING_STEP`` (``step``, s; the caller passes that
@@ -378,15 +442,16 @@ def lengthening_factor(diameter: Tensor, roughness: Tensor, slope: Tensor, lengt
     if sections is not None and any(s is not None and s.kind != "CIRCULAR" for s in sections):
         data = _section_data(diameter, roughness, slope, sections, force_main_equation)
         y_full = data.xsect.courant_depth()
-        v_full = (PHI / data.roughness * data.s_full * torch.sqrt(torch.abs(slope))
-                  / data.a_full)                                                   # link.c:1243
+        v_full = (
+            PHI / data.roughness * data.s_full * torch.sqrt(torch.abs(slope)) / data.a_full
+        )  # link.c:1243
         a_full = data.a_full
         del a_full
     else:
         y_full, a_full, s_full, _ = conduit_constants(diameter, roughness, slope)
         v_full = PHI / roughness * s_full * torch.sqrt(torch.abs(slope)) / a_full  # link.c:1241
     ratio = (torch.sqrt(GRAVITY_FT * y_full) + v_full) * step / (length / LCF)  # link.c:1249
-    return torch.where(ratio > 1.0, ratio, torch.ones_like(ratio))             # link.c:1252
+    return torch.where(ratio > 1.0, ratio, torch.ones_like(ratio))  # link.c:1252
 
 
 class ConduitTerms(NamedTuple):
@@ -496,8 +561,9 @@ def _raw_width(geo: ConduitGeometry, y: Tensor) -> Tensor:
     return width_of_depth(y, geo.y_full) if geo.xsect is None else geo.xsect.width(y)
 
 
-def _conduit_losses(geo: ConduitGeometry, loss: LossInputs, depth: Tensor, volume: Tensor,
-                    dt: float, active: Tensor) -> tuple[Tensor, Tensor]:
+def _conduit_losses(
+    geo: ConduitGeometry, loss: LossInputs, depth: Tensor, volume: Tensor, dt: float, active: Tensor
+) -> tuple[Tensor, Tensor]:
     """`link.c::conduit_getLossRate` (link.c:1334-1399) for DW routing: the evaporation plus
     seepage rate and the seepage part of it alone (cfs, one barrel's) of the conduits where
     `active`, at the link depth `depth` (ft; the mean of the step-start depth and this pass's)
@@ -509,60 +575,73 @@ def _conduit_losses(geo: ConduitGeometry, loss: LossInputs, depth: Tensor, volum
     section's widest point (``wMax`` for RECT_CLOSED) times the length times the conductivity
     adjustment. Both are scaled together so that their sum does not exceed ``volume / dt``;
     neither exists at a depth of FUDGE or less."""
-    d = 0.5 * (loss.old_depth + depth)                                         # link.c:1344
-    wet = active & (d > FUDGE)                                                 # link.c:1353
+    d = 0.5 * (loss.old_depth + depth)  # link.c:1344
+    wet = active & (d > FUDGE)  # link.c:1353
     zero = torch.zeros_like(d)
     evap = zero
     seep = zero
     if geo.loss_evap is not None:
-        on = wet & geo.loss_evap & (loss.evap > 0.0)                           # link.c:1359
+        on = wet & geo.loss_evap & (loss.evap > 0.0)  # link.c:1359
         evap = torch.where(on, _raw_width(geo, d) * geo.length * loss.evap, zero)  # :1361-1362
     if geo.seep_rate is not None:
-        on = wet & (geo.seep_rate > 0.0)                                       # link.c:1366
-        width = _raw_width(geo, torch.minimum(d, geo.seep_depth))              # link.c:1373-1374
+        on = wet & (geo.seep_rate > 0.0)  # link.c:1366
+        width = _raw_width(geo, torch.minimum(d, geo.seep_depth))  # link.c:1373-1374
         if geo.seep_rect is not None:
-            width = torch.where(geo.seep_rect, geo.w_max, width)               # link.c:1370
+            width = torch.where(geo.seep_rect, geo.w_max, width)  # link.c:1370
         seep = torch.where(on, geo.seep_rate * width * geo.length * loss.hydcon, zero)  # :1377-8
-    total = evap + seep                                                        # link.c:1382
-    cap = volume / dt                                                          # link.c:1388
+    total = evap + seep  # link.c:1382
+    cap = volume / dt  # link.c:1388
     over = total > cap
-    scale = torch.where(over, cap / torch.where(over, total, torch.ones_like(total)),
-                        torch.ones_like(total))                                # link.c:1390-1392
+    scale = torch.where(
+        over, cap / torch.where(over, total, torch.ones_like(total)), torch.ones_like(total)
+    )  # link.c:1390-1392
     return total * scale, seep * scale
 
 
-def _slot_width(y: Tensor, y_full: Tensor, slot: bool, w_max: Tensor | None = None,
-                is_open: Tensor | None = None) -> Tensor:
+def _slot_width(
+    y: Tensor,
+    y_full: Tensor,
+    slot: bool,
+    w_max: Tensor | None = None,
+    is_open: Tensor | None = None,
+) -> Tensor:
     """`dwflow.c::getSlotWidth` (dwflow.c:575-588): Preissmann slot width (ft) at depth ``y``
     (ft); 0 under EXTRAN, for an open section, or below ``0.985257 yFull``. ``w_max`` is the
     section's ``wMax`` (ft; default ``yFull``, the circle's) and ``is_open`` its
     `xsect_isOpen`."""
     if not slot:
-        return torch.zeros_like(y)                                             # dwflow.c:580
+        return torch.zeros_like(y)  # dwflow.c:580
     y_norm = y / y_full
     wm = y_full if w_max is None else w_max
-    sjoberg = wm * 0.5423 * torch.exp(-torch.pow(y_norm, 2.4))                 # dwflow.c:587
-    wide = torch.where(y_norm > 1.78, 0.01 * wm, sjoberg)                      # dwflow.c:584
-    none = y_norm < SLOT_CROWN_CUTOFF if is_open is None else \
-        (y_norm < SLOT_CROWN_CUTOFF) | is_open                                 # dwflow.c:580
+    sjoberg = wm * 0.5423 * torch.exp(-torch.pow(y_norm, 2.4))  # dwflow.c:587
+    wide = torch.where(y_norm > 1.78, 0.01 * wm, sjoberg)  # dwflow.c:584
+    none = (
+        y_norm < SLOT_CROWN_CUTOFF if is_open is None else (y_norm < SLOT_CROWN_CUTOFF) | is_open
+    )  # dwflow.c:580
     return torch.where(none, torch.zeros_like(y), wide)
 
 
-def _top_width(y: Tensor, y_full: Tensor, slot: bool = False, w_max: Tensor | None = None,
-               is_open: Tensor | None = None, xsect: XsectSet | None = None) -> Tensor:
+def _top_width(
+    y: Tensor,
+    y_full: Tensor,
+    slot: bool = False,
+    w_max: Tensor | None = None,
+    is_open: Tensor | None = None,
+    xsect: XsectSet | None = None,
+) -> Tensor:
     """`dwflow.c::getWidth` (dwflow.c:592-605): top width (ft) at depth ``y`` (ft). The slot
     width where it is positive; otherwise the depth of a closed section frozen at
     ``CrownCutoff * yFull`` above the crown cutoff (0.96 EXTRAN, 0.985257 SLOT). The circle's
     unless `xsect` (an `XsectSet` of the depths' shape, with its `w_max`, `is_open`) is given."""
-    cutoff = SLOT_CROWN_CUTOFF if slot else EXTRAN_CROWN_CUTOFF               # dynwave.c:159
+    cutoff = SLOT_CROWN_CUTOFF if slot else EXTRAN_CROWN_CUTOFF  # dynwave.c:159
     above = y / y_full >= cutoff
     if is_open is not None:
-        above = above & ~is_open                                              # dwflow.c:602
-    y_cut = torch.where(above, cutoff * y_full, y)                             # dwflow.c:599-600
+        above = above & ~is_open  # dwflow.c:602
+    y_cut = torch.where(above, cutoff * y_full, y)  # dwflow.c:599-600
     width = width_of_depth(y_cut, y_full) if xsect is None else xsect.width(y_cut)
-    if not slot:                          # no slot: wSlot = 0 (dwflow.c:580, 596)
+    if not slot:  # no slot: wSlot = 0 (dwflow.c:580, 596)
         return width
-    w_slot = _slot_width(y, y_full, slot, w_max, is_open)                      # dwflow.c:596
+    w_slot = _slot_width(y, y_full, slot, w_max, is_open)  # dwflow.c:596
     return torch.where(w_slot > 0.0, w_slot, width)
 
 
@@ -586,8 +665,9 @@ def _tile(x: Tensor, shape: torch.Size, m: int) -> Tensor:
     return torch.cat([x.expand(shape)] * m, -1)
 
 
-def _top_widths(ys: tuple[Tensor, ...], y_full: Tensor, slot: bool,
-                geo: ConduitGeometry | None = None) -> tuple[Tensor, ...]:
+def _top_widths(
+    ys: tuple[Tensor, ...], y_full: Tensor, slot: bool, geo: ConduitGeometry | None = None
+) -> tuple[Tensor, ...]:
     """`_top_width` at each of the depths `ys` (one shape), in one evaluation; the section
     of `geo` when it has a non-circular one."""
     shape = ys[0].shape
@@ -596,14 +676,24 @@ def _top_widths(ys: tuple[Tensor, ...], y_full: Tensor, slot: bool,
     if geo is None or geo.xsect is None:
         width = _top_width(y, _tile(y_full, shape, m), slot)
     else:
-        width = _top_width(y, _tile(y_full, shape, m), slot, _tile(geo.w_max, shape, m),
-                           _tile(geo.is_open, shape, m), geo.xsect.tiled(m))
+        width = _top_width(
+            y,
+            _tile(y_full, shape, m),
+            slot,
+            _tile(geo.w_max, shape, m),
+            _tile(geo.is_open, shape, m),
+            geo.xsect.tiled(m),
+        )
     return width.split(shape[-1], -1)
 
 
-def _areas_radii(ys: tuple[Tensor, ...], y_full: Tensor, a_full: Tensor, slot: bool,
-                 geo: ConduitGeometry | None = None
-                 ) -> tuple[tuple[Tensor, ...], tuple[Tensor, ...]]:
+def _areas_radii(
+    ys: tuple[Tensor, ...],
+    y_full: Tensor,
+    a_full: Tensor,
+    slot: bool,
+    geo: ConduitGeometry | None = None,
+) -> tuple[tuple[Tensor, ...], tuple[Tensor, ...]]:
     """`dwflow.c::getArea` and `getHydRad` (dwflow.c:609-633) at each of the depths `ys`
     (ft, one shape), in one evaluation: the flow areas (ft2), extended above the crown by
     ``(y - yFull) wSlot(y)`` (0 under EXTRAN), and the hydraulic radii (ft), ``rFull`` at
@@ -614,11 +704,11 @@ def _areas_radii(ys: tuple[Tensor, ...], y_full: Tensor, a_full: Tensor, slot: b
     y = torch.cat(ys, -1)
     yf, af = _tile(y_full, shape, m), _tile(a_full, shape, m)
     if geo is None or geo.xsect is None:
-        area, radius = area_radius_of_depth(torch.minimum(y, yf), yf, af)    # dwflow.c:631
+        area, radius = area_radius_of_depth(torch.minimum(y, yf), yf, af)  # dwflow.c:631
         wm = isopen = None
     else:
         area, radius = geo.xsect.tiled(m).area_radius(torch.minimum(y, yf))
-        radius = torch.where(y >= yf, _tile(geo.r_full, shape, m), radius)    # dwflow.c:631
+        radius = torch.where(y >= yf, _tile(geo.r_full, shape, m), radius)  # dwflow.c:631
         wm, isopen = _tile(geo.w_max, shape, m), _tile(geo.is_open, shape, m)
     # dwflow.c:616 -- extended by (y - yFull) wSlot above the crown; wSlot = 0 without a slot
     above = af + (y - yf) * _slot_width(y, yf, slot, wm, isopen) if slot else af
@@ -645,13 +735,23 @@ def _froude(geo: ConduitGeometry, v: Tensor, y: Tensor) -> Tensor:
     return geo.xsect.froude(v, y)
 
 
-def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: Tensor,
-                  q_old: Tensor, a_old: Tensor, dt: float, *, damping: str = "partial",
-                  normal_flow_limited: str = "both",
-                  surcharge_method: str = "extran", hold1: Tensor | None = None,
-                  hold2: Tensor | None = None,
-                  flow_depths: tuple[Tensor, Tensor] | None = None,
-                  loss: LossInputs | None = None) -> ConduitTerms:
+def conduit_terms(
+    geo: ConduitGeometry,
+    depth1: Tensor,
+    depth2: Tensor,
+    q_last: Tensor,
+    q_old: Tensor,
+    a_old: Tensor,
+    dt: float,
+    *,
+    damping: str = "partial",
+    normal_flow_limited: str = "both",
+    surcharge_method: str = "extran",
+    hold1: Tensor | None = None,
+    hold2: Tensor | None = None,
+    flow_depths: tuple[Tensor, Tensor] | None = None,
+    loss: LossInputs | None = None,
+) -> ConduitTerms:
     """SWMM's conduit update (`dwflow.c:57-293`) for one pass, vectorised over conduits.
 
     ``depth1``, ``depth2`` are the end NODE depths above the node inverts (ft) from the
@@ -681,24 +781,30 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
     if damping not in DAMPING:
         raise ValueError(f"conduit_terms: damping must be one of {DAMPING}, got {damping!r}")
     if normal_flow_limited not in NORMAL_FLOW_LIMITED:
-        raise ValueError("conduit_terms: normal_flow_limited must be one of "
-                         f"{NORMAL_FLOW_LIMITED}, got {normal_flow_limited!r}")
+        raise ValueError(
+            "conduit_terms: normal_flow_limited must be one of "
+            f"{NORMAL_FLOW_LIMITED}, got {normal_flow_limited!r}"
+        )
     if surcharge_method not in SURCHARGE_METHODS:
-        raise ValueError("conduit_terms: surcharge_method must be one of "
-                         f"{SURCHARGE_METHODS}, got {surcharge_method!r}")
+        raise ValueError(
+            "conduit_terms: surcharge_method must be one of "
+            f"{SURCHARGE_METHODS}, got {surcharge_method!r}"
+        )
     slot = surcharge_method == "slot"
     yf, af = geo.y_full, geo.a_full
-    shape = broadcast_shapes(depth1.shape, depth2.shape, q_last.shape, q_old.shape,
-                                   a_old.shape, yf.shape)
+    shape = broadcast_shapes(
+        depth1.shape, depth2.shape, q_last.shape, q_old.shape, a_old.shape, yf.shape
+    )
     depth1, depth2, q_last, q_old, a_old = (
-        x.to(F64).expand(shape) for x in (depth1, depth2, q_last, q_old, a_old))
+        x.to(F64).expand(shape) for x in (depth1, depth2, q_last, q_old, a_old)
+    )
     barrels = geo.barrels
-    q_last = q_last / barrels                                                  # dwflow.c:102
+    q_last = q_last / barrels  # dwflow.c:102
     q_old = q_old / barrels
     zero = torch.zeros(shape, dtype=F64)
     one = torch.ones(shape, dtype=F64)
     fudge = torch.full(shape, FUDGE, dtype=F64)
-    length = geo.mod_length                                                    # dwflow.c:136
+    length = geo.mod_length  # dwflow.c:136
 
     # dwflow.c:110-115 -- end heads, raised to the conduit inverts
     z1 = geo.invert1 + geo.offset1
@@ -707,28 +813,31 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
     head2 = depth2 + geo.invert2
     h1 = torch.maximum(head1, z1)
     h2 = torch.maximum(head2, z2)
-    pinned1 = head1 < z1          # h1 no longer follows the node head (lagged)
+    pinned1 = head1 < z1  # h1 no longer follows the node head (lagged)
     pinned2 = head2 < z2
     # dwflow.c:119-129 -- end flow depths, at least FUDGE, at most yFull unless SLOT
     y1 = torch.clamp(h1 - z1, min=FUDGE)
     y2 = torch.clamp(h2 - z2, min=FUDGE)
     if not slot:
-        y1 = torch.minimum(y1, yf)                                             # dwflow.c:125
+        y1 = torch.minimum(y1, yf)  # dwflow.c:125
         y2 = torch.minimum(y2, yf)
 
     # dwflow.c:297-413 getFlowClass, on q = qLast (dwflow.c:140)
-    zr1 = torch.where(geo.outfall1, torch.clamp(geo.offset1 - depth1, min=0.0),
-                      geo.offset1)                                        # dwflow.c:327
-    zr2 = torch.where(geo.outfall2, torch.clamp(geo.offset2 - depth2, min=0.0),
-                      geo.offset2)                                        # dwflow.c:328
+    zr1 = torch.where(
+        geo.outfall1, torch.clamp(geo.offset1 - depth1, min=0.0), geo.offset1
+    )  # dwflow.c:327
+    zr2 = torch.where(
+        geo.outfall2, torch.clamp(geo.offset2 - depth2, min=0.0), geo.offset2
+    )  # dwflow.c:328
     if flow_depths is None:
         q_abs = q_last.abs()
         if geo.xsect is None:
-            flow_depths = (normal_depth_ft(q_abs, yf, af, geo.s_full, geo.beta),
-                           critical_depth(q_abs, yf, af, geo.critical_flows))
+            flow_depths = (
+                normal_depth_ft(q_abs, yf, af, geo.s_full, geo.beta),
+                critical_depth(q_abs, yf, af, geo.critical_flows),
+            )
         else:
-            flow_depths = (geo.xsect.normal_depth(q_abs, geo.beta),
-                           geo.xsect.critical_depth(q_abs))
+            flow_depths = (geo.xsect.normal_depth(q_abs, geo.beta), geo.xsect.critical_depth(q_abs))
     y_norm = flow_depths[0].expand(shape)
     y_crit = flow_depths[1].expand(shape)
     yc_min = torch.minimum(y_norm, y_crit)
@@ -765,14 +874,13 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
     blend2 = hold_low2 & ((thr2 > FUDGE) | ~(h1 < z2))
     # dwflow.c:335-371 -- both ends wet
     both_wet = wet1 & wet2
-    up_crit = both_wet & reverse & (zr1 > 0.0) & (y1 < yc_min) & ~held1   # dwflow.c:342-347
+    up_crit = both_wet & reverse & (zr1 > 0.0) & (y1 < yc_min) & ~held1  # dwflow.c:342-347
     drop2 = both_wet & ~reverse & (zr2 > 0.0)
-    dn_crit = drop2 & (y2 < yc_min) & ~hold_low2                          # dwflow.c:363
-    in_band = drop2 & ~(y2 < yc_min) & (y2 < yc_max) & ~hold_up2          # dwflow.c:364-368
+    dn_crit = drop2 & (y2 < yc_min) & ~hold_low2  # dwflow.c:363
+    in_band = drop2 & ~(y2 < yc_min) & (y2 < yc_max) & ~hold_up2  # dwflow.c:364-368
     span = yc_max - yc_min
     span_safe = torch.where(span < FUDGE, one, span)
-    fasnh = torch.where(in_band, torch.where(span < FUDGE, zero, (yc_max - y2) / span_safe),
-                        one)
+    fasnh = torch.where(in_band, torch.where(span < FUDGE, zero, (yc_max - y2) / span_safe), one)
     # dwflow.c:374 -- both ends dry
     dry = ~wet1 & ~wet2
     # dwflow.c:377-393 -- downstream wet, upstream dry
@@ -784,8 +892,13 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
     dn_dry = only1 & (h1 < z2)
     dn_crit = dn_crit | (only1 & ~(h1 < z2) & (zr2 > 0.0))
     cls = torch.full(shape, SUBCRITICAL, dtype=torch.long)
-    for mask, code in ((up_crit, UP_CRITICAL), (dn_crit, DN_CRITICAL), (dry, DRY),
-                       (up_dry, UP_DRY), (dn_dry, DN_DRY)):
+    for mask, code in (
+        (up_crit, UP_CRITICAL),
+        (dn_crit, DN_CRITICAL),
+        (dry, DRY),
+        (up_dry, UP_DRY),
+        (dn_dry, DN_DRY),
+    ):
         cls = torch.where(mask, code, cls)
     # dwflow.c:457-460 -- both ends full: SUBCRITICAL (fasnh stays 1)
     both_full = (y1 >= yf) & (y2 >= yf)
@@ -812,36 +925,38 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
     mid1 = torch.clamp(0.5 * (at1 + y2), min=FUDGE)
     mid2 = torch.clamp(0.5 * (y1 + at2), min=FUDGE)
     banded = ~reverse & ~is_upper2 & (thr2 < yc_max)
-    fasnh_above = torch.where(banded, torch.where(span < FUDGE, zero,
-                                                  (yc_max - thr2) / span_safe), one)
+    fasnh_above = torch.where(
+        banded, torch.where(span < FUDGE, zero, (yc_max - thr2) / span_safe), one
+    )
     drop_above1 = held1 | ((y1 >= lower1) & (y1 > FUDGE))
     drop_above2 = held2 | ((y2 >= thr2) & (y2 > FUDGE))
 
     # dwflow.c:465-549 findSurfArea -- end depths and heads per class
     y_cn = torch.clamp(torch.where(y_norm < y_crit, y_norm, y_crit), min=FUDGE)  # :478-480
-    y1 = torch.where(is_up_crit, y_cn, torch.where(is_up_dry, fudge, y1))     # :478, :502
-    y2 = torch.where(is_dn_crit, y_cn, torch.where(is_dn_dry, fudge, y2))     # :490, :522
-    h1 = torch.where(is_up_crit, z1 + y1, h1)                                  # :481
-    h2 = torch.where(is_dn_crit, z2 + y2, h2)                                  # :493
+    y1 = torch.where(is_up_crit, y_cn, torch.where(is_up_dry, fudge, y1))  # :478, :502
+    y2 = torch.where(is_dn_crit, y_cn, torch.where(is_dn_dry, fudge, y2))  # :490, :522
+    h1 = torch.where(is_up_crit, z1 + y1, h1)  # :481
+    h2 = torch.where(is_dn_crit, z2 + y2, h2)  # :493
     pinned1 = pinned1 | is_up_crit
     pinned2 = pinned2 | is_dn_crit
-    y_mid_s = torch.clamp(0.5 * (y1 + y2), min=FUDGE)                          # :468-469
+    y_mid_s = torch.clamp(0.5 * (y1 + y2), min=FUDGE)  # :468-469
     w_at1, w_mid1, w_mid2, w_at2, w1, w2, wm = _top_widths(
-        (at1, mid1, mid2, at2, y1, y2, y_mid_s), yf, slot, geo)
+        (at1, mid1, mid2, at2, y1, y2, y_mid_s), yf, slot, geo
+    )
     drop_area1 = torch.where(reach1, (w_at1 + w_mid1) * length / 4.0, zero)
     drop_area2 = torch.where(reach2, (w_mid2 + w_at2) * length / 4.0 * fasnh_above, zero)
     quarter1 = (w1 + wm) * length / 4.0
     quarter2 = (wm + w2) * length / 4.0
-    dry_area = FUDGE * length / 2.0                                            # :542
-    surf1 = torch.where(cls == SUBCRITICAL, quarter1, zero)                    # :473
-    surf1 = torch.where(is_dn_crit, (w1 + wm) * length * 0.5, surf1)           # :498
-    surf1 = torch.where(is_up_dry & (geo.offset1 <= 0.0), quarter1, surf1)     # :515-518
-    surf1 = torch.where(is_dn_dry, quarter1, surf1)                            # :531
+    dry_area = FUDGE * length / 2.0  # :542
+    surf1 = torch.where(cls == SUBCRITICAL, quarter1, zero)  # :473
+    surf1 = torch.where(is_dn_crit, (w1 + wm) * length * 0.5, surf1)  # :498
+    surf1 = torch.where(is_up_dry & (geo.offset1 <= 0.0), quarter1, surf1)  # :515-518
+    surf1 = torch.where(is_dn_dry, quarter1, surf1)  # :531
     surf1 = torch.where(is_dry, dry_area.expand(shape), surf1)
-    surf2 = torch.where(cls == SUBCRITICAL, quarter2 * fasnh, zero)            # :474
-    surf2 = torch.where(is_up_crit, (wm + w2) * length * 0.5, surf2)           # :486
-    surf2 = torch.where(is_up_dry, quarter2, surf2)                            # :511
-    surf2 = torch.where(is_dn_dry & (geo.offset2 <= 0.0), quarter2, surf2)     # :535-538
+    surf2 = torch.where(cls == SUBCRITICAL, quarter2 * fasnh, zero)  # :474
+    surf2 = torch.where(is_up_crit, (wm + w2) * length * 0.5, surf2)  # :486
+    surf2 = torch.where(is_up_dry, quarter2, surf2)  # :511
+    surf2 = torch.where(is_dn_dry & (geo.offset2 <= 0.0), quarter2, surf2)  # :535-538
     surf2 = torch.where(is_dry, dry_area.expand(shape), surf2)
     # a held drop end (tie rule): the other end's area slides between the two classes
     surf1 = torch.where(blend2, quarter1 * (2.0 - theta2.clamp(0.0, 1.0)), surf1)
@@ -857,8 +972,7 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
     # dwflow.c:182-189 -- velocity from the last flow, Froude number, SUPCRITICAL
     a_mid_safe = torch.where(dry_exit, one, a_mid)
     v = q_last / a_mid_safe
-    v = torch.where(v.abs() > MAX_VELOCITY,
-                    torch.where(q_last < 0.0, -one, one) * MAX_VELOCITY, v)
+    v = torch.where(v.abs() > MAX_VELOCITY, torch.where(q_last < 0.0, -one, one) * MAX_VELOCITY, v)
     fr = _froude(geo, v, y_mid)
     cls = torch.where(~dry_exit & (cls == SUBCRITICAL) & (fr > 1.0), SUPCRITICAL, cls)
     # dwflow.c:192-194 -- damping factor
@@ -869,32 +983,39 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
     r_wtd = r1 + (r_mid - r1) * rho
     # dwflow.c:204-208 -- damping option; full closed conduit gets full damping
     sigma = {"none": one, "full": zero, "partial": sigma_fr}[damping]
-    sigma = torch.where(is_full if geo.is_open is None else is_full & ~geo.is_open,
-                        zero, sigma)                                           # :208
+    sigma = torch.where(
+        is_full if geo.is_open is None else is_full & ~geo.is_open, zero, sigma
+    )  # :208
 
     # dwflow.c:213-240 -- momentum terms (dq6 = 0, see module docstring)
     r_wtd_safe = torch.where(dry_exit | (r_wtd <= 0.0), one, r_wtd)
-    dq1 = dt * geo.rough_factor / torch.pow(r_wtd_safe, 1.33333) * v.abs()     # :214
-    if geo.force_main is not None:                                             # :212-213
+    dq1 = dt * geo.rough_factor / torch.pow(r_wtd_safe, 1.33333) * v.abs()  # :214
+    if geo.force_main is not None:  # :212-213
         r_mid_safe = torch.where(dry_exit | (r_mid <= 0.0), one, r_mid)
-        dq1 = torch.where(geo.force_main & is_full,
-                          dt * _fm_friction_slope(geo, v.abs(), r_mid_safe), dq1)
-    dq2 = dt * GRAVITY_FT * a_wtd * (h2 - h1) / length                         # :217
-    a_old = torch.clamp(a_old, min=FUDGE)                                      # :132-133
-    dq3 = 2.0 * v * (a_mid - a_old) * sigma                                    # :224
-    dq4 = dt * v * v * (a2 - a1) / length * sigma                              # :225
-    denom = 1.0 + dq1                                                          # :239
-    if geo.loss_inlet is not None:                                             # :230-233
+        dq1 = torch.where(
+            geo.force_main & is_full, dt * _fm_friction_slope(geo, v.abs(), r_mid_safe), dq1
+        )
+    dq2 = dt * GRAVITY_FT * a_wtd * (h2 - h1) / length  # :217
+    a_old = torch.clamp(a_old, min=FUDGE)  # :132-133
+    dq3 = 2.0 * v * (a_mid - a_old) * sigma  # :224
+    dq4 = dt * v * v * (a2 - a1) / length * sigma  # :225
+    denom = 1.0 + dq1  # :239
+    if geo.loss_inlet is not None:  # :230-233
         # dq5 = findLocalLosses / 2 / length * dt, losses = cIn q/a1 + cOut q/a2 + cAvg q/aMid
         # (each where its area exceeds FUDGE; q one barrel's |qLast|, dwflow.c:567-570)
         qa = q_last.abs()
-        losses = (torch.where(a1 > FUDGE, geo.loss_inlet * (qa / torch.where(a1 > FUDGE, a1, one)),
-                              zero)
-                  + torch.where(a2 > FUDGE, geo.loss_outlet
-                                * (qa / torch.where(a2 > FUDGE, a2, one)), zero)
-                  + torch.where(a_mid > FUDGE, geo.loss_average
-                                * (qa / torch.where(a_mid > FUDGE, a_mid, one)), zero))
-        denom = 1.0 + dq1 + losses / 2.0 / length * dt                         # :232, :239
+        losses = (
+            torch.where(a1 > FUDGE, geo.loss_inlet * (qa / torch.where(a1 > FUDGE, a1, one)), zero)
+            + torch.where(
+                a2 > FUDGE, geo.loss_outlet * (qa / torch.where(a2 > FUDGE, a2, one)), zero
+            )
+            + torch.where(
+                a_mid > FUDGE,
+                geo.loss_average * (qa / torch.where(a_mid > FUDGE, a_mid, one)),
+                zero,
+            )
+        )
+        denom = 1.0 + dq1 + losses / 2.0 / length * dt  # :232, :239
     loss_rate = seep_loss_rate = None
     explicit = q_old - dq2 + dq3 + dq4
     carry = q_old + dq3 + dq4
@@ -902,49 +1023,55 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
         # dwflow.c:236 -- dq6 = lossRate 2.5 dt v / L (the TRUE length, link_getLength); the
         # rate is the previous trial's depth and volume (this pass's, at the fixed point)
         a_mean = (a1 + a2) / 2.0
-        per_barrel, seep_barrel = _conduit_losses(geo, loss, torch.minimum(y_mid, yf),
-                                     a_mean * geo.length * barrels, dt, ~dry_exit)
+        per_barrel, seep_barrel = _conduit_losses(
+            geo, loss, torch.minimum(y_mid, yf), a_mean * geo.length * barrels, dt, ~dry_exit
+        )
         dq6 = per_barrel * 2.5 * dt * v / geo.length
-        loss_rate = per_barrel * barrels                                   # dynwave.c:560-561
+        loss_rate = per_barrel * barrels  # dynwave.c:560-561
         seep_loss_rate = seep_barrel * barrels
         explicit = explicit + dq6
         carry = carry + dq6
-    momentum = explicit / denom                                                # :240
-    k = GRAVITY_FT * dt * a_wtd / (length * denom)                             # :243
+    momentum = explicit / denom  # :240
+    k = GRAVITY_FT * dt * a_wtd / (length * denom)  # :243
     c0 = carry / denom
     # an end head that does not follow its node is folded into c0 (lagged)
     pinned = pinned1 | pinned2
-    k_total = k * barrels                                                      # dwflow.c:243
+    k_total = k * barrels  # dwflow.c:243
     lagged1 = torch.where(pinned2 & ~pinned1 & ~dry_exit, k_total, zero)
     lagged2 = torch.where(pinned1 & ~pinned2 & ~dry_exit, k_total, zero)
     flow_offset = torch.where(pinned, momentum, c0)
     conveyance = torch.where(pinned, zero, k_total)
 
     # dwflow.c:248-258 + checkNormalFlow (dwflow.c:637-686), on the momentum flow
-    has_outfall = geo.outfall1 | geo.outfall2                                  # :654
-    checked = ((momentum > 0.0) & (y1 < yf) & ~dry_exit
-               & ((cls == SUBCRITICAL) | (cls == SUPCRITICAL)))
+    has_outfall = geo.outfall1 | geo.outfall2  # :654
+    checked = (
+        (momentum > 0.0) & (y1 < yf) & ~dry_exit & ((cls == SUBCRITICAL) | (cls == SUPCRITICAL))
+    )
     if normal_flow_limited == "none":
-        checked = torch.zeros_like(checked)                                    # :255
+        checked = torch.zeros_like(checked)  # :255
     slope_on = normal_flow_limited in ("slope", "both")
     froude_on = normal_flow_limited in ("froude", "both")
-    slope_check = (has_outfall | slope_on) & (y1 < y2)                         # :659-662
+    slope_check = (has_outfall | slope_on) & (y1 < y2)  # :659-662
     a1_safe = torch.where(a1 > 0.0, a1, one)
-    f1 = _froude(geo, momentum / a1_safe, y1)                                  # :670
-    froude_check = (~slope_check & ~has_outfall & (y1 > FUDGE) & (y2 > FUDGE)
-                    & (f1 >= 1.0))                                             # :665-672
+    f1 = _froude(geo, momentum / a1_safe, y1)  # :670
+    froude_check = (
+        ~slope_check & ~has_outfall & (y1 > FUDGE) & (y2 > FUDGE) & (f1 >= 1.0)
+    )  # :665-672
     if not froude_on:
         froude_check = torch.zeros_like(froude_check)
     limited = checked & (slope_check | froude_check)
-    q_norm = geo.beta * a1 * torch.pow(r1, 2.0 / 3.0)                          # :678
+    q_norm = geo.beta * a1 * torch.pow(r1, 2.0 / 3.0)  # :678
     inf = torch.full_like(q_norm, torch.inf)
     normal_flow = torch.where(limited, q_norm, inf)
     # The slope test as a switch on the pass's own head difference: with both end depths
     # strictly inside (FUDGE, yFull) (above FUDGE under SLOT) ``y1 < y2`` is ``h1 - h2 <
     # z1 - z2`` -- unless the Froude test fires, which limits the flow whatever the slope
     # test says (`limited` is ``checked & (slope | froude)``).
-    froude_fires = (~has_outfall & (y1 > FUDGE) & (y2 > FUDGE) & (f1 >= 1.0)
-                    if froude_on else torch.zeros_like(checked))               # :665-672
+    froude_fires = (
+        ~has_outfall & (y1 > FUDGE) & (y2 > FUDGE) & (f1 >= 1.0)
+        if froude_on
+        else torch.zeros_like(checked)
+    )  # :665-672
     in_range = (y1 > FUDGE) & (y2 > FUDGE)
     if not slot:
         in_range = in_range & (y2 < yf)
@@ -969,7 +1096,7 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
         cap_flow = cap_slope = cap_drop = None
 
     # dwflow.c:165-180 -- dry exit: no flow, stored area is the end mean
-    a_end = (a1 + a2) / 2.0                                                    # :171, :288
+    a_end = (a1 + a2) / 2.0  # :171, :288
     flow_offset = torch.where(dry_exit, zero, flow_offset)
     conveyance = torch.where(dry_exit, zero, conveyance)
     momentum = torch.where(dry_exit, zero, momentum)
@@ -986,16 +1113,16 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
         slope_switch=slope_switch,
         switch_drop=(z1 - z2).expand(shape),
         switch_normal_flow=torch.where(slope_switch, q_norm, inf) * barrels,
-        dry_upstream=depth1 <= FUDGE,                                          # :280
-        dry_downstream=depth2 <= FUDGE,                                        # :281
-        surface_area1=surf1 * barrels,                                         # dynwave.c:575
+        dry_upstream=depth1 <= FUDGE,  # :280
+        dry_downstream=depth2 <= FUDGE,  # :281
+        surface_area1=surf1 * barrels,  # dynwave.c:575
         surface_area2=surf2 * barrels,
-        mid_area=torch.where(dry_exit, a_end, a_mid),                          # :171, :284
-        volume=a_end * geo.length * barrels,                                   # :177, :291
-        depth=torch.minimum(y_mid, yf),                                        # :176, :287
+        mid_area=torch.where(dry_exit, a_end, a_mid),  # :171, :284
+        volume=a_end * geo.length * barrels,  # :177, :291
+        depth=torch.minimum(y_mid, yf),  # :176, :287
         end_depth1=y1,
         end_depth2=y2,
-        froude=torch.where(dry_exit, zero, fr),                                # :175, :189
+        froude=torch.where(dry_exit, zero, fr),  # :175, :189
         lagged_conveyance1=lagged1,
         lagged_conveyance2=lagged2,
         drop_depth1=drop_depth1,
@@ -1013,8 +1140,23 @@ def conduit_terms(geo: ConduitGeometry, depth1: Tensor, depth2: Tensor, q_last: 
 
 
 __all__ = [
-    "DAMPING", "DN_CRITICAL", "DN_DRY", "DRY", "EXTRAN_CROWN_CUTOFF", "FUDGE", "MAX_VELOCITY",
-    "NORMAL_FLOW_LIMITED", "SLOT_CROWN_CUTOFF", "SUBCRITICAL", "SUPCRITICAL",
-    "SURCHARGE_METHODS", "UP_CRITICAL", "UP_DRY",
-    "ConduitGeometry", "ConduitTerms", "LossInputs", "conduit_terms", "lengthening_factor",
+    "DAMPING",
+    "DN_CRITICAL",
+    "DN_DRY",
+    "DRY",
+    "EXTRAN_CROWN_CUTOFF",
+    "FUDGE",
+    "MAX_VELOCITY",
+    "NORMAL_FLOW_LIMITED",
+    "SLOT_CROWN_CUTOFF",
+    "SUBCRITICAL",
+    "SUPCRITICAL",
+    "SURCHARGE_METHODS",
+    "UP_CRITICAL",
+    "UP_DRY",
+    "ConduitGeometry",
+    "ConduitTerms",
+    "LossInputs",
+    "conduit_terms",
+    "lengthening_factor",
 ]

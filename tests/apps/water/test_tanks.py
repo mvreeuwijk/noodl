@@ -38,15 +38,17 @@ F64 = torch.float64
 
 def _two_control_closure(controls):
     tanks = [
-        Tank("TA", elevation=0.0, init_level=9.99, min_level=0.0, max_level=20.0,
-             diameter=1.0),
-        Tank("TB", elevation=0.0, init_level=5.0, min_level=0.0, max_level=20.0,
-             diameter=1.0),
+        Tank("TA", elevation=0.0, init_level=9.99, min_level=0.0, max_level=20.0, diameter=1.0),
+        Tank("TB", elevation=0.0, init_level=5.0, min_level=0.0, max_level=20.0, diameter=1.0),
     ]
     return TankLevels(
-        tanks, controls, ["P1"],
+        tanks,
+        controls,
+        ["P1"],
         links=LinkData(names=["P1"], status=torch.ones(1, dtype=F64)),
-        tank_nodes=[0, 1], dt=3600.0, reservoir_heads=torch.zeros(0, dtype=F64),
+        tank_nodes=[0, 1],
+        dt=3600.0,
+        reservoir_heads=torch.zeros(0, dtype=F64),
     )
 
 
@@ -57,10 +59,13 @@ def _control(link, status, node, above, value):
 
 def _ahead(closure, level, rate):
     """Seconds to the next control `closure` fires, its one link open."""
-    state = {"water.link_status": torch.ones(1, dtype=F64),
-             "water.link_setting": torch.zeros(1, dtype=F64)}
-    return closure.control_time(torch.tensor(level, dtype=F64), torch.tensor(rate, dtype=F64),
-                                {}, state)
+    state = {
+        "water.link_status": torch.ones(1, dtype=F64),
+        "water.link_setting": torch.zeros(1, dtype=F64),
+    }
+    return closure.control_time(
+        torch.tensor(level, dtype=F64), torch.tensor(rate, dtype=F64), {}, state
+    )
 
 
 def test_the_control_time_tests_each_control_against_its_own_tank():
@@ -82,8 +87,9 @@ def test_the_control_time_is_the_named_tanks_own_crossing():
 
 
 def test_the_control_time_with_controls_on_both_tanks_takes_the_earliest_crossing():
-    closure = _two_control_closure((_control("P1", CLOSED, "TA", True, 10.0),
-                                    _control("P1", CLOSED, "TB", True, 10.0)))
+    closure = _two_control_closure(
+        (_control("P1", CLOSED, "TA", True, 10.0), _control("P1", CLOSED, "TB", True, 10.0))
+    )
     # TA crosses at 2 s, TB at 1 s -- the earlier one governs.
     assert _ahead(closure, [8.0, 9.0], [1.0, 1.0]) == 1.0
 
@@ -96,8 +102,9 @@ def test_tank_storage_rate_in_every_scheme():
     """A tank is `LinearStorage(A / scale, initial=head0 * scale)`: the withdrawal into it
     is `A dH / dt` (backward Euler) or `2 A dH / dt - w_start` (trapezoidal); `initial`
     is the held head."""
-    store = LinearStorage([0], torch.tensor([2.0 / 3.0], dtype=F64),
-                          initial=torch.tensor([30.0], dtype=F64))
+    store = LinearStorage(
+        [0], torch.tensor([2.0 / 3.0], dtype=F64), initial=torch.tensor([30.0], dtype=F64)
+    )
     phi = torch.tensor([33.0], dtype=F64)
     start = torch.tensor([30.0], dtype=F64)
     prev = torch.tensor([0.25], dtype=F64)
@@ -118,16 +125,16 @@ def test_forward_euler_holds_the_tanks_at_boundary_nodes():
     (storage,) = layer.storage
     assert [model.node_names[i] for i in storage.nodes.tolist()] == ["2"]
     assert "water.tank_level" not in state and state["water.storage_flow"].shape == (1,)
-    torch.testing.assert_close(tank_levels(model, state), torch.tensor([120.0 * 0.3048],
-                                                                       dtype=F64))
+    torch.testing.assert_close(tank_levels(model, state), torch.tensor([120.0 * 0.3048], dtype=F64))
     fresh = initial_state(model)
     assert torch.equal(fresh["water.phi"], state["water.phi"])
 
 
 def _half_hours(path=NET1, steps=1, step=1800.0):
     """A model of `path` stepped and reported every `step` s for `steps` steps."""
-    net = dataclasses.replace(read_epanet_inp(path), hydraulic_timestep=step,
-                              report_timestep=step, duration=steps * step)
+    net = dataclasses.replace(
+        read_epanet_inp(path), hydraulic_timestep=step, report_timestep=step, duration=steps * step
+    )
     return build_model(net)
 
 
@@ -144,11 +151,14 @@ def test_a_step_solves_once_and_moves_the_tank_by_dt_inflow_over_area():
         out = water_run(model)
     finally:
         del layer.solve
-    assert len(calls) == 2 and out.time.tolist() == [0.0, 1800.0]   # at 0 and at the end
+    assert len(calls) == 2 and out.time.tolist() == [0.0, 1800.0]  # at 0 and at the end
     inflow = -layer.net_outflow(out.flow[0])[tank]
     torch.testing.assert_close(
-        tank_inflow(model, water_steady(model, state, drivers)), inflow.reshape(1),
-        rtol=1e-12, atol=0)
+        tank_inflow(model, water_steady(model, state, drivers)),
+        inflow.reshape(1),
+        rtol=1e-12,
+        atol=0,
+    )
     area = torch.pi * model.water_network.tanks[0].diameter ** 2 / 4.0
     expected = out.tank_level[0, 0] + 1800.0 * inflow / area
     assert float(out.tank_level[1, 0]) == pytest.approx(float(expected), rel=1e-15)
@@ -160,13 +170,11 @@ def test_storage_mode_makes_the_tanks_interior_storage_nodes():
     layer = model.kirchhoff["water"]
     bound = [model.node_names[i] for i in layer.bound.tolist()]
     assert bound == ["9"] and "tank" not in layer.kinds
-    assert "_datum" not in model.node_names and state["water.phi"].shape == (len(
-        model.node_names),)
+    assert "_datum" not in model.node_names and state["water.phi"].shape == (len(model.node_names),)
     (storage,) = layer.storage
     assert [model.node_names[i] for i in storage.nodes.tolist()] == ["2"]
     assert state["water.storage_flow"].shape == (1,)
-    torch.testing.assert_close(tank_levels(model, state), torch.tensor([120.0 * 0.3048],
-                                                                       dtype=F64))
+    torch.testing.assert_close(tank_levels(model, state), torch.tensor([120.0 * 0.3048], dtype=F64))
     fresh = initial_state(model)
     assert torch.equal(fresh["water.phi"], state["water.phi"])
     assert torch.equal(fresh["water.storage_flow"], state["water.storage_flow"])
@@ -189,15 +197,20 @@ def _first_hours(tank_scheme, dt, hours=3.0):
     """Net1 at its first demand multiplier (its demand pattern dropped) for `hours`, fixed
     steps of `dt` s."""
     net = read_epanet_inp(NET1)
-    net = dataclasses.replace(net, patterns={}, demand_pattern=None, junctions=tuple(
-        dataclasses.replace(j, pattern=None) for j in net.junctions))
+    net = dataclasses.replace(
+        net,
+        patterns={},
+        demand_pattern=None,
+        junctions=tuple(dataclasses.replace(j, pattern=None) for j in net.junctions),
+    )
     if tank_scheme == "forward_euler":
         steps = round(hours * 3600 / dt)
-        model, _, _ = build_model(dataclasses.replace(
-            net, hydraulic_timestep=dt, report_timestep=dt, duration=steps * dt))
+        model, _, _ = build_model(
+            dataclasses.replace(net, hydraulic_timestep=dt, report_timestep=dt, duration=steps * dt)
+        )
         diagnostics: dict = {}
         out = water_run(model, diagnostics=diagnostics)
-        assert len(diagnostics["times"]) == steps + 1   # no crossing
+        assert len(diagnostics["times"]) == steps + 1  # no crossing
         return float(out.tank_level[-1, 0])
     model, state, drivers = build_model(net, tank_scheme=tank_scheme)
     for _ in range(round(hours * 3600 / dt)):
@@ -229,7 +242,7 @@ def test_gradient_through_storage_steps_against_central_differences():
         return tank_levels(model, s)[0]
 
     sources = drivers["water.sources"].clone().requires_grad_(True)
-    analytic, = torch.autograd.grad(level(sources), sources)
+    (analytic,) = torch.autograd.grad(level(sources), sources)
     h = 1e-6
     e = torch.zeros_like(sources)
     e[k] = h
@@ -245,23 +258,29 @@ def test_controls_read_the_step_start_level_in_every_pass_of_a_step(monkeypatch)
     same step has advanced it to. Here the step carries the tank across the 140 ft ABOVE
     trigger, so an advanced level would close the pump inside the step."""
     pingpong, _, drivers = build_model(read_epanet_inp(NET1))
-    model = Model(pingpong.net, {"water": pingpong.kirchhoff["water"]},
-                  closures=[pingpong.control_closure], coupling="iterate",
-                  iterate_tol={"water": 1e-9})
+    model = Model(
+        pingpong.net,
+        {"water": pingpong.kirchhoff["water"]},
+        closures=[pingpong.control_closure],
+        coupling="iterate",
+        iterate_tol={"water": 1e-9},
+    )
     state = initial_state(pingpong, values={"water.tank_level": {"2": 42.5}})
     read = []
     levels = TankLevels.levels
-    monkeypatch.setattr(TankLevels, "levels",
-                        lambda self, s: read.append(float(levels(self, s)[0]))
-                        or levels(self, s))
+    monkeypatch.setattr(
+        TankLevels,
+        "levels",
+        lambda self, s: read.append(float(levels(self, s)[0])) or levels(self, s),
+    )
     kwargs = dict(atol=1e-11, rtol=1e-11, max_iter=200)
     diagnostics: dict = {}
     stepped = model.step(state, drivers, 1800.0, diagnostics=diagnostics, **kwargs)
     assert diagnostics["passes"] >= 2 and len(read) >= 2
     assert read == pytest.approx([42.5] * len(read), abs=1e-12)
-    assert float(tank_levels(pingpong, stepped)[0]) > 140 * 0.3048   # crossed in this step
+    assert float(tank_levels(pingpong, stepped)[0]) > 140 * 0.3048  # crossed in this step
     pump = pingpong.link_names.index("9")
-    assert stepped["water.link_status"][pump] == 1.0                  # ... the pump stays open
+    assert stepped["water.link_status"][pump] == 1.0  # ... the pump stays open
     once = pingpong.step(state, drivers, 1800.0, **kwargs)
     torch.testing.assert_close(stepped["water.phi"], once["water.phi"], rtol=0, atol=1e-9)
 
@@ -271,20 +290,25 @@ def test_volume_curve_amount_and_inverse_follow_epanets_interp():
     """`TankVolumeCurve` is EPANET's `tankvolume`/`tankgrade` (`hydraul.c`), both through
     `interp` (`project.c`): linear between the points, the left segment AT a point, and
     the end values beyond the ends (no extrapolation)."""
-    curve = TankVolumeCurve([0, 1], torch.tensor([10.0, 0.0], dtype=F64),
-                            [[0.0, 1.0, 3.0], [0.0, 2.0]], [[0.0, 2.0, 10.0], [0.0, 8.0]],
-                            head_scale=2.0)
-    level = torch.tensor([[0.5, 1.0], [1.0, 2.0], [2.0, -1.0], [-1.0, 0.5], [4.0, 1.5]],
-                         dtype=F64)
+    curve = TankVolumeCurve(
+        [0, 1],
+        torch.tensor([10.0, 0.0], dtype=F64),
+        [[0.0, 1.0, 3.0], [0.0, 2.0]],
+        [[0.0, 2.0, 10.0], [0.0, 8.0]],
+        head_scale=2.0,
+    )
+    level = torch.tensor([[0.5, 1.0], [1.0, 2.0], [2.0, -1.0], [-1.0, 0.5], [4.0, 1.5]], dtype=F64)
     phi = (torch.tensor([10.0, 0.0], dtype=F64) + level) * 2.0
     volume = curve.amount(phi)
-    expected = torch.tensor([[1.0, 4.0], [2.0, 8.0], [6.0, 0.0], [0.0, 2.0], [10.0, 6.0]],
-                            dtype=F64)
+    expected = torch.tensor(
+        [[1.0, 4.0], [2.0, 8.0], [6.0, 0.0], [0.0, 2.0], [10.0, 6.0]], dtype=F64
+    )
     torch.testing.assert_close(volume, expected, rtol=0, atol=1e-14)
     # capacity: d volume / d phi of the segment (the left one at a point), 0 beyond the ends
     capacity = curve.capacity(phi, phi)
-    expected_slope = torch.tensor([[2.0, 4.0], [2.0, 4.0], [4.0, 0.0], [0.0, 4.0],
-                                   [0.0, 4.0]], dtype=F64) / 2.0
+    expected_slope = (
+        torch.tensor([[2.0, 4.0], [2.0, 4.0], [4.0, 0.0], [0.0, 4.0], [0.0, 4.0]], dtype=F64) / 2.0
+    )
     torch.testing.assert_close(capacity, expected_slope, rtol=0, atol=1e-14)
     # potential_of inverts amount inside the curve
     inside = torch.tensor([[1.0, 4.0], [2.0, 6.0], [6.0, 2.0]], dtype=F64)
@@ -293,12 +317,15 @@ def test_volume_curve_amount_and_inverse_follow_epanets_interp():
     assert not curve.linear
 
 
-def _net1_with_volume_curve(tmp_path, points=((0, 0), (60, 90000), (110, 200000),
-                                              (130, 250000), (160, 360000))):
+def _net1_with_volume_curve(
+    tmp_path, points=((0, 0), (60, 90000), (110, 200000), (130, 250000), (160, 360000))
+):
     """Net1 with tank 2 on a volume curve (level ft, volume ft3) instead of its cylinder."""
     text = NET1.read_text()
-    row = (" 2               \t850         \t120         \t100         \t150         "
-           "\t50.5        \t0           \t                \t;")
+    row = (
+        " 2               \t850         \t120         \t100         \t150         "
+        "\t50.5        \t0           \t                \t;"
+    )
     assert row in text
     text = text.replace(row, row.replace("\t                \t;", "\tVC              \t;"))
     text = text.replace("[CURVES]", "[CURVES]\n" + "\n".join(f" VC {x} {y}" for x, y in points))
@@ -311,8 +338,7 @@ def test_a_volume_curve_tank_is_one_tank_volume_curve_storage(tmp_path):
     model, state, drivers = build_model(read_epanet_inp(_net1_with_volume_curve(tmp_path)))
     (storage,) = model.kirchhoff["water"].storage
     assert isinstance(storage, TankVolumeCurve)
-    torch.testing.assert_close(tank_levels(model, state), torch.tensor([120.0 * 0.3048],
-                                                                       dtype=F64))
+    torch.testing.assert_close(tank_levels(model, state), torch.tensor([120.0 * 0.3048], dtype=F64))
 
 
 def test_volume_curve_advance_conserves_volume(tmp_path):
@@ -330,11 +356,10 @@ def test_volume_curve_advance_conserves_volume(tmp_path):
 def test_volume_curve_gradient_against_central_differences(tmp_path):
     """d(tank level after 3 steps) / d(one volume of the curve), through the inverse of
     every step, against central differences."""
-    model, state, drivers = _half_hours(_net1_with_volume_curve(tmp_path), steps=3,
-                                        step=1200.0)
+    model, state, drivers = _half_hours(_net1_with_volume_curve(tmp_path), steps=3, step=1200.0)
     (storage,) = model.kirchhoff["water"].storage
     storage.volumes.requires_grad_(True)
-    j = 2   # the point at 110 ft, whose segments the level is on
+    j = 2  # the point at 110 ft, whose segments the level is on
 
     def level():
         return water_run(model).tank_level[-1, 0]
@@ -361,21 +386,33 @@ def _tank_rules_net(*, overflow=False, valve=False):
     valve into the tank, a pipe between the tanks, and pumps into, out of and from a
     reservoir to the tank."""
     curve = {"C1": ((0.01, 30.0),)}
-    tanks = (Tank("T1", 50.0, 5.0, 1.0, 10.0, 5.0, overflow=overflow),
-             Tank("T2", 50.0, 5.0, 1.0, 10.0, 5.0))
-    pipes = (WaterPipe("P0", "R", "J0", 100.0, 0.3, 100.0),
-             WaterPipe("A", "T1", "J1", 100.0, 0.3, 100.0),
-             WaterPipe("B", "J1", "T1", 100.0, 0.3, 100.0),
-             WaterPipe("CV", "J1", "T1", 100.0, 0.3, 100.0, status="CV"),
-             WaterPipe("T", "T1", "T2", 100.0, 0.3, 100.0),
-             WaterPipe("B2", "J1", "T2", 100.0, 0.3, 100.0))
-    pumps = (Pump("PU", "J0", "T1", "C1"), Pump("PR", "R", "T1", "C1"),
-             Pump("PS", "T1", "J1", "C1"))
+    tanks = (
+        Tank("T1", 50.0, 5.0, 1.0, 10.0, 5.0, overflow=overflow),
+        Tank("T2", 50.0, 5.0, 1.0, 10.0, 5.0),
+    )
+    pipes = (
+        WaterPipe("P0", "R", "J0", 100.0, 0.3, 100.0),
+        WaterPipe("A", "T1", "J1", 100.0, 0.3, 100.0),
+        WaterPipe("B", "J1", "T1", 100.0, 0.3, 100.0),
+        WaterPipe("CV", "J1", "T1", 100.0, 0.3, 100.0, status="CV"),
+        WaterPipe("T", "T1", "T2", 100.0, 0.3, 100.0),
+        WaterPipe("B2", "J1", "T2", 100.0, 0.3, 100.0),
+    )
+    pumps = (
+        Pump("PU", "J0", "T1", "C1"),
+        Pump("PR", "R", "T1", "C1"),
+        Pump("PS", "T1", "J1", "C1"),
+    )
     valves = (Valve("V", "J1", "T1", 0.3, "TCV", 1.0),) if valve else ()
     return WaterNetwork(
         junctions=(Junction("J0", 0.0), Junction("J1", 0.0, 0.001)),
-        reservoirs=(Reservoir("R", 100.0),), tanks=tanks, pipes=pipes, pumps=pumps,
-        valves=valves, curves=curve)
+        reservoirs=(Reservoir("R", 100.0),),
+        tanks=tanks,
+        pipes=pipes,
+        pumps=pumps,
+        valves=valves,
+        curves=curve,
+    )
 
 
 def _rules(levels, **kwargs):
@@ -384,8 +421,10 @@ def _rules(levels, **kwargs):
     out = model.control_closure(state, drivers)
     names = model.link_names
     one_way = out.get(ONE_WAY_KEY, drivers[ONE_WAY_KEY])
-    return ({n: int(v) for n, v in zip(names, out[STATUS_KEY].tolist(), strict=True)},
-            {n: int(v) for n, v in zip(names, one_way.tolist(), strict=True)})
+    return (
+        {n: int(v) for n, v in zip(names, out[STATUS_KEY].tolist(), strict=True)},
+        {n: int(v) for n, v in zip(names, one_way.tolist(), strict=True)},
+    )
 
 
 def test_a_full_tank_lets_its_links_only_drain_it():
@@ -395,10 +434,28 @@ def test_a_full_tank_lets_its_links_only_drain_it():
     is examined when it is a tank or reservoir (`n1` first), so the pump from the reservoir
     and the pipe from T1 to T2 never see the end node."""
     status, one_way = _rules({"T1": 10.0 - 1e-4})
-    assert one_way == {"P0": 0, "A": 1, "B": -1, "CV": 1, "T": 1, "B2": 0, "PU": 0, "PR": 0,
-                       "PS": 0}
-    assert status == {"P0": OPEN, "A": OPEN, "B": OPEN, "CV": CLOSED, "T": OPEN, "B2": OPEN,
-                      "PU": CLOSED, "PR": OPEN, "PS": OPEN}
+    assert one_way == {
+        "P0": 0,
+        "A": 1,
+        "B": -1,
+        "CV": 1,
+        "T": 1,
+        "B2": 0,
+        "PU": 0,
+        "PR": 0,
+        "PS": 0,
+    }
+    assert status == {
+        "P0": OPEN,
+        "A": OPEN,
+        "B": OPEN,
+        "CV": CLOSED,
+        "T": OPEN,
+        "B2": OPEN,
+        "PU": CLOSED,
+        "PR": OPEN,
+        "PS": OPEN,
+    }
     status, one_way = _rules({"T2": 10.0})
     assert one_way["T"] == 0 and one_way["B2"] == -1
     # just below the band, nothing changes
@@ -409,10 +466,28 @@ def test_a_full_tank_lets_its_links_only_drain_it():
 
 def test_an_empty_tank_lets_its_links_only_fill_it():
     status, one_way = _rules({"T1": 1.0 + 1e-4})
-    assert one_way == {"P0": 0, "A": -1, "B": 1, "CV": 1, "T": -1, "B2": 0, "PU": 0, "PR": 0,
-                       "PS": 0}
-    assert status == {"P0": OPEN, "A": OPEN, "B": OPEN, "CV": OPEN, "T": OPEN, "B2": OPEN,
-                      "PU": OPEN, "PR": OPEN, "PS": CLOSED}
+    assert one_way == {
+        "P0": 0,
+        "A": -1,
+        "B": 1,
+        "CV": 1,
+        "T": -1,
+        "B2": 0,
+        "PU": 0,
+        "PR": 0,
+        "PS": 0,
+    }
+    assert status == {
+        "P0": OPEN,
+        "A": OPEN,
+        "B": OPEN,
+        "CV": OPEN,
+        "T": OPEN,
+        "B2": OPEN,
+        "PU": OPEN,
+        "PR": OPEN,
+        "PS": CLOSED,
+    }
 
 
 def test_a_full_tank_that_may_overflow_closes_nothing():
@@ -426,7 +501,7 @@ def test_a_valve_on_a_full_tank_is_refused_by_name():
     state = initial_state(model, values={"water.tank_level": {"T1": 10.0}})
     with pytest.raises(ValueError, match=r"valve\(s\) \['V'\].*full or empty tank"):
         model.control_closure(state, drivers)
-    model.control_closure(initial_state(model), drivers)   # not at a limit: no refusal
+    model.control_closure(initial_state(model), drivers)  # not at a limit: no refusal
 
 
 def test_time_to_limit():
@@ -435,14 +510,17 @@ def test_time_to_limit():
     # TA rises to 20 in 1 / 0.01 s; TB falls to 0 in 4 / 0.5 s
     torch.testing.assert_close(
         closure.time_to_limit(level, torch.tensor([0.01, -0.5], dtype=F64)),
-        torch.tensor([100.0, 8.0], dtype=F64))
+        torch.tensor([100.0, 8.0], dtype=F64),
+    )
     # already at the limit and still moving towards it, or standing still: never
-    out = closure.time_to_limit(torch.tensor([20.0, 4.0], dtype=F64),
-                                torch.tensor([0.01, 0.0], dtype=F64))
+    out = closure.time_to_limit(
+        torch.tensor([20.0, 4.0], dtype=F64), torch.tensor([0.01, 0.0], dtype=F64)
+    )
     assert torch.isinf(out).all()
     # moving away from the nearer limit: the time to the other one
-    out = closure.time_to_limit(torch.tensor([19.0], dtype=F64).expand(2),
-                                torch.tensor([-1.0, 1.0], dtype=F64))
+    out = closure.time_to_limit(
+        torch.tensor([19.0], dtype=F64).expand(2), torch.tensor([-1.0, 1.0], dtype=F64)
+    )
     torch.testing.assert_close(out, torch.tensor([19.0, 1.0], dtype=F64))
 
 
@@ -458,7 +536,7 @@ def test_only_the_implicit_schemes_refuse_a_level_outside_the_limits():
     net = read_epanet_inp(NET1)
     model, _, drivers = build_model(net)
     state = initial_state(model, values={"water.tank_level": {"2": 100.0}})
-    model.control_closure(state, drivers)   # forward Euler: a full tank, no refusal
+    model.control_closure(state, drivers)  # forward Euler: a full tank, no refusal
     model, _, drivers = build_model(net, tank_scheme="backward_euler")
     state = initial_state(model, values={"water.tank_level": {"2": 100.0}})
     with pytest.raises(ValueError, match=r"tank\(s\) \['2'\] are outside"):
@@ -471,18 +549,23 @@ def test_a_volume_curve_of_one_point_or_decreasing_volumes_is_refused(tmp_path):
     it). Flat volumes are accepted, as EPANET accepts them."""
     with pytest.raises(ValueError, match="curve 0 has 1 point"):
         TankVolumeCurve([0], torch.zeros(1, dtype=F64), [[1.0]], [[10.0]])
-    with pytest.raises(ValueError, match="curve 0 must have strictly increasing levels and "
-                                         "volumes that do not decrease"):
-        TankVolumeCurve([0], torch.zeros(1, dtype=F64), [[0.0, 1.0, 2.0, 3.0]],
-                        [[0.0, 10.0, 9.0, 20.0]])
-    TankVolumeCurve([0], torch.zeros(1, dtype=F64), [[0.0, 1.0, 2.0, 3.0]],
-                    [[0.0, 10.0, 10.0, 20.0]])
+    with pytest.raises(
+        ValueError,
+        match="curve 0 must have strictly increasing levels and volumes that do not decrease",
+    ):
+        TankVolumeCurve(
+            [0], torch.zeros(1, dtype=F64), [[0.0, 1.0, 2.0, 3.0]], [[0.0, 10.0, 9.0, 20.0]]
+        )
+    TankVolumeCurve(
+        [0], torch.zeros(1, dtype=F64), [[0.0, 1.0, 2.0, 3.0]], [[0.0, 10.0, 10.0, 20.0]]
+    )
     for points in (((0, 0),), ((0, 0), (60, 90000), (110, 80000), (160, 360000))):
         net = read_epanet_inp(_net1_with_volume_curve(tmp_path, points=points))
         with pytest.raises(ValueError, match=r"tank '2' has the volume curve 'VC' with"):
             net.validate()
-    read_epanet_inp(_net1_with_volume_curve(
-        tmp_path, points=((0, 0), (110, 200000), (160, 200000)))).validate()
+    read_epanet_inp(
+        _net1_with_volume_curve(tmp_path, points=((0, 0), (110, 200000), (160, 200000)))
+    ).validate()
 
 
 def test_a_flat_volume_segment_is_a_jump_in_level():
@@ -492,18 +575,25 @@ def test_a_flat_volume_segment_is_a_jump_in_level():
     toward the flat segment is the neighbour's, and 1 inside it (a level only a tank's
     initial level can have): `water_run` reads only its sign, never a time or a
     level."""
-    curve = TankVolumeCurve([0], torch.zeros(1, dtype=F64), [[0.0, 1.0, 2.0, 3.0]],
-                            [[0.0, 10.0, 10.0, 20.0]])
+    curve = TankVolumeCurve(
+        [0], torch.zeros(1, dtype=F64), [[0.0, 1.0, 2.0, 3.0]], [[0.0, 10.0, 10.0, 20.0]]
+    )
     level = curve.potential_of(torch.tensor([[10.0], [10.0 + 1e-3], [5.0]], dtype=F64))
     torch.testing.assert_close(level, torch.tensor([[1.0], [2.0001], [0.5]], dtype=F64))
     volume = curve.amount(torch.tensor([[1.0], [1.5], [2.0]], dtype=F64))
     torch.testing.assert_close(volume, torch.full((3, 1), 10.0, dtype=F64))
+
     def area(level, flow):
-        return float(curve.area_toward(torch.tensor([level], dtype=F64),
-                                       torch.tensor([flow], dtype=F64)))
+        return float(
+            curve.area_toward(torch.tensor([level], dtype=F64), torch.tensor([flow], dtype=F64))
+        )
 
     assert (area(1.0, 1.0), area(2.0, -1.0), area(1.5, 1.0), area(1.5, -1.0)) == (
-        10.0, 10.0, 1.0, 1.0)
+        10.0,
+        10.0,
+        1.0,
+        1.0,
+    )
 
 
 def test_a_full_tank_on_a_flat_tail_is_put_at_its_lower_end(tmp_path):
@@ -512,8 +602,9 @@ def test_a_full_tank_on_a_flat_tail_is_put_at_its_lower_end(tmp_path):
     `tankgrade(Vmax)`, 110 ft (`hydraul.c`, `tanklevels`), not at 150 ft. It starts at
     120 ft, on the tail, so already full by volume; the pump's control to close above
     140 ft holds by volume there (`controls`), so the first step drains it."""
-    path = _net1_with_volume_curve(tmp_path, points=((0, 0), (60, 90000), (110, 200000),
-                                                     (160, 200000)))
+    path = _net1_with_volume_curve(
+        tmp_path, points=((0, 0), (60, 90000), (110, 200000), (160, 200000))
+    )
     model, state, drivers = _half_hours(path, step=3600.0)
     tank = model.node_names.index("2")
     layer = model.kirchhoff["water"]
@@ -533,7 +624,7 @@ def test_time_to_limit_skips_a_tank_with_no_net_inflow():
     closure = _two_control_closure(())
     level = torch.tensor([19.0, 19.0], dtype=F64)
     rate = torch.tensor([1e-9, 1e-9], dtype=F64)
-    inflow = torch.tensor([2e-8, 3e-8], dtype=F64)   # QZERO = 2.83e-8 m3/s
+    inflow = torch.tensor([2e-8, 3e-8], dtype=F64)  # QZERO = 2.83e-8 m3/s
     out = closure.time_to_limit(level, rate, inflow)
     assert math.isinf(float(out[0])) and float(out[1]) == pytest.approx(1e9)
 
@@ -553,8 +644,11 @@ def test_water_steady_takes_the_level_margin_from_the_state(tmp_path, curved):
     inflow = solved["water.storage_flow"]
     (storage,) = model.kirchhoff["water"].storage
     heads = solved["water.phi"][..., storage.nodes]
-    area = (storage.area_toward(heads, inflow) if curved
-            else storage.capacity(heads, heads) * closure.head_scale)
+    area = (
+        storage.area_toward(heads, inflow)
+        if curved
+        else storage.capacity(heads, heads) * closure.head_scale
+    )
     above = next(c for c in closure.controls if c.trigger == "node" and c.above)
     phi = solved["water.phi"].clone()
     level = above.value - 0.5 * float(inflow[0] / area[0])
@@ -598,10 +692,11 @@ def test_an_equal_valued_new_setting_leaf_receives_the_gradient():
     stale = old.grad.clone()
     new = base.clone().requires_grad_(True)
     got = _net1_setting_gradient(model, state, drivers, new)
-    torch.testing.assert_close(old.grad, stale, rtol=0, atol=0)   # nothing more reached it
+    torch.testing.assert_close(old.grad, stale, rtol=0, atol=0)  # nothing more reached it
     fresh_model, fresh_state, fresh_drivers = build_model(read_epanet_inp(NET1))
-    want = _net1_setting_gradient(fresh_model, fresh_state, fresh_drivers,
-                                  base.clone().requires_grad_(True))
+    want = _net1_setting_gradient(
+        fresh_model, fresh_state, fresh_drivers, base.clone().requires_grad_(True)
+    )
     torch.testing.assert_close(got, want, rtol=0, atol=0)
 
 
@@ -611,9 +706,10 @@ def test_a_second_backward_through_a_status_driver_has_no_stale_graph():
     second time")."""
     model, state, drivers = build_model(read_epanet_inp(NET1))
     status = drivers["water.status"].clone().to(torch.float64).requires_grad_(True)
-    setting = drivers["water.setting"].clone().requires_grad_(True)   # gives backward a path
+    setting = drivers["water.setting"].clone().requires_grad_(True)  # gives backward a path
     for _ in range(2):
-        out = water_steady(model, state, {**drivers, "water.status": status,
-                                          "water.setting": setting})
+        out = water_steady(
+            model, state, {**drivers, "water.status": status, "water.setting": setting}
+        )
         out["water.phi"][0].backward()
     assert status.grad is None

@@ -108,10 +108,20 @@ def dc_power_flow(net: PowerNetwork, *, learnable: bool = False) -> tuple[Model,
         )
     for br in branches:
         graph.add_edge(str(br.from_bus), str(br.to_bus), kind="branch")
-    law = Conductance(_f64(1.0 / (br.x * (br.ratio or 1.0)) for br in branches),
-                      kind="branch", learnable=learnable)
-    layer = KirchhoffLayer(graph, DC_LAYER, [law], boundary=[str(slack)],
-                           quantity="voltage angle", unit="rad", flow_unit="p.u.")
+    law = Conductance(
+        _f64(1.0 / (br.x * (br.ratio or 1.0)) for br in branches),
+        kind="branch",
+        learnable=learnable,
+    )
+    layer = KirchhoffLayer(
+        graph,
+        DC_LAYER,
+        [law],
+        boundary=[str(slack)],
+        quantity="voltage angle",
+        unit="rad",
+        flow_unit="p.u.",
+    )
     model = Model(graph, [layer])
     model.power_index = index
     model.power_network = net
@@ -155,8 +165,9 @@ def dc_power_flow_solution(model: Model, state: State) -> DcPowerFlowSolution:
     rows = index.branch_rows
     out = [k for k, row in enumerate(rows) if net.branches[row].from_bus == slack]
     into = [k for k, row in enumerate(rows) if net.branches[row].to_bus == slack]
-    demand = (sum(ld.p_mw for ld in net.loads if ld.bus == slack)
-              + sum(sh.g_mw for sh in net.shunts if sh.bus == slack))
+    demand = sum(ld.p_mw for ld in net.loads if ld.bus == slack) + sum(
+        sh.g_mw for sh in net.shunts if sh.bus == slack
+    )
     slack_pg = q[..., out].sum(-1) - q[..., into].sum(-1) + demand / base
 
     powers = []
@@ -167,8 +178,12 @@ def dc_power_flow_solution(model: Model, state: State) -> DcPowerFlowSolution:
             pg = sum(g.p_mw for g in net.generators if g.in_service and g.bus == bus)
             powers.append(torch.full_like(slack_pg, pg / base))
     return DcPowerFlowSolution(
-        bus_ids=index.bus_ids, va=phi, gen_buses=index.gen_buses,
-        pg=torch.stack(powers, dim=-1), branch_rows=rows, pf=q,
+        bus_ids=index.bus_ids,
+        va=phi,
+        gen_buses=index.gen_buses,
+        pg=torch.stack(powers, dim=-1),
+        branch_rows=rows,
+        pf=q,
     )
 
 

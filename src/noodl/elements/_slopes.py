@@ -26,8 +26,9 @@ def _complex(z: Tensor, cdtype: torch.dtype = torch.complex128) -> Tensor:
     return z.to(cdtype).resolve_conj()
 
 
-def _colour_blocks(fn, zs: tuple[Tensor, ...], m: int, w: int,
-                   cdtype: torch.dtype = torch.complex128) -> list[Tensor]:
+def _colour_blocks(
+    fn, zs: tuple[Tensor, ...], m: int, w: int, cdtype: torch.dtype = torch.complex128
+) -> list[Tensor]:
     """`(..., G, m, m, w, w)` per input: `d fn(*zs)[g, k, ck] / d zs[i][g, l, cl]` for a
     groupwise `fn`, from one evaluation of `fn` and `m * w` reverse-mode gradients.
 
@@ -52,17 +53,24 @@ def _colour_blocks(fn, zs: tuple[Tensor, ...], m: int, w: int,
             cot = torch.zeros(batch + (G, m, w), dtype=out.dtype, device=out.device)
             cot[..., k, ck] = 1.0
             cot = cot.reshape(out.shape)
-            grads = (torch.autograd.grad(out, [leaves[i] for i in live], cot,
-                                         retain_graph=seed < n_seeds - 1, allow_unused=True)
-                     if live else ())
+            grads = (
+                torch.autograd.grad(
+                    out,
+                    [leaves[i] for i in live],
+                    cot,
+                    retain_graph=seed < n_seeds - 1,
+                    allow_unused=True,
+                )
+                if live
+                else ()
+            )
             by_input = dict(zip(live, grads, strict=True))
             for i, leaf in enumerate(leaves):
                 g = by_input.get(i)
                 g = torch.zeros_like(leaf) if g is None else g
-                rows[i].append(g.reshape(batch + (G, m, w)))   # [g, l, cl] for this (k, ck)
+                rows[i].append(g.reshape(batch + (G, m, w)))  # [g, l, cl] for this (k, ck)
     # (..., G, k*w + ck, l, cl) -> (..., G, k, l, ck, cl)
-    return [torch.stack(r, dim=-3).unflatten(-3, (m, w)).transpose(-3, -2).detach()
-            for r in rows]
+    return [torch.stack(r, dim=-3).unflatten(-3, (m, w)).transpose(-3, -2).detach() for r in rows]
 
 
 def _batch(x: Tensor, w: int) -> tuple[int, ...]:
@@ -70,13 +78,16 @@ def _batch(x: Tensor, w: int) -> tuple[int, ...]:
     return tuple(x.shape[:-2] if w == 2 else x.shape[:-1])
 
 
-def _evaluate(fn, zs: tuple[Tensor, ...], w: int,
-              cdtype: torch.dtype = torch.complex128) -> tuple[list[Tensor], Tensor]:
+def _evaluate(
+    fn, zs: tuple[Tensor, ...], w: int, cdtype: torch.dtype = torch.complex128
+) -> tuple[list[Tensor], Tensor]:
     """`fn` at fresh leaves for `zs` (real views when `w == 2`), and its output (real view
     when `w == 2`)."""
     if w == 2:
-        leaves = [torch.view_as_real(_complex(z, cdtype).detach()).clone().requires_grad_(True)
-                  for z in zs]
+        leaves = [
+            torch.view_as_real(_complex(z, cdtype).detach()).clone().requires_grad_(True)
+            for z in zs
+        ]
         out = fn(*(torch.view_as_complex(leaf) for leaf in leaves))
         return leaves, torch.view_as_real(_complex(out, cdtype))
     leaves = [z.detach().clone().requires_grad_(True) for z in zs]
@@ -123,8 +134,9 @@ def stack_entries(entries, shape, like: Tensor) -> Tensor:
     """Nested lists of entries (numbers, or tensors broadcasting against `shape`) as one
     tensor of shape `broadcast(shape, entries) + nested dims`, in `like`'s dtype: how a law
     spells out its slope matrix per group of edges."""
-    shape = tuple(broadcast_shapes(shape, *(e.shape for e in _leaves(entries)
-                                            if isinstance(e, Tensor))))
+    shape = tuple(
+        broadcast_shapes(shape, *(e.shape for e in _leaves(entries) if isinstance(e, Tensor)))
+    )
     return _stack(entries, shape, like)
 
 

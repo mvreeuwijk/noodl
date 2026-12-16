@@ -58,7 +58,7 @@ def test_calibrate_leakage_coefficients_by_gradient_through_the_coupled_model(re
         observed = _indoor_after(city, state, drivers, n_steps=3).detach()
 
         with torch.no_grad():
-            element.C.mul_(1.5)                      # start 50 % too leaky
+            element.C.mul_(1.5)  # start 50 % too leaky
         optimizer = torch.optim.Adam([element.C], lr=0.02)
         history = []
         for step_idx in range(150):
@@ -81,7 +81,7 @@ def test_calibrate_leakage_coefficients_by_gradient_through_the_coupled_model(re
         assert rel < 0.05
     finally:
         with torch.no_grad():
-            element.C.copy_(true_C)                  # leave the shared fixture as found
+            element.C.copy_(true_C)  # leave the shared fixture as found
 
 
 def test_attribute_indoor_concentration_to_street_emissions_with_one_backward_pass(
@@ -98,13 +98,13 @@ def test_attribute_indoor_concentration_to_street_emissions_with_one_backward_pa
     def indoor_given(emissions: torch.Tensor) -> torch.Tensor:
         d = {tag: dict(v) for tag, v in drivers.items()}
         sources = d["street"]["street.sources"].clone()
-        sources[columns] = emissions                     # FULL node order: atmosphere first
+        sources[columns] = emissions  # FULL node order: atmosphere first
         d["street"]["street.sources"] = sources
         return _indoor_after(city, state, d, n_steps=3)[0]  # zone "one", the inlet zone
 
     base = drivers["street"]["street.sources"][columns].detach().clone()
     e = base.clone().requires_grad_(True)
-    attribution, = torch.autograd.grad(indoor_given(e), e)  # ONE backward pass
+    (attribution,) = torch.autograd.grad(indoor_given(e), e)  # ONE backward pass
 
     # `h = 1e-8` is 10 % of the 1e-7 kg/s emission -- an enormous step for a finite
     # difference, and valid ONLY because the indoor concentration is exactly LINEAR in
@@ -121,9 +121,7 @@ def test_attribute_indoor_concentration_to_street_emissions_with_one_backward_pa
         up[i] += h
         down[i] -= h
         fd[i] = (indoor_given(up) - indoor_given(down)) / (2 * h)
-    record_property(
-        "attribution_kgkg_per_kgs", dict(zip(names, attribution.tolist(), strict=True))
-    )
+    record_property("attribution_kgkg_per_kgs", dict(zip(names, attribution.tolist(), strict=True)))
     record_property("fd_kgkg_per_kgs", dict(zip(names, fd.tolist(), strict=True)))
     idx_r1, idx_r2, idx_r3 = names.index("r1"), names.index("r2"), names.index("r3")
     # r3 (n3 (30, 0) -> n1 (30, 30): due NORTH) runs PERPENDICULAR to the theta_w=0
@@ -139,9 +137,7 @@ def test_attribute_indoor_concentration_to_street_emissions_with_one_backward_pa
     # (atol=0.0) on r1/r2, the two streets with a real, resolvable signal; r3 gets its
     # own explicit, separate structural/negligible-zero check instead of being folded
     # into a global atol that would silently loosen the r1/r2 comparison too.
-    assert torch.allclose(
-        attribution[[idx_r1, idx_r2]], fd[[idx_r1, idx_r2]], rtol=1e-4, atol=0.0
-    )
+    assert torch.allclose(attribution[[idx_r1, idx_r2]], fd[[idx_r1, idx_r2]], rtol=1e-4, atol=0.0)
     assert attribution[idx_r3].abs() < 1e-12
     assert fd[idx_r3].abs() < 1e-12
     assert torch.all(attribution >= 0)
@@ -188,7 +184,7 @@ def test_latent_infiltration_from_one_measured_path_and_the_cycle_ensemble(recor
     amplitudes = solved[chord] + 0.1 * solved[chord].abs() * torch.randn(
         200, 1, dtype=F64, generator=torch.Generator().manual_seed(0)
     )
-    ensemble = branch_flows(net, amplitudes, kind)             # (200, b)
+    ensemble = branch_flows(net, amplitudes, kind)  # (200, b)
     spread = ensemble.std(dim=0)
     record_property("unmeasured_spread_kg_s", spread.tolist())
     assert torch.all(spread > 0)

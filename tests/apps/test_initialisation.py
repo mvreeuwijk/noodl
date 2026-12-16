@@ -24,9 +24,7 @@ F64 = torch.float64
 DATA = Path(__file__).resolve().parent.parent / "data"
 
 
-@pytest.mark.parametrize(
-    "package", ["building_physics", "street_aq", "sewer", "water", "wsimod"]
-)
+@pytest.mark.parametrize("package", ["building_physics", "street_aq", "sewer", "water", "wsimod"])
 def test_every_application_has_the_same_initialisation_functions(package):
     module = importlib.import_module(f"noodl.apps.{package}")
     for name in ("build_model", "initial_state", "initial_drivers"):
@@ -79,7 +77,8 @@ def test_sewer_species_and_levels_by_name():
     assert wq.x.species == ("bod", "sulfide")
     node = wq.x.labels[0]
     state = sewer.initial_state(
-        model, drivers0,
+        model,
+        drivers0,
         values={"water_quality": {node: {"sulfide": 1e-3}}, "sewer.H": {node: 0.05}},
     )
     assert float(state["water_quality.x"][0, 1]) == 1e-3
@@ -95,16 +94,21 @@ def test_sewer_species_and_levels_by_name():
 # ---------------------------------------------------------------------------- street
 def _streets():
     return street_aq.StreetNetwork(
-        streets=[street_aq.Street("s1", "a", "b", 100.0, 20.0, 20.0),
-                 street_aq.Street("s2", "b", "c", 100.0, 20.0, 20.0)],
+        streets=[
+            street_aq.Street("s1", "a", "b", 100.0, 20.0, 20.0),
+            street_aq.Street("s2", "b", "c", 100.0, 20.0, 20.0),
+        ],
         x={"a": 0.0, "b": 100.0, "c": 200.0},
         y={"a": 0.0, "b": 0.0, "c": 0.0},
     )
 
 
 def _meteo():
-    return {"U_ref": torch.tensor(3.0, dtype=F64), "theta_w": torch.tensor(0.0, dtype=F64),
-            "h_abl": torch.tensor(800.0, dtype=F64)}
+    return {
+        "U_ref": torch.tensor(3.0, dtype=F64),
+        "theta_w": torch.tensor(0.0, dtype=F64),
+        "h_abl": torch.tensor(800.0, dtype=F64),
+    }
 
 
 def test_street_sources_by_street_and_species_match_the_hand_built_tensor():
@@ -126,7 +130,7 @@ def test_street_probe_flags_a_misspelt_meteorology_key():
     meteo["U_rf"] = meteo.pop("U_ref")
     drivers = street_aq.initial_drivers(model, values=meteo)
     report = model.check(state, drivers, dt=60.0, probe=True)
-    assert not report.ok                      # the closure needs U_ref and raises
+    assert not report.ok  # the closure needs U_ref and raises
     assert "U_ref" in str(report)
 
 
@@ -163,7 +167,7 @@ def test_wsimod_refuses_an_unknown_name():
 
 # ------------------------------------------------- review regressions (stock app models)
 def test_a_single_named_species_may_be_given_by_its_name():
-    model, _, _ = street_aq.build_model(_streets())          # species=("nox",)
+    model, _, _ = street_aq.build_model(_streets())  # species=("nox",)
     state = street_aq.initial_state(model, values={"street": {"s1": {"nox": 1e-7}}})
     drivers = street_aq.initial_drivers(model, values={"street.sources": {"s1": {"nox": 2e-3}}})
     assert float(state["street.x"][0]) == 1e-7
@@ -201,13 +205,15 @@ def test_the_building_builder_can_return_the_same_triple_as_the_others():
         return net
 
     net = network()
-    kw = dict(air_laws=[orifice_law_from_edges(net, "airpath")],
-              heads=[Stack.from_network(net, "airpath")])
+    kw = dict(
+        air_laws=[orifice_law_from_edges(net, "airpath")],
+        heads=[Stack.from_network(net, "airpath")],
+    )
     model, state, drivers = bp.build_model(net, return_inputs=True, **kw)
     assert set(state) == set(bp.initial_state(model))
     assert set(drivers) == set(bp.initial_drivers(model))
     assert model.check(state, drivers).ok
-    assert not isinstance(bp.build_model(network(), **kw), tuple)   # default unchanged
+    assert not isinstance(bp.build_model(network(), **kw), tuple)  # default unchanged
 
 
 def test_water_demand_by_name_is_a_negative_source():
@@ -288,21 +294,36 @@ def test_newly_declared_closures_pass_model_check():
     net.add_edge("a", "0", kind="resistor")
     net.add_edge("h", "amb", kind="cond")
     elec = KirchhoffLayer(
-        net, "electrical",
+        net,
+        "electrical",
         [Resistance(torch.tensor([10.0], dtype=F64), temperature="electrical.resistor.T")],
-        boundary=["0"], quantity="voltage", unit="V", flow_unit="A",
+        boundary=["0"],
+        quantity="voltage",
+        unit="V",
+        flow_unit="A",
     )
     therm = TransportLayer(
-        net, "thermal", flow_kind=(), boundary=["amb"],
-        capacity=torch.tensor([100.0], dtype=F64), conduction_kind="cond",
+        net,
+        "thermal",
+        flow_kind=(),
+        boundary=["amb"],
+        capacity=torch.tensor([100.0], dtype=F64),
+        conduction_kind="cond",
         conductance=torch.tensor([1.0], dtype=F64),
-        quantity="temperature", unit="K", source_unit="W",
-        capacity_unit="J/K", conductance_unit="W/K",
+        quantity="temperature",
+        unit="K",
+        source_unit="W",
+        capacity_unit="J/K",
+        conductance_unit="W/K",
     )
     jh = JouleHeating(
-        [HeatedEdge(edge=0, p=1, n=0, heat_node=2,
-                    temperature_key="electrical.resistor.T", slot=0)],
-        therm, base_temperatures={"electrical.resistor.T": torch.tensor([300.0], dtype=F64)},
+        [
+            HeatedEdge(
+                edge=0, p=1, n=0, heat_node=2, temperature_key="electrical.resistor.T", slot=0
+            )
+        ],
+        therm,
+        base_temperatures={"electrical.resistor.T": torch.tensor([300.0], dtype=F64)},
     )
     et = Model(net, [elec, therm], closures=[jh])
     et_state = {

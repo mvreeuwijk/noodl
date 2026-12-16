@@ -68,8 +68,13 @@ import time
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[1] / "tests" / "data" / "sewer"
-FIXTURES = ("tree_dynwave.inp", "backwater_dynwave.inp", "loop_dynwave.inp",
-            "structures_dynwave.inp", "storage_dynwave.inp")
+FIXTURES = (
+    "tree_dynwave.inp",
+    "backwater_dynwave.inp",
+    "loop_dynwave.inp",
+    "structures_dynwave.inp",
+    "storage_dynwave.inp",
+)
 #: The [OPTIONS] lines removed for SWMM's own iteration defaults.
 _ITERATION_OPTIONS = re.compile(r"(?im)^\s*(MAX_TRIALS|HEAD_TOLERANCE)\s+.*$")
 
@@ -101,10 +106,18 @@ def binary_tree(depth: int) -> str:
         xsections.append(f"C{k} CIRCULAR {0.3 + 0.15 * (depth - level):.2f} 0 0 0 1")
         if level == depth:
             inflows.append(f'J{k} FLOW "" FLOW 1.0 1.0 0.01')
-    return (options + "[JUNCTIONS]\n" + "\n".join(junctions)
-            + "\n\n[OUTFALLS]\nOut 7.6 FREE NO\n\n[CONDUITS]\n" + "\n".join(conduits)
-            + "\n\n[XSECTIONS]\n" + "\n".join(xsections) + "\n\n[INFLOWS]\n"
-            + "\n".join(inflows) + "\n")
+    return (
+        options
+        + "[JUNCTIONS]\n"
+        + "\n".join(junctions)
+        + "\n\n[OUTFALLS]\nOut 7.6 FREE NO\n\n[CONDUITS]\n"
+        + "\n".join(conduits)
+        + "\n\n[XSECTIONS]\n"
+        + "\n".join(xsections)
+        + "\n\n[INFLOWS]\n"
+        + "\n".join(inflows)
+        + "\n"
+    )
 
 
 def time_swmm(path: Path) -> tuple[float, int]:
@@ -134,26 +147,43 @@ def time_noodl(path: Path, duration: float) -> dict:
     elapsed = time.perf_counter() - started
     passes = sum(d["passes"] for d in diagnostics)
     stuck = sum(1 for d in diagnostics if not bool(torch.as_tensor(d["converged"]).all()))
-    return {"s": elapsed, "steps": len(diagnostics), "passes": passes / len(diagnostics),
-            "ms_pass": 1e3 * elapsed / passes, "nonconv": stuck}
+    return {
+        "s": elapsed,
+        "steps": len(diagnostics),
+        "passes": passes / len(diagnostics),
+        "ms_pass": 1e3 * elapsed / passes,
+        "nonconv": stuck,
+    }
 
 
 def report(name: str, path: Path, duration: float) -> None:
     swmm_s, _ = time_swmm(path)
     got = time_noodl(path, duration)
-    print(f"| {name} | {swmm_s:.3f} | {got['s']:.2f} | {got['passes']:.2f} | "
-          f"{got['ms_pass']:.2f} | {got['nonconv']}/{got['steps']} | "
-          f"{got['s'] / swmm_s:,.0f}x |", flush=True)
+    print(
+        f"| {name} | {swmm_s:.3f} | {got['s']:.2f} | {got['passes']:.2f} | "
+        f"{got['ms_pass']:.2f} | {got['nonconv']}/{got['steps']} | "
+        f"{got['s'] / swmm_s:,.0f}x |",
+        flush=True,
+    )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--core", type=int, default=None, help="pin to this logical core")
     parser.add_argument("--fixtures", nargs="*", default=list(FIXTURES))
-    parser.add_argument("--modes", nargs="*", default=["file", "swmm"],
-                        help="option sets: file (as committed), swmm (SWMM's defaults)")
-    parser.add_argument("--trees", nargs="*", type=int, default=[3, 6, 9, 11],
-                        help="binary-tree depths (2**depth - 1 conduits)")
+    parser.add_argument(
+        "--modes",
+        nargs="*",
+        default=["file", "swmm"],
+        help="option sets: file (as committed), swmm (SWMM's defaults)",
+    )
+    parser.add_argument(
+        "--trees",
+        nargs="*",
+        type=int,
+        default=[3, 6, 9, 11],
+        help="binary-tree depths (2**depth - 1 conduits)",
+    )
     args = parser.parse_args()
     if args.core is not None:
         pin_to_core(args.core)

@@ -33,42 +33,63 @@ BIG = 1.0e10
 #: ``Params[code] = (FORM, K, M, C, Y)`` (`culvert.c:30-135`), code 0 first
 PARAMS = (
     (0.0, 0.0, 0.0, 0.0, 0.0),
-    (1.0, 0.0098, 2.00, 0.0398, 0.67), (1.0, 0.0018, 2.00, 0.0292, 0.74),
+    (1.0, 0.0098, 2.00, 0.0398, 0.67),
+    (1.0, 0.0018, 2.00, 0.0292, 0.74),
     (1.0, 0.0045, 2.00, 0.0317, 0.69),
-    (1.0, 0.0078, 2.00, 0.0379, 0.69), (1.0, 0.0210, 1.33, 0.0463, 0.75),
+    (1.0, 0.0078, 2.00, 0.0379, 0.69),
+    (1.0, 0.0210, 1.33, 0.0463, 0.75),
     (1.0, 0.0340, 1.50, 0.0553, 0.54),
-    (1.0, 0.0018, 2.50, 0.0300, 0.74), (1.0, 0.0018, 2.50, 0.0243, 0.83),
-    (1.0, 0.026, 1.0, 0.0347, 0.81), (1.0, 0.061, 0.75, 0.0400, 0.80),
+    (1.0, 0.0018, 2.50, 0.0300, 0.74),
+    (1.0, 0.0018, 2.50, 0.0243, 0.83),
+    (1.0, 0.026, 1.0, 0.0347, 0.81),
+    (1.0, 0.061, 0.75, 0.0400, 0.80),
     (1.0, 0.061, 0.75, 0.0423, 0.82),
-    (2.0, 0.510, 0.667, 0.0309, 0.80), (2.0, 0.486, 0.667, 0.0249, 0.83),
-    (2.0, 0.515, 0.667, 0.0375, 0.79), (2.0, 0.495, 0.667, 0.0314, 0.82),
+    (2.0, 0.510, 0.667, 0.0309, 0.80),
+    (2.0, 0.486, 0.667, 0.0249, 0.83),
+    (2.0, 0.515, 0.667, 0.0375, 0.79),
+    (2.0, 0.495, 0.667, 0.0314, 0.82),
     (2.0, 0.486, 0.667, 0.0252, 0.865),
-    (2.0, 0.545, 0.667, 0.04505, 0.73), (2.0, 0.533, 0.667, 0.0425, 0.705),
-    (2.0, 0.522, 0.667, 0.0402, 0.68), (2.0, 0.498, 0.667, 0.0327, 0.75),
-    (2.0, 0.497, 0.667, 0.0339, 0.803), (2.0, 0.493, 0.667, 0.0361, 0.806),
+    (2.0, 0.545, 0.667, 0.04505, 0.73),
+    (2.0, 0.533, 0.667, 0.0425, 0.705),
+    (2.0, 0.522, 0.667, 0.0402, 0.68),
+    (2.0, 0.498, 0.667, 0.0327, 0.75),
+    (2.0, 0.497, 0.667, 0.0339, 0.803),
+    (2.0, 0.493, 0.667, 0.0361, 0.806),
     (2.0, 0.495, 0.667, 0.0386, 0.71),
-    (2.0, 0.497, 0.667, 0.0302, 0.835), (2.0, 0.495, 0.667, 0.0252, 0.881),
+    (2.0, 0.497, 0.667, 0.0302, 0.835),
+    (2.0, 0.495, 0.667, 0.0252, 0.881),
     (2.0, 0.493, 0.667, 0.0227, 0.887),
-    (1.0, 0.0083, 2.00, 0.0379, 0.69), (1.0, 0.0145, 1.75, 0.0419, 0.64),
+    (1.0, 0.0083, 2.00, 0.0379, 0.69),
+    (1.0, 0.0145, 1.75, 0.0419, 0.64),
     (1.0, 0.0340, 1.50, 0.0496, 0.57),
-    (1.0, 0.0100, 2.00, 0.0398, 0.67), (1.0, 0.0018, 2.50, 0.0292, 0.74),
+    (1.0, 0.0100, 2.00, 0.0398, 0.67),
+    (1.0, 0.0018, 2.50, 0.0292, 0.74),
     (1.0, 0.0045, 2.00, 0.0317, 0.69),
-    (1.0, 0.0100, 2.00, 0.0398, 0.67), (1.0, 0.0018, 2.50, 0.0292, 0.74),
+    (1.0, 0.0100, 2.00, 0.0398, 0.67),
+    (1.0, 0.0018, 2.50, 0.0292, 0.74),
     (1.0, 0.0095, 2.00, 0.0317, 0.69),
-    (1.0, 0.0083, 2.00, 0.0379, 0.69), (1.0, 0.0300, 1.00, 0.0463, 0.75),
+    (1.0, 0.0083, 2.00, 0.0379, 0.69),
+    (1.0, 0.0300, 1.00, 0.0463, 0.75),
     (1.0, 0.0340, 1.50, 0.0496, 0.57),
-    (1.0, 0.0300, 1.50, 0.0496, 0.57), (1.0, 0.0088, 2.00, 0.0368, 0.68),
+    (1.0, 0.0300, 1.50, 0.0496, 0.57),
+    (1.0, 0.0088, 2.00, 0.0368, 0.68),
     (1.0, 0.0030, 2.00, 0.0269, 0.77),
-    (1.0, 0.0300, 1.50, 0.0496, 0.57), (1.0, 0.0088, 2.00, 0.0368, 0.68),
+    (1.0, 0.0300, 1.50, 0.0496, 0.57),
+    (1.0, 0.0088, 2.00, 0.0368, 0.68),
     (1.0, 0.0030, 2.00, 0.0269, 0.77),
-    (1.0, 0.0083, 2.00, 0.0379, 0.69), (1.0, 0.0300, 1.00, 0.0473, 0.75),
+    (1.0, 0.0083, 2.00, 0.0379, 0.69),
+    (1.0, 0.0300, 1.00, 0.0473, 0.75),
     (1.0, 0.0340, 1.50, 0.0496, 0.57),
-    (2.0, 0.534, 0.555, 0.0196, 0.90), (2.0, 0.519, 0.640, 0.0210, 0.90),
-    (2.0, 0.536, 0.622, 0.0368, 0.83), (2.0, 0.5035, 0.719, 0.0478, 0.80),
+    (2.0, 0.534, 0.555, 0.0196, 0.90),
+    (2.0, 0.519, 0.640, 0.0210, 0.90),
+    (2.0, 0.536, 0.622, 0.0368, 0.83),
+    (2.0, 0.5035, 0.719, 0.0478, 0.80),
     (2.0, 0.547, 0.800, 0.0598, 0.75),
     (2.0, 0.475, 0.667, 0.0179, 0.97),
-    (2.0, 0.560, 0.667, 0.0446, 0.85), (2.0, 0.560, 0.667, 0.0378, 0.87),
-    (2.0, 0.500, 0.667, 0.0446, 0.65), (2.0, 0.500, 0.667, 0.0378, 0.71),
+    (2.0, 0.560, 0.667, 0.0446, 0.85),
+    (2.0, 0.560, 0.667, 0.0378, 0.87),
+    (2.0, 0.500, 0.667, 0.0446, 0.65),
+    (2.0, 0.500, 0.667, 0.0378, 0.71),
 )
 _TABLE = torch.tensor(PARAMS, dtype=F64)
 #: the mitered inlets, whose slope correction is ``-7 slope`` instead of ``0.5 slope``
@@ -84,19 +105,26 @@ class CulvertSet:
     ends of the transition zone (``q_low`` at ``0.95 yFull``, ``q_high`` at the submerged
     limit ``yHigh``) depend on the section only and are computed once."""
 
-    def __init__(self, index: Tensor, code: Tensor, slope: Tensor, y_full: Tensor,
-                 a_full: Tensor, xsect: XsectSet) -> None:
+    def __init__(
+        self,
+        index: Tensor,
+        code: Tensor,
+        slope: Tensor,
+        y_full: Tensor,
+        a_full: Tensor,
+        xsect: XsectSet,
+    ) -> None:
         self.index, self.code, self.xsect = index, code, xsect
         self.y_full, self.a_full = y_full, a_full
         p = _TABLE[code]
         self.form, self.k, self.m, self.c, self.yy = (p[:, i] for i in range(5))
-        self.ad = a_full * torch.sqrt(y_full)                                 # culvert.c:202
+        self.ad = a_full * torch.sqrt(y_full)  # culvert.c:202
         mitered = torch.zeros_like(code, dtype=torch.bool)
         for m in _MITERED:
             mitered = mitered | (code == m)
-        self.scf = torch.where(mitered, -7.0 * slope, 0.5 * slope)            # culvert.c:205-211
-        self.y_high = y_full * (16.0 * self.c + self.yy - self.scf)            # culvert.c:218
-        self.y_low = 0.95 * y_full                                            # culvert.c:227
+        self.scf = torch.where(mitered, -7.0 * slope, 0.5 * slope)  # culvert.c:205-211
+        self.y_high = y_full * (16.0 * self.c + self.yy - self.scf)  # culvert.c:218
+        self.y_low = 0.95 * y_full  # culvert.c:227
         self.q_low = self._unsubmerged(self.y_low)
         self.q_high = self._submerged(self.y_high)
 
@@ -110,8 +138,12 @@ class CulvertSet:
             ac, wc = xs.area(yc), xs.width(yc)
             yh = ac / torch.where(wc > 0.0, wc, torch.ones_like(wc))
             qc = ac * torch.sqrt(GRAVITY_FT * yh)
-            return (h_plus - yc / self.y_full - yh / 2.0 / self.y_full
-                    - self.k * torch.pow(qc / self.ad, self.m))
+            return (
+                h_plus
+                - yc / self.y_full
+                - yh / 2.0 / self.y_full
+                - self.k * torch.pow(qc / self.ad, self.m)
+            )
 
         if not bool((self.form == 1.0).any()):
             return torch.zeros_like(h)
@@ -133,8 +165,11 @@ class CulvertSet:
         positive."""
         arg = (h / self.y_full - self.yy + self.scf) / self.c
         pos = arg > 0.0
-        return torch.where(pos, torch.sqrt(torch.where(pos, arg, torch.ones_like(arg)))
-                           * self.ad, torch.full_like(arg, BIG))
+        return torch.where(
+            pos,
+            torch.sqrt(torch.where(pos, arg, torch.ones_like(arg))) * self.ad,
+            torch.full_like(arg, BIG),
+        )
 
     def inlet_flow(self, y: Tensor) -> tuple[Tensor, Tensor]:
         """``(q, dq/dh)`` of each culvert's inlet control for the head `y` (ft) above its
@@ -152,8 +187,11 @@ class CulvertSet:
         q_tr = self.q_low + slope_tr * (y - self.y_low)
         arg = (y / self.y_full - self.yy + self.scf) / self.c
         pos = arg > 0.0
-        d_sub = torch.where(pos, 0.5 * q_sub / torch.where(pos, arg, torch.ones_like(arg))
-                            / self.y_full / self.c, torch.zeros_like(arg))
+        d_sub = torch.where(
+            pos,
+            0.5 * q_sub / torch.where(pos, arg, torch.ones_like(arg)) / self.y_full / self.c,
+            torch.zeros_like(arg),
+        )
         d_un = q_un / torch.where(y_un > 0.0, y_un, torch.ones_like(y_un)) / self.m
         q = torch.where(submerged, q_sub, torch.where(unsub, q_un, q_tr))
         d = torch.where(submerged, d_sub, torch.where(unsub, d_un, slope_tr))

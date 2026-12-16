@@ -222,6 +222,7 @@ class SplineFlowTable(ConstitutiveLaw):
         left = dp <= x1
         return torch.where(inside, cubic, torch.where(left, lin_left, lin_right))
 
+
 # Modelica Buildings Library (MBL) names, kept as aliases: they name the reference model
 # these laws are transcribed from.
 MBLTable = SplineFlowTable  # alias, the MBL name

@@ -23,7 +23,8 @@ EXAMPLES = ROOT / "docs" / "examples"
 @pytest.fixture(scope="module")
 def figures():
     spec = importlib.util.spec_from_file_location(
-        "make_example_figures", ROOT / "scripts" / "make_example_figures.py")
+        "make_example_figures", ROOT / "scripts" / "make_example_figures.py"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -40,7 +41,7 @@ def numbers(line: str) -> list[float]:
 
 def match(values, shown, decimals):
     """The figure's values rounded to the page's precision equal the printed ones."""
-    tol = 0.5 * 10 ** -decimals + 1e-9
+    tol = 0.5 * 10**-decimals + 1e-9
     assert len(values) == len(shown)
     for v, s in zip(values, shown, strict=True):
         assert abs(v - s) <= tol, (values, shown)
@@ -82,7 +83,8 @@ def test_street_release(figures):
     data = figures.street_release()
     for line in printed("street-release").strip().splitlines():
         degrees, peak, above = re.fullmatch(
-            r"wind toward\s+(\d+) deg: street 11\s+([\d.]+) ug/m3, (\d+) streets.*", line).groups()
+            r"wind toward\s+(\d+) deg: street 11\s+([\d.]+) ug/m3, (\d+) streets.*", line
+        ).groups()
         degrees, peak, above = int(degrees), float(peak), int(above)
         row = data["ug"][degrees // 15]
         assert sum(v > 1.0 for v in row) == above

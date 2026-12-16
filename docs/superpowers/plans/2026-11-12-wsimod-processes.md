@@ -442,7 +442,7 @@ def _forcing_file(case: str, rows: Mapping[tuple[str, str], float]) -> str   # a
 - Produces:
 
 ```python
-"wsimod.total_decayed"    # (..., n_rows, 1 + K); rows (node, "surfaces.<name>") when "nitrite" is a pollutant (X35, D7)
+"wsimod.total_decayed"  # (..., n_rows, 1 + K); rows (node, "surfaces.<name>") when "nitrite" is a pollutant (X35, D7)
 # Surface.run (land.py:427-439), when "nitrite" in pollutants, before the inflows:
 #   storage["nitrate"] += total_decayed["nitrite"]; running_inflow_mb["nitrate"] += total_decayed["nitrite"]
 #   storage["nitrite"] += total_decayed["ammonia"]; running_inflow_mb["nitrite"] += total_decayed["ammonia"]

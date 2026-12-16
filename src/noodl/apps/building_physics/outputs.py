@@ -56,13 +56,20 @@ def species_history(x, layer: TransportLayer, name: str = "x") -> tuple[Tensor, 
         return as_stacked(x, n_i, K, name=name, where="occupant_exposure", min_dim=3)
     except ValueError:
         also = f" or, for one species, (N, ..., {n_i})" if K == 1 else ""
-        raise ValueError(f"occupant_exposure: {name!r} must be (N, ..., {n_i}, {K}), the "
-                         f"layer's interior rows and species{also}, got {tuple(x.shape)}"
-                         ) from None
+        raise ValueError(
+            f"occupant_exposure: {name!r} must be (N, ..., {n_i}, {K}), the "
+            f"layer's interior rows and species{also}, got {tuple(x.shape)}"
+        ) from None
 
 
-def occupant_exposure(history: Mapping[str, Tensor], occupant: Occupant, model, *,
-                      calendar: Calendar, layer: str = "species") -> Tensor:
+def occupant_exposure(
+    history: Mapping[str, Tensor],
+    occupant: Occupant,
+    model,
+    *,
+    calendar: Calendar,
+    layer: str = "species",
+) -> Tensor:
     """The occupant's exposure over each step of `history` (from `simulate`): the step mean
     of the occupied zone's `"<layer>.x"`, linearly interpolated within the step and split at
     every move; zero out of the building. Shape (N - 1, ..., K), in the layer's unit (kg/kg
@@ -95,8 +102,7 @@ def occupant_exposure(history: Mapping[str, Tensor], occupant: Occupant, model, 
     times = [float(v) for v in torch.as_tensor(history["time"], dtype=F64).tolist()]
     n = len(times)
     if x.shape[0] != n:
-        raise ValueError(f"occupant_exposure: {key!r} has {x.shape[0]} rows, "
-                         f"'time' {n}")
+        raise ValueError(f"occupant_exposure: {key!r} has {x.shape[0]} rows, 'time' {n}")
     w0 = torch.zeros(n - 1, lay.n_i, dtype=F64, device=x.device)
     w1 = torch.zeros(n - 1, lay.n_i, dtype=F64, device=x.device)
     for k in range(1, n):
@@ -130,8 +136,11 @@ def inhaled_dose(integrated_exposure, breathing_rate, *, density=RHO_0) -> Tenso
     1.2041 kg/m3, CONTAM's standard air density; pass the density the species layer's mass
     fractions were computed with (its capacity over the zone volume) to turn them back into
     the inhaled amount exactly."""
-    return (torch.as_tensor(breathing_rate, dtype=F64) * torch.as_tensor(density, dtype=F64)
-            * torch.as_tensor(integrated_exposure, dtype=F64))
+    return (
+        torch.as_tensor(breathing_rate, dtype=F64)
+        * torch.as_tensor(density, dtype=F64)
+        * torch.as_tensor(integrated_exposure, dtype=F64)
+    )
 
 
 def infection_probability(dose) -> Tensor:
@@ -144,8 +153,10 @@ def wells_riley(infectors, quanta_rate, breathing_rate, ventilation_rate, durati
     """The classic steady single-zone form P = 1 - exp(-I q p t / Q): `infectors` I,
     `quanta_rate` q (quanta/s per infector), `breathing_rate` p (m3/s), `ventilation_rate` Q
     (m3/s of clean air), `duration` t (s); dimensionless."""
-    n, q, p, flow, t = (torch.as_tensor(v, dtype=F64) for v in (
-        infectors, quanta_rate, breathing_rate, ventilation_rate, duration))
+    n, q, p, flow, t = (
+        torch.as_tensor(v, dtype=F64)
+        for v in (infectors, quanta_rate, breathing_rate, ventilation_rate, duration)
+    )
     return infection_probability(n * q * p * t / flow)
 
 
@@ -203,8 +214,9 @@ def _air_mass(history: Mapping[str, Tensor], model, lay, capacity, where: str) -
     return torch.where(free, torch.zeros_like(cap), cap)
 
 
-def zone_air_change_rate(history: Mapping[str, Tensor], model, *, layer: str = "species",
-                         capacity=None) -> tuple[Tensor, list]:
+def zone_air_change_rate(
+    history: Mapping[str, Tensor], model, *, layer: str = "species", capacity=None
+) -> tuple[Tensor, list]:
     """Each zone's air change rate (1/h): all the air flowing into it, from the ambient and
     from other zones alike, over its air mass, times 3600; the inverse of its nominal time
     constant, not an outdoor air change rate. An addition of noodl: ContamX writes no zone
@@ -224,17 +236,22 @@ def zone_air_change_rate(history: Mapping[str, Tensor], model, *, layer: str = "
     src, tgt = _endpoints(model, lay)
     into = torch.zeros(f.shape[:-1] + (model.net.n,), dtype=F64, device=f.device)
     into = into.index_add(-1, tgt.to(f.device), torch.relu(f)).index_add(
-        -1, src.to(f.device), torch.relu(-f))
+        -1, src.to(f.device), torch.relu(-f)
+    )
     into = into.index_select(-1, lay.interior_idx.to(f.device))
     kept = torch.nonzero(~lay.storage_free_mask).flatten()
-    rate = (into.index_select(-1, kept.to(f.device))
-            / mass.index_select(-1, kept.to(mass.device)) * 3600.0)
+    rate = (
+        into.index_select(-1, kept.to(f.device))
+        / mass.index_select(-1, kept.to(mass.device))
+        * 3600.0
+    )
     zones = [model.net.nodes[int(lay.interior_idx[k])] for k in kept.tolist()]
     return rate, zones
 
 
-def building_air_change_rate(history: Mapping[str, Tensor], model, *, conditioned=None,
-                             layer: str = "species", density=RHO_0) -> Tensor:
+def building_air_change_rate(
+    history: Mapping[str, Tensor], model, *, conditioned=None, layer: str = "species", density=RHO_0
+) -> Tensor:
     """The building air change rate (1/h), as ContamX writes it to its `.ach` file: every
     flow entering the conditioned space from outside it, from the ambient or from a zone
     left out of it, over `density` (1.2041 kg/m3, ContamX's) times the space's volume
@@ -267,11 +284,13 @@ def building_air_change_rate(history: Mapping[str, Tensor], model, *, conditione
     for name in names:
         i = int(net.node_index(name))
         if i not in interior:
-            raise KeyError(f"building_air_change_rate: {name!r} is not an interior node of "
-                           f"layer {layer!r}")
+            raise KeyError(
+                f"building_air_change_rate: {name!r} is not an interior node of layer {layer!r}"
+            )
         inside[i] = True
-    left_out = [net.nodes[i] for i in lay.interior_idx[lay.storage_free_mask].tolist()
-                if not inside[i]]
+    left_out = [
+        net.nodes[i] for i in lay.interior_idx[lay.storage_free_mask].tolist() if not inside[i]
+    ]
     if left_out:
         raise ValueError(
             f"building_air_change_rate: the conditioned space leaves out the storage-free "
@@ -286,8 +305,9 @@ def building_air_change_rate(history: Mapping[str, Tensor], model, *, conditione
     return entering / (torch.as_tensor(density, dtype=F64) * volume.to(f.device)) * 3600.0
 
 
-def local_mean_age(history: Mapping[str, Tensor], model, *, layer: str = "species",
-                   capacity=None) -> Tensor:
+def local_mean_age(
+    history: Mapping[str, Tensor], model, *, layer: str = "species", capacity=None
+) -> Tensor:
     """The local mean age of air of every interior row of the layer (s; ContamX's `.age`
     file gives it in hours): the steady age equation sum_in q tau_upstream - sum_out q tau
     + M = 0 at every row, tau = 0 at the boundary (the outdoor air), with M the row's air
@@ -308,12 +328,22 @@ def local_mean_age(history: Mapping[str, Tensor], model, *, layer: str = "specie
     free = [model.net.nodes[i] for i in lay.interior_idx[lay.storage_free_mask].tolist()]
     # The layer's own capacity (the stand-in 1 kg at a storage-free row is never read: the
     # solve takes `mass`, zero there).
-    age = TransportLayer(model.net, f"{lay.name} age", capacity=lay.capacity,
-                         flow_kind=lay.flow_kinds, boundary=list(lay.boundary),
-                         storage_free=free, scheme="backward_euler", quantity="age", unit="s",
-                         source_unit="kg/s", capacity_unit="kg", flow_unit="kg/s")
+    age = TransportLayer(
+        model.net,
+        f"{lay.name} age",
+        capacity=lay.capacity,
+        flow_kind=lay.flow_kinds,
+        boundary=list(lay.boundary),
+        storage_free=free,
+        scheme="backward_euler",
+        quantity="age",
+        unit="s",
+        source_unit="kg/s",
+        capacity_unit="kg",
+        flow_unit="kg/s",
+    )
     batch = torch.broadcast_shapes(f.shape[:-1], mass.shape[:-1])
     source = torch.zeros(batch + (model.net.n,), dtype=F64, device=f.device).index_copy(
-        -1, lay.interior_idx.to(f.device), mass.expand(batch + (lay.n_i,)))
-    return age.steady(f, source, torch.zeros(lay.n_b, dtype=F64, device=f.device),
-                      capacity=mass)
+        -1, lay.interior_idx.to(f.device), mass.expand(batch + (lay.n_i,))
+    )
+    return age.steady(f, source, torch.zeros(lay.n_b, dtype=F64, device=f.device), capacity=mass)

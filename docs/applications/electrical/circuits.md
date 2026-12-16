@@ -14,10 +14,30 @@ digits.
 
 ```python
 from noodl.apps.electrical import (
-    Circuit, Resistor, Conductor, Capacitor, Inductor, VoltageSource, CurrentSource, Diode,
-    Switch, IdealTransformer, Transformer, ControlledSource,
-    Constant, Step, Ramp, Sine, Pulse, Signal,
-    build_model, operating_point, initial_state, transient, ac_sweep, device_values,
+    Circuit,
+    Resistor,
+    Conductor,
+    Capacitor,
+    Inductor,
+    VoltageSource,
+    CurrentSource,
+    Diode,
+    Switch,
+    IdealTransformer,
+    Transformer,
+    ControlledSource,
+    Constant,
+    Step,
+    Ramp,
+    Sine,
+    Pulse,
+    Signal,
+    build_model,
+    operating_point,
+    initial_state,
+    transient,
+    ac_sweep,
+    device_values,
 )
 ```
 
@@ -94,21 +114,24 @@ import math
 
 from noodl.apps.electrical import Capacitor, Step, initial_state, transient
 
-rc = Circuit([
-    VoltageSource("V1", "in", "0", 1.0, waveform=Step(start_time=0.0)),
-    Resistor("R1", "in", "out", 1e3),
-    Capacitor("C1", "out", "0", 1e-6),
-])
+rc = Circuit(
+    [
+        VoltageSource("V1", "in", "0", 1.0, waveform=Step(start_time=0.0)),
+        Resistor("R1", "in", "out", 1e3),
+        Capacitor("C1", "out", "0", 1e-6),
+    ]
+)
 model, state, drivers = build_model(rc)
-run = transient(model, initial_state(model, drivers), drivers,
-                [k * 1e-5 for k in range(301)])
+run = transient(model, initial_state(model, drivers), drivers, [k * 1e-5 for k in range(301)])
 
 out = model.net.nodes.index("out")
 tau = 1e3 * 1e-6
 for k in (100, 200, 300):
     t = float(run["time"][k])
-    print(f"t = {t * 1e3:.1f} ms: v = {float(run['electrical.phi'][k, out]):.6f} V, "
-          f"exact {1.0 - math.exp(-t / tau):.6f} V")
+    print(
+        f"t = {t * 1e3:.1f} ms: v = {float(run['electrical.phi'][k, out]):.6f} V, "
+        f"exact {1.0 - math.exp(-t / tau):.6f} V"
+    )
 print(run["scheme"][:3])
 ```
 
@@ -139,14 +162,15 @@ restarts at every edge:
 ```python
 from noodl.apps.electrical import Pulse
 
-pulsed = Circuit([
-    VoltageSource("V1", "in", "0", 1.0, waveform=Pulse(width=50.0, period=2e-3)),
-    Resistor("R1", "in", "out", 1e3),
-    Capacitor("C1", "out", "0", 1e-6),
-])
+pulsed = Circuit(
+    [
+        VoltageSource("V1", "in", "0", 1.0, waveform=Pulse(width=50.0, period=2e-3)),
+        Resistor("R1", "in", "out", 1e3),
+        Capacitor("C1", "out", "0", 1e-6),
+    ]
+)
 model, state, drivers = build_model(pulsed)
-run = transient(model, initial_state(model, drivers), drivers,
-                [k * 1e-5 for k in range(401)])
+run = transient(model, initial_state(model, drivers), drivers, [k * 1e-5 for k in range(401)])
 print([k for k, rule in enumerate(run["scheme"]) if rule == "backward_euler"])
 ```
 
@@ -178,11 +202,13 @@ import torch
 
 from noodl.apps.electrical import Signal
 
-batched = Circuit([
-    VoltageSource("V1", "in", "0", 1.0, waveform=Signal("supply")),
-    Resistor("R1", "in", "out", 3.0),
-    Resistor("R2", "out", "0", 7.0),
-])
+batched = Circuit(
+    [
+        VoltageSource("V1", "in", "0", 1.0, waveform=Signal("supply")),
+        Resistor("R1", "in", "out", 3.0),
+        Resistor("R2", "out", "0", 7.0),
+    ]
+)
 model, _, drivers = build_model(batched)
 drivers["supply"] = torch.tensor([[5.0], [10.0], [12.0]], dtype=torch.float64)
 op = operating_point(model, drivers)
@@ -200,11 +226,13 @@ implicit-function adjoint, a transient through every step. The divider's output 
 `v_out = V R2 / (R1 + R2)` has `d v_out / d R1 = -0.7` and `d v_out / d R2 = 0.3` V/ohm:
 
 ```python
-divider = Circuit([
-    VoltageSource("V1", "in", "0", 10.0),
-    Resistor("R1", "in", "out", 3.0),
-    Resistor("R2", "out", "0", 7.0),
-])
+divider = Circuit(
+    [
+        VoltageSource("V1", "in", "0", 10.0),
+        Resistor("R1", "in", "out", 3.0),
+        Resistor("R2", "out", "0", 7.0),
+    ]
+)
 model, _, drivers = build_model(divider, learnable=True)
 op = operating_point(model, drivers)
 v_out = op["electrical.phi"][model.net.nodes.index("out")]

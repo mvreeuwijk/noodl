@@ -137,9 +137,7 @@ class _SolveMonotone(torch.autograd.Function):
             fx = f(x_req, *params_req)
             (f_x,) = torch.autograd.grad(fx.sum(), x_req, retain_graph=True)
             weight = -grad_output / f_x
-            grads = torch.autograd.grad(
-                fx, needs_grad, grad_outputs=weight, allow_unused=True
-            )
+            grads = torch.autograd.grad(fx, needs_grad, grad_outputs=weight, allow_unused=True)
         it = iter(grads)
         param_grads = [next(it) if p.requires_grad else None for p in params_req]
         return (None, None, None, None, None, *param_grads)

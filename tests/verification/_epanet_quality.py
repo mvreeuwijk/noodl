@@ -67,8 +67,14 @@ _FLOW_UNIT_CODES = ("CFS", "GPM", "MGD", "IMGD", "AFD", "LPS", "LPM", "MLD", "CM
 _FOOT = 0.3048
 
 #: The report's mass-balance lines (`writemassbalance`) and the keys they are read into.
-_TERMS = {"Initial Mass:": "initial", "Mass Inflow:": "inflow", "Mass Outflow:": "outflow",
-          "Mass Reacted:": "reacted", "Final Mass:": "final", "Mass Ratio:": "ratio"}
+_TERMS = {
+    "Initial Mass:": "initial",
+    "Mass Inflow:": "inflow",
+    "Mass Outflow:": "outflow",
+    "Mass Reacted:": "reacted",
+    "Final Mass:": "final",
+    "Mass Ratio:": "ratio",
+}
 _HEADER = re.compile(r"^\s*\[([A-Za-z_]+)\]")
 _END = re.compile(r"^\s*\[END\]", re.IGNORECASE)
 
@@ -76,9 +82,14 @@ _END = re.compile(r"^\s*\[END\]", re.IGNORECASE)
 _REFERENCE_SETTINGS = "[OPTIONS]\n ACCURACY 1e-8\n TRIALS 400\n[REPORT]\n STATUS YES\n"
 
 
-def edited(source: Path, tmp_path: Path, name: str, *,
-           add: Mapping[str, Sequence[str]] | None = None,
-           replace: Sequence[tuple[str, str]] = ()) -> Path:
+def edited(
+    source: Path,
+    tmp_path: Path,
+    name: str,
+    *,
+    add: Mapping[str, Sequence[str]] | None = None,
+    replace: Sequence[tuple[str, str]] = (),
+) -> Path:
     """`source` edited into `tmp_path / name` (noodl's input; EPANET runs `epanet_copy` of
     it): each `(old, new)` of `replace` a literal replacement that must match, then the lines
     of `add` appended to the end of their sections (by name, any case), a missing section
@@ -89,12 +100,16 @@ def edited(source: Path, tmp_path: Path, name: str, *,
         text = text.replace(old, new)
     lines = text.splitlines()
     for section, extra in (add or {}).items():
-        headers = [k for k, line in enumerate(lines)
-                   if (m := _HEADER.match(line)) and m.group(1).upper() == section.upper()]
+        headers = [
+            k
+            for k, line in enumerate(lines)
+            if (m := _HEADER.match(line)) and m.group(1).upper() == section.upper()
+        ]
         if headers:
             start = headers[-1]
-            end = next((k for k in range(start + 1, len(lines)) if _HEADER.match(lines[k])),
-                       len(lines))
+            end = next(
+                (k for k in range(start + 1, len(lines)) if _HEADER.match(lines[k])), len(lines)
+            )
             lines[end:end] = list(extra)
         else:
             end = next((k for k, line in enumerate(lines) if _END.match(line)), len(lines))
@@ -139,11 +154,13 @@ class QualityReference:
 
 def _toolkit():
     from wntr.epanet.toolkit import ENepanet
+
     return ENepanet()
 
 
-def _open(en, copy: Path, report: Path, binary: Path, *,
-          accuracy: float | None = REFERENCE_ACCURACY) -> None:
+def _open(
+    en, copy: Path, report: Path, binary: Path, *, accuracy: float | None = REFERENCE_ACCURACY
+) -> None:
     """`EN_open` of the reference `copy`, then `EN_setoption(EN_ACCURACY, accuracy)` (the
     file's 1e-8 is clamped to 1e-5 on reading; module docstring); `accuracy=None` leaves
     the copy's clamped 1e-5, for a hydraulic reference that names its measured cause
@@ -197,13 +214,18 @@ NETWORK_STATE_WARNINGS = frozenset({3, 4, 5, 6})
 #: `writehydwarn` returns one flag per step, the last it set (2, 6, 5, 4, 1 in that order),
 #: so an earlier warning hides behind a later one there. WARN05 starts with the valve's type.
 _REPORT_WARNINGS = (
-    ("WARNING: System unbalanced", 1), ("WARNING: System hydraulically unbalanced", 1),
-    ("WARNING: Maximum trials exceeded", 2), ("WARNING: System may be hydraulically", 2),
-    ("WARNING: Node ", 3), ("WARNING: System disconnected", 3),
-    ("additional nodes disconnected", 3), ("WARNING: Pump", 4),
+    ("WARNING: System unbalanced", 1),
+    ("WARNING: System hydraulically unbalanced", 1),
+    ("WARNING: Maximum trials exceeded", 2),
+    ("WARNING: System may be hydraulically", 2),
+    ("WARNING: Node ", 3),
+    ("WARNING: System disconnected", 3),
+    ("additional nodes disconnected", 3),
+    ("WARNING: Pump", 4),
     ("WARNING: Valves cannot deliver", 5),
     *((f"WARNING: {kind} ", 5) for kind in ("PRV", "PSV", "PBV", "FCV", "TCV", "GPV")),
-    ("WARNING: Negative pressures", 6), ("WARNING: System has negative pressures", 6),
+    ("WARNING: Negative pressures", 6),
+    ("WARNING: System has negative pressures", 6),
 )
 
 
@@ -213,8 +235,11 @@ def _report_warning_codes(report: str) -> list[int]:
     for line in (ln.strip() for ln in report.splitlines()):
         if "WARNING" not in line:
             continue
-        found = {c for text, c in _REPORT_WARNINGS
-                 if line.startswith(text) or (not text.startswith("WARNING") and text in line)}
+        found = {
+            c
+            for text, c in _REPORT_WARNINGS
+            if line.startswith(text) or (not text.startswith("WARNING") and text in line)
+        }
         assert len(found) == 1, f"unrecognised EPANET report warning {line!r}"
         codes.append(found.pop())
     return codes
@@ -223,6 +248,7 @@ def _report_warning_codes(report: str) -> list[int]:
 def _warning_codes(en) -> list[int]:
     """The codes (1 to 6) of the warnings wntr logged on `en` (`ENgetwarning`'s texts)."""
     from wntr.epanet.toolkit import EN_ERROR_CODES
+
     codes = []
     for text in en.errcodelist:
         found = [c for c in range(1, 7) if text.endswith(EN_ERROR_CODES[c].split("%s", 1)[1])]
@@ -289,8 +315,9 @@ def mass_balance_si(terms: Mapping[str, float], mode: str) -> dict[str, float]:
     return {key: value if key == "ratio" else value * scale for key, value in terms.items()}
 
 
-def epanet_quality(path: Path, *, setup=None, trials: int | None = None,
-                   damplimit: float | None = None) -> QualityReference:
+def epanet_quality(
+    path: Path, *, setup=None, trials: int | None = None, damplimit: float | None = None
+) -> QualityReference:
     """EPANET 2.2's quality on `path` (`EN_solveH`, then `EN_solveQ`'s `EN_runQ`/`EN_nextQ`
     loop; module docstring), in a temporary directory. `setup(en)`, when given, is called
     on the open project before the run (e.g. `EN_setnodevalue`); `trials` replaces the
@@ -314,10 +341,12 @@ def epanet_quality(path: Path, *, setup=None, trials: int | None = None,
             times, node, link = [], [], []
             while True:
                 times.append(int(en.ENrunQ()))
-                node.append([en.ENgetnodevalue(k, EN_QUALITY)
-                             for k in range(1, len(node_names) + 1)])
-                link.append([en.ENgetlinkvalue(k, EN_LINKQUAL)
-                             for k in range(1, len(link_names) + 1)])
+                node.append(
+                    [en.ENgetnodevalue(k, EN_QUALITY) for k in range(1, len(node_names) + 1)]
+                )
+                link.append(
+                    [en.ENgetlinkvalue(k, EN_LINKQUAL) for k in range(1, len(link_names) + 1)]
+                )
                 if en.ENnextQ() <= 0:
                     break
             ratio = ctypes.c_double()
@@ -329,9 +358,14 @@ def epanet_quality(path: Path, *, setup=None, trials: int | None = None,
             en.ENclose()
         terms = mass_balance_terms(report.read_text(errors="replace"))
     return QualityReference(
-        times=times, node_names=node_names, link_names=link_names,
-        node=torch.tensor(node, dtype=F64), link=torch.tensor(link, dtype=F64),
-        ratio=float(ratio.value), terms=terms)
+        times=times,
+        node_names=node_names,
+        link_names=link_names,
+        node=torch.tensor(node, dtype=F64),
+        link=torch.tensor(link, dtype=F64),
+        ratio=float(ratio.value),
+        terms=terms,
+    )
 
 
 def epanet_hydraulics(path: Path, *, setup=None) -> dict:
@@ -354,23 +388,34 @@ def epanet_hydraulics(path: Path, *, setup=None) -> dict:
             times, head, flow = [], [], []
             while True:
                 times.append(int(en.ENrunH()))
-                head.append([en.ENgetnodevalue(k, EN_HEAD) * length
-                             for k in range(1, len(node_names) + 1)])
-                flow.append([en.ENgetlinkvalue(k, EN_FLOW) * FLOW_UNITS[units]
-                             for k in range(1, len(link_names) + 1)])
+                head.append(
+                    [en.ENgetnodevalue(k, EN_HEAD) * length for k in range(1, len(node_names) + 1)]
+                )
+                flow.append(
+                    [
+                        en.ENgetlinkvalue(k, EN_FLOW) * FLOW_UNITS[units]
+                        for k in range(1, len(link_names) + 1)
+                    ]
+                )
                 if en.ENnextH() <= 0:
                     break
             en.ENcloseH()
             _no_warnings(en, path)
         finally:
             en.ENclose()
-    return {"times": times, "node_names": node_names, "link_names": link_names,
-            "head": torch.tensor(head, dtype=F64), "flow": torch.tensor(flow, dtype=F64)}
+    return {
+        "times": times,
+        "node_names": node_names,
+        "link_names": link_names,
+        "head": torch.tensor(head, dtype=F64),
+        "flow": torch.tensor(flow, dtype=F64),
+    }
 
 
 @contextmanager
-def epanet_session(path: Path, *, trials: int | None = None,
-                   damplimit: float | None = None) -> Iterator:
+def epanet_session(
+    path: Path, *, trials: int | None = None, damplimit: float | None = None
+) -> Iterator:
     """wntr's `ENepanet` open on EPANET's copy of `path` (`epanet_copy`, `_open`: ACCURACY
     `REFERENCE_ACCURACY`; `trials`, `damplimit` as for `epanet_quality`) in a temporary
     directory, for a
@@ -391,10 +436,17 @@ def epanet_session(path: Path, *, trials: int | None = None,
             en.ENclose()
 
 
-def epanet_results(path: Path, *, duration: float | None = None, reader=None,
-                   accuracy: float | None = REFERENCE_ACCURACY, trials: int | None = None,
-                   damplimit: float | None = None, warnings: Collection[int] = (),
-                   may_warn: Collection[int] = ()):
+def epanet_results(
+    path: Path,
+    *,
+    duration: float | None = None,
+    reader=None,
+    accuracy: float | None = REFERENCE_ACCURACY,
+    trials: int | None = None,
+    damplimit: float | None = None,
+    warnings: Collection[int] = (),
+    may_warn: Collection[int] = (),
+):
     """EPANET 2.2's results on `path`, the hydraulic parity's reference: what wntr's
     `EpanetSimulator.run_sim` returns (`EN_solveH`, `EN_solveQ`, the binary output read by
     wntr's `BinFile`, in SI at the report times), but on EPANET's copy of the file itself
@@ -413,12 +465,17 @@ def epanet_results(path: Path, *, duration: float | None = None, reader=None,
     energy section) that reads the output."""
     assert set(warnings) | set(may_warn) <= NETWORK_STATE_WARNINGS, (warnings, may_warn)
     from wntr.epanet.io import BinFile
+
     with tempfile.TemporaryDirectory(prefix="epanet-r-", ignore_cleanup_errors=True) as tmp:
         directory = Path(tmp)
         source = Path(path)
         if duration is not None:
-            source = edited(source, directory, f"{source.stem}.duration.inp",
-                            add={"TIMES": [f" DURATION {int(duration)} SEC"]})
+            source = edited(
+                source,
+                directory,
+                f"{source.stem}.duration.inp",
+                add={"TIMES": [f" DURATION {int(duration)} SEC"]},
+            )
         copy = epanet_copy(source, directory)
         binary, report = directory / "results.bin", directory / "results.rpt"
         en = _toolkit()
@@ -435,8 +492,9 @@ def epanet_results(path: Path, *, duration: float | None = None, reader=None,
         codes = set(_warning_codes(en)) | set(_report_warning_codes(text))
         unexpected = sorted(codes - set(warnings) - set(may_warn))
         lines = [ln.strip() for ln in text.splitlines() if "WARNING" in ln]
-        assert not unexpected, (f"EPANET warned ({unexpected}) on {path}: {en.errcodelist} "
-                                f"{lines[:3]}")
+        assert not unexpected, (
+            f"EPANET warned ({unexpected}) on {path}: {en.errcodelist} {lines[:3]}"
+        )
         absent = set(warnings) - codes
         assert not absent, f"EPANET did not give the warnings {sorted(absent)} on {path}"
         results = (reader or BinFile()).read(str(binary), False, darcy_weisbach)
@@ -451,6 +509,7 @@ def run_quality(path: Path, **water_run_kwargs):
     from noodl.apps.water.inp import read_epanet_inp
     from noodl.apps.water.network import build_model
     from noodl.apps.water.simulate import water_run
+
     model, _, _ = build_model(read_epanet_inp(path))
     diagnostics: dict = {}
     results = water_run(model, quality=True, diagnostics=diagnostics, **water_run_kwargs)
@@ -470,8 +529,14 @@ def first_divergence(times, ours, theirs, names, *, limit: float):
     return None
 
 
-def assert_matches_epanet(diagnostics: dict, reference: QualityReference, *, ctol: float,
-                          admitted: Sequence[tuple[int, str]] = (), instance: int = 0) -> dict:
+def assert_matches_epanet(
+    diagnostics: dict,
+    reference: QualityReference,
+    *,
+    ctol: float,
+    admitted: Sequence[tuple[int, str]] = (),
+    instance: int = 0,
+) -> dict:
     """noodl's quality (`diagnostics["quality"][instance]`: `"times"` s, `"node_quality"` and
     `"link_quality"` `(T, n)` in the file's quality units, columns named by
     `diagnostics["node_names"]` and `["link_names"]`, else in the reference's order; the same
@@ -495,12 +560,19 @@ def assert_matches_epanet(diagnostics: dict, reference: QualityReference, *, cto
     our_times = [round(float(t)) for t in ours["times"]]
     common = [t for t in reference.times if t in our_times]
     missing = [t for t in reference.times if t not in our_times]
-    assert not missing, (f"noodl's quality covers {len(common)} of EPANET's "
-                         f"{len(reference.times)} times; missing {missing[:5]}")
+    assert not missing, (
+        f"noodl's quality covers {len(common)} of EPANET's "
+        f"{len(reference.times)} times; missing {missing[:5]}"
+    )
     mine = [our_times.index(t) for t in common]
     rows = [reference.times.index(t) for t in common]
-    computed = torch.cat([torch.as_tensor(ours["node_quality"], dtype=F64)[mine],
-                          torch.as_tensor(ours["link_quality"], dtype=F64)[mine]], dim=1)
+    computed = torch.cat(
+        [
+            torch.as_tensor(ours["node_quality"], dtype=F64)[mine],
+            torch.as_tensor(ours["link_quality"], dtype=F64)[mine],
+        ],
+        dim=1,
+    )
     expected = torch.cat([reference.node[rows][:, nodes], reference.link[rows][:, links]], dim=1)
     assert computed.shape == expected.shape, (computed.shape, expected.shape)
     assert bool(torch.isfinite(computed).all()), "noodl's quality is not finite"
@@ -517,12 +589,16 @@ def assert_matches_epanet(diagnostics: dict, reference: QualityReference, *, cto
     found = {"p999": p999, "worst": worst, "scale": scale, "first": first}
     if unadmitted or worst > ctol:
         at = np.unravel_index(int(torch.argmax(error)), tuple(error.shape))
-        diverged = ("none beyond 1e-5 of the scale" if first is None else
-                    f"first divergence at {first[0]} s at {first[1]} ({first[2]:.3e} > "
-                    f"{limit:.3e} = 1e-5 of the scale {scale:.4g})")
+        diverged = (
+            "none beyond 1e-5 of the scale"
+            if first is None
+            else f"first divergence at {first[0]} s at {first[1]} ({first[2]:.3e} > "
+            f"{limit:.3e} = 1e-5 of the scale {scale:.4g})"
+        )
         raise AssertionError(
             f"quality differs from EPANET: {diverged}; worst "
             f"{worst:.3e} (Ctol {ctol:.3e}) at {common[at[0]]} s at {names[at[1]]}; "
             f"99.9th percentile {p999:.3e}; {len(unadmitted)} point(s) beyond 1e-5 of the "
-            f"scale not admitted, the first {unadmitted[:3]}")
+            f"scale not admitted, the first {unadmitted[:3]}"
+        )
     return found

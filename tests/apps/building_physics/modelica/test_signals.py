@@ -33,8 +33,9 @@ F64 = torch.float64
 
 
 def _sig(cls: str, **parameters) -> Signal:
-    return Signal(name="s", cls=f"Modelica.Blocks.Sources.{cls}", parameters=parameters,
-                  drives=("x.y",))
+    return Signal(
+        name="s", cls=f"Modelica.Blocks.Sources.{cls}", parameters=parameters, drives=("x.y",)
+    )
 
 
 def _eval(sig: Signal, times) -> list[float]:
@@ -53,8 +54,9 @@ def test_step_defaults_and_offset():
     # y = offset + (if time < startTime then 0 else height); at t = startTime the left
     # limit (module docstring), except at the initial instant t = 0.
     assert _eval(_sig("Step"), [-1.0, 0.0, 5.0]) == [0.0, 1.0, 1.0]
-    got = _eval(_sig("Step", height=2.0, offset=-1.0, startTime=10.0),
-                [0.0, 9.999, 10.0, 10.001, 99.0])
+    got = _eval(
+        _sig("Step", height=2.0, offset=-1.0, startTime=10.0), [0.0, 9.999, 10.0, 10.001, 99.0]
+    )
     assert got == [-1.0, -1.0, -1.0, 1.0, 1.0]
 
 
@@ -63,8 +65,14 @@ def test_ramp():
     #     startTime + duration else height)
     sig = _sig("Ramp", height=100.0, duration=500.0, offset=-50.0, startTime=100.0)
     times = [0.0, 100.0, 350.0, 599.0, 600.0, 1000.0]
-    expected = [-50.0, -50.0, -50.0 + 250.0 * 100.0 / 500.0, -50.0 + 499.0 * 100.0 / 500.0,
-                50.0, 50.0]
+    expected = [
+        -50.0,
+        -50.0,
+        -50.0 + 250.0 * 100.0 / 500.0,
+        -50.0 + 499.0 * 100.0 / 500.0,
+        50.0,
+        50.0,
+    ]
     assert _eval(sig, times) == pytest.approx(expected, rel=1e-15, abs=1e-12)
 
 
@@ -77,8 +85,12 @@ def test_sine_discontinuous_and_continuous():
     amp, f, ph, off, t0 = 2.0, 0.01, 0.3, 1.0, 10.0
     times = [0.0, 10.0, 35.0, 1000.0]
     # Discontinuous: at t = startTime the left limit, offset alone.
-    expected = [off, off, off + amp * math.sin(2 * math.pi * f * 25 + ph),
-                off + amp * math.sin(2 * math.pi * f * 990 + ph)]
+    expected = [
+        off,
+        off,
+        off + amp * math.sin(2 * math.pi * f * 25 + ph),
+        off + amp * math.sin(2 * math.pi * f * 990 + ph),
+    ]
     sig = _sig("Sine", amplitude=amp, f=f, phase=ph, offset=off, startTime=t0)
     assert _eval(sig, times) == pytest.approx(expected, rel=1e-14)
     cont = _sig("Sine", amplitude=amp, f=f, phase=ph, offset=off, startTime=t0, continuous=True)
@@ -88,15 +100,24 @@ def test_sine_discontinuous_and_continuous():
 
 def test_pulse():
     # period 10, width 30 % -> high for 3 s from each period start; startTime 5, 2 periods.
-    sig = _sig("Pulse", amplitude=4.0, width=30.0, period=10.0, nperiod=2, offset=1.0,
-               startTime=5.0)
+    sig = _sig(
+        "Pulse", amplitude=4.0, width=30.0, period=10.0, nperiod=2, offset=1.0, startTime=5.0
+    )
     # On each switching instant (5, 8, 15, 18) the left limit.
     times = [0.0, 5.0, 5.1, 7.9, 8.0, 8.1, 14.9, 15.0, 15.1, 17.5, 18.0, 18.1, 25.0, 26.0]
     expected = [1.0, 1.0, 5.0, 5.0, 5.0, 1.0, 1.0, 1.0, 5.0, 5.0, 5.0, 1.0, 1.0, 1.0]
     assert _eval(sig, times) == expected
     infinite = _sig("Pulse", amplitude=1.0, width=50.0, period=2.0)
     assert _eval(infinite, [0.0, 0.5, 1.0, 1.5, 1000.0, 1000.2, 1001.0, 1001.5]) == [
-        1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0]
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+    ]
     none = _sig("Pulse", amplitude=1.0, period=2.0, nperiod=0)
     assert _eval(none, [0.0, 0.5]) == [0.0, 0.0]
 
@@ -137,15 +158,28 @@ def test_combitimetable_linear_last_two_points_default():
 
 def test_combitimetable_hold_and_constant_segments():
     table = [[0.0, 1.0], [10.0, 3.0], [20.0, 2.0]]
-    hold = _sig("CombiTimeTable", table=table,
-                extrapolation="Modelica.Blocks.Types.Extrapolation.HoldLastPoint",
-                startTime=-100.0, shiftTime=0.0)
+    hold = _sig(
+        "CombiTimeTable",
+        table=table,
+        extrapolation="Modelica.Blocks.Types.Extrapolation.HoldLastPoint",
+        startTime=-100.0,
+        shiftTime=0.0,
+    )
     assert _eval(hold, [-10.0, 5.0, 25.0]) == pytest.approx([1.0, 2.0, 2.0], rel=1e-15)
-    const = _sig("CombiTimeTable", table=table, smoothness="ConstantSegments",
-                 extrapolation="HoldLastPoint")
+    const = _sig(
+        "CombiTimeTable", table=table, smoothness="ConstantSegments", extrapolation="HoldLastPoint"
+    )
     # At the knots 10 and 20 the left limit (the previous segment's value).
     assert _eval(const, [0.0, 9.9, 10.0, 10.1, 19.0, 20.0, 20.1, 50.0]) == [
-        1.0, 1.0, 1.0, 3.0, 3.0, 3.0, 2.0, 2.0]
+        1.0,
+        1.0,
+        1.0,
+        3.0,
+        3.0,
+        3.0,
+        2.0,
+        2.0,
+    ]
     # ConstantSegments with LastTwoPoints still extrapolates LINEARLY on the last two rows
     # (ModelicaStandardTables.c, the LAST_TWO_POINTS case shared with LINEAR_SEGMENTS).
     const_l2 = _sig("CombiTimeTable", table=table, smoothness="ConstantSegments")
@@ -178,9 +212,11 @@ def test_combitimetable_no_extrapolation_raises_outside():
 @pytest.mark.parametrize(
     ("cls", "params", "match"),
     [
-        ("CombiTimeTable",
-         {"table": [[0.0, 1.0], [1.0, 2.0]], "smoothness": "ContinuousDerivative"},
-         "smoothness"),
+        (
+            "CombiTimeTable",
+            {"table": [[0.0, 1.0], [1.0, 2.0]], "smoothness": "ContinuousDerivative"},
+            "smoothness",
+        ),
         ("CombiTimeTable", {"tableOnFile": True, "table": [[0.0, 1.0]]}, "tableOnFile"),
         ("Ramp", {"height": 1.0}, "duration"),
         ("Constant", {}, "k"),
@@ -194,8 +230,9 @@ def test_refusals_name_the_signal(cls, params, match):
 
 
 def test_unknown_block_refused():
-    sig = Signal(name="pid", cls="Modelica.Blocks.Continuous.LimPID", parameters={},
-                 drives=("a.b",))
+    sig = Signal(
+        name="pid", cls="Modelica.Blocks.Continuous.LimPID", parameters={}, drives=("a.b",)
+    )
     with pytest.raises(ModelicaImportError, match="pid"):
         signals.evaluate(sig, torch.zeros(1, dtype=F64))
 
@@ -210,8 +247,9 @@ def test_a_grid_time_one_ulp_after_an_event_takes_the_pre_event_value():
     assert _eval(_sig("Pulse", period=2.1, width=10.0, startTime=0.0), [after]) == [0.0]
     tt = _sig("TimeTable", table=[[0.0, 0.0], [2.1, 0.0], [2.1, 5.0], [3.0, 5.0]])
     assert _eval(tt, [after]) == pytest.approx([0.0], abs=1e-12)
-    ct = _sig("CombiTimeTable", table=[[0.0, 0.0], [2.1, 1.0], [3.0, 1.0]],
-              smoothness="ConstantSegments")
+    ct = _sig(
+        "CombiTimeTable", table=[[0.0, 0.0], [2.1, 1.0], [3.0, 1.0]], smoothness="ConstantSegments"
+    )
     assert _eval(ct, [after]) == [0.0]
     # Clearly after the event, the post-event value.
     assert _eval(_sig("Step", startTime=2.1), [2.1001]) == [1.0]
@@ -231,8 +269,12 @@ def test_the_initial_instant_takes_the_value_as_written():
 def test_no_extrapolation_accepts_the_first_knot_exactly():
     # The left limit at the first knot lies outside the table, but the value AT the knot is
     # defined: the range check uses the time itself, not the nudged event time.
-    sig = _sig("CombiTimeTable", table=[[5.0, 1.0], [10.0, 3.0]],
-               extrapolation="NoExtrapolation", startTime=0.0)
+    sig = _sig(
+        "CombiTimeTable",
+        table=[[5.0, 1.0], [10.0, 3.0]],
+        extrapolation="NoExtrapolation",
+        startTime=0.0,
+    )
     assert _eval(sig, [5.0, 10.0]) == pytest.approx([1.0, 3.0])
 
 
@@ -242,8 +284,9 @@ def test_no_extrapolation_accepts_the_first_knot_exactly():
 # `y = u1 - u2`; Add :880 `y = k1*u1 + k2*u2`; Add3 :934; Product :976 `y = u1*u2`; Division
 # :1004 `y = u1/u2`.
 def _math(cls: str, **parameters) -> Signal:
-    return Signal(name="m", cls=f"Modelica.Blocks.Math.{cls}", parameters=parameters,
-                  drives=("x.y",))
+    return Signal(
+        name="m", cls=f"Modelica.Blocks.Math.{cls}", parameters=parameters, drives=("x.y",)
+    )
 
 
 U1 = torch.tensor([1.0, -2.0, 4.0], dtype=F64)
@@ -251,19 +294,26 @@ U2 = torch.tensor([0.5, 3.0, -1.0], dtype=F64)
 U3 = torch.tensor([10.0, 20.0, 30.0], dtype=F64)
 
 
-@pytest.mark.parametrize("cls, params, inputs, expected", [
-    ("Gain", {"k": 2.5}, {"u": U1}, [2.5, -5.0, 10.0]),
-    ("Add", {}, {"u1": U1, "u2": U2}, [1.5, 1.0, 3.0]),
-    ("Add", {"k1": 2.0, "k2": -1.0}, {"u1": U1, "u2": U2}, [1.5, -7.0, 9.0]),
-    ("Add3", {"k3": 0.5}, {"u1": U1, "u2": U2, "u3": U3}, [6.5, 11.0, 18.0]),
-    ("Sum", {"nin": 2}, {"u[1]": U1, "u[2]": U2}, [1.5, 1.0, 3.0]),
-    ("Sum", {"nin": 3, "k": [1.0, -1.0, 0.1]}, {"u[1]": U1, "u[2]": U2, "u[3]": U3},
-     [1.5, -3.0, 8.0]),
-    ("MultiSum", {"nu": 2, "k": [3.0, 1.0]}, {"u[1]": U1, "u[2]": U2}, [3.5, -3.0, 11.0]),
-    ("Product", {}, {"u1": U1, "u2": U2}, [0.5, -6.0, -4.0]),
-    ("Feedback", {}, {"u1": U1, "u2": U2}, [0.5, -5.0, 5.0]),
-    ("Division", {}, {"u1": U1, "u2": U2}, [2.0, -2.0 / 3.0, -4.0]),
-])
+@pytest.mark.parametrize(
+    "cls, params, inputs, expected",
+    [
+        ("Gain", {"k": 2.5}, {"u": U1}, [2.5, -5.0, 10.0]),
+        ("Add", {}, {"u1": U1, "u2": U2}, [1.5, 1.0, 3.0]),
+        ("Add", {"k1": 2.0, "k2": -1.0}, {"u1": U1, "u2": U2}, [1.5, -7.0, 9.0]),
+        ("Add3", {"k3": 0.5}, {"u1": U1, "u2": U2, "u3": U3}, [6.5, 11.0, 18.0]),
+        ("Sum", {"nin": 2}, {"u[1]": U1, "u[2]": U2}, [1.5, 1.0, 3.0]),
+        (
+            "Sum",
+            {"nin": 3, "k": [1.0, -1.0, 0.1]},
+            {"u[1]": U1, "u[2]": U2, "u[3]": U3},
+            [1.5, -3.0, 8.0],
+        ),
+        ("MultiSum", {"nu": 2, "k": [3.0, 1.0]}, {"u[1]": U1, "u[2]": U2}, [3.5, -3.0, 11.0]),
+        ("Product", {}, {"u1": U1, "u2": U2}, [0.5, -6.0, -4.0]),
+        ("Feedback", {}, {"u1": U1, "u2": U2}, [0.5, -5.0, 5.0]),
+        ("Division", {}, {"u1": U1, "u2": U2}, [2.0, -2.0 / 3.0, -4.0]),
+    ],
+)
 def test_math_blocks_match_msl(cls, params, inputs, expected):
     sig = _math(cls, **params)
     assert signals.is_math(sig)
@@ -308,8 +358,9 @@ def test_combitimetable_single_row_and_coincident_first_rows():
     one = _sig("CombiTimeTable", table=[[0.0, 4.0]], offset=[1.0])
     assert _eval(one, [-1.0, 0.0, 9.0]) == [1.0, 5.0, 5.0]
     # Coincident first rows: left of the table the outer value y0 (LastTwoPoints).
-    jump = _sig("CombiTimeTable", table=[[0.0, 1.0], [0.0, 2.0], [5.0, 3.0]],
-                startTime=-10.0, shiftTime=0.0)
+    jump = _sig(
+        "CombiTimeTable", table=[[0.0, 1.0], [0.0, 2.0], [5.0, 3.0]], startTime=-10.0, shiftTime=0.0
+    )
     assert _eval(jump, [-1.0, 2.5]) == pytest.approx([1.0, 2.5], rel=1e-15)
 
 
@@ -320,16 +371,16 @@ def test_combitimetable_single_row_and_coincident_first_rows():
 def _means(sig: Signal, grid) -> list[float]:
     grid = torch.as_tensor(grid, dtype=F64)
     lo, hi = float(grid[0]), float(grid[-1])
-    y = signals.interval_means(lambda t: signals.evaluate(sig, t), grid,
-                               signals.breakpoints(sig, lo, hi))
+    y = signals.interval_means(
+        lambda t: signals.evaluate(sig, t), grid, signals.breakpoints(sig, lo, hi)
+    )
     return y.tolist()
 
 
 def test_a_pulse_shorter_than_the_interval_keeps_its_amount():
     # Examples/CO2TransportStep.mo: width 100/24/1000 % of 86400 s = 3.6 s at 3600 s, far
     # shorter than the 172.8 s output interval; every grid point misses it.
-    sig = _sig("Pulse", amplitude=8.18e-6, width=100.0 / 24000.0, period=86400.0,
-               startTime=3600.0)
+    sig = _sig("Pulse", amplitude=8.18e-6, width=100.0 / 24000.0, period=86400.0, startTime=3600.0)
     grid = 172.8 * torch.arange(501, dtype=F64)
     assert all(v == 0.0 for v in signals.evaluate(sig, grid).tolist())
     y = _means(sig, grid)
@@ -341,17 +392,16 @@ def test_a_pulse_shorter_than_the_interval_keeps_its_amount():
 
 def test_a_pulse_train_mean_over_whole_and_partial_periods():
     # width 25 % of period 4: high on [1 + 4j, 2 + 4j), nperiod = 2 -> two pulses only.
-    sig = _sig("Pulse", amplitude=2.0, width=25.0, period=4.0, startTime=1.0, nperiod=2,
-               offset=0.5)
+    sig = _sig("Pulse", amplitude=2.0, width=25.0, period=4.0, startTime=1.0, nperiod=2, offset=0.5)
     y = _means(sig, [0.0, 1.5, 4.0, 8.0, 12.0])
-    assert y == pytest.approx([0.5, 0.5 + 2.0 * 0.5 / 1.5, 0.5 + 2.0 * 0.5 / 2.5,
-                               0.5 + 2.0 / 4.0, 0.5], rel=1e-14)
+    assert y == pytest.approx(
+        [0.5, 0.5 + 2.0 * 0.5 / 1.5, 0.5 + 2.0 * 0.5 / 2.5, 0.5 + 2.0 / 4.0, 0.5], rel=1e-14
+    )
 
 
 def test_step_and_ramp_means_split_at_their_corners():
     step = _sig("Step", height=3.0, offset=1.0, startTime=0.25)
-    assert _means(step, [0.0, 1.0, 2.0]) == pytest.approx([1.0, 1.0 + 0.75 * 3.0, 4.0],
-                                                           rel=1e-14)
+    assert _means(step, [0.0, 1.0, 2.0]) == pytest.approx([1.0, 1.0 + 0.75 * 3.0, 4.0], rel=1e-14)
     ramp = _sig("Ramp", height=2.0, duration=1.0, startTime=0.5)
     # (0, 1): 0 on (0, .5), 2(t - .5) on (.5, 1) -> 0.25 / 1; (1, 2): 2(t - .5) on (1, 1.5),
     # then 2 -> (0.5*(1 + 2) * 0.5 + 2 * 0.5) / 1.
@@ -378,10 +428,10 @@ def test_table_means_split_at_the_knots():
     assert _means(tab, [0.0, 2.5]) == pytest.approx([0.0, 2.0 / 2.5], rel=1e-14)
     # Periodic CombiTimeTable, period 2: triangle 0 -> 1 -> 0, mean 1/2 over each period;
     # (0.5, 1.5) covers 0.5..1 up and 1..1.5 down: mean (0.75 + 0.75)/2 = 0.75.
-    per = _sig("CombiTimeTable", table=[[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]],
-               extrapolation="Periodic")
-    assert _means(per, [0.5, 1.5, 5.5, 6.0]) == pytest.approx([0.5, 0.75, 0.5, 0.25],
-                                                              rel=1e-14)
+    per = _sig(
+        "CombiTimeTable", table=[[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]], extrapolation="Periodic"
+    )
+    assert _means(per, [0.5, 1.5, 5.5, 6.0]) == pytest.approx([0.5, 0.75, 0.5, 0.25], rel=1e-14)
     assert _means(_sig("Constant", k=4.0), [0.0, 1.0, 3.0]) == [4.0, 4.0, 4.0]
 
 
@@ -400,18 +450,18 @@ def test_events_split_breakpoints_into_jumps_and_kinks():
     step_ramp = _sig("Ramp", height=1.0, duration=0.0, startTime=2.0)
     assert signals.events(step_ramp, 0.0, 10.0) == ([2.0], [])
     assert signals.events(_sig("Sine", f=0.25, startTime=1.0), 0.0, 10.0) == ([], [1.0])
-    assert signals.events(_sig("Sine", f=0.25, phase=0.5, startTime=1.0),
-                          0.0, 10.0) == ([1.0], [])
+    assert signals.events(_sig("Sine", f=0.25, phase=0.5, startTime=1.0), 0.0, 10.0) == ([1.0], [])
     assert signals.events(_sig("Sine", f=0.25), 0.0, 10.0) == ([], [])
-    tab = _sig("TimeTable", table=[[0.0, 0.0], [1.0, 2.0], [1.0, 3.0], [3.0, 2.0]],
-               startTime=1.0)
+    tab = _sig("TimeTable", table=[[0.0, 0.0], [1.0, 2.0], [1.0, 3.0], [3.0, 2.0]], startTime=1.0)
     assert signals.events(tab, 0.0, 10.0) == ([1.0, 2.0], [4.0])
     lin = _sig("CombiTimeTable", table=[[0.0, 0.0], [1.0, 2.0], [3.0, 2.0]])
     assert signals.events(lin, 0.0, 10.0) == ([], [1.0, 3.0])
-    const = _sig("CombiTimeTable", table=[[0.0, 0.0], [1.0, 2.0], [3.0, 2.0]],
-                 smoothness="ConstantSegments")
+    const = _sig(
+        "CombiTimeTable", table=[[0.0, 0.0], [1.0, 2.0], [3.0, 2.0]], smoothness="ConstantSegments"
+    )
     assert signals.events(const, 0.0, 10.0) == ([1.0, 3.0], [])
-    per = _sig("CombiTimeTable", table=[[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]],
-               extrapolation="Periodic")
+    per = _sig(
+        "CombiTimeTable", table=[[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]], extrapolation="Periodic"
+    )
     assert signals.events(per, 0.0, 5.0) == ([2.0, 4.0], [1.0, 3.0])
     assert signals.events(_sig("Constant", k=1.0), 0.0, 10.0) == ([], [])

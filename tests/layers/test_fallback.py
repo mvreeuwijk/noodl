@@ -22,7 +22,7 @@ from tests.layers.test_mna import _mixed_layer
 F64 = torch.float64
 PB = torch.tensor([0.0], dtype=F64)
 SOURCES = torch.tensor([0.0, 0.3, -0.1], dtype=F64)
-FAR = torch.tensor([1e4, -1e4], dtype=F64)      # a warm start Newton cannot use in 10 steps
+FAR = torch.tensor([1e4, -1e4], dtype=F64)  # a warm start Newton cannot use in 10 steps
 
 
 @pytest.fixture(autouse=True)
@@ -45,8 +45,7 @@ def _net():
 
 def _layer(fallback=(), learnable=False, **kwargs):
     law = PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65, learnable=learnable)
-    return KirchhoffLayer(_net(), "zones", [law], boundary=["ambient"], fallback=fallback,
-                          **kwargs)
+    return KirchhoffLayer(_net(), "zones", [law], boundary=["ambient"], fallback=fallback, **kwargs)
 
 
 def _fail_warm_newton(monkeypatch):
@@ -65,8 +64,9 @@ def _fail_warm_newton(monkeypatch):
     def newton(residual, operator, x0, **kwargs):
         if current["warm"]:
             failed.append(1)
-            result = real_newton(residual, operator, x0,
-                                 **{**kwargs, "max_iter": 0, "on_failure": "return"})
+            result = real_newton(
+                residual, operator, x0, **{**kwargs, "max_iter": 0, "on_failure": "return"}
+            )
             result.converged = torch.zeros_like(result.converged)
             if kwargs.get("on_failure", "raise") == "raise":
                 raise ConvergenceError("forced to fail")
@@ -116,30 +116,36 @@ def test_no_fallback_takes_the_plain_solve(monkeypatch):
 
 def test_a_converged_solve_reports_no_fallback():
     diagnostics: dict = {}
-    _layer(fallback=("linear_guess", "storage_ramp")).solve(PB, {}, SOURCES,
-                                                            diagnostics=diagnostics)
+    _layer(fallback=("linear_guess", "storage_ramp")).solve(
+        PB, {}, SOURCES, diagnostics=diagnostics
+    )
     assert diagnostics["fallback"] is None and diagnostics["fallback_iterations"] == 0
 
 
-@pytest.mark.parametrize("kw", [{}, {"differentiable": False},
-                                {"differentiable": False, "on_failure": "return"},
-                                {"on_failure": "return_primal", "differentiable": False}])
-def test_a_failed_warm_solve_retried_from_the_linear_guess_is_the_cold_solve(monkeypatch,
-                                                                             kw):
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {},
+        {"differentiable": False},
+        {"differentiable": False, "on_failure": "return"},
+        {"on_failure": "return_primal", "differentiable": False},
+    ],
+)
+def test_a_failed_warm_solve_retried_from_the_linear_guess_is_the_cold_solve(monkeypatch, kw):
     layer = _layer(fallback=("linear_guess",))
     cold = layer.solve(PB, {}, SOURCES, **kw, diagnostics={})
-    warm = layer.solve(PB, {}, SOURCES, phi0=cold[0][layer.interior] + 1.0, **kw,
-                       diagnostics={})
+    warm = layer.solve(PB, {}, SOURCES, phi0=cold[0][layer.interior] + 1.0, **kw, diagnostics={})
     failed = _fail_warm_newton(monkeypatch)
     diagnostics: dict = {}
-    phi, q = layer.solve(PB, {}, SOURCES, phi0=cold[0][layer.interior] + 1.0, **kw,
-                         diagnostics=diagnostics)
+    phi, q = layer.solve(
+        PB, {}, SOURCES, phi0=cold[0][layer.interior] + 1.0, **kw, diagnostics=diagnostics
+    )
     assert failed == [1]
     assert diagnostics["fallback"] == "linear_guess"
     assert diagnostics["fallback_iterations"] == 0
     assert bool(diagnostics["converged"])
     assert torch.equal(phi, cold[0]) and torch.equal(q, cold[1])
-    assert not torch.equal(phi, warm[0])       # the warm solve lands elsewhere in round-off
+    assert not torch.equal(phi, warm[0])  # the warm solve lands elsewhere in round-off
 
 
 def test_the_linear_guess_is_skipped_when_the_failed_solve_started_there(monkeypatch):
@@ -169,14 +175,24 @@ def test_when_no_rung_converges_the_first_failure_stands(monkeypatch):
 
     monkeypatch.setattr(kirchhoff, "newton", newton)
     monkeypatch.setattr(implicit, "newton", newton)
-    with pytest.raises(ConvergenceError, match=r"after 0 iterations.*; the fallback "
-                                               r"\['linear_guess'\] did not converge either"):
+    with pytest.raises(
+        ConvergenceError,
+        match=r"after 0 iterations.*; the fallback "
+        r"\['linear_guess'\] did not converge either",
+    ):
         layer.solve(PB, {}, SOURCES, phi0=FAR)
     diagnostics: dict = {}
-    phi, _ = layer.solve(PB, {}, SOURCES, phi0=FAR, differentiable=False,
-                         on_failure="return", diagnostics=diagnostics)
+    phi, _ = layer.solve(
+        PB,
+        {},
+        SOURCES,
+        phi0=FAR,
+        differentiable=False,
+        on_failure="return",
+        diagnostics=diagnostics,
+    )
     assert diagnostics["fallback"] is None and not bool(diagnostics["converged"])
-    assert torch.equal(phi[layer.interior], FAR)       # the first solve's own iterate
+    assert torch.equal(phi[layer.interior], FAR)  # the first solve's own iterate
 
 
 def test_an_error_other_than_non_convergence_passes_through(monkeypatch):
@@ -201,7 +217,8 @@ def test_the_storage_ramp_rescues_a_solve_from_a_far_warm_start():
         _layer().solve(PB, {}, SOURCES, phi0=FAR, max_iter=10, atol=1e-13, rtol=0.0)
     diagnostics: dict = {}
     phi, _ = _layer(fallback=("storage_ramp",)).solve(
-        PB, {}, SOURCES, phi0=FAR, max_iter=10, atol=1e-13, rtol=0.0, diagnostics=diagnostics)
+        PB, {}, SOURCES, phi0=FAR, max_iter=10, atol=1e-13, rtol=0.0, diagnostics=diagnostics
+    )
     assert diagnostics["fallback"] == "storage_ramp"
     assert diagnostics["fallback_iterations"] > 0
     torch.testing.assert_close(phi, reference, rtol=1e-10, atol=1e-10)
@@ -211,14 +228,19 @@ def test_the_storage_ramp_on_a_layer_without_flow_unknowns_certifies_spd():
     """The ramp's operator is the layer's Jacobian with a non-negative shift: the SPD
     certificate (and with it the symmetric solvers) still applies, also over a withdrawal's
     own shift."""
+
     class Leak(NodeWithdrawal):
         def flow(self, phi_nodes, drivers=None):
             return 1e-3 * phi_nodes
 
     net = _net()
-    layer = KirchhoffLayer(net, "zones", [PowerLaw(torch.tensor([0.01, 0.02, 0.01]), 0.65)],
-                           boundary=["ambient"],
-                           withdrawals=[Leak(torch.tensor([net.node_index("z2")]))])
+    layer = KirchhoffLayer(
+        net,
+        "zones",
+        [PowerLaw(torch.tensor([0.01, 0.02, 0.01]), 0.65)],
+        boundary=["ambient"],
+        withdrawals=[Leak(torch.tensor([net.node_index("z2")]))],
+    )
     x = torch.tensor([3.0, -2.0], dtype=F64)
     for op in (_layer()._operator(x, PB, {}), layer._operator(x, PB, {})):
         g = 0.5 * op.diagonal().abs()
@@ -233,8 +255,9 @@ def test_a_differentiable_solve_rescued_by_the_storage_ramp_has_the_exact_gradie
 
     def solve(s):
         diagnostics: dict = {}
-        phi, _ = layer.solve(PB, {}, s, phi0=FAR, max_iter=10, atol=1e-13, rtol=0.0,
-                             diagnostics=diagnostics)
+        phi, _ = layer.solve(
+            PB, {}, s, phi0=FAR, max_iter=10, atol=1e-13, rtol=0.0, diagnostics=diagnostics
+        )
         assert diagnostics["fallback"] == "storage_ramp"
         return phi
 
@@ -245,7 +268,7 @@ def test_a_differentiable_solve_rescued_by_the_storage_ramp_has_the_exact_gradie
     grad = torch.autograd.grad(phi.sum(), params)
     plain = layer.solve(PB, {}, SOURCES, atol=1e-13, rtol=0.0, fallback=())[0]
     expected = torch.autograd.grad(plain.sum(), params)
-    assert len(params) == 2                            # the coefficients and the exponent
+    assert len(params) == 2  # the coefficients and the exponent
     for g, e in zip(grad, expected, strict=True):
         torch.testing.assert_close(g, e, rtol=1e-8, atol=1e-12)
 
@@ -262,8 +285,17 @@ def test_the_ladder_on_a_layer_with_flow_unknowns():
         layer.solve(pb, {}, sources, phi0=far, max_iter=12, atol=1e-13, rtol=0)
     for rung in ("linear_guess", "storage_ramp"):
         diagnostics: dict = {}
-        phi, q = layer.solve(pb, {}, sources, phi0=far, max_iter=12, atol=1e-13, rtol=0,
-                             diagnostics=diagnostics, fallback=(rung,))
+        phi, q = layer.solve(
+            pb,
+            {},
+            sources,
+            phi0=far,
+            max_iter=12,
+            atol=1e-13,
+            rtol=0,
+            diagnostics=diagnostics,
+            fallback=(rung,),
+        )
         assert diagnostics["fallback"] == rung
         torch.testing.assert_close(phi, reference, rtol=1e-10, atol=1e-12)
         torch.testing.assert_close(q, q_ref, rtol=1e-10, atol=1e-12)
@@ -275,11 +307,15 @@ def test_an_iterate_coupled_step_whose_first_pass_fails_reports_the_fallback(mon
     net.add_node("out")
     net.add_node("z")
     net.add_edge("out", "z", kind="c")
-    layer = KirchhoffLayer(net, "vent", [Conductance(torch.tensor([1e-3]), kind="c")],
-                           boundary=["out"], fallback=("linear_guess",))
+    layer = KirchhoffLayer(
+        net,
+        "vent",
+        [Conductance(torch.tensor([1e-3]), kind="c")],
+        boundary=["out"],
+        fallback=("linear_guess",),
+    )
     model = Model(net, {"vent": layer}, coupling="iterate", iterate_tol={"vent": 1e-12})
-    drivers = {"vent.phi_boundary": torch.tensor([0.0]),
-               "vent.sources": torch.tensor([0.0, 0.02])}
+    drivers = {"vent.phi_boundary": torch.tensor([0.0]), "vent.sources": torch.tensor([0.0, 0.02])}
     state = {"vent.phi": torch.tensor([0.0, 10.0]), "vent.q": torch.tensor([0.01])}
     reference: dict = {}
     expected = model.step(state, drivers, 300.0, diagnostics=reference)
@@ -289,7 +325,7 @@ def test_an_iterate_coupled_step_whose_first_pass_fails_reports_the_fallback(mon
 
     def newton(residual, operator, x0, **kwargs):
         calls.append(1)
-        if len(calls) == 1:                    # the first pass's warm solve
+        if len(calls) == 1:  # the first pass's warm solve
             kwargs = {**kwargs, "max_iter": 0}
         return real_newton(residual, operator, x0, **kwargs)
 
@@ -333,13 +369,22 @@ def test_a_rung_that_raises_is_a_failed_rung_and_the_first_failure_stands(monkey
         raise self._singular_error("dc")
 
     monkeypatch.setattr(KirchhoffLayer, "_linear_guess", singular_guess)
-    with pytest.raises(ConvergenceError, match=r"failed to converge after 12 iterations.*; "
-                                               r"the fallback \['linear_guess'\] did not "
-                                               r"converge either: .*singular"):
+    with pytest.raises(
+        ConvergenceError,
+        match=r"failed to converge after 12 iterations.*; "
+        r"the fallback \['linear_guess'\] did not "
+        r"converge either: .*singular",
+    ):
         layer.solve(*args, fallback=("linear_guess",), **kw)
     diagnostics: dict = {}
-    phi, _ = layer.solve(*args, fallback=("linear_guess",), differentiable=False,
-                         on_failure="return_primal", diagnostics=diagnostics, **kw)
+    phi, _ = layer.solve(
+        *args,
+        fallback=("linear_guess",),
+        differentiable=False,
+        on_failure="return_primal",
+        diagnostics=diagnostics,
+        **kw,
+    )
     assert diagnostics["fallback"] is None and not bool(diagnostics["converged"])
     assert torch.isfinite(phi).all()
 
@@ -367,9 +412,13 @@ def test_a_singular_layer_with_a_ladder_still_raises_the_singular_error():
     net.add_edge("a", "gnd", kind="source")
     net.add_edge("a", "gnd", kind="source")
     net.add_edge("a", "gnd", kind="r")
-    layer = KirchhoffLayer(net, "e", [Source(torch.tensor([1.0, 2.0])),
-                                      Conductance(torch.tensor([1.0]), kind="r")],
-                           boundary=["gnd"], fallback=("linear_guess", "storage_ramp"))
+    layer = KirchhoffLayer(
+        net,
+        "e",
+        [Source(torch.tensor([1.0, 2.0])), Conductance(torch.tensor([1.0]), kind="r")],
+        boundary=["gnd"],
+        fallback=("linear_guess", "storage_ramp"),
+    )
     for kw in ({}, {"method": "direct"}):
         with pytest.raises(SingularSystemError, match=r"singular.*'source'") as info:
             layer.solve(torch.zeros(1), differentiable=False, **kw)

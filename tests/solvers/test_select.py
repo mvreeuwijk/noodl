@@ -441,9 +441,7 @@ def test_negative_slope_refusal_message_names_the_offending_edges():
     interior_of_node = torch.tensor([0, 1, -1])
     boundary_mask = torch.tensor([False, False, True])
     slopes = torch.tensor([[1.0, 1.0, 1.0], [1.0, 1.0, -5.0]])
-    op = GraphLaplacianOperator(
-        src, tgt, slopes, 2, interior_of_node, boundary_mask=boundary_mask
-    )
+    op = GraphLaplacianOperator(src, tgt, slopes, 2, interior_of_node, boundary_mask=boundary_mask)
     b = torch.ones(2, 2)
     with pytest_raises_containing("negative slope on edges"):
         solve(op, b)
@@ -480,9 +478,7 @@ class _NoSparseFormOperator(_FakeOperator):
 def test_sparse_direct_matches_torch_linalg_solve_on_an_spd_system():
     op = _SparseFakeOperator(_A_SPD, symmetric=True, certificate=torch.tensor(True))
     result = solve(op, _B_SPD, method="sparse_direct")
-    torch.testing.assert_close(
-        result.x, torch.linalg.solve(_A_SPD, _B_SPD), rtol=1e-12, atol=1e-14
-    )
+    torch.testing.assert_close(result.x, torch.linalg.solve(_A_SPD, _B_SPD), rtol=1e-12, atol=1e-14)
     assert bool(torch.all(result.converged))
     assert int(result.iterations) == 1
     assert float(result.residual) < 1e-12
@@ -492,9 +488,7 @@ def test_sparse_direct_matches_torch_linalg_solve_on_an_spd_system():
 def test_sparse_direct_matches_torch_linalg_solve_on_a_nonsymmetric_system():
     op = _SparseFakeOperator(_A_NS, symmetric=False, certificate=None)
     result = solve(op, _B_NS, method="sparse_direct")
-    torch.testing.assert_close(
-        result.x, torch.linalg.solve(_A_NS, _B_NS), rtol=1e-12, atol=1e-14
-    )
+    torch.testing.assert_close(result.x, torch.linalg.solve(_A_NS, _B_NS), rtol=1e-12, atol=1e-14)
 
 
 def test_sparse_direct_solves_a_batch_instance_by_instance():
@@ -582,9 +576,7 @@ def test_sparse_direct_runs_happily_under_no_grad_on_grad_requiring_inputs():
     op = _SparseFakeOperator(A, symmetric=True, certificate=torch.tensor(True))
     with torch.no_grad():
         result = solve(op, _B_SPD, method="sparse_direct")
-    torch.testing.assert_close(
-        result.x, torch.linalg.solve(_A_SPD, _B_SPD), rtol=1e-12, atol=1e-14
-    )
+    torch.testing.assert_close(result.x, torch.linalg.solve(_A_SPD, _B_SPD), rtol=1e-12, atol=1e-14)
     assert not result.x.requires_grad
 
 
@@ -657,9 +649,7 @@ def test_direct_backends_accept_and_ignore_every_iterative_kwarg(method, operato
         preconditioner="jacobi",
         restart=1,
     )
-    torch.testing.assert_close(
-        result.x, torch.linalg.solve(_A_SPD, _B_SPD), atol=1e-8, rtol=1e-8
-    )
+    torch.testing.assert_close(result.x, torch.linalg.solve(_A_SPD, _B_SPD), atol=1e-8, rtol=1e-8)
 
 
 def test_sparse_direct_ignores_the_certificate_entirely(monkeypatch):
@@ -722,13 +712,14 @@ def test_auto_selects_sparse_direct_for_a_certified_spd_operator_with_a_sparse_f
     assert splu_calls["count"] == 2, "one factorisation per batch instance"
     assert pcg_calls["count"] == 0
     assert gmres_calls["count"] == 0
-    torch.testing.assert_close(
-        result.x, solve(op, b, method="direct").x, rtol=1e-9, atol=1e-12
-    )
+    torch.testing.assert_close(result.x, solve(op, b, method="direct").x, rtol=1e-9, atol=1e-12)
 
 
-@pytest.mark.parametrize("operator_class", [_FakeOperator, _NoSparseFormOperator],
-                         ids=["no_assemble_sparse", "assemble_sparse_returns_none"])
+@pytest.mark.parametrize(
+    "operator_class",
+    [_FakeOperator, _NoSparseFormOperator],
+    ids=["no_assemble_sparse", "assemble_sparse_returns_none"],
+)
 def test_auto_falls_back_to_pcg_when_the_operator_has_no_sparse_form(monkeypatch, operator_class):
     """`_FakeOperator` certifies SPD but declares no `assemble_sparse` (the optional member is
     optional) and `_NoSparseFormOperator` returns None from it: `auto` must keep selecting PCG
@@ -773,9 +764,7 @@ def test_auto_falls_back_to_pcg_when_scipy_is_not_importable(monkeypatch):
 
 
 @pytest.mark.parametrize("grad_on", ["slopes", "right_hand_side"])
-def test_auto_falls_back_to_pcg_rather_than_refusing_a_grad_requiring_solve(
-    monkeypatch, grad_on
-):
+def test_auto_falls_back_to_pcg_rather_than_refusing_a_grad_requiring_solve(monkeypatch, grad_on):
     """An EXPLICIT method='sparse_direct' raises under grad mode; `auto` must never raise for
     a reason the caller did not ask for, so it silently keeps the differentiable backend,
     whether the slopes or only the right-hand side require grad.
@@ -1132,9 +1121,7 @@ def test_gmres_default_preconditioner_stays_none_when_unspecified(monkeypatch):
 def test_gmres_ilu_preconditioner_matches_reference_on_a_sparse_operator():
     op = _SparseFakeOperator(_A_NS, symmetric=False, certificate=None)
     result = solve(op, _B_NS, method="gmres", preconditioner="ilu")
-    torch.testing.assert_close(
-        result.x, torch.linalg.solve(_A_NS, _B_NS), rtol=1e-8, atol=1e-8
-    )
+    torch.testing.assert_close(result.x, torch.linalg.solve(_A_NS, _B_NS), rtol=1e-8, atol=1e-8)
     assert bool(torch.all(result.converged))
 
 
@@ -1153,9 +1140,7 @@ def test_gmres_explicit_preconditioner_is_still_forwarded_when_requested(monkeyp
     """
     op = _FakeOperator(_A_NS, symmetric=False, certificate=None)
     result = solve(op, _B_NS, method="gmres", preconditioner="jacobi")
-    torch.testing.assert_close(
-        result.x, torch.linalg.solve(_A_NS, _B_NS), rtol=1e-6, atol=1e-6
-    )
+    torch.testing.assert_close(result.x, torch.linalg.solve(_A_NS, _B_NS), rtol=1e-6, atol=1e-6)
 
 
 def test_direct_and_sparse_direct_promote_mixed_dtypes():
@@ -1174,9 +1159,12 @@ def test_direct_and_sparse_direct_promote_mixed_dtypes():
 
     # Sparse direct with float64 GraphLaplacianOperator and float32 rhs stays float64.
     op64 = GraphLaplacianOperator(
-        torch.tensor([0, 1]), torch.tensor([1, 2]),
-        torch.tensor([2.0, 3.0], dtype=torch.float64), 2,
-        torch.tensor([0, 1, -1]), boundary_mask=torch.tensor([False, False, True]),
+        torch.tensor([0, 1]),
+        torch.tensor([1, 2]),
+        torch.tensor([2.0, 3.0], dtype=torch.float64),
+        2,
+        torch.tensor([0, 1, -1]),
+        boundary_mask=torch.tensor([False, False, True]),
     )
     res_sparse = solve(op64, b32, method="sparse_direct")
     assert res_sparse.x.dtype == torch.float64

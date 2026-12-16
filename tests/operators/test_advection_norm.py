@@ -32,8 +32,13 @@ def _random_layer(seed, *, conduction, kinetics, removal, n_species):
     if removal:
         kw["removal"] = torch.rand(4, K, generator=g, dtype=F64)
     layer = TransportLayer(
-        net, "c", capacity=torch.rand(4, generator=g, dtype=F64) + 0.5, flow_kind="flow",
-        boundary=["ambient"], n_species=K, transmission=torch.rand(6, generator=g, dtype=F64),
+        net,
+        "c",
+        capacity=torch.rand(4, generator=g, dtype=F64) + 0.5,
+        flow_kind="flow",
+        boundary=["ambient"],
+        n_species=K,
+        transmission=torch.rand(6, generator=g, dtype=F64),
         **kw,
     )
     q = torch.randn(3, 6, generator=g, dtype=F64)  # batch of 3 signed flow fields
@@ -46,9 +51,10 @@ def _random_layer(seed, *, conduction, kinetics, removal, n_species):
 @pytest.mark.parametrize("removal", [False, True])
 @pytest.mark.parametrize("n_species", [1, 2])
 def test_abs_column_sums_match_the_dense_assembly(seed, conduction, kinetics, removal, n_species):
-    op = _random_layer(seed, conduction=conduction, kinetics=kinetics, removal=removal,
-                       n_species=n_species)
-    dense = op.assemble().abs().sum(dim=-2)          # (..., m): column sums of |M|
+    op = _random_layer(
+        seed, conduction=conduction, kinetics=kinetics, removal=removal, n_species=n_species
+    )
+    dense = op.assemble().abs().sum(dim=-2)  # (..., m): column sums of |M|
     torch.testing.assert_close(op.abs_column_sums(), dense, rtol=1e-12, atol=1e-12)
     torch.testing.assert_close(op.norm1_bound(), dense.amax(-1), rtol=1e-12, atol=1e-12)
 
@@ -62,9 +68,16 @@ def test_abs_column_sums_match_the_dense_assembly_for_a_kinetics_only_batch():
     net.add_edge("ambient", "a", kind="flow")
     net.add_edge("a", "b", kind="flow")
     net.add_edge("b", "ambient", kind="flow")
-    kinetics = torch.randn(3, 2, 2, 2, generator=g, dtype=F64)        # (batch 3, n_i 2, K, K)
-    layer = TransportLayer(net, "c", capacity=torch.ones(2, dtype=F64), flow_kind="flow",
-                           boundary=["ambient"], n_species=2, kinetics=kinetics)
+    kinetics = torch.randn(3, 2, 2, 2, generator=g, dtype=F64)  # (batch 3, n_i 2, K, K)
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.ones(2, dtype=F64),
+        flow_kind="flow",
+        boundary=["ambient"],
+        n_species=2,
+        kinetics=kinetics,
+    )
     op = layer._advection_operator(torch.ones(3, dtype=F64))
     assert op.shape == (3, 4, 4)
     dense = op.assemble()

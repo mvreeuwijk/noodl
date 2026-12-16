@@ -48,7 +48,8 @@ def solve_status(model: Model, state: State, drivers: Drivers) -> Tensor:
     elif STATUS_KEY not in drivers:
         raise KeyError(
             f"water: driver {STATUS_KEY!r} is required and was not given; build the drivers "
-            f"with initial_drivers(model)")
+            f"with initial_drivers(model)"
+        )
     else:
         status = drivers[STATUS_KEY]
     layer = model.kirchhoff["water"]
@@ -87,8 +88,11 @@ def _cut_off_groups(model: Model, open_links: tuple, demand: tuple) -> _CutOff:
     ends, fixed = link_topology(model)
     group, fed = joined_groups(ends, fixed, open_links)
     junctions = model.water_network.junctions
-    fed_none = tuple(j.name for i, (j, d) in enumerate(zip(junctions, demand, strict=True))
-                     if d and group[i] not in fed)
+    fed_none = tuple(
+        j.name
+        for i, (j, d) in enumerate(zip(junctions, demand, strict=True))
+        if d and group[i] not in fed
+    )
     if fed_none or fed.issuperset(group.values()):
         return _CutOff(fed_none, ())
     neighbours: dict[int, list] = {}
@@ -144,11 +148,13 @@ def cut_off_plan(model: Model, state: State, drivers: Drivers, caller: str):
     if "pipe" in layer.kinds and not isinstance(layer.law_for("pipe")[0], FlowControlledPipe):
         cols = layer.law_for("pipe")[1]
         if bool((status[..., cols] != OPEN).any()) or (
-                one_way is not None and bool((one_way[..., cols] != 0).any())):
+            one_way is not None and bool((one_way[..., cols] != 0).any())
+        ):
             raise ValueError(
                 f"{caller}: a pipe is closed or one-way in 'water.status'/'water.one_way' (a "
                 f"CLOSED or CV pipe, or a pipe to a full or empty tank), which pipes take "
-                f"only in their resistance form; build the model with pipe_form='flow'")
+                f"only in their resistance form; build the model with pipe_form='flow'"
+            )
     n_j = len(net.junctions)
     n_l = len(model.link_names)
     closed = status == CLOSED
@@ -171,13 +177,13 @@ def cut_off_plan(model: Model, state: State, drivers: Drivers, caller: str):
         batch = open_.shape[:-2]
         pattern = torch.cat([open_[..., 0, :], wanted[..., 0]], dim=-1).reshape(-1, n_l + n_j)
         rows, inverse = torch.unique(pattern, dim=0, return_inverse=True)
-        plans = [_groups(model, tuple(row[:n_l]), tuple(row[n_l:]))
-                 for row in rows.tolist()]
+        plans = [_groups(model, tuple(row[:n_l]), tuple(row[n_l:])) for row in rows.tolist()]
         fed_none = sorted({name for p in plans for name in p.fed_none})
         if fed_none:
             raise ValueError(
                 f"{caller}: junction(s) {fed_none} are cut off from every reservoir and tank "
-                f"by closed links, yet have a demand: no head can deliver it")
+                f"by closed links, yet have a demand: no head can deliver it"
+            )
         if any(p.ties for p in plans):
             ties = torch.zeros(len(plans), n_l, dtype=F64)
             for k, plan in enumerate(plans):
@@ -194,7 +200,8 @@ def cut_off_plan(model: Model, state: State, drivers: Drivers, caller: str):
                 f"{caller}: junction(s) {unfed} have a demand that no reservoir, tank or "
                 f"inflow reaches through the open links in the direction they let water "
                 f"flow: check valves (CV pipes, or the pipes of a full or empty tank) cut "
-                f"them off, so no head can deliver it")
+                f"them off, so no head can deliver it"
+            )
 
     def limit(solution: State) -> tuple[Tensor, Tensor]:
         return _limit(model, solution, closed, demand, one_way, caller)
@@ -202,8 +209,9 @@ def cut_off_plan(model: Model, state: State, drivers: Drivers, caller: str):
     return drivers, limit
 
 
-def _one_way_cut_off(model: Model, closed: Tensor, one_way: Tensor,
-                     withdrawal: Tensor) -> list[str]:
+def _one_way_cut_off(
+    model: Model, closed: Tensor, one_way: Tensor, withdrawal: Tensor
+) -> list[str]:
     """The junctions with a demand (``withdrawal > 0``, m3/s) that no water can reach, over
     every batch instance (in node order; empty when none): those no path of links that are not
     CLOSED, each taken in a direction its ``one_way`` allows, leads to from a reservoir, a
@@ -214,17 +222,19 @@ def _one_way_cut_off(model: Model, closed: Tensor, one_way: Tensor,
     valves taken both ways (a superset of their paths), and remembered per set of closed
     links, directions and demand signs."""
     closed, one_way, withdrawal = torch.broadcast_tensors(
-        closed[..., None, :], one_way[..., None, :], withdrawal[..., :, None])
+        closed[..., None, :], one_way[..., None, :], withdrawal[..., :, None]
+    )
     closed, one_way, withdrawal = closed[..., 0, :], one_way[..., 0, :], withdrawal[..., 0]
     n_l = closed.shape[-1]
-    pattern = torch.cat([closed.to(F64), one_way.to(F64), torch.sign(withdrawal)],
-                        dim=-1).reshape(-1, 2 * n_l + withdrawal.shape[-1])
+    pattern = torch.cat([closed.to(F64), one_way.to(F64), torch.sign(withdrawal)], dim=-1).reshape(
+        -1, 2 * n_l + withdrawal.shape[-1]
+    )
     cache = model.__dict__.setdefault("_one_way_cut_off", {})
     unfed: set[str] = set()
     for row in torch.unique(pattern, dim=0).tolist():
         key = tuple(row)
         if key not in cache:
-            cache[key] = _one_way_unfed(model, row[:n_l], row[n_l:2 * n_l], row[2 * n_l:])
+            cache[key] = _one_way_unfed(model, row[:n_l], row[n_l : 2 * n_l], row[2 * n_l :])
         unfed.update(cache[key])
     return [name for name in model.node_names if name in unfed]
 
@@ -236,7 +246,7 @@ def _one_way_unfed(model: Model, closed: list, one_way: list, sign: list) -> tup
     first in `model.node_names`, in `net.junctions` order (the `"water.sources"` columns
     `[:n_j]` are theirs). Checked here, once per pattern."""
     junctions = [j.name for j in model.water_network.junctions]
-    assert list(model.node_names[:len(sign)]) == junctions, "junctions first in node_names"
+    assert list(model.node_names[: len(sign)]) == junctions, "junctions first in node_names"
     ends, fixed = link_topology(model)
     ahead: dict[int, list[tuple]] = {}
     for j, ((u, v), shut, way) in enumerate(zip(ends, closed, one_way, strict=True)):
@@ -247,8 +257,7 @@ def _one_way_unfed(model: Model, closed: list, one_way: list, sign: list) -> tup
         if way <= 0:
             ahead.setdefault(v, []).append((j, u))
     reached = breadth_first([*fixed, *(i for i, s in enumerate(sign) if s < 0)], ahead)
-    return tuple(model.node_names[i] for i, s in enumerate(sign)
-                 if s > 0 and i not in reached)
+    return tuple(model.node_names[i] for i, s in enumerate(sign) if s > 0 and i not in reached)
 
 
 def _dead_ends(model: Model, status: Tensor, demand: Tensor) -> Tensor | None:
@@ -264,13 +273,13 @@ def _dead_ends(model: Model, status: Tensor, demand: Tensor) -> Tensor | None:
     (`_PressureValve`, A DEAD END), as EPANET's answer does. Remembered per set of statuses
     and demands."""
     layer = model.kirchhoff["water"]
-    status, demand = torch.broadcast_tensors(
-        status.detach()[..., None, :], demand[..., :, None])
+    status, demand = torch.broadcast_tensors(status.detach()[..., None, :], demand[..., :, None])
     status, demand = status[..., 0, :], demand[..., 0]
     batch = status.shape[:-1]
     n_l = status.shape[-1]
-    pattern = torch.cat([status, demand.to(status.dtype)], dim=-1).reshape(-1, n_l
-                                                                          + demand.shape[-1])
+    pattern = torch.cat([status, demand.to(status.dtype)], dim=-1).reshape(
+        -1, n_l + demand.shape[-1]
+    )
     rows, inverse = torch.unique(pattern, dim=0, return_inverse=True)
     cache = model.__dict__.setdefault("_dead_ends", {})
     cols = [layer.law_for(kind)[1] for kind in ("prv", "psv") if kind in layer.kinds]
@@ -295,8 +304,9 @@ def _dead_ends_of(model: Model, status: list, demand: list, cols: list) -> list[
         for j in range(sl.start, sl.stop):
             if status[j] != ACTIVE:
                 continue
-            group, fed = joined_groups(ends, fixed, tuple(
-                k != j and status[k] != CLOSED for k in range(len(status))))
+            group, fed = joined_groups(
+                ends, fixed, tuple(k != j and status[k] != CLOSED for k in range(len(status)))
+            )
             for side, node in ((1.0, ends[j][1]), (-1.0, ends[j][0])):
                 g = group[node]
                 if g in fed:
@@ -307,7 +317,8 @@ def _dead_ends_of(model: Model, status: list, demand: list, cols: list) -> list[
                             f"water: valve {model.link_names[j]!r} joins two parts of the "
                             f"network without demand that CLOSED links cut off from every "
                             f"reservoir and tank, so its state and those heads are "
-                            f"undetermined; open one of those links, or close the valve")
+                            f"undetermined; open one of those links, or close the valve"
+                        )
                     out[j] = side
     return out
 
@@ -316,8 +327,14 @@ def _dead_ends_of(model: Model, status: list, demand: list, cols: list) -> list[
 NO_FLOW = 1e-12
 
 
-def _limit(model: Model, solution: State, closed: Tensor, demand: Tensor,
-           one_way: Tensor | None, caller: str) -> tuple[Tensor, Tensor]:
+def _limit(
+    model: Model,
+    solution: State,
+    closed: Tensor,
+    demand: Tensor,
+    one_way: Tensor | None,
+    caller: str,
+) -> tuple[Tensor, Tensor]:
     """`(heads, open)`: `solution`'s heads with every zero-demand part of the network that
     the solve leaves without a head of its own set to EPANET's limit head, and, per link,
     whether a check valve holding no flow is open there.
@@ -368,8 +385,9 @@ def _limit(model: Model, solution: State, closed: Tensor, demand: Tensor,
         one_way = torch.zeros(n_l, dtype=q.dtype)
     still = (one_way != 0) & (q.abs() <= NO_FLOW) & ~closed
     solid = ~closed & ~still
-    batch = torch.broadcast_shapes(phi.shape[:-1], solid.shape[:-1], demand.shape[:-1],
-                                   one_way.shape[:-1])
+    batch = torch.broadcast_shapes(
+        phi.shape[:-1], solid.shape[:-1], demand.shape[:-1], one_way.shape[:-1]
+    )
     flat_in = phi.expand(batch + (n,)).reshape(-1, n)
     out = flat_in.clone()
     open_ = torch.zeros(flat_in.shape[0], n_l, dtype=torch.bool)
@@ -390,18 +408,27 @@ def _limit(model: Model, solution: State, closed: Tensor, demand: Tensor,
                 raise ValueError(
                     f"{caller}: junction {net.junctions[i].name!r} has a demand but is "
                     f"joined to every reservoir and tank only through closed links and "
-                    f"check valves holding no flow")
+                    f"check valves holding no flow"
+                )
         structure = [j for j in range(n_l) if closed[b][j] or still[b][j]]
         rows, far, coefficients, opened = _limit_heads(
-            ends, free, structure, [j for j in structure if still[b][j]], direction[b],
-            solid[b], flat_in[b].detach(), tol, model, caller)
+            ends,
+            free,
+            structure,
+            [j for j in structure if still[b][j]],
+            direction[b],
+            solid[b],
+            flat_in[b].detach(),
+            tol,
+            model,
+            caller,
+        )
         out[b, rows] = coefficients.to(phi.dtype) @ flat_in[b][far]
         open_[b, opened] = True
     return out.reshape(batch + (n,)), open_.reshape(batch + (n_l,))
 
 
-def _limit_heads(ends, free, structure, valves, direction, solid, values, tol, model,
-                 caller):
+def _limit_heads(ends, free, structure, valves, direction, solid, values, tol, model, caller):
     """`(rows, far, coefficients, opened)` of `_limit` for one instance: the free nodes
     `rows`, whose limit heads are `coefficients @ values[far]` (`far` the reliable nodes
     the structure touches), and the check valves `opened` (the links among `valves` whose
@@ -460,11 +487,18 @@ def _limit_heads(ends, free, structure, valves, direction, solid, values, tol, m
         if (k_lo is None and k_hi is None) or (k_lo is not None and k_lo == k_hi):
             continue
         # H_hi - H_lo >= 0, as c x >= b with the fixed heads on the right
-        constraints.setdefault((k_hi, k_lo, far_index(lo) if k_lo is None else None,
-                                far_index(hi) if k_hi is None else None), []).append(j)
+        constraints.setdefault(
+            (
+                k_hi,
+                k_lo,
+                far_index(lo) if k_lo is None else None,
+                far_index(hi) if k_hi is None else None,
+            ),
+            [],
+        ).append(j)
     n_far = len(far)
     g = torch.zeros(n_var, n_var, dtype=F64)
-    b_far = torch.zeros(n_var, n_far, dtype=F64)   # the objective's `a` is `-b_far h_far`
+    b_far = torch.zeros(n_var, n_far, dtype=F64)  # the objective's `a` is `-b_far h_far`
     for link in links:
         if link is None:
             continue
@@ -500,9 +534,14 @@ def _limit_heads(ends, free, structure, valves, direction, solid, values, tol, m
             names = [model.link_names[j] for row in exc.rows for j in constraints[rows[row]]]
             raise ValueError(
                 f"{caller}: the check valves {names} hold no flow, yet no heads keep them "
-                f"all shut: the solve's state is not a solution") from exc
-    opened = [j for row, u in zip(active, multipliers, strict=True) if u > tol
-              for j in constraints[rows[row]]]
+                f"all shut: the solve's state is not a solution"
+            ) from exc
+    opened = [
+        j
+        for row, u in zip(active, multipliers, strict=True)
+        if u > tol
+        for j in constraints[rows[row]]
+    ]
     # The heads from the active set, as ties: exact where tied to a reliable node.
     merged: UnionFind[int] = UnionFind(range(n_var))
     anchor: dict[int, int] = {}
@@ -563,7 +602,8 @@ def refuse_wrong_way(model: Model, state: State, drivers: Drivers, caller: str) 
             names = [model.link_names[cols.start + j] for j in range(len(wrong)) if wrong[j]]
             raise ValueError(
                 f"{caller}: pump(s) {names} carry flow backwards: with them shut a junction "
-                f"is cut off from every reservoir and tank")
+                f"is cut off from every reservoir and tank"
+            )
     one_way = drivers.get(ONE_WAY_KEY)
     if one_way is None or "pipe" not in layer.kinds or not bool(one_way.any()):
         return
@@ -575,4 +615,5 @@ def refuse_wrong_way(model: Model, state: State, drivers: Drivers, caller: str) 
         raise ValueError(
             f"{caller}: check valve(s) {names} carry flow against their direction (a CV "
             f"pipe, or a pipe to a full or empty tank): with them closed a junction is cut "
-            f"off from every reservoir and tank")
+            f"off from every reservoir and tank"
+        )

@@ -72,7 +72,6 @@ tensor `Project` carries are built with an EXPLICIT float64 dtype -- never by le
 Python float fall through to the default.
 """
 
-
 from __future__ import annotations
 
 import math
@@ -415,7 +414,7 @@ def read_prj(path) -> Project:
     header = lines.raw().split()
     if not header or header[0] != "ContamW":
         raise ValueError(f"prj: not a ContamW project file (first line {header!r})")
-    lines.raw()                                   # the project's own file name line
+    lines.raw()  # the project's own file name line
     ambient_conditions, g, dens_zp, run_control = _read_run_control(lines)
 
     species: list[str] = []
@@ -495,8 +494,9 @@ def read_prj(path) -> Project:
         elif name == "duct junctions":
             read_junctions(lines, count, junctions, levels)
         elif name == "initial junction concentrations":
-            _read_initial_concentrations(lines, count, junction_x0_rows,
-                                         what="initial junction concentrations")
+            _read_initial_concentrations(
+                lines, count, junction_x0_rows, what="initial junction concentrations"
+            )
         elif name == "duct segments":
             read_duct_segments(lines, count, segments)
         elif name == "simple AHS":
@@ -511,23 +511,68 @@ def read_prj(path) -> Project:
             lines.skip_section()
 
     return _build(
-        ambient_conditions=ambient_conditions, g=g, species=species, levels=levels,
-        profiles=profiles, elements=elements, zones=zones, x0_rows=x0_rows, paths=paths,
-        sources=sources, dens_zp=dens_zp, schedules=schedules,
-        species_records=species_records, reactions=reactions, zone_reactions=zone_reactions,
-        run_control=run_control, source_path=source_path,
-        filter_elements=filter_elements, filters=filters, schedule_units=schedule_units,
-        duct_elements=duct_elements, junctions=junctions, junction_x0_rows=junction_x0_rows,
-        segments=segments, handlers=handlers, control_nodes=control_nodes,
-        occupancy=occupancy, exposures=exposures,
+        ambient_conditions=ambient_conditions,
+        g=g,
+        species=species,
+        levels=levels,
+        profiles=profiles,
+        elements=elements,
+        zones=zones,
+        x0_rows=x0_rows,
+        paths=paths,
+        sources=sources,
+        dens_zp=dens_zp,
+        schedules=schedules,
+        species_records=species_records,
+        reactions=reactions,
+        zone_reactions=zone_reactions,
+        run_control=run_control,
+        source_path=source_path,
+        filter_elements=filter_elements,
+        filters=filters,
+        schedule_units=schedule_units,
+        duct_elements=duct_elements,
+        junctions=junctions,
+        junction_x0_rows=junction_x0_rows,
+        segments=segments,
+        handlers=handlers,
+        control_nodes=control_nodes,
+        occupancy=occupancy,
+        exposures=exposures,
     )
 
 
-def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones, x0_rows,
-           paths, sources, dens_zp, schedules, species_records, reactions, zone_reactions,
-           run_control, source_path, filter_elements, filters, schedule_units, duct_elements,
-           junctions, junction_x0_rows, segments, handlers, control_nodes, occupancy=None,
-           exposures=None) -> Project:
+def _build(
+    *,
+    ambient_conditions,
+    g,
+    species,
+    levels,
+    profiles,
+    elements,
+    zones,
+    x0_rows,
+    paths,
+    sources,
+    dens_zp,
+    schedules,
+    species_records,
+    reactions,
+    zone_reactions,
+    run_control,
+    source_path,
+    filter_elements,
+    filters,
+    schedule_units,
+    duct_elements,
+    junctions,
+    junction_x0_rows,
+    segments,
+    handlers,
+    control_nodes,
+    occupancy=None,
+    exposures=None,
+) -> Project:
     """Turn the parsed records into a `Network`, elements, heads and a `Project`.
 
     Order: the zones, the path edges and their elements, the path filters, constant wind
@@ -551,9 +596,11 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
     zone_flags: dict[str, int] = {}
     plenums = {z for h in handlers for z in (h.return_zone, h.supply_zone)}
     if handlers and dens_zp:
-        raise ValueError("prj: densZP = 1 in a project with a simple air-handling system is "
-                         "unsupported (its plenums' densities at their absolute pressure are "
-                         "not modelled)")
+        raise ValueError(
+            "prj: densZP = 1 in a project with a simple air-handling system is "
+            "unsupported (its plenums' densities at their absolute pressure are "
+            "not modelled)"
+        )
     for nr, zname, rel_ht, vol, T0, pl, _ps, _pc, flags in zones:
         zone_flags[zname] = flags
         if not flags & _VARIABLE_PRESSURE and nr not in plenums:
@@ -566,11 +613,18 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
             raise ValueError(
                 f"prj: zone {nr} ({zname!r}) has flags {flags}, without the "
                 f"variable-contaminants bit (2): ContamX holds such a zone at its initial "
-                f"concentrations and ignores its sources (unsupported)")
+                f"concentrations and ignores its sources (unsupported)"
+            )
         if pl not in levels:
             raise KeyError(f"prj: zone {nr} sits on level {pl}, which the file never defines")
-        net.add_node(zname, z_ref=levels[pl] + rel_ht, volume=vol, T0=T0, heat_capacity=0.0,
-                     in_building_volume=float(not flags & _OUTSIDE_BUILDING_VOLUME))
+        net.add_node(
+            zname,
+            z_ref=levels[pl] + rel_ht,
+            volume=vol,
+            T0=T0,
+            heat_capacity=0.0,
+            in_building_volume=float(not flags & _OUTSIDE_BUILDING_VOLUME),
+        )
         zone_names.append(zname)
         zone_nr_to_name[nr] = zname
         T_list.append(T0)
@@ -581,8 +635,10 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
         try:
             reaction = reactions[k]
         except KeyError as exc:
-            raise KeyError(f"prj: zone {znr} references kinetic reaction {k}, which the "
-                           f"'kinetic reactions' section does not define") from exc
+            raise KeyError(
+                f"prj: zone {znr} references kinetic reaction {k}, which the "
+                f"'kinetic reactions' section does not define"
+            ) from exc
         try:
             reaction.matrix(species)
         except KeyError as exc:
@@ -603,44 +659,63 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
         try:
             return schedules[nr]
         except KeyError as exc:
-            raise KeyError(f"prj: {what} references schedule {nr}, which the "
-                           f"'week-schedules' section does not define") from exc
+            raise KeyError(
+                f"prj: {what} references schedule {nr}, which the "
+                f"'week-schedules' section does not define"
+            ) from exc
 
     inputs: list[Input] = []
     actuations: list[Actuation] = []
     for nr, zname, *_rest, ps, pc, _flags in zones:
         if ps:
-            inputs.append(Input(week(ps, f"zone {nr}"), "T", index=net.node_index(zname),
-                                name=f"zone {nr} temperature schedule {ps}"))
+            inputs.append(
+                Input(
+                    week(ps, f"zone {nr}"),
+                    "T",
+                    index=net.node_index(zname),
+                    name=f"zone {nr} temperature schedule {ps}",
+                )
+            )
         if pc:
             actuations.append(Actuation(pc, "T", (net.node_index(zname),), f"zone {nr}"))
 
-    ahs_roles = (assign_air_handler_roles(handlers, paths)
-                 if handlers or any(p.ahs_nr for p in paths) else {})
+    ahs_roles = (
+        assign_air_handler_roles(handlers, paths)
+        if handlers or any(p.ahs_nr for p in paths)
+        else {}
+    )
     for p in paths:
         if p.nr not in ahs_roles:
             continue
         _, role = ahs_roles[p.nr]
         if p.element_nr:
-            raise ValueError(f"prj: path {p.nr} is an AHS path but names flow element "
-                             f"{p.element_nr}; its flow is the air handler's (unsupported)")
+            raise ValueError(
+                f"prj: path {p.nr} is an AHS path but names flow element "
+                f"{p.element_nr}; its flow is the air handler's (unsupported)"
+            )
         if p.profile_nr or p.wPset:
-            raise ValueError(f"prj: path {p.nr} is an AHS path with a wind pressure "
-                             f"(profile {p.profile_nr}, wPset {p.wPset}); its flow is the air "
-                             f"handler's (unsupported)")
+            raise ValueError(
+                f"prj: path {p.nr} is an AHS path with a wind pressure "
+                f"(profile {p.profile_nr}, wPset {p.wPset}); its flow is the air "
+                f"handler's (unsupported)"
+            )
         if role in (OUTDOOR_AIR, EXHAUST) and (p.schedule_nr or p.design_flow):
             raise ValueError(
                 f"prj: path {p.nr} (an AHS outdoor-air or exhaust path) has a schedule or a "
                 f"flow; ContamX ignores both there (the outdoor-air fraction and minimum are "
-                f"the recirculation path's), so they are refused")
+                f"the recirculation path's), so they are refused"
+            )
         if role in (OUTDOOR_AIR, EXHAUST) and p.control_nr:
             raise ValueError(
                 f"prj: path {p.nr} (an AHS outdoor-air or exhaust path) references control "
                 f"node {p.control_nr}; ContamX ignores a schedule there (the outdoor-air "
-                f"fraction is the recirculation path's), so a control is refused too")
+                f"fraction is the recirculation path's), so a control is refused too"
+            )
         if role in (SUPPLY, RETURN) and p.mult != 1.0:
-            raise ValueError(f"prj: path {p.nr} (an AHS supply or return point) has mult "
-                             f"{p.mult}; ContamX ignores it, so it is refused")
+            raise ValueError(
+                f"prj: path {p.nr} (an AHS supply or return point) has mult "
+                f"{p.mult}; ContamX ignores it, so it is refused"
+            )
 
     kind_of: dict[int, str] = {}
     for nr in sorted({p.element_nr for p in paths if p.nr not in ahs_roles}):
@@ -655,12 +730,18 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
 
     for j, src in enumerate(sources):
         if src.schedule_nr:
-            inputs.append(Input(week(src.schedule_nr, f"source {src.nr}"),
-                                "species.source_multiplier", index=j,
-                                name=f"source {src.nr} schedule {src.schedule_nr}"))
+            inputs.append(
+                Input(
+                    week(src.schedule_nr, f"source {src.nr}"),
+                    "species.source_multiplier",
+                    index=j,
+                    name=f"source {src.nr} schedule {src.schedule_nr}",
+                )
+            )
         if src.control_nr:
-            actuations.append(Actuation(src.control_nr, "species.source_multiplier", (j,),
-                                        f"source {src.nr}"))
+            actuations.append(
+                Actuation(src.control_nr, "species.source_multiplier", (j,), f"source {src.nr}")
+            )
 
     built: list = []
     per_kind_C: dict[str, list[float]] = {}
@@ -687,17 +768,20 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
             built.append(None)
         per_kind_slot[kind][1].append(row)
         per_kind_cols.setdefault(kind, []).append(column - 1)
-    path_edges: list[list[int]] = []          # per path, its NETWORK edge columns
+
+    path_edges: list[list[int]] = []  # per path, its NETWORK edge columns
     column = 0
     for p in paths:
         if p.nr in ahs_roles:
             ahs, role = ahs_roles[p.nr]
-            attrs = dict(role=float(role),
-                         design_flow=p.design_flow if role in (SUPPLY, RETURN) else 0.0)
+            attrs = dict(
+                role=float(role), design_flow=p.design_flow if role in (SUPPLY, RETURN) else 0.0
+            )
             if role == RECIRCULATION:
                 attrs.update(min_outdoor_air=p.design_flow, outdoor_air_fraction=1.0)
-            net.add_edge(node_of(p.from_zone), node_of(p.to_zone), kind=f"ahs_{ahs}",
-                         z_path=p.z, **attrs)
+            net.add_edge(
+                node_of(p.from_zone), node_of(p.to_zone), kind=f"ahs_{ahs}", z_path=p.z, **attrs
+            )
             path_edges.append([column])
             column += 1
             continue
@@ -719,11 +803,8 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
             dh = (2.0 * ht / 9.0) if d == "dor_door" else first[3]
             area = wd * ht / 2.0
             for off in (-dh, dh):
-                net.add_edge(src, tgt, kind=kind, z_path=p.z + off, area=area, Cd=cd,
-                             **wind_attrs)
-                per_kind_C.setdefault(kind, []).append(
-                    p.mult * cd * area * math.sqrt(2.0 * RHO_0)
-                )
+                net.add_edge(src, tgt, kind=kind, z_path=p.z + off, area=area, Cd=cd, **wind_attrs)
+                per_kind_C.setdefault(kind, []).append(p.mult * cd * area * math.sqrt(2.0 * RHO_0))
                 per_kind_n.setdefault(kind, []).append(0.5)
                 per_kind_m.setdefault(kind, []).append(0.5)
                 per_kind_cols.setdefault(kind, []).append(column)
@@ -771,8 +852,9 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
     for kind, (at, rows) in per_kind_slot.items():
         _check_edge_order(net, kind, per_kind_cols[kind])
         columns = torch.tensor(rows, dtype=F64).T
-        built[at] = (FixedFlow(columns[0], kind=kind) if len(rows[0]) == 1
-                     else Damper(*columns, kind=kind))
+        built[at] = (
+            FixedFlow(columns[0], kind=kind) if len(rows[0]) == 1 else Damper(*columns, kind=kind)
+        )
     # Power-law kinds: one `UpstreamDensityPowerLaw` per kind with per-edge C, n, m and the
     # kind's (shared) transition. The transition is the element's own, so it is the same for
     # every edge of the kind; edges only differ by `mult`.
@@ -797,30 +879,53 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
         src, tgt = net.endpoints(kind)
         built.append(
             UpstreamDensityPowerLaw(
-                torch.tensor(Cs, dtype=F64), torch.tensor(ns, dtype=F64),
-                src=src, tgt=tgt, m=torch.tensor(ms, dtype=F64), rho_ref=RHO_0,
-                dp_transition=dpt, kind=kind,
+                torch.tensor(Cs, dtype=F64),
+                torch.tensor(ns, dtype=F64),
+                src=src,
+                tgt=tgt,
+                m=torch.tensor(ms, dtype=F64),
+                rho_ref=RHO_0,
+                dp_transition=dpt,
+                kind=kind,
             )
         )
     # A fan curve's path schedule is its speed ratio, read from "fan_speed.<kind>".
-    speed_kinds = {kind_of[p.element_nr] for p in paths
-                   if (p.schedule_nr or p.control_nr) and p.nr not in ahs_roles
-                   and elements[p.element_nr].dtype == "fan_fan"}
+    speed_kinds = {
+        kind_of[p.element_nr]
+        for p in paths
+        if (p.schedule_nr or p.control_nr)
+        and p.nr not in ahs_roles
+        and elements[p.element_nr].dtype == "fan_fan"
+    }
     for kind, members in per_kind_fan.items():
         # Per-edge mult in path order against the network's edge order, as for power laws.
         _check_edge_order(net, kind, per_kind_cols[kind])
         src, tgt = net.endpoints(kind)
-        built.append(fan_curve_element(
-            elements[members[0].element_nr].data, kind=kind, src=src, tgt=tgt,
-            multiplier=[p.mult for p in members],
-            speed_key=f"fan_speed.{kind}" if kind in speed_kinds else None))
+        built.append(
+            fan_curve_element(
+                elements[members[0].element_nr].data,
+                kind=kind,
+                src=src,
+                tgt=tgt,
+                multiplier=[p.mult for p in members],
+                speed_key=f"fan_speed.{kind}" if kind in speed_kinds else None,
+            )
+        )
     for kind, members in per_kind_spline.items():
         _check_edge_order(net, kind, per_kind_cols[kind])
         el = elements[members[0].element_nr]
         src, tgt = net.endpoints(kind)
         try:
-            built.append(spline_element(el.dtype, el.data[1:], kind=kind, src=src, tgt=tgt,
-                                        multiplier=[p.mult for p in members]))
+            built.append(
+                spline_element(
+                    el.dtype,
+                    el.data[1:],
+                    kind=kind,
+                    src=src,
+                    tgt=tgt,
+                    multiplier=[p.mult for p in members],
+                )
+            )
         except ValueError as exc:
             raise ValueError(f"prj: flow element {el.nr}: {exc}") from exc
     for kind, ab in per_kind_quad.items():
@@ -831,12 +936,14 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
                 kind=kind,
             )
         )
+
     def filter_of(nr: int, what: str):
         try:
             element = filters[nr]
         except KeyError as exc:
-            raise KeyError(f"prj: {what} references filter {nr}, which the "
-                           f"'filters' section does not define") from exc
+            raise KeyError(
+                f"prj: {what} references filter {nr}, which the 'filters' section does not define"
+            ) from exc
         return _filter_object(element, filter_elements, species)
 
     edge_filters: dict = {}
@@ -845,9 +952,11 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
             continue
         flt = filter_of(p.filter_nr, f"path {p.nr}")
         if flt.depends_on_flow and len(cols) != 1:
-            raise ValueError(f"prj: path {p.nr} carries the UVGI filter {flt.name!r} but is "
-                             f"modelled as {len(cols)} openings; a UVGI filter's dose depends "
-                             f"on the path's one flow (unsupported)")
+            raise ValueError(
+                f"prj: path {p.nr} carries the UVGI filter {flt.name!r} but is "
+                f"modelled as {len(cols)} openings; a UVGI filter's dose depends "
+                f"on the path's one flow (unsupported)"
+            )
         for c in cols:
             edge_filters[net.edges[c]] = flt
 
@@ -858,8 +967,10 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
     for p, cols in zip(paths, path_edges, strict=True):
         if p.profile_nr == 0 and p.wPset != 0.0:
             if -1 not in (p.from_zone, p.to_zone):
-                raise ValueError(f"prj: path {p.nr} has a constant wind pressure {p.wPset} Pa "
-                                 f"but is not an envelope path (unsupported)")
+                raise ValueError(
+                    f"prj: path {p.nr} has a constant wind pressure {p.wPset} Pa "
+                    f"but is not an envelope path (unsupported)"
+                )
             kind = kind_of[p.element_nr]
             kind_cols = net.edge_index(kind).tolist()
             values = wind_pressure.setdefault(kind, [0.0] * len(kind_cols))
@@ -869,7 +980,7 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
     heads: list = []
     for el in built:
         if el.dp_independent:
-            continue                              # a fixed flow ignores dp; a head is moot
+            continue  # a fixed flow ignores dp; a head is moot
         heads.append(Stack.from_network(net, el.kind, g=g))
         # Profiles are keyed by CONTAM's own profile NUMBER, and the lookup is
         # deliberately strict -- an edge naming a number no profile carries raises inside
@@ -892,7 +1003,7 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
     speed_edges: dict[str, int] = {}
     for p, cols in zip(paths, path_edges, strict=True):
         if not (p.schedule_nr or p.control_nr) or p.nr in ahs_roles:
-            continue                  # an air handler's schedules are its closure's inputs
+            continue  # an air handler's schedules are its closure's inputs
         kind = kind_of[p.element_nr]
         kind_cols = net.edge_index(kind).tolist()
         index = [kind_cols.index(c) for c in cols]
@@ -903,12 +1014,20 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
             multiplier_edges[kind] = len(kind_cols)
             key, what = f"flow_multiplier.{kind}", "schedule"
         if p.schedule_nr:
-            inputs.append(Input(week(p.schedule_nr, f"path {p.nr}"), key, index=index,
-                                name=f"path {p.nr} {what} {p.schedule_nr}"))
+            inputs.append(
+                Input(
+                    week(p.schedule_nr, f"path {p.nr}"),
+                    key,
+                    index=index,
+                    name=f"path {p.nr} {what} {p.schedule_nr}",
+                )
+            )
         if p.control_nr:
             actuations.append(Actuation(p.control_nr, key, tuple(index), f"path {p.nr}"))
-    built = [Scaled(el, f"flow_multiplier.{el.kind}") if el.kind in multiplier_edges else el
-             for el in built]
+    built = [
+        Scaled(el, f"flow_multiplier.{el.kind}") if el.kind in multiplier_edges else el
+        for el in built
+    ]
     wind_pressure_tensors = {k: torch.tensor(v, dtype=F64) for k, v in wind_pressure.items()}
 
     # Each air handler is one `PrescribedFlow` kind whose `AirHandlerFlows` closure applies
@@ -931,9 +1050,11 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
             flow_balanced.append(node_of(z))
             if zone_volume[z] == 0.0:
                 if node_of(z) in by_zone:
-                    raise ValueError(f"prj: zone {z} ({node_of(z)!r}) is a zero-volume AHS "
-                                     f"plenum with a kinetic reaction; it holds no air to "
-                                     f"react (unsupported)")
+                    raise ValueError(
+                        f"prj: zone {z} ({node_of(z)!r}) is a zero-volume AHS "
+                        f"plenum with a kinetic reaction; it holds no air to "
+                        f"react (unsupported)"
+                    )
                 storage_free.append(node_of(z))
         for p, cols in zip(paths, path_edges, strict=True):
             if ahs_roles.get(p.nr, (None,))[0] != h.nr or not (p.schedule_nr or p.control_nr):
@@ -945,30 +1066,47 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
                 key, index = f"flow_multiplier.{kind}", [kind_cols.index(c) for c in cols]
                 name = f"path {p.nr} schedule {p.schedule_nr}"
             if p.schedule_nr:
-                inputs.append(Input(week(p.schedule_nr, f"path {p.nr}"), key, index=index,
-                                    name=name))
+                inputs.append(
+                    Input(week(p.schedule_nr, f"path {p.nr}"), key, index=index, name=name)
+                )
             if p.control_nr:
-                actuations.append(Actuation(p.control_nr, key,
-                                            None if index is None else tuple(index),
-                                            f"path {p.nr}"))
+                actuations.append(
+                    Actuation(
+                        p.control_nr, key, None if index is None else tuple(index), f"path {p.nr}"
+                    )
+                )
 
     # The duct network adds its own kinds (already wrapped where scheduled), heads, filters
     # and inputs; the kinds and the layout below are read after it, so they cover the ducts.
     duct = None
     if junctions or segments:
         if dens_zp:
-            raise ValueError("prj: densZP = 1 in a project with a duct network is "
-                             "unsupported (junction densities at their absolute pressure "
-                             "are not modelled)")
+            raise ValueError(
+                "prj: densZP = 1 in a project with a duct network is "
+                "unsupported (junction densities at their absolute pressure "
+                "are not modelled)"
+            )
         if run_control.zone_mass_change:
-            raise ValueError("prj: dodMdt = 1 in a project with a duct network is "
-                             "unsupported (the junctions' air mass under it is not modelled)")
-        ctx = BuildContext(net=net, ambient=ambient, zone_name=node_of, week=week,
-                           schedule_units=schedule_units, filter_of=filter_of, g=g,
-                           profiles=profiles, inputs=inputs, edge_filters=edge_filters,
-                           built=built, heads=heads,
-                           constant_wind_pressure=wind_pressure_tensors,
-                           actuations=actuations)
+            raise ValueError(
+                "prj: dodMdt = 1 in a project with a duct network is "
+                "unsupported (the junctions' air mass under it is not modelled)"
+            )
+        ctx = BuildContext(
+            net=net,
+            ambient=ambient,
+            zone_name=node_of,
+            week=week,
+            schedule_units=schedule_units,
+            filter_of=filter_of,
+            g=g,
+            profiles=profiles,
+            inputs=inputs,
+            edge_filters=edge_filters,
+            built=built,
+            heads=heads,
+            constant_wind_pressure=wind_pressure_tensors,
+            actuations=actuations,
+        )
         duct = build_ducts(ctx, duct_elements, junctions, segments)
         multiplier_edges.update(duct.multiplier_edges)
         speed_edges.update(duct.speed_edges)
@@ -980,8 +1118,11 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
         for nr, slot in plan.schedule_slots.items():
             node = control_nodes[nr]
             ps = int(node.data[0])
-            inputs.append(Input(week(ps, node.label), INPUT_KEY, index=slot,
-                                name=f"{node.label} schedule {ps}"))
+            inputs.append(
+                Input(
+                    week(ps, node.label), INPUT_KEY, index=slot, name=f"{node.label} schedule {ps}"
+                )
+            )
 
     occupants = _occupants(exposures or [], occupancy or {}, zone_nr_to_name, species, week)
     inputs.extend(occupant_inputs(occupants, net))
@@ -999,19 +1140,25 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
         offset += net.edge_index(el.kind).shape[0]
     for p, cols in zip(paths, path_edges, strict=True):
         p.edge_columns = [layout[c] for c in cols]
-    terminals = [PrjTerminal(j_nr, z_nr, [layout[col]])
-                 for j_nr, z_nr, col in (duct.terminal_columns if duct else [])]
-    duct_segments = [PrjSegment(nr, [layout[col]])
-                     for nr, col in (duct.segment_columns if duct else [])]
+    terminals = [
+        PrjTerminal(j_nr, z_nr, [layout[col]])
+        for j_nr, z_nr, col in (duct.terminal_columns if duct else [])
+    ]
+    duct_segments = [
+        PrjSegment(nr, [layout[col]]) for nr, col in (duct.segment_columns if duct else [])
+    ]
 
     for section, rows, known in (
-            ("initial zone concentrations", x0_rows, {z[0] for z in zones}),
-            ("initial junction concentrations", junction_x0_rows, {j.nr for j in junctions})):
+        ("initial zone concentrations", x0_rows, {z[0] for z in zones}),
+        ("initial junction concentrations", junction_x0_rows, {j.nr for j in junctions}),
+    ):
         unknown = sorted(set(rows) - known)
         if unknown:
             what = "zone" if section.endswith("zone concentrations") else "junction"
-            raise KeyError(f"prj: the {section!r} section has rows for {what}(s) {unknown}, "
-                           f"which the file never defines")
+            raise KeyError(
+                f"prj: the {section!r} section has rows for {what}(s) {unknown}, "
+                f"which the file never defines"
+            )
     K = max(1, len(species))
     x0 = torch.zeros(len(zone_names), K, dtype=F64)
     for i, (nr, *_rest) in enumerate(zones):
@@ -1025,30 +1172,61 @@ def _build(*, ambient_conditions, g, species, levels, profiles, elements, zones,
             junction_x0[i, : len(row)] = torch.tensor(row, dtype=F64)
 
     return Project(
-        net=net, laws=built, heads=heads, zones=zone_names, ambient=ambient, paths=paths,
-        species=species, T_zone=torch.tensor(T_list, dtype=F64),
-        zone_volumes=torch.tensor(V_list, dtype=F64), g=g,
-        ambient_conditions=ambient_conditions, profiles=profiles, x0=x0, sources=sources,
-        kinds=kinds, zone_nr_to_name=zone_nr_to_name, density_uses_zone_pressure=dens_zp,
-        run_control=run_control, schedules=schedules, inputs=inputs,
+        net=net,
+        laws=built,
+        heads=heads,
+        zones=zone_names,
+        ambient=ambient,
+        paths=paths,
+        species=species,
+        T_zone=torch.tensor(T_list, dtype=F64),
+        zone_volumes=torch.tensor(V_list, dtype=F64),
+        g=g,
+        ambient_conditions=ambient_conditions,
+        profiles=profiles,
+        x0=x0,
+        sources=sources,
+        kinds=kinds,
+        zone_nr_to_name=zone_nr_to_name,
+        density_uses_zone_pressure=dens_zp,
+        run_control=run_control,
+        schedules=schedules,
+        inputs=inputs,
         ambient_mass_fractions=torch.tensor(
-            [s.default_mass_fraction for s in species_records], dtype=F64),
-        multiplier_edges=multiplier_edges, speed_edges=speed_edges,
+            [s.default_mass_fraction for s in species_records], dtype=F64
+        ),
+        multiplier_edges=multiplier_edges,
+        speed_edges=speed_edges,
         constant_wind_pressure=wind_pressure_tensors,
-        zone_flags=zone_flags, source_path=source_path, species_records=species_records,
-        zone_reactions=by_zone, edge_filters=edge_filters,
-        junctions=duct.junction_names if duct else [], junction_x0=junction_x0,
-        terminals=terminals, segments=duct_segments, schedule_units=schedule_units,
+        zone_flags=zone_flags,
+        source_path=source_path,
+        species_records=species_records,
+        zone_reactions=by_zone,
+        edge_filters=edge_filters,
+        junctions=duct.junction_names if duct else [],
+        junction_x0=junction_x0,
+        terminals=terminals,
+        segments=duct_segments,
+        schedule_units=schedule_units,
         terminal_openings=duct.terminal_openings if duct else 0,
-        flow_balanced=flow_balanced, storage_free=storage_free, closures=ahs_closures,
+        flow_balanced=flow_balanced,
+        storage_free=storage_free,
+        closures=ahs_closures,
         air_handler_edges=air_handler_edges,
         junction_nr_to_name=duct.junction_nr_to_name if duct else {},
-        control_nodes=control_nodes, control_plan=plan, occupants=occupants,
+        control_nodes=control_nodes,
+        control_plan=plan,
+        occupants=occupants,
     )
 
 
-def _occupants(exposures: list[PrjExposure], occupancy: dict[int, list[tuple[float, int]]],
-               zone_nr_to_name: dict[int, str], species: list[str], week) -> list[Occupant]:
+def _occupants(
+    exposures: list[PrjExposure],
+    occupancy: dict[int, list[tuple[float, int]]],
+    zone_nr_to_name: dict[int, str],
+    species: list[str],
+    week,
+) -> list[Occupant]:
     """Each exposure record as an `Occupant` named "occupant <nr>": its occupancy schedules
     (one per day type, zone numbers resolved to zone names, 0 out of the building) and,
     when it generates, its rates (kg/s per person) and week schedules. Refused by name: an
@@ -1059,8 +1237,10 @@ def _occupants(exposures: list[PrjExposure], occupancy: dict[int, list[tuple[flo
     for e in exposures:
         missing = sorted({j for j in e.day_schedules if j not in occupancy})
         if missing:
-            raise KeyError(f"prj: exposure {e.nr} names occupancy schedule(s) {missing}, "
-                           f"which the 'occupancy schedules' section does not define")
+            raise KeyError(
+                f"prj: exposure {e.nr} names occupancy schedule(s) {missing}, "
+                f"which the 'occupancy schedules' section does not define"
+            )
         order = sorted(set(e.day_schedules))
         days = []
         for j in order:
@@ -1071,29 +1251,41 @@ def _occupants(exposures: list[PrjExposure], occupancy: dict[int, list[tuple[flo
                 elif z in zone_nr_to_name:
                     zones.append(zone_nr_to_name[z])
                 else:
-                    raise KeyError(f"prj: occupancy schedule {j} places an occupant in zone "
-                                   f"{z}, which the file never defines")
+                    raise KeyError(
+                        f"prj: occupancy schedule {j} places an occupant in zone "
+                        f"{z}, which the file never defines"
+                    )
             try:
-                days.append(OccupancyDay([t for t, _z in occupancy[j]], zones,
-                                         name=f"occupancy schedule {j}"))
+                days.append(
+                    OccupancyDay(
+                        [t for t, _z in occupancy[j]], zones, name=f"occupancy schedule {j}"
+                    )
+                )
             except ValueError as exc:
                 raise ValueError(f"prj: occupancy schedule {j}: {exc}") from exc
         generation, schedules = {}, {}
         if e.generates:
             for sname, ps, rate in e.generation:
                 if sname not in species:
-                    raise KeyError(f"prj: exposure {e.nr} generates species {sname!r}, which "
-                                   f"the project does not simulate")
+                    raise KeyError(
+                        f"prj: exposure {e.nr} generates species {sname!r}, which "
+                        f"the project does not simulate"
+                    )
                 generation[sname] = rate
                 if ps:
                     schedules[sname] = week(ps, f"exposure {e.nr}")
         name = f"occupant {e.nr}"
-        occupants.append(Occupant(
-            Occupancy(days, [order.index(j) + 1 for j in e.day_schedules], name=name),
-            generation=generation, multiplier=e.multiplier, schedules=schedules or None,
-            name=name, description=e.description))
+        occupants.append(
+            Occupant(
+                Occupancy(days, [order.index(j) + 1 for j in e.day_schedules], name=name),
+                generation=generation,
+                multiplier=e.multiplier,
+                schedules=schedules or None,
+                name=name,
+                description=e.description,
+            )
+        )
     return occupants
-
 
 
 def _initial_mass_fractions(project: Project) -> Tensor:
@@ -1108,13 +1300,20 @@ def _initial_mass_fractions(project: Project) -> Tensor:
     active = set(interior.tolist())
     inactive = [net.nodes[n] for n in sorted(rows) if n not in active]
     if inactive:
-        raise ValueError(f"prj: {inactive} carry no airflow path, duct segment or terminal, "
-                         f"so they have no species state (unsupported)")
+        raise ValueError(
+            f"prj: {inactive} carry no airflow path, duct segment or terminal, "
+            f"so they have no species state (unsupported)"
+        )
     return torch.stack([rows[n] for n in interior.tolist()])
 
 
-def project_to_model(project: Project, *, ambient: dict | None = None, species: bool = True,
-                     scheme: str = "backward_euler"):
+def project_to_model(
+    project: Project,
+    *,
+    ambient: dict | None = None,
+    species: bool = True,
+    scheme: str = "backward_euler",
+):
     """Air layer + species layer (no thermal layer: a .prj carries no thermal data), the
     initial state and the drivers for the project's ambient conditions (or `ambient`).
 
@@ -1162,20 +1361,29 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
     # The zones only: a duct junction's air-mass change is not part of the option, and an
     # air handler's plenum is not a node of the airflow solve.
     zones = set(project.zones) - set(project.flow_balanced)
-    zone_nodes = [i for i, name in enumerate(net.nodes)
-                  if name in zones and volumes[i].item() > 0.0]
+    zone_nodes = [
+        i for i, name in enumerate(net.nodes) if name in zones and volumes[i].item() > 0.0
+    ]
     zone_mass_change = project.run_control is not None and project.run_control.zone_mass_change
     # The zone air-mass change source exists only when the project asks for it and there is a
     # zone to carry it (an empty node set has no air mass to change).
     storage = (
         [ZoneAirMassChange(zone_nodes, volumes[zone_nodes])]
-        if zone_mass_change and zone_nodes else []
+        if zone_mass_change and zone_nodes
+        else []
     )
-    air = KirchhoffLayer(net, "air", project.laws,
-                         boundary=[project.ambient, *project.flow_balanced],
-                         quantity="pressure", unit="Pa", flow_unit="kg/s",
-                         storage=storage, scheme="backward_euler",
-                         fallback=("linear_guess",))
+    air = KirchhoffLayer(
+        net,
+        "air",
+        project.laws,
+        boundary=[project.ambient, *project.flow_balanced],
+        quantity="pressure",
+        unit="Pa",
+        flow_unit="kg/s",
+        storage=storage,
+        scheme="backward_euler",
+        fallback=("linear_guess",),
+    )
     layers: dict = {"air": air}
     # UVGI filters: their transmission follows every airflow solve (`FilterTransmission`).
     flow_filters = [f for f in project.edge_filters.values() if f.depends_on_flow]
@@ -1183,43 +1391,67 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
     if species and project.species and not no_contaminants:
         kinetics = None
         if project.zone_reactions:
-            kinetics = reaction_kinetics(net, species=project.species,
-                                         reactions=project.zone_reactions,
-                                         ambient=project.ambient, flow_kinds=project.kinds)
+            kinetics = reaction_kinetics(
+                net,
+                species=project.species,
+                reactions=project.zone_reactions,
+                ambient=project.ambient,
+                flow_kinds=project.kinds,
+            )
         transmission = None
         if project.edge_filters and not flow_filters:
-            transmission = filter_transmission(net, project.kinds, project.species_records,
-                                               project.edge_filters)
+            transmission = filter_transmission(
+                net, project.kinds, project.species_records, project.edge_filters
+            )
         x_initial = _initial_mass_fractions(project)
         # A duct junction without volume (its segments all of zero length, a fan's say) and a
         # zero-volume air-handler plenum hold no air: storage-free nodes, whose mass fraction
         # is the mix of what flows in.
-        storage_free = [j for j in project.junctions
-                        if volumes[net.node_index(j)].item() == 0.0] + project.storage_free
+        storage_free = [
+            j for j in project.junctions if volumes[net.node_index(j)].item() == 0.0
+        ] + project.storage_free
         layers["species"] = species_layer(
-            net, ambient=project.ambient, flow_kinds=tuple(project.kinds),
-            n_species=len(project.species), scheme=scheme, rho=rho,
-            species_names=project.species, kinetics=kinetics, transmission=transmission,
+            net,
+            ambient=project.ambient,
+            flow_kinds=tuple(project.kinds),
+            n_species=len(project.species),
+            scheme=scheme,
+            rho=rho,
+            species_names=project.species,
+            kinetics=kinetics,
+            transmission=transmission,
             storage_free=storage_free,
         )
     cap_nodes = layers["species"].interior_idx if "species" in layers else None
     density = PrescribedTemperatureDensity(
-        ambient_index=net.node_index(project.ambient), volumes=volumes,
-        capacity_nodes=cap_nodes)
+        ambient_index=net.node_index(project.ambient), volumes=volumes, capacity_nodes=cap_nodes
+    )
     closures: list = [density]
     if project.density_uses_zone_pressure or (zone_mass_change and cap_nodes is not None):
         # With `dodMdt` alone ContamX holds the contaminants' zone air MASS at the zone's
         # absolute pressure but the densities the flows see at Pb.
-        closures.append(ZonePressureDensity(
-            amb["Pb"], capacity_key="species.capacity" if cap_nodes is not None else None,
-            capacity_nodes=cap_nodes, densities=project.density_uses_zone_pressure))
+        closures.append(
+            ZonePressureDensity(
+                amb["Pb"],
+                capacity_key="species.capacity" if cap_nodes is not None else None,
+                capacity_nodes=cap_nodes,
+                densities=project.density_uses_zone_pressure,
+            )
+        )
     if "species" in layers and project.sources:
         from noodl.apps.building_physics.sources import SpeciesSources, sources_from_project
+
         dt = project.run_control.time_step if project.run_control else 60.0
-        closures.append(SpeciesSources(
-            sources_from_project(project, dt=dt), species=[s.species for s in project.sources],
-            layer=layers["species"], names=[f"source {s.nr}" for s in project.sources],
-            heights=net.node_attr("z_ref"), g=project.g))
+        closures.append(
+            SpeciesSources(
+                sources_from_project(project, dt=dt),
+                species=[s.species for s in project.sources],
+                layer=layers["species"],
+                names=[f"source {s.nr}" for s in project.sources],
+                heights=net.node_attr("z_ref"),
+                g=project.g,
+            )
+        )
     if "species" in layers and any(o.generation for o in project.occupants):
         # Added to the species sources like `SpeciesSources`; the presence and schedule
         # multipliers it reads are among the project's inputs.
@@ -1239,11 +1471,21 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
         # Last among the closures: it reads the densities and temperatures the others write.
         # Each pass of the iterated coupling is fed the previous pass's flows, so the step
         # converges on the transmission at its own flows.
-        closures.append(FilterTransmission(
-            net, project.kinds, project.species_records, project.edge_filters, airflow=air,
-            on_reverse=_warn_reverse_uvgi))
-        coupling = dict(coupling="iterate", iterate_tol={"air": UVGI_PRESSURE_TOL},
-                        iterate_flow_tol={"air": UVGI_FLOW_TOL})
+        closures.append(
+            FilterTransmission(
+                net,
+                project.kinds,
+                project.species_records,
+                project.edge_filters,
+                airflow=air,
+                on_reverse=_warn_reverse_uvgi,
+            )
+        )
+        coupling = dict(
+            coupling="iterate",
+            iterate_tol={"air": UVGI_PRESSURE_TOL},
+            iterate_flow_tol={"air": UVGI_FLOW_TOL},
+        )
     drivers = {
         "air.phi_boundary": torch.zeros(1 + len(project.flow_balanced), dtype=F64),
         "T": T.clone(),
@@ -1263,12 +1505,19 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
         # closures: what it writes ("T", multipliers) is what the others read. A model without
         # a species layer has no source multipliers to write, as for the source schedules.
         plan = project.control_plan
-        actuations = [a for a in plan.actuations
-                      if "species" in layers or not a.key.startswith("species.")]
+        actuations = [
+            a for a in plan.actuations if "species" in layers or not a.key.startswith("species.")
+        ]
         names = tuple(drivers)
-        closures.insert(0, control_network(
-            plan, project.control_nodes, actuations=actuations,
-            reading=lambda node: _sensor_reading(project, layers, names, node)))
+        closures.insert(
+            0,
+            control_network(
+                plan,
+                project.control_nodes,
+                actuations=actuations,
+                reading=lambda node: _sensor_reading(project, layers, names, node),
+            ),
+        )
     for closure in closures:
         if isinstance(closure, ControlNetwork):
             closure.resolve(net, layers, tuple(drivers))
@@ -1278,8 +1527,7 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
     if "species" in layers:
         K = len(project.species)
         if project.ambient_mass_fractions is not None:
-            drivers["species.x_boundary"] = (
-                project.ambient_mass_fractions.reshape(1, -1).clone())
+            drivers["species.x_boundary"] = project.ambient_mass_fractions.reshape(1, -1).clone()
         else:
             drivers["species.x_boundary"] = torch.zeros(1, K, dtype=F64)
         state["species.x"] = x_initial
@@ -1292,16 +1540,18 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
     # The inputs the airflow elements and head terms read themselves, declared for
     # `model.refs.inputs` and `Model.check`.
     model.input_specs = {
-        "V_met": dict(description="wind speed at the meteorological station",
-                      unit="m/s"),
-        "theta_w": dict(description="wind direction, as CONTAM's weather file gives it",
-                        unit="deg"),
+        "V_met": dict(description="wind speed at the meteorological station", unit="m/s"),
+        "theta_w": dict(
+            description="wind direction, as CONTAM's weather file gives it", unit="deg"
+        ),
     }
     for kind, n_e in project.multiplier_edges.items():
         drivers[f"flow_multiplier.{kind}"] = torch.ones(n_e, dtype=F64)
         model.input_specs[f"flow_multiplier.{kind}"] = dict(
-            description="flow multiplier of each edge (a schedule or control)", unit="-",
-            over=("edges", kind))
+            description="flow multiplier of each edge (a schedule or control)",
+            unit="-",
+            over=("edges", kind),
+        )
     for kind, n_e in project.air_handler_edges.items():
         # Declared by the air handler's closure.
         drivers[f"flow_multiplier.{kind}"] = torch.ones(n_e, dtype=F64)
@@ -1310,23 +1560,33 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
         drivers[f"fan_speed.{kind}"] = torch.ones(n_e, dtype=F64)
         model.input_specs[f"fan_speed.{kind}"] = dict(
             description="speed of each fan relative to its rated speed (a schedule or "
-                        "control); below the fan's off ratio it is stopped",
-            unit="-", over=("edges", kind))
+            "control); below the fan's off ratio it is stopped",
+            unit="-",
+            over=("edges", kind),
+        )
     if project.terminal_openings:
         key = "terminal_opening.duct_terminal"
         drivers[key] = torch.ones(project.terminal_openings, dtype=F64)
         model.input_specs[key] = dict(
             description="opening of each duct terminal (1 open, 0 closed: its loss "
-                        "coefficient rises by (1 - S) / S)", unit="-",
-            over=("edges", "duct_terminal"))
+            "coefficient rises by (1 - S) / S)",
+            unit="-",
+            over=("edges", "duct_terminal"),
+        )
     for kind, value in project.constant_wind_pressure.items():
         drivers[f"wind_pressure.{kind}"] = value.clone()
         model.input_specs[f"wind_pressure.{kind}"] = dict(
-            description="constant wind pressure on each edge, on its ambient side", unit="Pa",
-            over=("edges", kind))
+            description="constant wind pressure on each edge, on its ambient side",
+            unit="Pa",
+            over=("edges", kind),
+        )
     if project.inputs and project.run_control is not None:
-        drivers = apply_inputs(drivers, bind_inputs(model, project.inputs_for(model)), 0.0,
-                               project.run_control.steady_calendar())
+        drivers = apply_inputs(
+            drivers,
+            bind_inputs(model, project.inputs_for(model)),
+            0.0,
+            project.run_control.steady_calendar(),
+        )
         rho_now = density(state, drivers)
         drivers["rho"], drivers["rho_amb"] = rho_now["rho"], rho_now["rho_amb"]
     state.update(model.initial_capacities(state, drivers))
@@ -1337,8 +1597,7 @@ def project_to_model(project: Project, *, ambient: dict | None = None, species: 
 _SENSED_EDGES = {2: "path", 4: "duct segment", 6: "terminal"}
 
 
-def _sensor_reading(project: Project, layers: dict, drivers: tuple[str, ...],
-                    node: PrjControlNode):
+def _sensor_reading(project: Project, layers: dict, drivers: tuple[str, ...], node: PrjControlNode):
     """A sensor node's reading (fields `offset scale tau oldsig source type measure X Y relHt
     units species`). Type 1 zone, 3 junction: measure 0 mass fraction (kg/kg), 1 temperature
     (K), 4 gauge pressure (Pa); type 2 path, 4 duct segment, 6 terminal: measure 2 flow
@@ -1355,12 +1614,12 @@ def _sensor_reading(project: Project, layers: dict, drivers: tuple[str, ...],
         else:
             name = project.junction_nr_to_name.get(source)
         if name is None:
-            raise ValueError(f"{where} senses {what} {source}, which the project does not "
-                             f"have")
+            raise ValueError(f"{where} senses {what} {source}, which the project does not have")
         if measure == 0:
             if "species" not in layers or species not in project.species:
-                raise ValueError(f"{where} senses species {species!r}, which the model does "
-                                 f"not carry")
+                raise ValueError(
+                    f"{where} senses species {species!r}, which the model does not carry"
+                )
             k = project.species.index(species)
             if name == project.ambient:
                 return DriverReading("species.x_boundary", (0, k))
@@ -1368,8 +1627,9 @@ def _sensor_reading(project: Project, layers: dict, drivers: tuple[str, ...],
             try:
                 reading.resolve(project.net, layers, drivers)
             except (KeyError, IndexError) as exc:
-                raise ValueError(f"{where} senses the mass fraction at {what} {source}: "
-                                 f"{exc.args[0]}") from exc
+                raise ValueError(
+                    f"{where} senses the mass fraction at {what} {source}: {exc.args[0]}"
+                ) from exc
             return reading.resolved
         if measure in (1, 4):
             reading = node_temperature(name) if measure == 1 else node_pressure(name)
@@ -1430,7 +1690,8 @@ def _refuse_idle_air_handlers(model: Model, state, drivers) -> None:
                 raise ValueError(
                     f"prj.steady: air handler {closure.name!r}: nothing passes through its "
                     f"{what} plenum at the steady instant, so a steady contaminant solve "
-                    f"has no value for that plenum (unsupported)")
+                    f"has no value for that plenum (unsupported)"
+                )
 
 
 def _model_steady(model: Model, state, drivers, **solve_kwargs):
@@ -1449,8 +1710,10 @@ def _model_steady(model: Model, state, drivers, **solve_kwargs):
             T = torch.as_tensor(T).detach()
             ambient = T[..., layer.boundary_idx].flatten().unique().tolist()
             zones = T[..., layer.interior_idx]
-            context.append(f"ambient temperature Ta = {_values(ambient)} K, zone "
-                           f"temperatures {zones.min().item():g} to {zones.max().item():g} K")
+            context.append(
+                f"ambient temperature Ta = {_values(ambient)} K, zone "
+                f"temperatures {zones.min().item():g} to {zones.max().item():g} K"
+            )
         if drivers.get("V_met") is not None:
             ws = torch.as_tensor(drivers["V_met"]).detach().flatten().unique().tolist()
             context.append(f"wind speed Ws = {_values(ws)} m/s")
@@ -1458,7 +1721,8 @@ def _model_steady(model: Model, state, drivers, **solve_kwargs):
             raise
         raise UndefinedSteadyState(
             f"{exc}. prj.steady: at the steady instant the {', '.join(context)}",
-            layer=exc.layer, nodes=exc.nodes,
+            layer=exc.layer,
+            nodes=exc.nodes,
         ) from exc
 
 
@@ -1466,8 +1730,9 @@ def _values(values: list[float]) -> str:
     return " ".join(f"{v:g}" for v in values)
 
 
-def steady(model: Model, state, drivers, *, rtol: float = 1e-12, max_iter: int = 10,
-           **solve_kwargs):
+def steady(
+    model: Model, state, drivers, *, rtol: float = 1e-12, max_iter: int = 10, **solve_kwargs
+):
     """`model.steady`, repeated to a fixed point when the model carries a
     `ZonePressureDensity` closure (a `.prj` with `densZP = 1`, or with `dodMdt = 1`, whose
     zone air mass alone carries the zone pressure) or a closure that reads the solved
@@ -1501,6 +1766,9 @@ def steady(model: Model, state, drivers, *, rtol: float = 1e-12, max_iter: int =
     Pb = zp[0].Pb if zp else 101325.0
     return model.fixed_point(
         lambda z: _model_steady(model, {**state, key: z[key]}, drivers, **solve_kwargs),
-        out, watch=[key], tol=rtol * Pb, max_passes=max_iter,
+        out,
+        watch=[key],
+        tol=rtol * Pb,
+        max_passes=max_iter,
         where=f"prj.steady: the zone pressures fed back to {cause}",
     )

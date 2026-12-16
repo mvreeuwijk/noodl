@@ -108,6 +108,9 @@ docs = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+noodl = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
@@ -129,4 +132,25 @@ target-version = "py311"
 extend-exclude = [".claude"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "W", "C4", "RUF"]
+ignore = [
+    # Legitimate physics/math Unicode notation (×, −, –, σ, Greek letters) in strings,
+    # docstrings, and comments.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # `dict(key=val, ...)` keyword syntax is used intentionally for structured mappings.
+    "C408",
+    # PyTorch `tensor.shape + (n,)` concatenation is idiomatic and preserves `torch.Size`.
+    "RUF005",
+    # `zip(xs, xs[1:])` over sequences is clear alongside existing indexed loops.
+    "RUF007",
+    # Existing tests pass regex patterns to `pytest.raises(match=...)` without raw prefixes.
+    "RUF043",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests and benchmarks unpack named return tuples (`phi, q = solve(...)`) for readability
+# even when only one element is asserted on.
+"tests/**" = ["RUF059"]
+"benchmarks/**" = ["RUF059"]

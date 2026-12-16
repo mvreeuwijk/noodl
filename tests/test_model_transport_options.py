@@ -28,8 +28,16 @@ def _layer(scheme="trapezoidal"):
     for n in ("ambient", "m"):
         net.add_node(n)
     net.add_edge("m", "ambient", kind="wall")
-    return TransportLayer(net, "T", flow_kind=(), boundary=["ambient"], capacity=_t([C]),
-                          conduction_kind="wall", conductance=_t([G]), scheme=scheme)
+    return TransportLayer(
+        net,
+        "T",
+        flow_kind=(),
+        boundary=["ambient"],
+        capacity=_t([C]),
+        conduction_kind="wall",
+        conductance=_t([G]),
+        scheme=scheme,
+    )
 
 
 class _RampHeat:
@@ -73,10 +81,11 @@ def test_layer_options_give_a_transport_layer_the_scheme_of_the_step(monkeypatch
     model.step(state, drivers, DT)
     model.step(state, drivers, DT, layer_options={"T": {"scheme": "backward_euler"}})
     assert seen == [None, "backward_euler"]
-    model.steady(state, drivers, layer_options={"T": {"scheme": "backward_euler"}})   # ignored
+    model.steady(state, drivers, layer_options={"T": {"scheme": "backward_euler"}})  # ignored
     out = model.step(state, drivers, DT, layer_options={"T": {"scheme": "backward_euler"}})
     assert float(out["T.x"][0]) == pytest.approx(
-        (C * 300.0 + DT * G * TA) / (C + DT * G), rel=1e-14)
+        (C * 300.0 + DT * G * TA) / (C + DT * G), rel=1e-14
+    )
 
 
 def test_layer_options_refuse_a_transport_keyword_other_than_the_scheme():
@@ -96,12 +105,12 @@ def test_a_closure_carrying_the_sources_gives_the_trapezoidal_step_both_ends(sch
     layer = _layer()
     model = Model(layer.net, [layer], closures=[_RampHeat(rate)])
     state = {"T.x": _t([300.0]), "T.sources": _t([0.0, rate * t0])}
-    out = model.step(state, {"T.x_boundary": _t([TA])}, DT, t=t0,
-                     layer_options={"T": {"scheme": scheme}})
+    out = model.step(
+        state, {"T.x_boundary": _t([TA])}, DT, t=t0, layer_options={"T": {"scheme": scheme}}
+    )
     s0, s1 = rate * t0, rate * (t0 + DT)
     if scheme == "trapezoidal":
-        expected = (((C - DT * G / 2) * 300.0 + DT * G * TA + DT / 2 * (s0 + s1))
-                    / (C + DT * G / 2))
+        expected = ((C - DT * G / 2) * 300.0 + DT * G * TA + DT / 2 * (s0 + s1)) / (C + DT * G / 2)
     else:
         expected = (C * 300.0 + DT * (G * TA + s1)) / (C + DT * G)
     assert float(out["T.x"][0]) == pytest.approx(expected, rel=1e-14)
@@ -132,12 +141,17 @@ def test_anderson_mixing_lands_the_circuit_on_the_heat_layers_temperature():
     from noodl.apps.electrical.modelica.run import STEADY_ATOL, STEADY_RTOL
     from noodl.modelica.timeline import step_drivers
 
-    model, state, drivers, names = read_modelica_circuit(
-        DATA / "Analog.Examples.Resistor.json")
+    model, state, drivers, names = read_modelica_circuit(DATA / "Analog.Examples.Resistor.json")
     t = 0.49
     diag: dict = {}
-    out = model.steady(state, step_drivers(drivers, names.grid, t), t=t, atol=STEADY_ATOL,
-                       rtol=STEADY_RTOL, diagnostics=diag)
+    out = model.steady(
+        state,
+        step_drivers(drivers, names.grid, t),
+        t=t,
+        atol=STEADY_ATOL,
+        rtol=STEADY_RTOL,
+        diagnostics=diag,
+    )
     assert bool(diag["converged"])
     T = float(out["thermal.x"][0])
     v = 220.0 * math.sin(2.0 * math.pi * t)

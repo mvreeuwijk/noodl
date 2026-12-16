@@ -28,7 +28,10 @@ def test_src_tgt_shape_mismatch_raises_valueerror():
     slopes = torch.tensor([1.0, 1.0], dtype=torch.float64)
     with pytest.raises(ValueError, match="src and tgt"):
         spd_certificate(
-            torch.tensor([[0, 1]]), torch.tensor([1, 2]), slopes, interior_of_node,
+            torch.tensor([[0, 1]]),
+            torch.tensor([1, 2]),
+            slopes,
+            interior_of_node,
             boundary_mask,
         )
 
@@ -38,7 +41,11 @@ def test_interior_of_node_and_boundary_mask_length_mismatch_raises_valueerror():
     slopes = torch.tensor([1.0, 1.0], dtype=torch.float64)
     with pytest.raises(ValueError, match="boundary_mask"):
         spd_certificate(
-            src, tgt, slopes, torch.tensor([-1, 0, 1]), torch.tensor([True, False]),
+            src,
+            tgt,
+            slopes,
+            torch.tensor([-1, 0, 1]),
+            torch.tensor([True, False]),
         )
 
 
@@ -51,7 +58,10 @@ def test_src_tgt_equal_ndim_but_different_length_raises_valueerror():
     slopes = torch.tensor([1.0, 1.0], dtype=torch.float64)
     with pytest.raises(ValueError, match="src and tgt"):
         spd_certificate(
-            torch.tensor([0, 1, 2]), torch.tensor([1, 2]), slopes, interior_of_node,
+            torch.tensor([0, 1, 2]),
+            torch.tensor([1, 2]),
+            slopes,
+            interior_of_node,
             boundary_mask,
         )
 
@@ -66,7 +76,11 @@ def test_non_1d_interior_of_node_raises_valueerror():
     slopes = torch.tensor([1.0, 1.0], dtype=torch.float64)
     with pytest.raises(ValueError, match="interior_of_node must be 1-D"):
         spd_certificate(
-            src, tgt, slopes, torch.tensor([[-1], [0], [1]]), boundary_mask,
+            src,
+            tgt,
+            slopes,
+            torch.tensor([[-1], [0], [1]]),
+            boundary_mask,
         )
 
 
@@ -78,7 +92,11 @@ def test_non_1d_boundary_mask_raises_valueerror():
     slopes = torch.tensor([1.0, 1.0], dtype=torch.float64)
     with pytest.raises(ValueError, match="boundary_mask must be 1-D"):
         spd_certificate(
-            src, tgt, slopes, interior_of_node, torch.tensor([[True], [False], [False]]),
+            src,
+            tgt,
+            slopes,
+            interior_of_node,
+            torch.tensor([[True], [False], [False]]),
         )
 
 
@@ -180,9 +198,7 @@ def test_atol_excludes_a_tiny_but_nonzero_slope():
     src, tgt, interior_of_node, boundary_mask = _chain()
     slopes = torch.tensor([1.0, 1e-9], dtype=torch.float64)
     assert bool(spd_certificate(src, tgt, slopes, interior_of_node, boundary_mask, atol=0.0))
-    assert not bool(
-        spd_certificate(src, tgt, slopes, interior_of_node, boundary_mask, atol=1e-6)
-    )
+    assert not bool(spd_certificate(src, tgt, slopes, interior_of_node, boundary_mask, atol=1e-6))
 
 
 def test_batching_matches_looped_single_instance_calls():
@@ -191,10 +207,7 @@ def test_batching_matches_looped_single_instance_calls():
     slopes = torch.rand(9, 2, dtype=torch.float64)
     batched = spd_certificate(src, tgt, slopes, interior_of_node, boundary_mask)
     looped = torch.stack(
-        [
-            spd_certificate(src, tgt, slopes[i], interior_of_node, boundary_mask)
-            for i in range(9)
-        ]
+        [spd_certificate(src, tgt, slopes[i], interior_of_node, boundary_mask) for i in range(9)]
     )
     assert torch.equal(batched, looped)
 

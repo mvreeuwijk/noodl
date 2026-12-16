@@ -95,13 +95,16 @@ def link_flags(law, drivers, keys: tuple[str, ...], like: Tensor, summarise):
     cols = slice(*law.link_range)
     try:
         versions = tuple(t._version for t in tensors)
-    except RuntimeError:   # an inference-mode tensor has no version counter: not remembered
+    except RuntimeError:  # an inference-mode tensor has no version counter: not remembered
         return summarise(*(t[..., cols].to(like.dtype) for t in tensors))
     stamp = (*(id(t) for t in tensors), like.dtype)
     cache = law.__dict__.setdefault("_memo_cache", {}).setdefault("link_flags", {})
     hit = cache.get(stamp)
-    if (hit is not None and hit[1] == versions
-            and all(t is s for t, s in zip(tensors, hit[0], strict=True))):
+    if (
+        hit is not None
+        and hit[1] == versions
+        and all(t is s for t, s in zip(tensors, hit[0], strict=True))
+    ):
         return hit[2]
     value = summarise(*(t[..., cols].to(like.dtype) for t in tensors))
     if len(cache) >= 4:
@@ -146,8 +149,7 @@ def open_valve_loss(q: Tensor, minor: Tensor, gradient_floor: float) -> Tensor:
     line there, ``RQtol q``, jumps by a factor 2; the same choice as
     `HazenWilliams.head_loss`). A valve without a minor loss is that line alone."""
     a = q.abs()
-    return torch.where(2.0 * minor * a < gradient_floor, 0.5 * gradient_floor * q,
-                       minor * q * a)
+    return torch.where(2.0 * minor * a < gradient_floor, 0.5 * gradient_floor * q, minor * q * a)
 
 
 def area_flow(diameter: Tensor) -> Tensor:
@@ -258,14 +260,15 @@ class HazenWilliams(ConstitutiveLaw):
         k = self.resistance()
         a = q.abs()
         live = a > 0
-        a_safe = torch.where(live, a, torch.ones_like(a))   # no 0^(negative) in either branch
+        a_safe = torch.where(live, a, torch.ones_like(a))  # no 0^(negative) in either branch
         friction = torch.where(live, k * a_safe**1.852, torch.zeros_like(a))
         gradient = torch.where(live, 1.852 * k * a_safe**0.852, torch.zeros_like(a))
         # The line is written in `q`, not `sign(q) |q|`, whose derivative is zero at `q = 0`
         # exactly: a closed check valve holds every pipe in series with it there.
-        loss = torch.where(gradient < gradient_floor, gradient_floor / 1.852 * q,
-                           torch.sign(q) * friction)
-        if not self._has_minor:   # (adding an exact zero would change nothing but the cost)
+        loss = torch.where(
+            gradient < gradient_floor, gradient_floor / 1.852 * q, torch.sign(q) * friction
+        )
+        if not self._has_minor:  # (adding an exact zero would change nothing but the cost)
             return loss
         return loss + torch.sign(q) * self._minor() * a * a
 
@@ -279,8 +282,9 @@ class HazenWilliams(ConstitutiveLaw):
         a = q.abs()
         a_safe = torch.where(a > 0, a, torch.ones_like(a))
         gradient = torch.where(a > 0, 1.852 * k * a_safe**0.852, torch.zeros_like(a))
-        friction = torch.where(gradient < gradient_floor,
-                               torch.full_like(gradient, gradient_floor / 1.852), gradient)
+        friction = torch.where(
+            gradient < gradient_floor, torch.full_like(gradient, gradient_floor / 1.852), gradient
+        )
         return friction + 2.0 * minor * a
 
     def flow(self, dp: Tensor, drivers=None) -> Tensor:
@@ -543,7 +547,8 @@ class PumpCurve(ConstitutiveLaw):
                 raise ValueError(
                     f"PumpCurve (kind {kind!r}): design_flow has shape "
                     f"{tuple(design_flow.shape)}, which does not broadcast to the pumps' "
-                    f"shape {tuple(shape)} (that of h0)")
+                    f"shape {tuple(shape)} (that of h0)"
+                )
             design_flow = design_flow.expand(shape).clone()
         self.register_buffer("design_flow", design_flow, persistent=False)
         self.dp_transition = float(dp_transition)
@@ -556,7 +561,7 @@ class PumpCurve(ConstitutiveLaw):
         self._below_one = bool(((n_t < 1.0) & ~line).any())
         self._capped = self._linear or self._below_one
         n_safe = torch.where(line, torch.full_like(n_t, 2.0), n_t)
-        n_eff = torch.where(line, torch.ones_like(n_t), n_t)   # `pumpcoeff`: n = 1.0
+        n_eff = torch.where(line, torch.ones_like(n_t), n_t)  # `pumpcoeff`: n = 1.0
         self.register_buffer("_line", line, persistent=False)
         self.register_buffer("_n", n_eff, persistent=False)
         self.register_buffer("_n_less_one", n_safe - 1.0, persistent=False)
@@ -578,7 +583,7 @@ class PumpCurve(ConstitutiveLaw):
     def flow(self, dp: Tensor, drivers=None) -> Tensor:
         status = self._status(dp, drivers)
         w = _pump_speed(self, None, drivers, dp)
-        if bool((w == 0).any()):   # a stopped pump delivers nothing (`pumpcoeff`)
+        if bool((w == 0).any()):  # a stopped pump delivers nothing (`pumpcoeff`)
             status = status * (w != 0)
             w = torch.where(w == 0, torch.ones_like(w), w)
         head = self.h0 + dp / w**2
@@ -597,7 +602,7 @@ class PumpCurve(ConstitutiveLaw):
     def dflow(self, dp: Tensor, drivers=None) -> Tensor:
         status = self._status(dp, drivers)
         w = _pump_speed(self, None, drivers, dp)
-        if bool((w == 0).any()):   # a stopped pump delivers nothing (`pumpcoeff`)
+        if bool((w == 0).any()):  # a stopped pump delivers nothing (`pumpcoeff`)
             status = status * (w != 0)
             w = torch.where(w == 0, torch.ones_like(w), w)
         head = self.h0 + dp / w**2
@@ -611,39 +616,42 @@ class PumpCurve(ConstitutiveLaw):
         laminar = torch.where(head > 0.0, q_t / dpt / w**2, torch.zeros_like(head))
         return status * torch.where(shut, laminar, sharp)
 
-    def gain_and_slope(self, q: Tensor, gradient_floor: float = 0.0,
-                       max_slope: float = math.inf, speed=None) -> tuple[Tensor, Tensor]:
+    def gain_and_slope(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> tuple[Tensor, Tensor]:
         """`(head_gain, gain_slope)` at once."""
         if self._below_one and math.isinf(max_slope):
             raise ValueError(
                 f"PumpCurve (kind {self.kind!r}): an exponent below 1 has an unbounded slope "
                 f"at zero flow; give max_slope (EPANET's CBIG, the layer's potential per "
-                f"m3/s) to cap it there")
+                f"m3/s) to cap it there"
+            )
         w = self.speed if speed is None else speed
-        coeff = self.r * w ** self._two_less_n            # EPANET's `r = R w^(2-n)`
+        coeff = self.r * w**self._two_less_n  # EPANET's `r = R w^(2-n)`
         n_coeff = self._n * coeff
         # the flows between which the slope n coeff q^(n-1) lies within [floor, cap]
         q_lo = (gradient_floor / n_coeff) ** self._inv_n_less_one
         if self._capped:
             at_cap = (max_slope / n_coeff) ** self._inv_n_less_one
             q_lo, q_hi = torch.minimum(q_lo, at_cap), torch.maximum(q_lo, at_cap)
-            if self._linear:   # a straight line: no floor, no cap (EPANET, `pumpcoeff`)
+            if self._linear:  # a straight line: no floor, no cap (EPANET, `pumpcoeff`)
                 q_lo = torch.where(self._line, -torch.inf, q_lo)
                 q_hi = torch.where(self._line, torch.inf, q_hi)
             q_safe = torch.minimum(torch.maximum(q, q_lo), q_hi)
-        else:   # n > 1: only the floor, at low flow
+        else:  # n > 1: only the floor, at low flow
             q_safe = torch.maximum(q, q_lo)
-        if self._linear:   # q^(n-1) is 1 on a line, whatever the sign of q
+        if self._linear:  # q^(n-1) is 1 on a line, whatever the sign of q
             per = torch.where(self._line, 1.0, q_safe.abs() ** self._n_less_one)
         else:
-            per = q_safe ** self._n_less_one
+            per = q_safe**self._n_less_one
         slope = n_coeff * per
         # on the curve between q_lo and q_hi; beyond, its tangent at the bound
         gain = w * w * self.h0 - coeff * per * q_safe - slope * (q - q_safe)
         return gain, slope
 
-    def head_gain(self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf,
-                  speed=None) -> Tensor:
+    def head_gain(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> Tensor:
         """The head gain ``w^2 h0 - r w^(2-n) q^n`` at flow ``q`` and relative speed
         ``speed`` (default: the pump's own), for `FlowControlledPump`: EPANET 2.2's
         `pumpcoeff` (`hydcoeffs.c`) for a power-function pump.
@@ -659,8 +667,9 @@ class PumpCurve(ConstitutiveLaw):
         `FlowControlledPump`, takes over there)."""
         return self.gain_and_slope(q, gradient_floor, max_slope, speed)[0]
 
-    def gain_slope(self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf,
-                   speed=None) -> Tensor:
+    def gain_slope(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> Tensor:
         """``-d head_gain / dq``, positive: the slope of `head_gain`."""
         return self.gain_and_slope(q, gradient_floor, max_slope, speed)[1]
 
@@ -702,8 +711,9 @@ class PiecewisePumpCurve(ImplicitLaw):
     EPANET's: the speed times ``design_flow``.
     """
 
-    def __init__(self, flows, heads, n_points, *, speed=1.0, links: slice | None = None,
-                 kind: str = "pump") -> None:
+    def __init__(
+        self, flows, heads, n_points, *, speed=1.0, links: slice | None = None, kind: str = "pump"
+    ) -> None:
         super().__init__(kind)
         self.flows = self._param(flows, False)
         self.heads = self._param(heads, False)
@@ -737,8 +747,9 @@ class PiecewisePumpCurve(ImplicitLaw):
         r = (y2 - y1) / (x2 - x1)
         return (y1 - r * x1).squeeze(-1), r.squeeze(-1)
 
-    def head_gain(self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf,
-                  speed=None) -> Tensor:
+    def head_gain(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> Tensor:
         """``w^2 h0 + w r q`` on the segment that brackets ``q / w`` (`pumpcoeff`, `CUSTOM`).
         EPANET applies no ``RQtol`` floor to a custom curve, and its segments' slopes are
         never zero (it refuses a curve whose heads do not fall, error 227); below the first
@@ -746,13 +757,15 @@ class PiecewisePumpCurve(ImplicitLaw):
         CURVE THAT STARTS ABOVE ZERO FLOW). ``max_slope`` is unused."""
         return self.gain_and_slope(q, gradient_floor, max_slope, speed)[0]
 
-    def gain_slope(self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf,
-                   speed=None) -> Tensor:
+    def gain_slope(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> Tensor:
         """``-d head_gain / dq = -w r``, positive."""
         return self.gain_and_slope(q, gradient_floor, max_slope, speed)[1]
 
-    def gain_and_slope(self, q: Tensor, gradient_floor: float = 0.0,
-                       max_slope: float = math.inf, speed=None) -> tuple[Tensor, Tensor]:
+    def gain_and_slope(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> tuple[Tensor, Tensor]:
         """`(head_gain, gain_slope)` at once."""
         w = self.speed if speed is None else speed
         x = q.detach() / w.detach()
@@ -763,8 +776,10 @@ class PiecewisePumpCurve(ImplicitLaw):
         x0, y0 = self.flows[..., 0], self.heads[..., 0]
         below = x < x0
         floor = torch.full_like(slope, gradient_floor)
-        return (torch.where(below, w * w * y0 + gradient_floor * (w * x0 - q), gain),
-                torch.where(below, floor, slope))
+        return (
+            torch.where(below, w * w * y0 + gradient_floor * (w * x0 - q), gain),
+            torch.where(below, floor, slope),
+        )
 
     def residual(self, dp, q, drivers, ctx):
         return dp + self.head_gain(q, speed=_pump_speed(self, None, drivers, q))
@@ -795,15 +810,28 @@ class ConstantPowerPump(ImplicitLaw):
     (`start_flow`) is EPANET's: the speed times ``design_flow``, 1 cfs.
     """
 
-    def __init__(self, power_kw, *, kw_per_hp: float = KW_PER_HP,
-                 cfs_per_m3s: float | None = None, scale: float = 1.0, speed=1.0,
-                 links: slice | None = None, kind: str = "pump") -> None:
+    def __init__(
+        self,
+        power_kw,
+        *,
+        kw_per_hp: float = KW_PER_HP,
+        cfs_per_m3s: float | None = None,
+        scale: float = 1.0,
+        speed=1.0,
+        links: slice | None = None,
+        kind: str = "pump",
+    ) -> None:
         super().__init__(kind)
         cfs = 1.0 / M_PER_FT**3 if cfs_per_m3s is None else float(cfs_per_m3s)
         self.power_kw = self._param(power_kw, False)
         self.coefficient = self._param(
-            float(scale) * M_PER_FT * HP_HEAD_FT_CFS / (float(kw_per_hp) * cfs)
-            * torch.as_tensor(power_kw, dtype=torch.float64), False)
+            float(scale)
+            * M_PER_FT
+            * HP_HEAD_FT_CFS
+            / (float(kw_per_hp) * cfs)
+            * torch.as_tensor(power_kw, dtype=torch.float64),
+            False,
+        )
         #: EPANET's cap on the curve's slope, ``CBIG`` in the layer's units
         self.max_slope = float(scale) * CBIG_FT_PER_CFS * M_PER_FT * cfs
         self.speed = self._param(speed, False)
@@ -821,27 +849,31 @@ class ConstantPowerPump(ImplicitLaw):
         q0 = self.design_flow
         return q0 * _pump_speed(self, None, drivers, q0).detach()
 
-    def gain_and_slope(self, q: Tensor, gradient_floor: float = 0.0,
-                       max_slope: float = math.inf, speed=None) -> tuple[Tensor, Tensor]:
+    def gain_and_slope(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> tuple[Tensor, Tensor]:
         """`(head_gain, gain_slope)` at once."""
         w = self.speed if speed is None else speed
         a = self.coefficient * w**3
         q_lo = torch.sqrt(a / self.max_slope)
         q_hi = torch.sqrt(a / gradient_floor) if gradient_floor > 0 else None
-        q_safe = torch.maximum(q, q_lo) if q_hi is None else torch.minimum(
-            torch.maximum(q, q_lo), q_hi)
+        q_safe = (
+            torch.maximum(q, q_lo) if q_hi is None else torch.minimum(torch.maximum(q, q_lo), q_hi)
+        )
         slope = a / q_safe**2
         return a / q_safe - slope * (q - q_safe), slope
 
-    def head_gain(self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf,
-                  speed=None) -> Tensor:
+    def head_gain(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> Tensor:
         """``a w^3 / q`` between the flows where its slope is EPANET's ``CBIG``
         (``self.max_slope``, its own cap: ``max_slope`` is unused) and ``gradient_floor``,
         the tangent beyond (see the class docstring)."""
         return self.gain_and_slope(q, gradient_floor, max_slope, speed)[0]
 
-    def gain_slope(self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf,
-                   speed=None) -> Tensor:
+    def gain_slope(
+        self, q: Tensor, gradient_floor: float = 0.0, max_slope: float = math.inf, speed=None
+    ) -> Tensor:
         """``-d head_gain / dq``, positive."""
         return self.gain_and_slope(q, gradient_floor, max_slope, speed)[1]
 
@@ -1038,9 +1070,7 @@ class CompositeDarcyWeisbach(ConstitutiveLaw):
         self.roughness = self._param(roughness, learnable)
         self.minor_loss = self._param(minor_loss, False)
         self.nu = float(nu)
-        self.cfs_per_m3s = (
-            1.0 / M_PER_FT**3 if cfs_per_m3s is None else float(cfs_per_m3s)
-        )
+        self.cfs_per_m3s = 1.0 / M_PER_FT**3 if cfs_per_m3s is None else float(cfs_per_m3s)
         self.scale = float(scale)
         self.rtol = float(rtol)
         self.max_iter = int(max_iter)
@@ -1094,9 +1124,7 @@ class CompositeDarcyWeisbach(ConstitutiveLaw):
     def flow(self, dp: Tensor, drivers=None) -> Tensor:
         r, m, e, s = self._coefficients()
         c = self.cfs_per_m3s
-        h_ft, r, m, e, s = torch.broadcast_tensors(
-            dp / self.scale / M_PER_FT, r, m, e, s
-        )
+        h_ft, r, m, e, s = torch.broadcast_tensors(dp / self.scale / M_PER_FT, r, m, e, s)
         with torch.no_grad():
             r0, m0, e0, s0 = r.detach(), m.detach(), e.detach(), s.detach()
             target = h_ft.detach().abs()
@@ -1166,8 +1194,9 @@ EPANET_VISCOS_FT2 = NU_WATER_FT2  # alias, the EPANET name
 EPANET_NU = NU_WATER_REF  # alias, the EPANET name
 
 
-def epanet_minor_coefficient(minor_loss: Tensor, diameter: Tensor,
-                             cfs_per_m3s: float | None = None) -> Tensor:
+def epanet_minor_coefficient(
+    minor_loss: Tensor, diameter: Tensor, cfs_per_m3s: float | None = None
+) -> Tensor:
     """EPANET's minor-loss coefficient as a head (m) per (m3/s)^2: ``Km = 0.02517 K / d^4``
     in ft per cfs^2 (`input1.c`, `convertunits`, with EPANET's rounded constant), converted
     with ``cfs_per_m3s`` (EPANET's own rounded flow factor; None: the exact
@@ -1197,8 +1226,16 @@ class _Valve(ImplicitLaw):
     Without it the linear guess starts the valve from zero flow.
     """
 
-    def __init__(self, *, minor=0.0, kappa=1.0, gradient_floor: float = 0.0,
-                 diameter=None, links: slice | None = None, kind: str) -> None:
+    def __init__(
+        self,
+        *,
+        minor=0.0,
+        kappa=1.0,
+        gradient_floor: float = 0.0,
+        diameter=None,
+        links: slice | None = None,
+        kind: str,
+    ) -> None:
         super().__init__(kind)
         self.minor = self._param(minor, False)
         self.kappa = self._param(kappa, False)
@@ -1228,7 +1265,8 @@ class _Valve(ImplicitLaw):
             if own is None:
                 raise ValueError(
                     f"{type(self).__name__} (kind {self.kind!r}): give a setting, or links "
-                    f"to read it from the driver {SETTING_KEY!r}")
+                    f"to read it from the driver {SETTING_KEY!r}"
+                )
             return own
         return link_driver(self, drivers, SETTING_KEY, like)
 
@@ -1237,13 +1275,21 @@ class _Valve(ImplicitLaw):
         if self.link_range is None:
             return active
         # `None` when every valve is ACTIVE, the usual case: no `where` in the graph
-        status = link_flags(self, drivers, (STATUS_KEY,), dp, lambda status: (
-            None if bool((status == ACTIVE).all()) else status))
+        status = link_flags(
+            self,
+            drivers,
+            (STATUS_KEY,),
+            dp,
+            lambda status: None if bool((status == ACTIVE).all()) else status,
+        )
         if status is None:
             return active
         open_ = dp - open_valve_loss(q, self.minor, self.gradient_floor)
-        return torch.where(status == CLOSED, closed_row(self, dp, q, drivers),
-                           torch.where(status == OPEN, open_, active))
+        return torch.where(
+            status == CLOSED,
+            closed_row(self, dp, q, drivers),
+            torch.where(status == OPEN, open_, active),
+        )
 
 
 class ThrottleValve(_Valve):
@@ -1257,11 +1303,27 @@ class ThrottleValve(_Valve):
     layer.
     """
 
-    def __init__(self, diameter, *, setting=None, cfs_per_m3s: float | None = None,
-                 scale: float = 1.0, minor=0.0, kappa=1.0, gradient_floor: float = 0.0,
-                 links: slice | None = None, kind: str = "valve") -> None:
-        super().__init__(minor=minor, kappa=kappa, gradient_floor=gradient_floor,
-                         diameter=diameter, links=links, kind=kind)
+    def __init__(
+        self,
+        diameter,
+        *,
+        setting=None,
+        cfs_per_m3s: float | None = None,
+        scale: float = 1.0,
+        minor=0.0,
+        kappa=1.0,
+        gradient_floor: float = 0.0,
+        links: slice | None = None,
+        kind: str = "valve",
+    ) -> None:
+        super().__init__(
+            minor=minor,
+            kappa=kappa,
+            gradient_floor=gradient_floor,
+            diameter=diameter,
+            links=links,
+            kind=kind,
+        )
         self.setting = None if setting is None else self._param(setting, False)
         self.cfs_per_m3s = cfs_per_m3s
         self.scale = float(scale)
@@ -1279,10 +1341,25 @@ class FlowControlValve(_Valve):
     flow is an unknown of the layer.
     """
 
-    def __init__(self, *, setting=None, minor=0.0, kappa=1.0, gradient_floor: float = 0.0,
-                 diameter=None, links: slice | None = None, kind: str = "fcv") -> None:
-        super().__init__(minor=minor, kappa=kappa, gradient_floor=gradient_floor,
-                         diameter=diameter, links=links, kind=kind)
+    def __init__(
+        self,
+        *,
+        setting=None,
+        minor=0.0,
+        kappa=1.0,
+        gradient_floor: float = 0.0,
+        diameter=None,
+        links: slice | None = None,
+        kind: str = "fcv",
+    ) -> None:
+        super().__init__(
+            minor=minor,
+            kappa=kappa,
+            gradient_floor=gradient_floor,
+            diameter=diameter,
+            links=links,
+            kind=kind,
+        )
         self.setting = None if setting is None else self._param(setting, False)
 
     def active(self, dp, q, drivers):
@@ -1302,10 +1379,25 @@ class BreakerValve(_Valve):
     status, whose ``OPEN`` minor loss is this same ``m``.
     """
 
-    def __init__(self, setting, minor, *, kappa=1.0, gradient_floor: float = 0.0,
-                 diameter=None, links: slice | None = None, kind: str = "pbv") -> None:
-        super().__init__(minor=minor, kappa=kappa, gradient_floor=gradient_floor,
-                         diameter=diameter, links=links, kind=kind)
+    def __init__(
+        self,
+        setting,
+        minor,
+        *,
+        kappa=1.0,
+        gradient_floor: float = 0.0,
+        diameter=None,
+        links: slice | None = None,
+        kind: str = "pbv",
+    ) -> None:
+        super().__init__(
+            minor=minor,
+            kappa=kappa,
+            gradient_floor=gradient_floor,
+            diameter=diameter,
+            links=links,
+            kind=kind,
+        )
         self.setting = None if setting is None else self._param(setting, False)
 
     def active(self, dp, q, drivers):
@@ -1327,11 +1419,27 @@ class GeneralPurposeValve(_Valve):
     2). Implicit: the flow is an unknown of the layer. See `_Valve` for the status.
     """
 
-    def __init__(self, flows, heads, n_points, *, minor=0.0, kappa=1.0,
-                 gradient_floor: float = 0.0, diameter=None, links: slice | None = None,
-                 kind: str = "gpv") -> None:
-        super().__init__(minor=minor, kappa=kappa, gradient_floor=gradient_floor,
-                         diameter=diameter, links=links, kind=kind)
+    def __init__(
+        self,
+        flows,
+        heads,
+        n_points,
+        *,
+        minor=0.0,
+        kappa=1.0,
+        gradient_floor: float = 0.0,
+        diameter=None,
+        links: slice | None = None,
+        kind: str = "gpv",
+    ) -> None:
+        super().__init__(
+            minor=minor,
+            kappa=kappa,
+            gradient_floor=gradient_floor,
+            diameter=diameter,
+            links=links,
+            kind=kind,
+        )
         self.flows = self._param(flows, False)
         self.heads = self._param(heads, False)
         self.register_buffer("n_points", torch.as_tensor(n_points, dtype=torch.long))
@@ -1433,17 +1541,34 @@ class _PressureValve(_Valve):
     #: The side of the valve whose head it holds: +1 the end node (PRV), -1 the start (PSV).
     HELD_SIDE = 0
 
-    def __init__(self, elevation, minor, *, kappa, smoothing: float = 0.0, setting=None,
-                 gradient_floor: float = 0.0, diameter=None, links: slice | None = None,
-                 kind: str) -> None:
-        super().__init__(minor=minor, kappa=kappa, gradient_floor=gradient_floor,
-                         diameter=diameter, links=links, kind=kind)
+    def __init__(
+        self,
+        elevation,
+        minor,
+        *,
+        kappa,
+        smoothing: float = 0.0,
+        setting=None,
+        gradient_floor: float = 0.0,
+        diameter=None,
+        links: slice | None = None,
+        kind: str,
+    ) -> None:
+        super().__init__(
+            minor=minor,
+            kappa=kappa,
+            gradient_floor=gradient_floor,
+            diameter=diameter,
+            links=links,
+            kind=kind,
+        )
         self.elevation = self._param(elevation, False)
         self.setting = None if setting is None else self._param(setting, False)
         self.smoothing = float(smoothing)
         if not self.smoothing >= 0:
-            raise ValueError(f"{type(self).__name__} (kind {kind!r}): smoothing must be >= 0, "
-                             f"got {smoothing!r}")
+            raise ValueError(
+                f"{type(self).__name__} (kind {kind!r}): smoothing must be >= 0, got {smoothing!r}"
+            )
 
     def _held(self, ctx, hset: Tensor) -> Tensor:
         """The controlled head beyond its setting, positive where it is a reason to close."""
@@ -1454,7 +1579,8 @@ class _PressureValve(_Valve):
         if ctx is None or ctx.phi_from is None or ctx.phi_to is None:
             raise ValueError(
                 f"{type(self).__name__} (kind {self.kind!r}) reads the heads at its end "
-                f"nodes: its context must carry phi_from and phi_to")
+                f"nodes: its context must carry phi_from and phi_to"
+            )
         hset = self.elevation + self._setting(self.setting, drivers, dp)
         loss = open_valve_loss(q, self.minor, self.gradient_floor) - dp
         return self.kappa * q, self._held(ctx, hset), loss
@@ -1479,9 +1605,9 @@ class _PressureValve(_Valve):
 
     def _dead_rows(self, dead, dp, held, loss, g) -> tuple[Tensor, Tensor]:
         """`(row, state)` of a valve whose side `dead` is a dead end (A DEAD END)."""
-        if self.HELD_SIDE > 0:   # PRV: its end is the node it holds
+        if self.HELD_SIDE > 0:  # PRV: its end is the node it holds
             end_row, end_state = g, torch.where(held >= loss, ACTIVE, OPEN)
-        else:                    # PSV: its end is tied by the open row, or closed
+        else:  # PSV: its end is tied by the open row, or closed
             shut = held > 0
             end_row = torch.where(shut, dp, loss)
             end_state = torch.where(shut, CLOSED, OPEN)
@@ -1502,9 +1628,11 @@ class _PressureValve(_Valve):
             flow, held, loss = self._rows(dp, q, drivers, ctx)
             g = torch.where(held >= loss, held, loss)
             closed = self._closed(q, flow, g) if self.smoothing == 0 else flow < g
-            state = torch.where(closed, torch.full_like(g, CLOSED),
-                                torch.where(held >= loss, torch.full_like(g, ACTIVE),
-                                            torch.full_like(g, OPEN)))
+            state = torch.where(
+                closed,
+                torch.full_like(g, CLOSED),
+                torch.where(held >= loss, torch.full_like(g, ACTIVE), torch.full_like(g, OPEN)),
+            )
             dead = None if drivers is None else drivers.get(DEAD_END_KEY)
             if dead is None or self.link_range is None:
                 return state
@@ -1522,12 +1650,30 @@ class PressureReducingValve(_PressureValve):
 
     HELD_SIDE = 1
 
-    def __init__(self, elevation, minor, *, kappa, smoothing: float = 0.0, setting=None,
-                 gradient_floor: float = 0.0, diameter=None, links: slice | None = None,
-                 kind: str = "prv") -> None:
-        super().__init__(elevation, minor, kappa=kappa, smoothing=smoothing, setting=setting,
-                         gradient_floor=gradient_floor, diameter=diameter, links=links,
-                         kind=kind)
+    def __init__(
+        self,
+        elevation,
+        minor,
+        *,
+        kappa,
+        smoothing: float = 0.0,
+        setting=None,
+        gradient_floor: float = 0.0,
+        diameter=None,
+        links: slice | None = None,
+        kind: str = "prv",
+    ) -> None:
+        super().__init__(
+            elevation,
+            minor,
+            kappa=kappa,
+            smoothing=smoothing,
+            setting=setting,
+            gradient_floor=gradient_floor,
+            diameter=diameter,
+            links=links,
+            kind=kind,
+        )
 
     def _held(self, ctx, hset):
         return ctx.phi_to - hset
@@ -1542,12 +1688,30 @@ class PressureSustainingValve(_PressureValve):
 
     HELD_SIDE = -1
 
-    def __init__(self, elevation, minor, *, kappa, smoothing: float = 0.0, setting=None,
-                 gradient_floor: float = 0.0, diameter=None, links: slice | None = None,
-                 kind: str = "psv") -> None:
-        super().__init__(elevation, minor, kappa=kappa, smoothing=smoothing, setting=setting,
-                         gradient_floor=gradient_floor, diameter=diameter, links=links,
-                         kind=kind)
+    def __init__(
+        self,
+        elevation,
+        minor,
+        *,
+        kappa,
+        smoothing: float = 0.0,
+        setting=None,
+        gradient_floor: float = 0.0,
+        diameter=None,
+        links: slice | None = None,
+        kind: str = "psv",
+    ) -> None:
+        super().__init__(
+            elevation,
+            minor,
+            kappa=kappa,
+            smoothing=smoothing,
+            setting=setting,
+            gradient_floor=gradient_floor,
+            diameter=diameter,
+            links=links,
+            kind=kind,
+        )
 
     def _held(self, ctx, hset):
         return hset - ctx.phi_from
@@ -1641,8 +1805,9 @@ def _reopen(law, held: Tensor, ahead: Tensor, drivers, shut: Tensor | None = Non
     n_links = len(law.ends)
     lo, hi = law.link_range
     shut_links = getattr(law, "shut_links", None)
-    closed = (drivers[STATUS_KEY].detach() == CLOSED if shut_links is None
-              else shut_links.closed(drivers))
+    closed = (
+        drivers[STATUS_KEY].detach() == CLOSED if shut_links is None else shut_links.closed(drivers)
+    )
     pin = drivers.get(PIN_KEY)
     batch = torch.broadcast_shapes(held.shape[:-1], closed.shape[:-1])
     if shut is not None:
@@ -1659,17 +1824,17 @@ def _reopen(law, held: Tensor, ahead: Tensor, drivers, shut: Tensor | None = Non
     out = rows.clone()
     for b, row in enumerate(rows.tolist()):
         while any(row):
-            links = tuple(joined[b][j] and not (lo <= j < hi and row[j - lo])
-                          for j in range(n_links))
+            links = tuple(
+                joined[b][j] and not (lo <= j < hi and row[j - lo]) for j in range(n_links)
+            )
             group, fed = joined_groups(law.ends, law.fixed, links)
-            best: dict[int, int] = {}   # cut-off group -> the check valve to reopen
+            best: dict[int, int] = {}  # cut-off group -> the check valve to reopen
             for k, closing in enumerate(row):
                 if not closing:
                     continue
                 for end in law.ends[lo + k]:
                     g = group[end]
-                    if g not in fed and (g not in best
-                                         or scores[b][k] > scores[b][best[g]]):
+                    if g not in fed and (g not in best or scores[b][k] > scores[b][best[g]]):
                         best[g] = k
             if not best:
                 break
@@ -1736,9 +1901,18 @@ class FlowControlledPipe(ImplicitLaw):
     it shuts, for the pumps' test over every link shut on the iterate.
     """
 
-    def __init__(self, pipe, *, gradient_floor: float = 0.0, kappa=1.0,
-                 links: slice | None = None, ends=None, fixed=(),
-                 shut_links: ShutLinks | None = None, kind: str = "pipe") -> None:
+    def __init__(
+        self,
+        pipe,
+        *,
+        gradient_floor: float = 0.0,
+        kappa=1.0,
+        links: slice | None = None,
+        ends=None,
+        fixed=(),
+        shut_links: ShutLinks | None = None,
+        kind: str = "pipe",
+    ) -> None:
         super().__init__(kind)
         self.pipe = pipe
         self.shut_links = shut_links
@@ -1761,13 +1935,13 @@ class FlowControlledPipe(ImplicitLaw):
         when nowhere), the direction (`None` when every pipe takes both) and the one-way
         columns as a long tensor when every instance has the same ones (else `None`);
         remembered per set of drivers (`link_flags`)."""
+
         def summarise(status, one_way):
             closed = status == CLOSED
             if not bool(one_way.any()):
                 return (closed if bool(closed.any()) else None), None, None
             flat = one_way.reshape(-1, one_way.shape[-1])
-            cols = ((flat[0] != 0).nonzero().flatten() if bool((flat == flat[:1]).all())
-                    else None)
+            cols = (flat[0] != 0).nonzero().flatten() if bool((flat == flat[:1]).all()) else None
             return (closed if bool(closed.any()) else None), one_way, cols
 
         return link_flags(self, drivers, (STATUS_KEY, ONE_WAY_KEY), like, summarise)
@@ -1779,8 +1953,11 @@ class FlowControlledPipe(ImplicitLaw):
         with torch.no_grad():
             q, loss = torch.broadcast_tensors(q.detach(), loss.detach())
             one_way = one_way.expand(q.shape)
-            q_c, loss_c, way_c = ((q, loss, one_way) if cols is None else
-                                  (q[..., cols], loss[..., cols], one_way[..., cols]))
+            q_c, loss_c, way_c = (
+                (q, loss, one_way)
+                if cols is None
+                else (q[..., cols], loss[..., cols], one_way[..., cols])
+            )
             if isinstance(self.pipe, (HazenWilliams, ChezyManning)):
                 slope = self.pipe.head_gradient(q_c, self.gradient_floor, cols)
             else:
@@ -1811,7 +1988,7 @@ class FlowControlledPipe(ImplicitLaw):
         if self.link_range is None:
             return loss
         closed, one_way, cols = self._flags(drivers, dp)
-        if closed is None and one_way is None:   # the usual case: no `where` in the graph
+        if closed is None and one_way is None:  # the usual case: no `where` in the graph
             return loss
         if one_way is not None:
             held = self._held(loss, q, one_way, cols, drivers)
@@ -1881,9 +2058,19 @@ class FlowControlledPump(ImplicitLaw):
     converges quadratically, in 5 Newton iterations (19 with `pipe_form="potential"`).
     """
 
-    def __init__(self, pump, *, gradient_floor: float = 0.0, max_slope: float = math.inf,
-                 kappa=1.0, links: slice | None = None, ends=None, fixed=(),
-                 shut_links: ShutLinks | None = None, kind: str = "pump") -> None:
+    def __init__(
+        self,
+        pump,
+        *,
+        gradient_floor: float = 0.0,
+        max_slope: float = math.inf,
+        kappa=1.0,
+        links: slice | None = None,
+        ends=None,
+        fixed=(),
+        shut_links: ShutLinks | None = None,
+        kind: str = "pump",
+    ) -> None:
         super().__init__(kind)
         self.shut_links = shut_links
         parts = [(pump, None)] if isinstance(pump, torch.nn.Module) else list(pump)
@@ -1898,7 +2085,8 @@ class FlowControlledPump(ImplicitLaw):
             if sorted(flat.tolist()) != list(range(len(flat))):
                 raise ValueError(
                     f"FlowControlledPump (kind {kind!r}): the curves' columns must cover the "
-                    f"pumps 0..{len(flat) - 1} once each, got {flat.tolist()}")
+                    f"pumps 0..{len(flat) - 1} once each, got {flat.tolist()}"
+                )
             self._order = tuple(torch.argsort(flat).tolist())
         self.gradient_floor = float(gradient_floor)
         self.max_slope = float(max_slope)
@@ -1916,7 +2104,8 @@ class FlowControlledPump(ImplicitLaw):
         if len(self.curves) != 1 or self._order is not None:
             raise AttributeError(
                 f"FlowControlledPump (kind {self.kind!r}) has {len(self.curves)} curves: "
-                f"read them from `curves`")
+                f"read them from `curves`"
+            )
         return self.curves[0]
 
     @property
@@ -1931,14 +2120,14 @@ class FlowControlledPump(ImplicitLaw):
         """Every pump's head gain and its slope ``-d gain / dq`` at flow ``q`` and speed
         ``speed`` (default: each curve's own), each from its own curve, in column order."""
         if self._order is None:
-            return self.curves[0].gain_and_slope(q, self.gradient_floor, self.max_slope,
-                                                 speed)
+            return self.curves[0].gain_and_slope(q, self.gradient_floor, self.max_slope, speed)
         gains, slopes = [], []
         for curve, cols in zip(self.curves, self._columns, strict=True):
             index = list(cols)
             w = None if speed is None else speed.expand(q.shape)[..., index]
-            gain, slope = curve.gain_and_slope(q[..., index], self.gradient_floor,
-                                               self.max_slope, w)
+            gain, slope = curve.gain_and_slope(
+                q[..., index], self.gradient_floor, self.max_slope, w
+            )
             gains.append(gain)
             slopes.append(slope)
         order = list(self._order)
@@ -1963,10 +2152,12 @@ class FlowControlledPump(ImplicitLaw):
             if isinstance(curve, PumpCurve):
                 parts.append(curve.q_max(w))
             else:
-                per_pump = (curve.flows[:, 0] if isinstance(curve, PiecewisePumpCurve)
-                            else curve.coefficient).detach()
-                parts.append(torch.full_like(per_pump if w is None else per_pump * w,
-                                             torch.inf))
+                per_pump = (
+                    curve.flows[:, 0]
+                    if isinstance(curve, PiecewisePumpCurve)
+                    else curve.coefficient
+                ).detach()
+                parts.append(torch.full_like(per_pump if w is None else per_pump * w, torch.inf))
         if self._order is None:
             return parts[0]
         batch = torch.broadcast_shapes(*(part.shape[:-1] for part in parts))
@@ -1985,9 +2176,17 @@ class FlowControlledPump(ImplicitLaw):
         per set of drivers (`link_flags`)."""
         if self.link_range is None:
             return None
-        return link_flags(self, drivers, (STATUS_KEY, SETTING_KEY), like, lambda status, w: (
-            None if not bool(((status == CLOSED) | (w == 0)).any())
-            else (status == CLOSED) | (w == 0)))
+        return link_flags(
+            self,
+            drivers,
+            (STATUS_KEY, SETTING_KEY),
+            like,
+            lambda status, w: (
+                None
+                if not bool(((status == CLOSED) | (w == 0)).any())
+                else (status == CLOSED) | (w == 0)
+            ),
+        )
 
     def _shut(self, r: Tensor, q: Tensor, slope: Tensor, drivers) -> Tensor | None:
         """Where a running pump takes its no-flow branch (THE SELECTION, A CUT-OFF ITERATE),
@@ -2010,7 +2209,7 @@ class FlowControlledPump(ImplicitLaw):
         no-flow row is taken (`None`: nowhere)."""
         speed = self._speed(drivers, q)
         stopped = self._stopped(drivers, q)
-        if stopped is not None:   # no division by a zero speed, even in the unused branch
+        if stopped is not None:  # no division by a zero speed, even in the unused branch
             speed = torch.where(stopped, torch.ones_like(speed), speed)
         gain, slope = self.gain_and_slope(q, speed)
         r = dp + gain
@@ -2021,7 +2220,7 @@ class FlowControlledPump(ImplicitLaw):
 
     def residual(self, dp, q, drivers, ctx):
         r, _, closed = self._rows(dp, q, drivers)
-        if closed is None:   # the usual case: no `where` in the graph
+        if closed is None:  # the usual case: no `where` in the graph
             return r
         return torch.where(closed, closed_row(self, dp, q, drivers), r)
 
@@ -2058,11 +2257,10 @@ class FlowControlledPump(ImplicitLaw):
                 continue
             given = True
             q0 = q0.detach()
-            if self.link_range is None:   # each curve's own speed
+            if self.link_range is None:  # each curve's own speed
                 q0 = q0 * curve.speed.detach()
             if cols is not None:
-                q0 = q0.expand(q0.shape[:-1] + (len(cols),)) if q0.dim() else q0.expand(
-                    len(cols))
+                q0 = q0.expand(q0.shape[:-1] + (len(cols),)) if q0.dim() else q0.expand(len(cols))
             parts.append(q0)
         if not given:
             return None
@@ -2070,8 +2268,9 @@ class FlowControlledPump(ImplicitLaw):
             q = parts[0]
         else:
             batch = torch.broadcast_shapes(*(part.shape[:-1] for part in parts))
-            q = torch.cat([part.expand(batch + part.shape[-1:]) for part in parts],
-                          dim=-1)[..., list(self._order)]
+            q = torch.cat([part.expand(batch + part.shape[-1:]) for part in parts], dim=-1)[
+                ..., list(self._order)
+            ]
         speed = self._speed(drivers, q)
         if speed is None:
             return q
@@ -2085,5 +2284,8 @@ class FlowControlledPump(ImplicitLaw):
         with torch.no_grad():
             r, _, closed = self._rows(dp, q, drivers)
             state = torch.full_like(r, OPEN)
-            return state if closed is None else torch.where(
-                closed, torch.full_like(state, CLOSED), state)
+            return (
+                state
+                if closed is None
+                else torch.where(closed, torch.full_like(state, CLOSED), state)
+            )

@@ -45,10 +45,14 @@ def test_impedances_at_60_hz_match_mbl_test_impedance():
     # MBL AC.OnePhase.Loads.Examples.TestImpedance: 120 V on five loads, X = 1 ohm at 60 Hz.
     L = C = 1.0 / (2.0 * math.pi * 60.0)
     edges = [("s", "0", "voltage_source")] + [("s", "0", "impedance")] * 5
-    laws = [PrescribedVoltage(120.0),
-            Impedance(torch.tensor([0.0, 0.0, 1.0, 1.0, 1.0]),
-                      L=torch.tensor([L, 0.0, 0.0, L, 0.0]),
-                      C=torch.tensor([math.inf, C, math.inf, math.inf, C]))]
+    laws = [
+        PrescribedVoltage(120.0),
+        Impedance(
+            torch.tensor([0.0, 0.0, 1.0, 1.0, 1.0]),
+            L=torch.tensor([L, 0.0, 0.0, L, 0.0]),
+            C=torch.tensor([math.inf, C, math.inf, math.inf, C]),
+        ),
+    ]
     _, q, _ = _solve(edges, laws, phasor=True)
     expect = torch.tensor([-120j, 120j, 120.0, 60 - 60j, 60 + 60j], dtype=C128)
     torch.testing.assert_close(q[1:], expect, rtol=1e-13, atol=1e-12)
@@ -57,17 +61,16 @@ def test_impedances_at_60_hz_match_mbl_test_impedance():
 def test_impedance_at_zero_frequency_is_its_resistance():
     # C = inf (no capacitance) must not give 0 * inf at omega = 0; the inductance is a short.
     edges = [("s", "0", "voltage_source"), ("s", "0", "impedance")]
-    _, q, _ = _solve(edges, [PrescribedVoltage(12.0), Impedance(4.0, L=0.1)], phasor=True,
-                     f=0.0)
+    _, q, _ = _solve(edges, [PrescribedVoltage(12.0), Impedance(4.0, L=0.1)], phasor=True, f=0.0)
     assert torch.isfinite(torch.view_as_real(q)).all()
-    torch.testing.assert_close(q[1:], torch.tensor([3.0 + 0j], dtype=C128), rtol=0,
-                               atol=1e-12)
+    torch.testing.assert_close(q[1:], torch.tensor([3.0 + 0j], dtype=C128), rtol=0, atol=1e-12)
 
 
 def test_capacitance_at_zero_frequency_is_refused():
     edges = [("s", "0", "voltage_source"), ("s", "0", "impedance")]
-    with pytest.raises(ValueError, match="impedance kind 'impedance': a capacitance at zero "
-                                         "frequency"):
+    with pytest.raises(
+        ValueError, match="impedance kind 'impedance': a capacitance at zero frequency"
+    ):
         _solve(edges, [PrescribedVoltage(12.0), Impedance(4.0, C=1e-3)], phasor=True, f=0.0)
 
 
@@ -80,16 +83,20 @@ def test_zero_resistance_is_a_short_in_a_real_layer():
 @pytest.mark.parametrize("reactance", [{"L": 1e-3}, {"C": 1e-3}])
 def test_reactance_in_a_real_layer_is_refused(reactance):
     edges = [("s", "0", "voltage_source"), ("s", "0", "impedance")]
-    with pytest.raises(ValueError, match="impedance kind 'impedance': a reactance needs a "
-                                         "phasor layer"):
+    with pytest.raises(
+        ValueError, match="impedance kind 'impedance': a reactance needs a phasor layer"
+    ):
         _solve(edges, [PrescribedVoltage(1.0), Impedance(1.0, **reactance)])
 
 
 def test_dc_constant_power_load_through_a_line():
     # 12 V, 0.1 ohm line, 50 W absorbed: v^2 - 12 v + 5 = 0, v = 6 + sqrt(31).
     edges = [("s", "0", "voltage_source"), ("s", "a", "impedance"), ("a", "0", "load")]
-    laws = [PrescribedVoltage(12.0), Impedance(0.1),
-            ConstantPowerLoad(50.0, V_nominal=12.0, direct_current=True)]
+    laws = [
+        PrescribedVoltage(12.0),
+        Impedance(0.1),
+        ConstantPowerLoad(50.0, V_nominal=12.0, direct_current=True),
+    ]
     phi, q, node = _solve(edges, laws)
     assert abs(float(phi[node["a"]]) - 11.567764362830022) <= 1e-12
     assert abs(float(q[2]) - 4.32235637169978) <= 1e-12
@@ -101,26 +108,31 @@ def test_ac_constant_power_load_matches_the_fixed_point():
     for _ in range(200):
         v = 120 - Z * (S / v).conjugate()
     edges = [("s", "0", "voltage_source"), ("s", "a", "impedance"), ("a", "0", "load")]
-    laws = [PrescribedVoltage(120.0), Impedance(0.01, L=0.05 / (2 * math.pi * 60.0)),
-            ConstantPowerLoad(1000.0, 750.0, V_nominal=120.0)]
+    laws = [
+        PrescribedVoltage(120.0),
+        Impedance(0.01, L=0.05 / (2 * math.pi * 60.0)),
+        ConstantPowerLoad(1000.0, 750.0, V_nominal=120.0),
+    ]
     phi, q, node = _solve(edges, laws, phasor=True)
     assert abs(complex(phi[node["a"]]) - v) <= 1e-11
     assert abs(complex(q[2]) - (S / v).conjugate()) <= 1e-11
 
 
-@pytest.mark.parametrize(("dp", "expect"), [(10.0, 4.991319444444445),
-                                            (12.0, 4.166666666666666),
-                                            (14.0, 3.5686728395061733)])
+@pytest.mark.parametrize(
+    ("dp", "expect"),
+    [(10.0, 4.991319444444445), (12.0, 4.166666666666666), (14.0, 3.5686728395061733)],
+)
 def test_linearised_dc_load_uses_mbl_voltage_bands(dp, expect):
     law = ConstantPowerLoad(50.0, V_nominal=12.0, linearized=True, direct_current=True)
     assert abs(float(law(torch.tensor([dp]), {})) - expect) <= 1e-14
 
 
 def test_linearised_ac_load_is_linear_in_the_voltage():
-    law = ConstantPowerLoad(torch.tensor([1000.0]), torch.tensor([750.0]), V_nominal=120.0,
-                            linearized=True)
+    law = ConstantPowerLoad(
+        torch.tensor([1000.0]), torch.tensor([750.0]), V_nominal=120.0, linearized=True
+    )
     dp = torch.tensor([110.0 + 5.0j], dtype=C128)
-    expect = (1000 - 750j) * (110 + 5j) / 120.0 ** 2  # MBL Inductive.mo, linearized
+    expect = (1000 - 750j) * (110 + 5j) / 120.0**2  # MBL Inductive.mo, linearized
     assert abs(complex(law(dp, {})) - expect) <= 1e-13
 
 
@@ -140,9 +152,12 @@ def test_constant_power_load_forward_derivative_is_finite_at_zero_voltage():
 
     ac = ConstantPowerLoad(torch.tensor([1000.0]), torch.tensor([750.0]), V_nominal=120.0)
     for tangent in (1.0 + 0j, 1j):
-        _, d = jvp(lambda v: ac(v, {}), (torch.zeros(1, dtype=C128),),
-                   (torch.full((1,), tangent, dtype=C128),))
-        expect = (1000 - 750j) * tangent / 120.0 ** 2  # the simplified form's slope
+        _, d = jvp(
+            lambda v: ac(v, {}),
+            (torch.zeros(1, dtype=C128),),
+            (torch.full((1,), tangent, dtype=C128),),
+        )
+        expect = (1000 - 750j) * tangent / 120.0**2  # the simplified form's slope
         assert abs(complex(d) - expect) <= 1e-15
 
 
@@ -150,8 +165,9 @@ def test_actual_and_simplified_forms_switch_at_a_thousandth_of_nominal():
     law = ConstantPowerLoad(torch.tensor([50.0, 50.0]), V_nominal=12.0, direct_current=True)
     lo, hi = 0.99 * 12e-3, 1.01 * 12e-3
     i = law(torch.tensor([lo, hi]), {})
-    torch.testing.assert_close(i, torch.tensor([50.0 * (2 / 12.0 - lo / 144.0), 50.0 / hi]),
-                               rtol=1e-15, atol=0.0)
+    torch.testing.assert_close(
+        i, torch.tensor([50.0 * (2 / 12.0 - lo / 144.0), 50.0 / hi]), rtol=1e-15, atol=0.0
+    )
 
 
 def test_without_nominal_voltage_the_load_is_the_actual_law():
@@ -176,8 +192,12 @@ def test_linearised_load_needs_a_nominal_voltage():
 
 
 def test_scale_driver_multiplies_the_power():
-    law = ConstantPowerLoad(torch.tensor([50.0, 50.0]), V_nominal=12.0, direct_current=True,
-                            scale="electrical.load.scale")
+    law = ConstantPowerLoad(
+        torch.tensor([50.0, 50.0]),
+        V_nominal=12.0,
+        direct_current=True,
+        scale="electrical.load.scale",
+    )
     i = law(torch.tensor([12.0, 12.0]), {"electrical.load.scale": torch.tensor([1.0, 0.5])})
     torch.testing.assert_close(i, torch.tensor([50.0 / 12.0, 25.0 / 12.0]))
     with pytest.raises(KeyError, match="electrical.load.scale"):
@@ -189,8 +209,7 @@ def _load_voltage(P, R=0.1, *, differentiable=False):
     net = _net(edges)
     load = ConstantPowerLoad(P, V_nominal=12.0, direct_current=True, learnable=differentiable)
     imp = Impedance(R, learnable=differentiable)
-    layer = KirchhoffLayer(net, "electrical", [PrescribedVoltage(12.0), imp, load],
-                           boundary=["0"])
+    layer = KirchhoffLayer(net, "electrical", [PrescribedVoltage(12.0), imp, load], boundary=["0"])
     phi, _ = layer.solve(torch.zeros(1), {}, differentiable=differentiable)
     return phi[net.nodes.index("a")], imp, load
 
@@ -199,8 +218,9 @@ def test_gradients_of_impedance_and_load_match_finite_differences():
     v, imp, load = _load_voltage(50.0, differentiable=True)
     dR, dP = torch.autograd.grad(v, (imp.R, load.P))
     h = 1e-6
-    fd_R = (float(_load_voltage(50.0, 0.1 + h)[0])
-            - float(_load_voltage(50.0, 0.1 - h)[0])) / (2 * h)
+    fd_R = (float(_load_voltage(50.0, 0.1 + h)[0]) - float(_load_voltage(50.0, 0.1 - h)[0])) / (
+        2 * h
+    )
     fd_P = (float(_load_voltage(50.0 + h)[0]) - float(_load_voltage(50.0 - h)[0])) / (2 * h)
     assert float(dR) == pytest.approx(fd_R, rel=1e-6)
     assert float(dP) == pytest.approx(fd_P, rel=1e-6)
@@ -211,12 +231,16 @@ def _impedance_current(f, *, differentiable=False):
     # C = inf edge must not be inf * 0 = NaN
     edges = [("s", "0", "voltage_source"), ("s", "0", "impedance"), ("s", "0", "impedance")]
     net = _net(edges)
-    laws = [PrescribedVoltage(120.0),
-            Impedance(torch.tensor([1.0, 2.0]), L=torch.tensor([1e-2, 0.0]),
-                      C=torch.tensor([math.inf, 1e-3]))]
+    laws = [
+        PrescribedVoltage(120.0),
+        Impedance(
+            torch.tensor([1.0, 2.0]), L=torch.tensor([1e-2, 0.0]), C=torch.tensor([math.inf, 1e-3])
+        ),
+    ]
     layer = KirchhoffLayer(net, "electrical", laws, boundary=["0"], phasor=True)
-    _, q = layer.solve(torch.zeros(1, dtype=C128), {"electrical.frequency": f},
-                       differentiable=differentiable)
+    _, q = layer.solve(
+        torch.zeros(1, dtype=C128), {"electrical.frequency": f}, differentiable=differentiable
+    )
     return q[1:].abs().sum()
 
 
@@ -225,6 +249,8 @@ def test_impedance_gradient_with_respect_to_frequency_matches_finite_differences
     (g,) = torch.autograd.grad(_impedance_current(f, differentiable=True), f)
     assert torch.isfinite(g)
     h = 1e-4
-    fd = (float(_impedance_current(torch.tensor(60.0 + h)))
-          - float(_impedance_current(torch.tensor(60.0 - h)))) / (2 * h)
+    fd = (
+        float(_impedance_current(torch.tensor(60.0 + h)))
+        - float(_impedance_current(torch.tensor(60.0 - h)))
+    ) / (2 * h)
     assert float(g) == pytest.approx(fd, rel=1e-6)

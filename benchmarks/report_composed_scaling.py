@@ -284,9 +284,7 @@ def measure_matvec_shape_gate(repetitions: int = 200, medians_of: int = 5) -> di
     slopes = layer.dflows(phi, model.drivers)
     operator = _scaled_edge_operator(layer, slopes, 1)
     doubled = _scaled_edge_operator(layer, slopes, 2)
-    big, bigger = (
-        _scaled_edge_operator(layer, slopes, m) for m in EDGE_SENSITIVITY_MULTIPLIERS
-    )
+    big, bigger = (_scaled_edge_operator(layer, slopes, m) for m in EDGE_SENSITIVITY_MULTIPLIERS)
     x = torch.zeros(
         slopes.shape[:-1] + (len(layer.interior),), dtype=slopes.dtype, device=slopes.device
     )

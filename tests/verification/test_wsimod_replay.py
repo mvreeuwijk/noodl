@@ -20,23 +20,23 @@ import pytest
 
 pytest.importorskip("wsimod")
 
-import re  # noqa: E402
+import re
 
-import torch  # noqa: E402
+import torch
 
-from noodl.apps.wsimod.config import read_wsimod_config  # noqa: E402
-from noodl.apps.wsimod.day import WsimodDay  # noqa: E402
-from noodl.apps.wsimod.engine import Ctx, Engine, make_node  # noqa: E402
-from noodl.apps.wsimod.vqip import QUANTITY_ONLY, empty, sum_vqip  # noqa: E402
-from tests.apps.wsimod._replay import (  # noqa: E402
+from noodl.apps.wsimod.config import read_wsimod_config
+from noodl.apps.wsimod.day import WsimodDay
+from noodl.apps.wsimod.engine import Ctx, Engine, make_node
+from noodl.apps.wsimod.vqip import QUANTITY_ONLY, empty, sum_vqip
+from tests.apps.wsimod._replay import (
     Mismatch,
     precondition_holds,
     replay,
     replay_arc,
     to_vqip,
 )
-from tests.verification._wsimod_cases import CASES  # noqa: E402
-from tests.verification._wsimod_reference import (  # noqa: E402
+from tests.verification._wsimod_cases import CASES
+from tests.verification._wsimod_reference import (
     ArcDay,
     capture_arc_calls,
     capture_node_calls,
@@ -626,7 +626,7 @@ def test_the_land_cases_reach_the_branches_they_are_built_for():
     assert all(p.reply["volume"] == 0 for p in pushes)  # forced in: nothing is returned
     # the land answers from g2 only: the push is the check's reply times gardening_efficiency
     for push in pushes:
-        asked = [c for c in checks if c.day == push.day][0].reply["volume"]
+        asked = next(c for c in checks if c.day == push.day).reply["volume"]
         assert push.vqip["volume"] == pytest.approx(asked * (0.6 * 0.7), rel=1e-12)
         before, after = push.pre["surfaces.g2.storage"], push.post["surfaces.g2.storage"]
         assert after["volume"] == before["volume"] + push.vqip["volume"]

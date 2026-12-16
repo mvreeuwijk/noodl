@@ -190,9 +190,7 @@ def test_quickstart_projection_mode_converges_to_hard_clip():
     s_max = torch.full((net.n,), float("inf"), dtype=F64)
     arc_index = {name: i for i, name in enumerate(arc_names)}
     hard = AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc)
-    projection = AllocatedFlowLayer(
-        net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="projection"
-    )
+    projection = AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="projection")
     s_hard = torch.zeros(net.n, dtype=F64)
     s_proj = torch.zeros(net.n, dtype=F64)
     max_abs_error = 0.0
@@ -259,9 +257,7 @@ def test_oxford_hard_clip_matches_wsimod_realised_flows():
         diff = (f - wsimod_realised).abs()
         step_error = diff[~excluded].max().item()
         max_abs_error = max(max_abs_error, step_error)
-        max_abs_error_excluded_arcs = max(
-            max_abs_error_excluded_arcs, diff[excluded].max().item()
-        )
+        max_abs_error_excluded_arcs = max(max_abs_error_excluded_arcs, diff[excluded].max().item())
         if step_error > 1e-6:
             n_mismatched_timesteps += 1
     print(

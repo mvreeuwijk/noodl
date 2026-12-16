@@ -462,8 +462,10 @@ def _rows(grid: Tensor, times: Tensor) -> Tensor:
 
 def _component_kinds(doc: ModelicaDoc) -> dict[str, str]:
     """`"observer"` or `"component"` per instance, for `_Signals.check_unused`."""
-    return {c.name: "observer" if (c.role == "observer" or c.cls in schema.OBSERVERS)
-            else "component" for c in doc.components}
+    return {
+        c.name: "observer" if (c.role == "observer" or c.cls in schema.OBSERVERS) else "component"
+        for c in doc.components
+    }
 
 
 def _injected(m) -> Tensor:
@@ -501,8 +503,9 @@ class _Signals(SignalResolver):
     and an input of an observer the reader ignores is never refused as unread.
     """
 
-    def __init__(self, doc: ModelicaDoc, times: Tensor, kind_of: Mapping[str, str],
-                 errors: list[str]) -> None:
+    def __init__(
+        self, doc: ModelicaDoc, times: Tensor, kind_of: Mapping[str, str], errors: list[str]
+    ) -> None:
         super().__init__(doc.signals, times, errors)
         self.times = times
         self.kind_of = kind_of
@@ -533,24 +536,28 @@ class _Signals(SignalResolver):
             breaks |= self.breaks(x)
 
         def values(t: Tensor) -> Tensor:
-            return fn(*(self.values_at(x, t) if isinstance(x, str)
-                        else torch.as_tensor(x, dtype=F64) for x in terms))
+            return fn(
+                *(
+                    self.values_at(x, t) if isinstance(x, str) else torch.as_tensor(x, dtype=F64)
+                    for x in terms
+                )
+            )
 
         return _constant(signals.interval_means(values, self.times, breaks))
 
     def point(self, fn, *terms) -> Tensor:
         """`fn(*values)` at every grid time (the left limit at an event, `signals`
         module docstring), with the terms of `mean`; a constant stays 0-d."""
-        values = [self.get(x) if isinstance(x, str) else torch.as_tensor(x, dtype=F64)
-                  for x in terms]
+        values = [
+            self.get(x) if isinstance(x, str) else torch.as_tensor(x, dtype=F64) for x in terms
+        ]
         y = torch.as_tensor(fn(*values), dtype=F64)
         return _constant(y) if y.ndim else y
 
     def check_unused(self, instances: Collection[str] | None = None) -> None:
         """Refuse every signal driving an input nothing read; only the inputs of `instances`
         when given. An observer's inputs feed a block the reader ignores."""
-        super().check_unused(instances,
-                             ignore=lambda inst, s: self.kind_of.get(inst) == "observer")
+        super().check_unused(instances, ignore=lambda inst, s: self.kind_of.get(inst) == "observer")
 
 
 def _constant(y: Tensor | None) -> Tensor | None:
@@ -577,8 +584,14 @@ class _ColumnHead:
     (module docstring, "Flow elements in series"); they differ only for `actual`. Without
     `nodes_reverse` the head does not depend on the flow's direction."""
 
-    def __init__(self, kind: str, coeff: Tensor, nodes: Tensor,
-                 nodes_reverse: Tensor | None = None, edge: int | None = None) -> None:
+    def __init__(
+        self,
+        kind: str,
+        coeff: Tensor,
+        nodes: Tensor,
+        nodes_reverse: Tensor | None = None,
+        edge: int | None = None,
+    ) -> None:
         self.kind = kind
         self.coeff = coeff.detach()
         self.nodes = nodes
@@ -589,7 +602,7 @@ class _ColumnHead:
         def head() -> Tensor:
             nodes = self.nodes
             if self.nodes_reverse is not None:
-                forward = drivers["air.forward"][..., self.edge:self.edge + 1] > 0.5
+                forward = drivers["air.forward"][..., self.edge : self.edge + 1] > 0.5
                 nodes = torch.where(forward, self.nodes, self.nodes_reverse)
             T, X = drivers["T"], drivers["X_w"]
             batch = broadcast_shapes(T.shape[:-1], X.shape[:-1], nodes.shape[:-1])
@@ -614,7 +627,7 @@ def _check_same_edges(layer: KirchhoffLayer, air: KirchhoffLayer, what: str) -> 
         raise ValueError(
             f"modelica: {what} has edge kinds {list(layer.kinds)} ({len(layer.cols)} edges), "
             f"the air layer {list(air.kinds)} ({len(air.cols)} edges); they must agree to "
-            f"read the same \"air.edge_head\""
+            f'read the same "air.edge_head"'
         )
 
 
@@ -638,8 +651,18 @@ class _ZonalFlowEdge(ConstitutiveLaw):
 
     dp_independent = True
 
-    def __init__(self, *, kind: str, direction: str, src: int, tgt: int, medium: AirMedium,
-                 key: str, V: float | None = None, use_default: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        kind: str,
+        direction: str,
+        src: int,
+        tgt: int,
+        medium: AirMedium,
+        key: str,
+        V: float | None = None,
+        use_default: bool = True,
+    ) -> None:
         super().__init__(kind)
         self.direction = direction
         self.src, self.tgt = int(src), int(tgt)
@@ -658,8 +681,10 @@ class _ZonalFlowEdge(ConstitutiveLaw):
             else:
                 p, T, X = drivers["p_abs"], drivers["T"], drivers["X_w"]
                 i, j = self.src, self.tgt
-                rho = 0.5 * (self.medium.density(p[..., i], T[..., i], X[..., i])
-                             + self.medium.density(p[..., j], T[..., j], X[..., j]))
+                rho = 0.5 * (
+                    self.medium.density(p[..., i], T[..., i], X[..., i])
+                    + self.medium.density(p[..., j], T[..., j], X[..., j])
+                )
             m = self.V * u * rho
         m = m.unsqueeze(-1) if m.ndim else m.reshape(1)
         return m if self.direction == "ab" else -m
@@ -725,8 +750,9 @@ def _hold_movers(net: Network, laws: list, held: Collection[str]) -> list:
     return out
 
 
-def _mover(comp: Component, kind: str, sig: _Signals, inputs: dict[str, Tensor],
-           errors: list[str]) -> ConstitutiveLaw | None:
+def _mover(
+    comp: Component, kind: str, sig: _Signals, inputs: dict[str, Tensor], errors: list[str]
+) -> ConstitutiveLaw | None:
     """The law of a `FlowControlled_dp` (`_MoverHead`); every MBL feature the law does not
     reproduce is refused by name, each against its MBL default (`FlowControlled_dp.mo`,
     `PartialFlowMachine.mo`)."""
@@ -737,15 +763,20 @@ def _mover(comp: Component, kind: str, sig: _Signals, inputs: dict[str, Tensor],
         errors.append(f"{comp.name} ({comp.cls}): {why}")
 
     if p.get("use_riseTime", True) is not False:  # default true: a 30 s rate limiter on dp
-        refuse("use_riseTime must be false (MBL's default, true, passes the pressure rise "
-               "through a rate limiter)")
+        refuse(
+            "use_riseTime must be false (MBL's default, true, passes the pressure rise "
+            "through a rate limiter)"
+        )
     if p.get("addPowerToMedium", True) is not False:  # default true: heat added to the air
-        refuse("addPowerToMedium must be false (MBL's default, true, heats the air by the "
-               "fan power)")
+        refuse(
+            "addPowerToMedium must be false (MBL's default, true, heats the air by the fan power)"
+        )
     dyn = _short(p.get("energyDynamics"), "DynamicFreeInitial")
     if dyn != "SteadyState":
-        refuse(f"energyDynamics = {dyn} is not supported (the mover then holds a mixing "
-               f"volume; only SteadyState)")
+        refuse(
+            f"energyDynamics = {dyn} is not supported (the mover then holds a mixing "
+            f"volume; only SteadyState)"
+        )
     if p.get("prescribeSystemPressure", False) is not False:
         refuse("prescribeSystemPressure = true is not supported")
     mode = _short(p.get("inputType"), "Continuous")
@@ -794,8 +825,11 @@ class _Series:
         up = self.src if q is None else torch.where(q[..., self.col] >= 0, self.src, self.tgt)
         batch = broadcast_shapes(values.shape[:-2], up.shape[:-1])
         full = values.expand(batch + values.shape[-2:])
-        idx = up.expand(batch + up.shape[-1:]).unsqueeze(-1).expand(
-            batch + up.shape[-1:] + values.shape[-1:])
+        idx = (
+            up.expand(batch + up.shape[-1:])
+            .unsqueeze(-1)
+            .expand(batch + up.shape[-1:] + values.shape[-1:])
+        )
         out = full.clone()
         out[..., self.junctions, :] = full.gather(-2, idx)  # from the unmodified values
         return out
@@ -812,15 +846,30 @@ class _ZoneStateClosure:
     writes `FORWARD`, both from the state's `"air.q"` (module docstring, "Flow elements in
     series")."""
 
-    def __init__(self, *, medium: AirMedium, p_ref: float, T0: Tensor, phi0: Tensor,
-                 X0: Tensor,
-                 air_interior: Tensor, air_bound: Tensor, th_interior: Tensor | None,
-                 th_bound: Tensor, sp_interior: Tensor | None, sp_bound: Tensor | None,
-                 water: int | None, n_species: int,
-                 heat_edges: tuple[Tensor, Tensor] | None = None,
-                 series: _Series | None = None, forward_edges: int | None = None,
-                 heads: tuple[_ColumnHead, ...] = (), jump_edges: tuple[int, ...] = (),
-                 edge_heads: EdgeHeads | None = None, state0_layer=None) -> None:
+    def __init__(
+        self,
+        *,
+        medium: AirMedium,
+        p_ref: float,
+        T0: Tensor,
+        phi0: Tensor,
+        X0: Tensor,
+        air_interior: Tensor,
+        air_bound: Tensor,
+        th_interior: Tensor | None,
+        th_bound: Tensor,
+        sp_interior: Tensor | None,
+        sp_bound: Tensor | None,
+        water: int | None,
+        n_species: int,
+        heat_edges: tuple[Tensor, Tensor] | None = None,
+        series: _Series | None = None,
+        forward_edges: int | None = None,
+        heads: tuple[_ColumnHead, ...] = (),
+        jump_edges: tuple[int, ...] = (),
+        edge_heads: EdgeHeads | None = None,
+        state0_layer=None,
+    ) -> None:
         self.medium = medium
         self.p_ref = float(p_ref)
         self.T0, self.phi0, self.X0 = T0, phi0, X0
@@ -878,10 +927,10 @@ class _ZoneStateClosure:
         out = torch.zeros(batch + (n, self.n_species), dtype=F64)
         if self.water is not None:
             out[..., :, self.water] = self.X0
-        out[..., self.sp_interior, :] = x_i.expand(batch + (self.sp_interior.numel(),
-                                                            self.n_species))
-        out[..., self.sp_bound, :] = x_b.expand(batch + (self.sp_bound.numel(),
-                                                         self.n_species))
+        out[..., self.sp_interior, :] = x_i.expand(
+            batch + (self.sp_interior.numel(), self.n_species)
+        )
+        out[..., self.sp_bound, :] = x_b.expand(batch + (self.sp_bound.numel(), self.n_species))
         if self.series is not None:
             out = self.series.fill(out, state.get("air.q"))
         return out
@@ -923,11 +972,15 @@ class _ZoneStateClosure:
         out = {"T": T, "p_abs": self.pressures(state, drivers)}
         q = state.get("air.q")
         if self.forward_edges is not None:
-            out[FORWARD] = (torch.ones(self.forward_edges, dtype=F64) if q is None
-                            else (q >= 0).to(F64))
+            out[FORWARD] = (
+                torch.ones(self.forward_edges, dtype=F64) if q is None else (q >= 0).to(F64)
+            )
         if self.series is not None:
-            flows = (torch.zeros(self.series.flow_cols.numel(), dtype=F64) if q is None
-                     else q[..., self.series.flow_cols])
+            flows = (
+                torch.zeros(self.series.flow_cols.numel(), dtype=F64)
+                if q is None
+                else q[..., self.series.flow_cols]
+            )
             for name in self.series.layers:
                 out[f"{name}.q"] = flows
         if self.water is not None:
@@ -947,8 +1000,7 @@ class _ZoneStateClosure:
                 x = self.species(state, drivers)
                 keep = torch.zeros(x.shape[-2], dtype=torch.bool)
                 keep[self.sp_interior] = True
-                src = torch.where(keep.unsqueeze(-1), e.unsqueeze(-1) * x,
-                                  torch.zeros_like(x))
+                src = torch.where(keep.unsqueeze(-1), e.unsqueeze(-1) * x, torch.zeros_like(x))
                 self._add(out, drivers, "species.sources", src)
         if self.edge_heads is not None:
             # The terms read "T", "X_w" and FORWARD as just written above.
@@ -980,8 +1032,9 @@ def _param(comp: Component, key: str, errors: list[str], default=None, *, requir
     if key in comp.parameters:
         return comp.parameters[key]
     if required:
-        errors.append(f"{comp.name} ({comp.cls}): parameter {key!r} is required and was not "
-                      f"exported")
+        errors.append(
+            f"{comp.name} ({comp.cls}): parameter {key!r} is required and was not exported"
+        )
         return None
     return default
 
@@ -992,8 +1045,10 @@ def _one_way(
     cls = comp.cls.rsplit(".", 1)[-1]
     p = comp.parameters
     if p.get("useDefaultProperties", True) is False:
-        errors.append(f"{comp.name} ({comp.cls}): useDefaultProperties = false is not "
-                      f"supported (the MBL laws are transcribed for the default density)")
+        errors.append(
+            f"{comp.name} ({comp.cls}): useDefaultProperties = false is not "
+            f"supported (the MBL laws are transcribed for the default density)"
+        )
         return None
     dpt = float(p.get("dp_turbulent", 0.1))  # PartialOneWayFlowElement.mo:14
     rho = med.rho_default
@@ -1006,14 +1061,22 @@ def _one_way(
             A = req("A")
             if A is None:
                 return None
-            return regularized_orifice(A, p.get("CD", 0.65), p.get("m", 0.5), dpt, rho_default=rho,
-                               kind=kind)
+            return regularized_orifice(
+                A, p.get("CD", 0.65), p.get("m", 0.5), dpt, rho_default=rho, kind=kind
+            )
         if cls == "EffectiveAirLeakageArea":
             L = req("L")
             if L is None:
                 return None
-            return effective_leakage_area(L, p.get("dpRat", 4.0), p.get("CDRat", 1.0),
-                                          p.get("m", 0.65), dpt, rho_default=rho, kind=kind)
+            return effective_leakage_area(
+                L,
+                p.get("dpRat", 4.0),
+                p.get("CDRat", 1.0),
+                p.get("m", 0.65),
+                dpt,
+                rho_default=rho,
+                kind=kind,
+            )
         if cls == "Point_m_flow":
             dp, mf = req("dpMea_nominal"), req("mMea_flow_nominal")
             if dp is None or mf is None:
@@ -1033,8 +1096,9 @@ def _one_way(
             k = req("k")
             if k is None:
                 return None
-            return power_law_coefficient(k, p.get("m", 0.5), "mass", dpt, rho_default=rho,
-                                         kind=kind)
+            return power_law_coefficient(
+                k, p.get("m", 0.5), "mass", dpt, rho_default=rho, kind=kind
+            )
         if cls == "Table_V_flow":
             dp, vf = req("dpMea_nominal"), req("VMea_flow_nominal")
             if dp is None or vf is None:
@@ -1084,10 +1148,20 @@ def _zone(comp: Component, med: AirMedium, errors: list[str]) -> _Zone | None:
     heat = rho_start * V * cp + csen
     energy = p.get("energyDynamics")
     mass_dyn = _short(p.get("massDynamics", energy), "DynamicFreeInitial")
-    return _Zone(comp=comp, V=V, T_start=T_start, p_start=p_start, X_w=X_w, C=C,
-                 rho_start=rho_start, heat_capacity=heat, csen=csen,
-                 mass_dynamics=mass_dyn, initialize_p=bool(p.get("initialize_p", True)),
-                 steady_mass=mass_dyn == "SteadyState")
+    return _Zone(
+        comp=comp,
+        V=V,
+        T_start=T_start,
+        p_start=p_start,
+        X_w=X_w,
+        C=C,
+        rho_start=rho_start,
+        heat_capacity=heat,
+        csen=csen,
+        mass_dynamics=mass_dyn,
+        initialize_p=bool(p.get("initialize_p", True)),
+        steady_mass=mass_dyn == "SteadyState",
+    )
 
 
 # Weather-bus inputs of each Outside class (Outside.mo:7-8, Outside_Cp.mo:39-42,
@@ -1105,8 +1179,14 @@ class _Weather:
     """The weather the model's Outside boundaries read and the outside air they impose
     (module docstring, "Weather and wind"). Errors go to the shared list, named."""
 
-    def __init__(self, doc: ModelicaDoc, links: Mapping[str, Component], sig: _Signals,
-                 med: AirMedium, errors: list[str]) -> None:
+    def __init__(
+        self,
+        doc: ModelicaDoc,
+        links: Mapping[str, Component],
+        sig: _Signals,
+        med: AirMedium,
+        errors: list[str],
+    ) -> None:
         self.doc, self.links, self.sig, self.med = doc, dict(links), sig, med
         self.errors = errors
         self.by_name = {c.name: c for c in doc.components}
@@ -1124,16 +1204,25 @@ class _Weather:
         `Input` source with a signal driving it counts), evaluated once."""
         if reader.name in self.outputs or reader.name in self._failed:
             return self.outputs.get(reader.name)
-        need = {q for bnd, r in self.links.items() if r.name == reader.name
-                for q in self.inputs(self.by_name[bnd])}
-        need |= {q for q in schema.WEATHER_BUS_OUTPUTS
-                 if weather.source(reader, q) != "Input"
-                 or f"{reader.name}.{q}_in" in self.sig.by_target}
+        need = {
+            q
+            for bnd, r in self.links.items()
+            if r.name == reader.name
+            for q in self.inputs(self.by_name[bnd])
+        }
+        need |= {
+            q
+            for q in schema.WEATHER_BUS_OUTPUTS
+            if weather.source(reader, q) != "Input" or f"{reader.name}.{q}_in" in self.sig.by_target
+        }
         try:
             out = weather.reader_outputs(
-                reader, self.doc, self.sig.times,
+                reader,
+                self.doc,
+                self.sig.times,
                 lambda port: self.sig.get(f"{reader.name}.{port}"),
-                tuple(q for q in schema.WEATHER_BUS_OUTPUTS if q in need))
+                tuple(q for q in schema.WEATHER_BUS_OUTPUTS if q in need),
+            )
         except ModelicaImportError as exc:
             self.errors.append(str(exc).removeprefix("modelica: "))
             self._failed.add(reader.name)
@@ -1185,31 +1274,43 @@ class _Weather:
                         return None
                 else:
                     cp = _t(float(par.get("Cp", 0.6)))  # Outside_Cp.mo:9
-                air = outside.wind_exposed_air(p_atm, T, phi, self.med, pressure_coefficient=cp,
-                                               wind_speed=bus["winSpe"],
-                                               density_at_boundary=False)
+                air = outside.wind_exposed_air(
+                    p_atm,
+                    T,
+                    phi,
+                    self.med,
+                    pressure_coefficient=cp,
+                    wind_speed=bus["winSpe"],
+                    density_at_boundary=False,
+                )
             else:
                 # Every required parameter is looked up before refusing, so that all the
                 # missing ones are named together.
-                keys = ("azi", "s") if cls == "Outside_CpLowRise" else ("azi", "incAngSurNor",
-                                                                       "Cp")
+                keys = ("azi", "s") if cls == "Outside_CpLowRise" else ("azi", "incAngSurNor", "Cp")
                 req = {k: _param(comp, k, self.errors, required=True) for k in keys}
                 if any(v is None for v in req.values()):
                     return None
                 incidence = outside.incidence_angle(bus["winDir"], float(req["azi"]))
                 if cls == "Outside_CpLowRise":
                     cp = outside.low_rise_pressure_coefficient(
-                        incidence, float(par.get("Cp0", 0.6)),
-                        float(req["s"]))  # Outside_CpLowRise.mo:6
+                        incidence, float(par.get("Cp0", 0.6)), float(req["s"])
+                    )  # Outside_CpLowRise.mo:6
                     modifier = 1.0
                 else:  # Outside_CpData
-                    cp = outside.PressureCoefficientProfile(req["incAngSurNor"],
-                                                            req["Cp"])(incidence)
+                    cp = outside.PressureCoefficientProfile(req["incAngSurNor"], req["Cp"])(
+                        incidence
+                    )
                     modifier = float(par.get("Cs", 1.0))  # Outside_CpData.mo:16-19
-                air = outside.wind_exposed_air(p_atm, T, phi, self.med, pressure_coefficient=cp,
-                                               wind_speed=bus["winSpe"],
-                                               density_at_boundary=True,
-                                               speed_modifier=modifier)
+                air = outside.wind_exposed_air(
+                    p_atm,
+                    T,
+                    phi,
+                    self.med,
+                    pressure_coefficient=cp,
+                    wind_speed=bus["winSpe"],
+                    density_at_boundary=True,
+                    speed_modifier=modifier,
+                )
         except ValueError as exc:
             self.errors.append(f"{comp.name} ({comp.cls}): {exc}")
             return None
@@ -1250,13 +1351,20 @@ def is_boundary_rate_key(key: str) -> bool:
     return key.startswith(RATE_PREFIX) and "_rate_" in key
 
 
-def _boundary_values(comp: Component, med: AirMedium, sig: _Signals, weather: _Weather,
-                     species_names: list[str], errors: list[str]) -> dict | None:
+def _boundary_values(
+    comp: Component,
+    med: AirMedium,
+    sig: _Signals,
+    weather: _Weather,
+    species_names: list[str],
+    errors: list[str],
+) -> dict | None:
     p = comp.parameters
     out: dict = {}
     if p.get("use_X_in") or p.get("use_Xi_in"):
-        errors.append(f"{comp.name} ({comp.cls}): composition inputs (use_X_in, "
-                      f"use_Xi_in) are not supported")
+        errors.append(
+            f"{comp.name} ({comp.cls}): composition inputs (use_X_in, use_Xi_in) are not supported"
+        )
     if comp.cls in schema.OUTSIDE_FAMILY:
         # BaseClasses/Outside.mo: pressure, temperature and humidity from the weather bus
         # (module docstring, "Weather and wind").
@@ -1266,10 +1374,12 @@ def _boundary_values(comp: Component, med: AirMedium, sig: _Signals, weather: _W
         pv, Tv, Xw = air.p, air.T, air.X_w
     else:
         # Boundary_pT.mo:6-16: p = p_default, T = T_default unless the inputs are used.
-        pv = (sig.require(comp, "p_in") if p.get("use_p_in")
-              else _t(float(p.get("p", med.p_default))))
-        Tv = (sig.require(comp, "T_in") if p.get("use_T_in")
-              else _t(float(p.get("T", med.T_default))))
+        pv = (
+            sig.require(comp, "p_in") if p.get("use_p_in") else _t(float(p.get("p", med.p_default)))
+        )
+        Tv = (
+            sig.require(comp, "T_in") if p.get("use_T_in") else _t(float(p.get("T", med.T_default)))
+        )
         X = p.get("X", list(med.X_default))  # PartialSource_Xi_C.mo:15-18
         Xw = _t(float(X[0]) if med.has_moisture and X else 0.0)
     out["p"], out["T"], out["X_w"] = pv, Tv, Xw
@@ -1287,8 +1397,13 @@ def _boundary_values(comp: Component, med: AirMedium, sig: _Signals, weather: _W
 
 
 class _Builder:
-    def __init__(self, graph: ComponentGraph, doc: ModelicaDoc, substeps: int = 1,
-                 mass_storage: bool | None = None) -> None:
+    def __init__(
+        self,
+        graph: ComponentGraph,
+        doc: ModelicaDoc,
+        substeps: int = 1,
+        mass_storage: bool | None = None,
+    ) -> None:
         self.graph, self.doc = graph, doc
         self.mass_storage = mass_storage
         self.errors: list[str] = []
@@ -1315,8 +1430,9 @@ class _Builder:
 
     # ------------------------------------------------------------- boundaries
     def boundary(self, comp: Component) -> dict | None:
-        return _boundary_values(comp, self.med, self.sig, self.weather, self.species_names,
-                                self.errors)
+        return _boundary_values(
+            comp, self.med, self.sig, self.weather, self.species_names, self.errors
+        )
 
     def boundary_rates(self, names: list[str]) -> dict[str, dict[str, tuple]] | None:
         """The time derivatives of boundaries `names`' values on the grid, one-sided:
@@ -1336,27 +1452,33 @@ class _Builder:
         if n < 2:
             return None
         h = g[1:] - g[:-1]
-        d_right = torch.cat([h, -h[-1:]]) * RATE_STEP_FRACTION       # last: mirrored
-        d_left = -torch.cat([-h[:1], h]) * RATE_STEP_FRACTION        # first: mirrored
+        d_right = torch.cat([h, -h[-1:]]) * RATE_STEP_FRACTION  # last: mirrored
+        d_left = -torch.cat([-h[:1], h]) * RATE_STEP_FRACTION  # first: mirrored
         sides = {"left": d_left, "right": d_right}
         stencil = [(side, o) for side in sides for o in (1, 2, 3)]
         times = torch.cat([g + o * sides[side] for side, o in stencil])
         errors: list[str] = []
         sig = _Signals(self.doc, times, _component_kinds(self.doc), errors)
         weather = _Weather(self.doc, dict(self.graph.weather), sig, self.med, errors)
-        values = {nm: _boundary_values(self.by_name[nm], self.med, sig, weather,
-                                       self.species_names, errors) for nm in names}
+        values = {
+            nm: _boundary_values(
+                self.by_name[nm], self.med, sig, weather, self.species_names, errors
+            )
+            for nm in names
+        }
         _refuse([f"the boundary rates' stencil times: {e}" for e in errors])
         if any(v is None for v in values.values()):
             return None
-        offsets = {k: times[i * n:(i + 1) * n] - g for i, k in enumerate(stencil)}
+        offsets = {k: times[i * n : (i + 1) * n] - g for i, k in enumerate(stencil)}
 
         def weights(side: str) -> list[Tensor]:
             # d/dt at 0 of the quadratic through (e_i, v_i): L_i'(0) = -(e_j + e_k) /
             # ((e_i - e_j) (e_i - e_k)).
             e = [offsets[side, o] for o in (1, 2, 3)]
-            return [-(e[j] + e[k]) / ((e[i] - e[j]) * (e[i] - e[k]))
-                    for i, j, k in ((0, 1, 2), (1, 0, 2), (2, 0, 1))]
+            return [
+                -(e[j] + e[k]) / ((e[i] - e[j]) * (e[i] - e[k]))
+                for i, j, k in ((0, 1, 2), (1, 0, 2), (2, 0, 1))
+            ]
 
         w = {side: weights(side) for side in sides}
 
@@ -1364,8 +1486,10 @@ class _Builder:
             v = torch.as_tensor(value, dtype=F64)
             if v.ndim == 0:  # constant
                 return torch.zeros(n, dtype=F64)
-            at = [v[stencil.index((side, o)) * n:(stencil.index((side, o)) + 1) * n]
-                  for o in (1, 2, 3)]
+            at = [
+                v[stencil.index((side, o)) * n : (stencil.index((side, o)) + 1) * n]
+                for o in (1, 2, 3)
+            ]
             # The weights sum to zero: differences from the first value keep a constant's
             # rate exactly zero.
             return sum(wi * (vi - at[0]) for wi, vi in zip(w[side], at, strict=True))
@@ -1377,8 +1501,11 @@ class _Builder:
         varying = False
         for nm in names:
             b = values[nm]
-            entry: dict[str, object] = {"T": both(b["T"]), "X_w": both(b["X_w"]),
-                                        "C": [both(c) for c in b["C"]]}
+            entry: dict[str, object] = {
+                "T": both(b["T"]),
+                "X_w": both(b["X_w"]),
+                "C": [both(c) for c in b["C"]],
+            }
             varying |= any(bool((v != 0).any()) for key in ("T", "X_w") for v in entry[key])
             varying |= any(bool((v != 0).any()) for lr in entry["C"] for v in lr)
             out[nm] = entry
@@ -1434,14 +1561,19 @@ class _Builder:
                 )
         # Volume mass storage (module docstring): every zone whose massDynamics is not
         # SteadyState, unless the caller asked for the quasi-steady airflow.
-        storage_zones = ({nm for nm, z in zones.items() if z.mass_dynamics != "SteadyState"}
-                         if self.mass_storage is not False else set())
+        storage_zones = (
+            {nm for nm, z in zones.items() if z.mass_dynamics != "SteadyState"}
+            if self.mass_storage is not False
+            else set()
+        )
         if self.mass_storage is True and not storage_zones:
-            errors.append("mass_storage=True: no volume has a dynamic mass balance "
-                          "(massDynamics is SteadyState everywhere)")
+            errors.append(
+                "mass_storage=True: no volume has a dynamic mass balance "
+                "(massDynamics is SteadyState everywhere)"
+            )
         use_storage = bool(storage_zones)
 
-        node_names = [n for n in g.zones] + [n for n in g.boundaries] + list(g.junctions)
+        node_names = list(g.zones) + list(g.boundaries) + list(g.junctions)
         index = {n: i for i, n in enumerate(node_names)}
         net = Network(dtype=F64)
         for n in node_names:
@@ -1476,22 +1608,27 @@ class _Builder:
             series_kinds[f"series:{first}"] = f"airpath:{first}"
             net.add_edge(chain.src, chain.tgt, kind=f"series:{first}")
         for door in g.doors:
-            self._door(door, net, index, laws, heads, kinds, edge_dirs, extra_ports,
-                       pressure_edges)
+            self._door(door, net, index, laws, heads, kinds, edge_dirs, extra_ports, pressure_edges)
         for zf in g.zonal:
             self._zonal(zf, net, index, laws, kinds, edge_dirs, extra_ports)
 
         # Moisture (module docstring).
         # With no volume no node carries water: the boundaries' composition reaches none.
-        carry_water = med.has_moisture and bool(zones) and (
-            use_storage  # MBL's Xi changes by X dm/m in a storing volume (storage.py)
-            or any(abs(z.X_w - med.X_default[0]) > 0.0 for z in zones.values())
-            or any(bool((torch.as_tensor(b["X_w"]) != med.X_default[0]).any())
-                   for b in bounds.values())
-            or any(
-                c.cls.endswith("MassFlowSource_T")
-                and float(c.parameters.get("X", list(med.X_default))[0]) != med.X_default[0]
-                for c, _ in g.sources
+        carry_water = (
+            med.has_moisture
+            and bool(zones)
+            and (
+                use_storage  # MBL's Xi changes by X dm/m in a storing volume (storage.py)
+                or any(abs(z.X_w - med.X_default[0]) > 0.0 for z in zones.values())
+                or any(
+                    bool((torch.as_tensor(b["X_w"]) != med.X_default[0]).any())
+                    for b in bounds.values()
+                )
+                or any(
+                    c.cls.endswith("MassFlowSource_T")
+                    and float(c.parameters.get("X", list(med.X_default))[0]) != med.X_default[0]
+                    for c, _ in g.sources
+                )
             )
         )
         K = len(self.species_names) + (1 if carry_water else 0)
@@ -1532,8 +1669,7 @@ class _Builder:
         largest: dict[int, str] = {}
         for name in g.zones:
             r = find(index[name])
-            if (r in has_boundary or r in seen_roots or r in stored_roots
-                    or name not in zones):
+            if r in has_boundary or r in seen_roots or r in stored_roots or name not in zones:
                 continue
             if r not in largest or zones[name].V > zones[largest[r]].V:
                 largest[r] = name
@@ -1567,9 +1703,13 @@ class _Builder:
         # zone temperatures through the closure built below.
         zone_closure: list[_ZoneStateClosure] = []
         fb = feedback.feedback_network(
-            self.doc, g, zone_index={z: index[z] for z in g.zones},
+            self.doc,
+            g,
+            zone_index={z: index[z] for z in g.zones},
             zone_temperature=lambda s, d: zone_closure[0].temperatures(s, d),
-            pinned={nm for nm, z in zones.items() if z.pinned is not None}, errors=errors)
+            pinned={nm for nm, z in zones.items() if z.pinned is not None},
+            errors=errors,
+        )
 
         _refuse(errors)
         if not laws:
@@ -1577,8 +1717,9 @@ class _Builder:
         air_boundary = list(g.boundaries) + references
 
         # Gauge reference (module docstring): the first boundary's pressure at t0.
-        p_firsts = [bounds[b]["p"] for b in g.boundaries] + [attached_p[r] for r in references
-                                                             if r in attached_p]
+        p_firsts = [bounds[b]["p"] for b in g.boundaries] + [
+            attached_p[r] for r in references if r in attached_p
+        ]
         if p_firsts:
             p_ref = float(p_firsts[0].reshape(-1)[0])
         elif references:
@@ -1586,23 +1727,35 @@ class _Builder:
         else:
             p_ref = zones[g.zones[0]].p_start if g.zones else med.p_default
 
-        air = KirchhoffLayer(net, "air", laws, boundary=air_boundary,
-                             quantity="pressure", unit="Pa", flow_unit="kg/s")
+        air = KirchhoffLayer(
+            net,
+            "air",
+            laws,
+            boundary=air_boundary,
+            quantity="pressure",
+            unit="Pa",
+            flow_unit="kg/s",
+        )
         th_store = storage.thermo(med) if use_storage else None
         storage_air: list[int] = []
         if use_storage:
             interior = set(air.interior.tolist())
-            storage_air = [index[z] for z in g.zones if z in storage_zones
-                           and index[z] in interior]
+            storage_air = [index[z] for z in g.zones if z in storage_zones and index[z] in interior]
             if storage_air:
                 vols = torch.tensor([zones[node_names[i]].V for i in storage_air], dtype=F64)
                 # Backward Euler in `Model.step`; `run._Midpoint` writes its own BDF2
                 # coefficients as drivers (`storage.ZoneStorage`).
                 air = KirchhoffLayer(
-                    net, "air", laws, boundary=air_boundary,
+                    net,
+                    "air",
+                    laws,
+                    boundary=air_boundary,
                     storage=[storage.ZoneStorage(storage_air, vols, p_ref, th_store)],
                     scheme="backward_euler",
-                    quantity="pressure", unit="Pa", flow_unit="kg/s")
+                    quantity="pressure",
+                    unit="Pa",
+                    flow_unit="kg/s",
+                )
         # The head terms, added up once per pass by the zone-state closure after it has
         # written the drivers they read ("T", "X_w", FORWARD). The layers rebuilt below (the
         # step-start, t = StartTime and held layers) have this layer's edges in this order, so
@@ -1613,8 +1766,9 @@ class _Builder:
         for d in heads:
             if isinstance(d, _ColumnHead) and d.nodes_reverse is not None:
                 d.edge = air.kind_slice(d.kind).start
-        n_edges = sum(air.kind_slice(k).stop - air.kind_slice(k).start
-                      for k in dict.fromkeys(air.kinds))
+        n_edges = sum(
+            air.kind_slice(k).stop - air.kind_slice(k).start for k in dict.fromkeys(air.kinds)
+        )
 
         pinned = [nm for nm, z in zones.items() if z.pinned is not None]
         th_boundary = list(g.boundaries) + pinned
@@ -1625,29 +1779,51 @@ class _Builder:
         m0: dict[str, float] = {}
         for nm, z in zones.items():
             if nm in storage_zones:
-                p0 = (float(attached_p[nm].reshape(-1)[0]) if nm in attached_p
-                      else z.p_start)
+                p0 = float(attached_p[nm].reshape(-1)[0]) if nm in attached_p else z.p_start
                 k0 = th_store.k(_t(z.T_start), _t(z.X_w))
                 m0[nm] = float(z.V * k0 * p0)
             else:
                 m0[nm] = z.rho_start * z.V
-        lam_T = (storage.thermal_dilution(th_store, med.T_default,
-                                          med.X_default[0] if med.has_moisture else 0.0)
-                 if use_storage else None)
+        lam_T = (
+            storage.thermal_dilution(
+                th_store, med.T_default, med.X_default[0] if med.has_moisture else 0.0
+            )
+            if use_storage
+            else None
+        )
         if th_interior.numel():
             if use_storage:
-                cap = torch.tensor([m0[node_names[i]] * float(th_store.u_T(
-                                        _t(zones[node_names[i]].T_start),
-                                        _t(zones[node_names[i]].X_w)))
-                                    + zones[node_names[i]].csen
-                                    for i in th_interior.tolist()], dtype=F64)
+                cap = torch.tensor(
+                    [
+                        m0[node_names[i]]
+                        * float(
+                            th_store.u_T(
+                                _t(zones[node_names[i]].T_start), _t(zones[node_names[i]].X_w)
+                            )
+                        )
+                        + zones[node_names[i]].csen
+                        for i in th_interior.tolist()
+                    ],
+                    dtype=F64,
+                )
             else:
-                cap = torch.tensor([zones[node_names[i]].heat_capacity
-                                    for i in th_interior.tolist()], dtype=F64)
+                cap = torch.tensor(
+                    [zones[node_names[i]].heat_capacity for i in th_interior.tolist()], dtype=F64
+                )
             layers["thermal"] = TransportLayer(
-                net, "thermal", capacity=cap, flow_kind=flow_kinds, boundary=th_boundary,
-                carrier=float(cp), scheme="exact", quantity="temperature", unit="K",
-                dilution=lam_T, source_unit="W", capacity_unit="J/K", flow_unit="kg/s",
+                net,
+                "thermal",
+                capacity=cap,
+                flow_kind=flow_kinds,
+                boundary=th_boundary,
+                carrier=float(cp),
+                scheme="exact",
+                quantity="temperature",
+                unit="K",
+                dilution=lam_T,
+                source_unit="W",
+                capacity_unit="J/K",
+                flow_unit="kg/s",
             )
         sp_boundary = list(g.boundaries)
         sp_interior = None
@@ -1658,12 +1834,25 @@ class _Builder:
                 cap = torch.tensor([m0[node_names[i]] for i in sp_int.tolist()], dtype=F64)
                 # storage.py: a trace substance's amount is `m C` (dilution 1); MBL's water
                 # balance integrates the fraction itself (dilution 0).
-                sp_dilution = (torch.tensor([0.0 if k == water else 1.0 for k in range(K)],
-                                            dtype=F64) if use_storage else None)
+                sp_dilution = (
+                    torch.tensor([0.0 if k == water else 1.0 for k in range(K)], dtype=F64)
+                    if use_storage
+                    else None
+                )
                 layers["species"] = TransportLayer(
-                    net, "species", capacity=cap, flow_kind=flow_kinds, boundary=sp_boundary,
-                    n_species=K, scheme="exact", quantity="mass_fraction", unit="kg/kg",
-                    dilution=sp_dilution, source_unit="kg/s", capacity_unit="kg", flow_unit="kg/s",
+                    net,
+                    "species",
+                    capacity=cap,
+                    flow_kind=flow_kinds,
+                    boundary=sp_boundary,
+                    n_species=K,
+                    scheme="exact",
+                    quantity="mass_fraction",
+                    unit="kg/kg",
+                    dilution=sp_dilution,
+                    source_unit="kg/s",
+                    capacity_unit="kg",
+                    flow_unit="kg/s",
                 )
 
         # ---------------------------------------------------------- drivers
@@ -1679,41 +1868,58 @@ class _Builder:
                 const[key] = value
 
         phi_b = [bounds[b]["p"] - p_ref for b in g.boundaries]
-        phi_b += [attached_p[r] - p_ref if r in attached_p
-                  else _t(zones[r].p_start - p_ref) for r in references]
+        phi_b += [
+            attached_p[r] - p_ref if r in attached_p else _t(zones[r].p_start - p_ref)
+            for r in references
+        ]
         put("air.phi_boundary", _stack(phi_b, self.n_t))
         Tb = [bounds[b]["T"] for b in g.boundaries] + [_t(zones[z].pinned) for z in pinned]
         put("thermal.x_boundary", _stack(Tb, self.n_t))
         if "species" in layers:
-            rows = [[bounds[b]["X_w"] if k == water else bounds[b]["C"][k] for k in range(K)]
-                    for b in g.boundaries]
+            rows = [
+                [bounds[b]["X_w"] if k == water else bounds[b]["C"][k] for k in range(K)]
+                for b in g.boundaries
+            ]
             put("species.x_boundary", _stack_nested(rows, K, self.n_t))
-        rates = (self.boundary_rates(list(g.boundaries))
-                 if len(bounds) == len(g.boundaries) else None)
+        rates = (
+            self.boundary_rates(list(g.boundaries)) if len(bounds) == len(g.boundaries) else None
+        )
         if rates is not None:
             zero = torch.zeros(self.n_t, dtype=F64)
             for i, side in enumerate(("left", "right")):
-                put(boundary_rate_key("thermal.x_boundary", side),
-                    _stack([rates[b]["T"][i] for b in g.boundaries]
-                           + [zero for _ in pinned], self.n_t))
+                put(
+                    boundary_rate_key("thermal.x_boundary", side),
+                    _stack(
+                        [rates[b]["T"][i] for b in g.boundaries] + [zero for _ in pinned], self.n_t
+                    ),
+                )
                 if "species" in layers:
-                    rows = [[rates[b]["X_w"][i] if k == water else rates[b]["C"][k][i]
-                             for k in range(K)] for b in g.boundaries]
-                    put(boundary_rate_key("species.x_boundary", side),
-                        _stack_nested(rows, K, self.n_t))
+                    rows = [
+                        [
+                            rates[b]["X_w"][i] if k == water else rates[b]["C"][k][i]
+                            for k in range(K)
+                        ]
+                        for b in g.boundaries
+                    ]
+                    put(
+                        boundary_rate_key("species.x_boundary", side),
+                        _stack_nested(rows, K, self.n_t),
+                    )
         for key, value in self._inputs.items():
             put(key, (value, bool(value.ndim)))
         if fb is not None and fb.inputs:
             # The open-loop signals feeding the feedback network: point values, like a
             # boundary value.
-            put(feedback.INPUT_KEY,
-                _stack([self.sig.point(lambda v: v, target) for target in fb.inputs],
-                       self.n_t))
+            put(
+                feedback.INPUT_KEY,
+                _stack([self.sig.point(lambda v: v, target) for target in fb.inputs], self.n_t),
+            )
         X_const = med.X_default[0] if med.has_moisture else 0.0
         if water is None:
             const["X_w"] = torch.full((n,), X_const, dtype=F64)
-        actual_heads = tuple(d for d in heads
-                             if isinstance(d, _ColumnHead) and d.nodes_reverse is not None)
+        actual_heads = tuple(
+            d for d in heads if isinstance(d, _ColumnHead) and d.nodes_reverse is not None
+        )
         if actual_heads:
             # Rewritten by the closure from the solved flows (module docstring, "Flow
             # elements in series").
@@ -1726,8 +1932,10 @@ class _Builder:
             put("air.sources", _stack(vals, self.n_t))
             # The same sources' point values at the grid times (`_Signals.point`): the
             # storage rate `run._Midpoint` forms at a step's end balances these.
-            put("air.sources_point", _stack([s_air_point[i] if i in air_idx else _t(0.0)
-                                             for i in range(n)], self.n_t))
+            put(
+                "air.sources_point",
+                _stack([s_air_point[i] if i in air_idx else _t(0.0) for i in range(n)], self.n_t),
+            )
         if any(bool((v != 0).any()) for v in s_out):
             put(EXTRACTION, _stack(s_out, self.n_t))
         if "thermal" in layers:
@@ -1737,8 +1945,7 @@ class _Builder:
                 put("thermal.sources", _stack(vals, self.n_t))
         if "species" in layers:
             sp_idx = set(layers["species"].interior_idx.tolist())
-            rows = [[s_sp[i][k] if i in sp_idx else _t(0.0) for k in range(K)]
-                    for i in range(n)]
+            rows = [[s_sp[i][k] if i in sp_idx else _t(0.0) for k in range(K)] for i in range(n)]
             if any(bool((v != 0).any()) for r in rows for v in r):
                 put("species.sources", _stack_nested(rows, K, self.n_t))
 
@@ -1767,30 +1974,53 @@ class _Builder:
         drivers["series:base"] = driver_grid(self.doc, 1)
 
         # ---------------------------------------------------------- closure + model
-        T0 = torch.tensor([zones[nm].T_start if nm in zones else med.T_default
-                           for nm in node_names], dtype=F64)
-        phi0 = torch.tensor([zones[nm].p_start - p_ref if nm in zones else 0.0
-                             for nm in node_names], dtype=F64)
-        X0 = torch.tensor([zones[nm].X_w if nm in zones else X_const for nm in node_names],
-                          dtype=F64)
+        T0 = torch.tensor(
+            [zones[nm].T_start if nm in zones else med.T_default for nm in node_names], dtype=F64
+        )
+        phi0 = torch.tensor(
+            [zones[nm].p_start - p_ref if nm in zones else 0.0 for nm in node_names], dtype=F64
+        )
+        X0 = torch.tensor(
+            [zones[nm].X_w if nm in zones else X_const for nm in node_names], dtype=F64
+        )
         closure = _ZoneStateClosure(
-            medium=med, p_ref=p_ref, T0=T0, phi0=phi0, X0=X0, air_interior=air.interior,
+            medium=med,
+            p_ref=p_ref,
+            T0=T0,
+            phi0=phi0,
+            X0=X0,
+            air_interior=air.interior,
             air_bound=air.bound,
             th_interior=layers["thermal"].interior_idx if "thermal" in layers else None,
             th_bound=net.boundary_index(th_boundary),
             sp_interior=sp_interior,
             sp_bound=net.boundary_index(sp_boundary) if sp_interior is not None else None,
-            water=water, n_species=K,
+            water=water,
+            n_species=K,
             # With storage, StorageClosure writes MBL's exact moist-air heat carrier itself.
-            heat_edges=self._heat_edges(air, net) if (
-                water is not None and "thermal" in layers and not use_storage
-                and med.specific_heat_cp(1.0) != med.specific_heat_cp(0.0)) else None,
-            series=self._series(g, air, index, flow_kinds, series_kinds,
-                                [nm for nm in ("thermal", "species") if nm in layers]),
-            forward_edges=n_edges if actual_heads else None, heads=actual_heads,
-            jump_edges=self._jump_edges(actual_heads, g, air), edge_heads=edge_heads,
-            state0_layer=self._state0_layer(net, laws, heads, air_boundary, storage_air,
-                                            air) if actual_heads and use_storage else None,
+            heat_edges=self._heat_edges(air, net)
+            if (
+                water is not None
+                and "thermal" in layers
+                and not use_storage
+                and med.specific_heat_cp(1.0) != med.specific_heat_cp(0.0)
+            )
+            else None,
+            series=self._series(
+                g,
+                air,
+                index,
+                flow_kinds,
+                series_kinds,
+                [nm for nm in ("thermal", "species") if nm in layers],
+            ),
+            forward_edges=n_edges if actual_heads else None,
+            heads=actual_heads,
+            jump_edges=self._jump_edges(actual_heads, g, air),
+            edge_heads=edge_heads,
+            state0_layer=self._state0_layer(net, laws, heads, air_boundary, storage_air, air)
+            if actual_heads and use_storage
+            else None,
         )
         zone_closure.append(closure)
         closures: list = [closure]
@@ -1803,16 +2033,37 @@ class _Builder:
                     "read the model with mass_storage=False"
                 )
             store = self._storage_closure(
-                closure, th_store, p_ref, zones, node_names, index, storage_zones,
-                storage_air, air, air_boundary, laws, heads, layers, sp_interior,
-                sp_dilution if "species" in layers else None, m0, net, lam_T)
+                closure,
+                th_store,
+                p_ref,
+                zones,
+                node_names,
+                index,
+                storage_zones,
+                storage_air,
+                air,
+                air_boundary,
+                laws,
+                heads,
+                layers,
+                sp_interior,
+                sp_dilution if "species" in layers else None,
+                m0,
+                net,
+                lam_T,
+            )
             closures.append(store)
         if fb is not None:
             # Always, so that `simulate` records every block named in `names.controls`
             # (with no heat flow the closure writes nothing).
-            closures.append(feedback.FeedbackHeat(
-                fb, zone_index=index, zone_temperature=closure.temperatures,
-                layer=layers.get("thermal")))
+            closures.append(
+                feedback.FeedbackHeat(
+                    fb,
+                    zone_index=index,
+                    zone_temperature=closure.temperatures,
+                    layer=layers.get("thermal"),
+                )
+            )
         tol = {}
         if "thermal" in layers:
             tol["thermal"] = THERMAL_ITERATE_TOL
@@ -1821,9 +2072,15 @@ class _Builder:
         if tol:
             # storage.py, "Coupling": with volume mass storage the passes are successive
             # substitution (no relaxation), which the coupling gain there makes contract.
-            model = Model(net, layers, closures=closures, coupling="iterate",
-                          iterate_tol=tol, iterate_max=ITERATE_MAX,
-                          iterate_relaxation=1.0 if use_storage else 0.5)
+            model = Model(
+                net,
+                layers,
+                closures=closures,
+                coupling="iterate",
+                iterate_tol=tol,
+                iterate_max=ITERATE_MAX,
+                iterate_relaxation=1.0 if use_storage else 0.5,
+            )
         else:
             model = Model(net, layers, closures=closures)
 
@@ -1852,12 +2109,15 @@ class _Builder:
                 state["species.capacity"] = layers["species"].capacity.clone()
         else:
             n_b = len(g.boundaries)
-            closed_groups = {n_b + j: [z for z in zones if find(index[z]) == find(index[r])]
-                             for j, r in enumerate(references) if r not in attached_p}
-            self._closed_group_levels(closed_groups, zones, index, air, closure, state,
-                                      const, drivers, med)
-            self._equilibrium_capacities(zones, node_names, layers, air, closure, state,
-                                         const, med)
+            closed_groups = {
+                n_b + j: [z for z in zones if find(index[z]) == find(index[r])]
+                for j, r in enumerate(references)
+                if r not in attached_p
+            }
+            self._closed_group_levels(
+                closed_groups, zones, index, air, closure, state, const, drivers, med
+            )
+            self._equilibrium_capacities(zones, node_names, layers, air, closure, state, const, med)
         if g.series:
             # The closure reads the flows of the state it is given (module docstring, "Flow
             # elements in series"): seeded with the airflow at the initial state (with
@@ -1868,12 +2128,19 @@ class _Builder:
             for _ in range(2):
                 drv = dict(const)
                 drv.update(closure(state, drv))
-                phi_b = (drv["air.phi_boundary"] if store is None
-                         else state["air.phi"][..., layer.bound])
+                phi_b = (
+                    drv["air.phi_boundary"] if store is None else state["air.phi"][..., layer.bound]
+                )
                 with torch.no_grad():
-                    _, state["air.q"] = layer.solve(phi_b, drv, drv.get("air.sources"),
-                                                    phi0=None, atol=1e-13, rtol=1e-12,
-                                                    differentiable=False)
+                    _, state["air.q"] = layer.solve(
+                        phi_b,
+                        drv,
+                        drv.get("air.sources"),
+                        phi0=None,
+                        atol=1e-13,
+                        rtol=1e-12,
+                        differentiable=False,
+                    )
 
         # ---------------------------------------------------------- names
         edges: dict[str, tuple[tuple[int, int], ...]] = {}
@@ -1886,56 +2153,108 @@ class _Builder:
             if entries is not None:
                 edges[sensor.component.name] = tuple((c, sensor.sign * s) for c, s in entries)
         path = expand.modelica_path
-        names = ModelicaNames(edges=edges, nodes={path(n): i for n, i in index.items()},
-                              kinds=kinds, times=self.out_times.clone(),
-                              air_references=tuple(path(z) for z in references),
-                              attached={b.name: path(z) for z, b in g.attached}, p_ref=p_ref,
-                              storage=tuple(path(z) for z in g.zones if z in storage_zones),
-                              weather=self.weather.columns(_rows(self.times, self.out_times)),
-                              controls=dict(fb.blocks) if fb is not None else {},
-                              junctions=tuple(path(j) for j in g.junctions))
+        names = ModelicaNames(
+            edges=edges,
+            nodes={path(n): i for n, i in index.items()},
+            kinds=kinds,
+            times=self.out_times.clone(),
+            air_references=tuple(path(z) for z in references),
+            attached={b.name: path(z) for z, b in g.attached},
+            p_ref=p_ref,
+            storage=tuple(path(z) for z in g.zones if z in storage_zones),
+            weather=self.weather.columns(_rows(self.times, self.out_times)),
+            controls=dict(fb.blocks) if fb is not None else {},
+            junctions=tuple(path(j) for j in g.junctions),
+        )
         return model, state, drivers, names
 
-    def _storage_closure(self, mbl, th, p_ref, zones, node_names, index, storage_zones,
-                         storage_air, air, air_boundary, laws, heads, layers,
-                         sp_interior, sp_dilution, m0, net, lam_T) -> storage.StorageClosure:
+    def _storage_closure(
+        self,
+        mbl,
+        th,
+        p_ref,
+        zones,
+        node_names,
+        index,
+        storage_zones,
+        storage_air,
+        air,
+        air_boundary,
+        laws,
+        heads,
+        layers,
+        sp_interior,
+        sp_dilution,
+        m0,
+        net,
+        lam_T,
+    ) -> storage.StorageClosure:
         is_zone = [nm in zones for nm in node_names]
-        V = torch.tensor([zones[nm].V if z else 0.0 for nm, z in zip(node_names, is_zone,
-                                                                    strict=True)], dtype=F64)
+        V = torch.tensor(
+            [zones[nm].V if z else 0.0 for nm, z in zip(node_names, is_zone, strict=True)],
+            dtype=F64,
+        )
         stores = torch.tensor([nm in storage_zones for nm in node_names], dtype=torch.bool)
-        m_fixed = torch.tensor([m0[nm] if z and nm not in storage_zones else 0.0
-                                for nm, z in zip(node_names, is_zone, strict=True)], dtype=F64)
-        csen = torch.tensor([zones[nm].csen if z else 0.0
-                             for nm, z in zip(node_names, is_zone, strict=True)], dtype=F64)
+        m_fixed = torch.tensor(
+            [
+                m0[nm] if z and nm not in storage_zones else 0.0
+                for nm, z in zip(node_names, is_zone, strict=True)
+            ],
+            dtype=F64,
+        )
+        csen = torch.tensor(
+            [zones[nm].csen if z else 0.0 for nm, z in zip(node_names, is_zone, strict=True)],
+            dtype=F64,
+        )
         attached = [index[z] for z, _ in self.graph.attached if z in storage_zones]
         # storage.py, "Initial state": a zone held at p_start at t = StartTime unless its
         # initial equation is der(p) = 0.
-        free = [i for i in storage_air
-                if zones[node_names[i]].mass_dynamics == "SteadyStateInitial"
-                and zones[node_names[i]].initialize_p]
+        free = [
+            i
+            for i in storage_air
+            if zones[node_names[i]].mass_dynamics == "SteadyStateInitial"
+            and zones[node_names[i]].initialize_p
+        ]
         init_layer = None
         # A junction between elements in series holds no mass: its pressure is solved at
         # t = StartTime too.
         if free or self.graph.junctions:
             fixed = [node_names[i] for i in storage_air if i not in free]
             held = list(air_boundary) + fixed
-            init_layer = KirchhoffLayer(net, "air", _hold_movers(net, laws, held),
-                                        boundary=held,
-                                        quantity="pressure", unit="Pa", flow_unit="kg/s")
+            init_layer = KirchhoffLayer(
+                net,
+                "air",
+                _hold_movers(net, laws, held),
+                boundary=held,
+                quantity="pressure",
+                unit="Pa",
+                flow_unit="kg/s",
+            )
             _check_same_edges(init_layer, air, "the t = StartTime layer")
         return storage.StorageClosure(
-            mbl=mbl, th=th, p_ref=p_ref, volumes=V, storage=stores, m_fixed=m_fixed,
+            mbl=mbl,
+            th=th,
+            p_ref=p_ref,
+            volumes=V,
+            storage=stores,
+            m_fixed=m_fixed,
             air_nodes=torch.tensor(storage_air, dtype=torch.long),
             attached=torch.tensor(attached, dtype=torch.long),
-            air_src=air._src, air_tgt=air._tgt, csen=csen,
+            air_src=air._src,
+            air_tgt=air._tgt,
+            csen=csen,
             th_interior=layers["thermal"].interior_idx if "thermal" in layers else None,
-            sp_interior=sp_interior, sp_dilution=sp_dilution, lam_T=lam_T,
-            water=mbl.water, init_layer=init_layer,
+            sp_interior=sp_interior,
+            sp_dilution=sp_dilution,
+            lam_T=lam_T,
+            water=mbl.water,
+            init_layer=init_layer,
         )
 
     @staticmethod
-    def _closed_group_levels(groups, zones, index, air, closure, state, const, drivers,
-                             med) -> None:
+    def _closed_group_levels(
+        groups, zones, index, air, closure, state, const, drivers, med
+    ) -> None:
         """Set each closed zone group's pressure level by its mass (module docstring,
         "Closed zone groups"): the reference zone's pressure is shifted so that the group's
         air mass at the initial quasi-steady pressures, `sum V rho(p, T_start, X_start)`,
@@ -1951,8 +2270,15 @@ class _Builder:
             drv = dict(const)
             drv.update(closure(state, drv))
             with torch.no_grad():
-                phi, _ = air.solve(drv["air.phi_boundary"], drv, drv.get("air.sources"),
-                                   phi0=None, atol=1e-13, rtol=1e-12, differentiable=False)
+                phi, _ = air.solve(
+                    drv["air.phi_boundary"],
+                    drv,
+                    drv.get("air.sources"),
+                    phi0=None,
+                    atol=1e-13,
+                    rtol=1e-12,
+                    differentiable=False,
+                )
             p = closure.pressures({"air.phi": phi}, drv)
             worst = 0.0
             for col, members in groups.items():
@@ -1973,8 +2299,7 @@ class _Builder:
                 return
 
     @staticmethod
-    def _equilibrium_capacities(zones, node_names, layers, air, closure, state, const,
-                                med) -> None:
+    def _equilibrium_capacities(zones, node_names, layers, air, closure, state, const, med) -> None:
         """Hold each zone's mass at its value at the INITIAL QUASI-STEADY pressure (module
         docstring, "Capacities"): the airflow is solved once at the start state and the
         transport layers' capacities are re-evaluated at those pressures."""
@@ -1985,29 +2310,41 @@ class _Builder:
         drv = dict(const)
         drv.update(closure(state, drv))
         with torch.no_grad():
-            phi, _ = air.solve(drv["air.phi_boundary"], drv, drv.get("air.sources"),
-                               phi0=None, atol=1e-13, rtol=1e-12, differentiable=False)
+            phi, _ = air.solve(
+                drv["air.phi_boundary"],
+                drv,
+                drv.get("air.sources"),
+                phi0=None,
+                atol=1e-13,
+                rtol=1e-12,
+                differentiable=False,
+            )
         p = closure.pressures({"air.phi": phi}, drv)
         cp = med.specific_heat_cp(med.X_default[0] if med.has_moisture else 0.0)
 
         def mass(i: int) -> float:
             z = zones[node_names[i]]
-            rho = z.rho_start if z.steady_mass else float(
-                med.density(p[i], z.T_start, z.X_w))
+            rho = z.rho_start if z.steady_mass else float(med.density(p[i], z.T_start, z.X_w))
             return rho * z.V
 
         if "thermal" in layers:
             idx = layers["thermal"].interior_idx.tolist()
             layers["thermal"].capacity = torch.tensor(
-                [mass(i) * cp + zones[node_names[i]].csen for i in idx], dtype=F64)
+                [mass(i) * cp + zones[node_names[i]].csen for i in idx], dtype=F64
+            )
         if "species" in layers:
             idx = layers["species"].interior_idx.tolist()
             layers["species"].capacity = torch.tensor([mass(i) for i in idx], dtype=F64)
 
     @staticmethod
-    def _series(g: ComponentGraph, air: KirchhoffLayer, index: dict[str, int],
-                flow_kinds: tuple[str, ...], series_kinds: dict[str, str],
-                layers: list[str]) -> _Series | None:
+    def _series(
+        g: ComponentGraph,
+        air: KirchhoffLayer,
+        index: dict[str, int],
+        flow_kinds: tuple[str, ...],
+        series_kinds: dict[str, str],
+        layers: list[str],
+    ) -> _Series | None:
         """The closure's view of the elements in series (`_Series`), or None without."""
         if not g.series:
             return None
@@ -2027,8 +2364,14 @@ class _Builder:
         def long(v: list[int]) -> Tensor:
             return torch.tensor(v, dtype=torch.long)
 
-        return _Series(flow_cols=long(cols), layers=tuple(layers), junctions=long(junctions),
-                       col=long(col), src=long(src), tgt=long(tgt))
+        return _Series(
+            flow_cols=long(cols),
+            layers=tuple(layers),
+            junctions=long(junctions),
+            col=long(col),
+            src=long(src),
+            tgt=long(tgt),
+        )
 
     @staticmethod
     def _jump_edges(heads, g: ComponentGraph, air: KirchhoffLayer) -> tuple[int, ...]:
@@ -2041,23 +2384,31 @@ class _Builder:
         return tuple(sorted(air.kind_slice(k).start for k in kinds))
 
     @staticmethod
-    def _state0_layer(net, laws, heads, air_boundary, storage_air,
-                      air) -> KirchhoffLayer | None:
+    def _state0_layer(net, laws, heads, air_boundary, storage_air, air) -> KirchhoffLayer | None:
         """The air layer with every storing zone a boundary: its interior is the pressures that
         are algebraic at a step's start (junctions, zones without storage), or None."""
         if not set(air.interior.tolist()) - set(storage_air):
             return None
         fixed = list(air_boundary) + [net.nodes[i] for i in storage_air]
-        layer = KirchhoffLayer(net, "air", _hold_movers(net, laws, fixed), boundary=fixed,
-                               quantity="pressure", unit="Pa", flow_unit="kg/s")
+        layer = KirchhoffLayer(
+            net,
+            "air",
+            _hold_movers(net, laws, fixed),
+            boundary=fixed,
+            quantity="pressure",
+            unit="Pa",
+            flow_unit="kg/s",
+        )
         _check_same_edges(layer, air, "the step-start layer")
         return layer
 
     @staticmethod
     def _heat_edges(air: KirchhoffLayer, net: Network) -> tuple[Tensor, Tensor]:
         """`(src, tgt)` node positions of every air-layer edge, in `"air.q"` column order."""
-        src = torch.empty(sum(air.kind_slice(k).stop - air.kind_slice(k).start
-                              for k in dict.fromkeys(air.kinds)), dtype=torch.long)
+        src = torch.empty(
+            sum(air.kind_slice(k).stop - air.kind_slice(k).start for k in dict.fromkeys(air.kinds)),
+            dtype=torch.long,
+        )
         tgt = torch.empty_like(src)
         for k in dict.fromkeys(air.kinds):
             sl = air.kind_slice(k)
@@ -2087,12 +2438,17 @@ class _Builder:
         a1, a2 = f"{inst}.port_a1", f"{inst}.port_a2"
         if a1 in edges and a2 in edges:  # DoorOpen/DoorOperable and zonal flows
             # PartialFourPortInterface: port_b1.m_flow = -port_a1.m_flow, likewise 2.
-            return {"port_a1": edges[a1], "port_b1": neg(edges[a1]),
-                    "port_a2": edges[a2], "port_b2": neg(edges[a2])}.get(port)
+            return {
+                "port_a1": edges[a1],
+                "port_b1": neg(edges[a1]),
+                "port_a2": edges[a2],
+                "port_b2": neg(edges[a2]),
+            }.get(port)
         return None
 
-    def _path(self, path: FlowPath, net, index, laws, heads, kinds, edge_dirs,
-              pressure_edges) -> None:
+    def _path(
+        self, path: FlowPath, net, index, laws, heads, kinds, edge_dirs, pressure_edges
+    ) -> None:
         comp = path.element
         kind = f"airpath:{comp.name}"
         if comp.cls in schema.MOVERS:
@@ -2130,22 +2486,37 @@ class _Builder:
         net.add_edge(path.src, path.tgt, kind=kind)
         laws.append(el)
         if coeff:
-            reverse = None if nodes_reverse == nodes else torch.tensor(nodes_reverse,
-                                                                      dtype=torch.long)
-            heads.append(_ColumnHead(kind, _t(coeff), torch.tensor(nodes, dtype=torch.long),
-                                      reverse))
+            reverse = (
+                None if nodes_reverse == nodes else torch.tensor(nodes_reverse, dtype=torch.long)
+            )
+            heads.append(
+                _ColumnHead(kind, _t(coeff), torch.tensor(nodes, dtype=torch.long), reverse)
+            )
         kinds[comp.name] = (kind,)
         edge_dirs[comp.name] = [(kind, 0, 1)]
         pressure_edges.append((index[path.src], index[path.tgt]))
 
-    def _door(self, door: TwoWayEdge, net, index, laws, heads, kinds, edge_dirs,
-              extra_ports, pressure_edges) -> None:
+    def _door(
+        self,
+        door: TwoWayEdge,
+        net,
+        index,
+        laws,
+        heads,
+        kinds,
+        edge_dirs,
+        extra_ports,
+        pressure_edges,
+    ) -> None:
         comp, med = door.component, self.med
         cls = comp.cls.rsplit(".", 1)[-1]
         p = comp.parameters
         iA, iB = index[door.side_a], index[door.side_b]
-        common = dict(wOpe=p.get("wOpe", 0.9), hOpe=p.get("hOpe", 2.1),
-                      dp_turbulent=float(p.get("dp_turbulent", 0.01)))
+        common = dict(
+            wOpe=p.get("wOpe", 0.9),
+            hOpe=p.get("hOpe", 2.1),
+            dp_turbulent=float(p.get("dp_turbulent", 0.01)),
+        )
         if cls in ("DoorOpen", "DoorOperable"):
             kab, kba = f"door_ab:{comp.name}", f"door_ba:{comp.name}"
             if cls == "DoorOpen":
@@ -2157,15 +2528,22 @@ class _Builder:
                 if LClo is None or y is None:
                     return
                 self._inputs[f"{comp.name}.y"] = y
-                law = dict(common, LClo=LClo, CDOpe=p.get("CDOpe", 0.65),
-                           mOpe=p.get("mOpe", 0.5), mClo=p.get("mClo", 0.65),
-                           dpCloRat=p.get("dpCloRat", 4.0), CDCloRat=p.get("CDCloRat", 1.0),
-                           y_key=f"{comp.name}.y")
+                law = dict(
+                    common,
+                    LClo=LClo,
+                    CDOpe=p.get("CDOpe", 0.65),
+                    mOpe=p.get("mOpe", 0.5),
+                    mClo=p.get("mClo", 0.65),
+                    dpCloRat=p.get("dpCloRat", 4.0),
+                    CDCloRat=p.get("CDCloRat", 1.0),
+                    y_key=f"{comp.name}.y",
+                )
                 ctor = OperableDoor
             try:
-                built = [ctor(direction=direction, src=[iA], tgt=[iB], medium=med,
-                             kind=kind, **law)
-                         for kind, direction in ((kab, "ab"), (kba, "ba"))]
+                built = [
+                    ctor(direction=direction, src=[iA], tgt=[iB], medium=med, kind=kind, **law)
+                    for kind, direction in ((kab, "ab"), (kba, "ba"))
+                ]
             except ValueError as exc:
                 self.errors.append(f"{comp.name} ({comp.cls}): {exc}")
                 return
@@ -2178,14 +2556,20 @@ class _Builder:
             extra_ports[f"{comp.name}.port_a2"] = (kba, 0, -1)
         else:
             kind = f"door_c:{comp.name}"  # the compartment law's own kind (no edges)
-            geo = dict(nCom=int(p.get("nCom", 10)), wOpe=float(common["wOpe"]),
-                       hOpe=float(common["hOpe"]), hA=float(p.get("hA", 2.7 / 2)),
-                       hB=float(p.get("hB", 2.7 / 2)), dp_turbulent=common["dp_turbulent"],
-                       vZer=float(p.get("vZer", 0.001)))
+            geo = dict(
+                nCom=int(p.get("nCom", 10)),
+                wOpe=float(common["wOpe"]),
+                hOpe=float(common["hOpe"]),
+                hA=float(p.get("hA", 2.7 / 2)),
+                hB=float(p.get("hB", 2.7 / 2)),
+                dp_turbulent=common["dp_turbulent"],
+                vZer=float(p.get("vZer", 0.001)),
+            )
             try:
                 if cls == "DoorDiscretizedOpen":
-                    el, head = discretized_door(src=iA, tgt=iB, medium=med, kind=kind,
-                                                CD=p.get("CD", 0.65), **geo)
+                    el, head = discretized_door(
+                        src=iA, tgt=iB, medium=med, kind=kind, CD=p.get("CD", 0.65), **geo
+                    )
                 else:
                     LClo = _param(comp, "LClo", self.errors, required=True)
                     y = self.sig.require(comp, "y")
@@ -2193,11 +2577,20 @@ class _Builder:
                         return
                     self._inputs[f"{comp.name}.y"] = y
                     el, head = discretized_operable_door(
-                        src=iA, tgt=iB, medium=med, kind=kind, y_key=f"{comp.name}.y",
-                        LClo=float(LClo), CDOpe=p.get("CDOpe", 0.65),
-                        CDClo=p.get("CDClo", 0.65), CDCloRat=p.get("CDCloRat", 1.0),
-                        dpCloRat=p.get("dpCloRat", 4.0), mOpe=p.get("mOpe", 0.5),
-                        mClo=p.get("mClo", 0.65), **geo)
+                        src=iA,
+                        tgt=iB,
+                        medium=med,
+                        kind=kind,
+                        y_key=f"{comp.name}.y",
+                        LClo=float(LClo),
+                        CDOpe=p.get("CDOpe", 0.65),
+                        CDClo=p.get("CDClo", 0.65),
+                        CDCloRat=p.get("CDCloRat", 1.0),
+                        dpCloRat=p.get("dpCloRat", 4.0),
+                        mOpe=p.get("mOpe", 0.5),
+                        mClo=p.get("mClo", 0.65),
+                        **geo,
+                    )
             except ValueError as exc:
                 self.errors.append(f"{comp.name} ({comp.cls}): {exc}")
                 return
@@ -2214,8 +2607,7 @@ class _Builder:
             extra_ports[f"{comp.name}.port_a2"] = (kba, 0, -1)
         pressure_edges.append((iA, iB))
 
-    def _zonal(self, zf: TwoWayEdge, net, index, laws, kinds, edge_dirs,
-               extra_ports) -> None:
+    def _zonal(self, zf: TwoWayEdge, net, index, laws, kinds, edge_dirs, extra_ports) -> None:
         comp, med = zf.component, self.med
         cls = comp.cls.rsplit(".", 1)[-1]
         iA, iB = index[zf.side_a], index[zf.side_b]
@@ -2241,8 +2633,18 @@ class _Builder:
             specs = [(kab, "ab", f"{comp.name}.mAB_flow"), (kba, "ba", f"{comp.name}.mBA_flow")]
         for kind, direction, key in specs:
             net.add_edge(zf.side_a, zf.side_b, kind=kind)
-            laws.append(_ZonalFlowEdge(kind=kind, direction=direction, src=iA, tgt=iB,
-                                           medium=med, key=key, V=V, use_default=use_default))
+            laws.append(
+                _ZonalFlowEdge(
+                    kind=kind,
+                    direction=direction,
+                    src=iA,
+                    tgt=iB,
+                    medium=med,
+                    key=key,
+                    V=V,
+                    use_default=use_default,
+                )
+            )
         kinds[comp.name] = (kab, kba)
         edge_dirs[comp.name] = [(kab, 0, 1), (kba, 0, 1)]
         extra_ports[f"{comp.name}.port_a1"] = (kab, 0, 1)
@@ -2262,8 +2664,10 @@ class _Builder:
             p = comp.parameters
             cls = comp.cls.rsplit(".", 1)[-1]
             if node not in zones:
-                self.errors.append(f"{comp.name} ({comp.cls}): attached to boundary {node}; a "
-                                   f"source must feed a volume")
+                self.errors.append(
+                    f"{comp.name} ({comp.cls}): attached to boundary {node}; a "
+                    f"source must feed a volume"
+                )
                 continue
             if p.get("use_m_flow_in"):
                 m = self.sig.require(comp, "m_flow_in")
@@ -2274,8 +2678,9 @@ class _Builder:
             if m is None:
                 continue
             if cls == "TraceSubstancesFlowSource" and bool((m < 0).any()):
-                self.errors.append(f"{comp.name} ({comp.cls}): a negative (extracting) mass "
-                                   f"flow is not supported")
+                self.errors.append(
+                    f"{comp.name} ({comp.cls}): a negative (extracting) mass flow is not supported"
+                )
                 continue
             if cls == "TraceSubstancesFlowSource":
                 T_in = T_term = float(med.T_default)  # h_default
@@ -2283,8 +2688,7 @@ class _Builder:
                 # TraceSubstancesFlowSource.mo:31-37: isEqual(..., caseSensitive=false);
                 # :49: assert(sum(C_in_internal) > 1E-4) -- the substance must exist.
                 name = str(p.get("substanceName", "CO2"))
-                C_in = [1.0 if s.lower() == name.lower() else 0.0
-                        for s in self.species_names]
+                C_in = [1.0 if s.lower() == name.lower() else 0.0 for s in self.species_names]
                 if not any(c > 0.0 for c in C_in):
                     self.errors.append(
                         f"{comp.name} ({comp.cls}): trace substance {name!r} is not among the "
@@ -2299,8 +2703,11 @@ class _Builder:
                         f"not supported"
                     )
                     continue
-                T_in = (self.sig.require(comp, "T_in") if p.get("use_T_in")
-                        else _t(float(p.get("T", med.T_default))))
+                T_in = (
+                    self.sig.require(comp, "T_in")
+                    if p.get("use_T_in")
+                    else _t(float(p.get("T", med.T_default)))
+                )
                 T_term = f"{comp.name}.T_in" if p.get("use_T_in") else float(T_in)
                 X = p.get("X", list(med.X_default))
                 X_in = float(X[0]) if med.has_moisture and X else 0.0
@@ -2325,14 +2732,15 @@ class _Builder:
             for k, c in enumerate(C_in):
                 s_sp[i][k] = s_sp[i][k] + mean(lambda m, c: _injected(m) * c, m_term, c)
             if water is not None:
-                s_sp[i][water] = s_sp[i][water] + mean(lambda m, x=X_in: _injected(m) * x,
-                                                       m_term)
+                s_sp[i][water] = s_sp[i][water] + mean(lambda m, x=X_in: _injected(m) * x, m_term)
             s_out[i] = s_out[i] + mean(lambda m: _t(m).clamp(max=0.0), m_term)
         for comp, node in self.graph.heat_sources:
             alpha = float(comp.parameters.get("alpha", 0.0))  # PrescribedHeatFlow.mo:5
             if alpha != 0.0:
-                self.errors.append(f"{comp.name} ({comp.cls}): alpha = {alpha!r} (a "
-                                   f"temperature-dependent heat flow) is not supported")
+                self.errors.append(
+                    f"{comp.name} ({comp.cls}): alpha = {alpha!r} (a "
+                    f"temperature-dependent heat flow) is not supported"
+                )
                 continue
             driver = self.sig.by_target.get(f"{comp.name}.Q_flow")
             if driver is not None and driver.name in self.sig.closed:
@@ -2345,9 +2753,13 @@ class _Builder:
         return s_air, s_th, s_sp, s_air_point, s_out
 
 
-def build(graph: ComponentGraph, doc: ModelicaDoc, *, substeps: int = 1,
-          mass_storage: bool | None = None,
-          ) -> tuple[Model, State, Drivers, ModelicaNames]:
+def build(
+    graph: ComponentGraph,
+    doc: ModelicaDoc,
+    *,
+    substeps: int = 1,
+    mass_storage: bool | None = None,
+) -> tuple[Model, State, Drivers, ModelicaNames]:
     """Assemble the noodl `Model`, initial `State`, `Drivers` and `ModelicaNames`.
 
     `mass_storage` (module docstring, "Volume mass storage"): `None` (the default) models
@@ -2382,13 +2794,18 @@ def weather_columns(doc: ModelicaDoc, times) -> dict[str, Tensor]:
         med = medium(str(doc.medium.get("class")))
     except KeyError as exc:
         raise ModelicaImportError(f"modelica: {exc.args[0]}") from None
-    w = _Weather(doc, dict(g.weather), _Signals(doc, times, _component_kinds(doc), errors), med,
-                 errors)
+    w = _Weather(
+        doc, dict(g.weather), _Signals(doc, times, _component_kinds(doc), errors), med, errors
+    )
     for name in (*g.boundaries, *(b.name for _, b in g.attached)):
         if w.by_name[name].cls in schema.OUTSIDE_FAMILY:
             w.outside_air(w.by_name[name])
     w.evaluate_readers()
-    w.sig.check_unused({*(r.name for r in w.readers),
-                        *(c.name for c in doc.components if c.cls in schema.OUTSIDE_FAMILY)})
+    w.sig.check_unused(
+        {
+            *(r.name for r in w.readers),
+            *(c.name for c in doc.components if c.cls in schema.OUTSIDE_FAMILY),
+        }
+    )
     _refuse(errors)
     return w.columns(torch.arange(times.numel()))

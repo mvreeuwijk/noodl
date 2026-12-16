@@ -17,7 +17,7 @@ _TAYLOR_M_MAX = 55
 
 class ExpmResult(NamedTuple):
     x: torch.Tensor
-    integral: torch.Tensor | None   # int_0^dt x(tau) dtau, when requested
+    integral: torch.Tensor | None  # int_0^dt x(tau) dtau, when requested
     substeps: int
     terms: int
     matvecs: int
@@ -67,7 +67,7 @@ def _forced_remainder(theta: float, m: int) -> float:
     if theta <= 0.0:
         return 0.0
     k = m + 1
-    log_t = k * math.log(theta) - math.lgamma(k + 1)      # log(theta^k / k!)
+    log_t = k * math.log(theta) - math.lgamma(k + 1)  # log(theta^k / k!)
     r_x = r_phi = d_x = d_phi = 0.0
     while k < m + 2000:
         t = math.exp(log_t)
@@ -249,8 +249,9 @@ def _expm_action(
         raise ValueError("_expm_action: shift=True is incompatible with integrate=True")
     poly = list(forcing_poly)
     if poly and (integrate or shift):
-        raise ValueError("_expm_action: a forcing polynomial is incompatible with integrate=True "
-                         "and shift=True")
+        raise ValueError(
+            "_expm_action: a forcing polynomial is incompatible with integrate=True and shift=True"
+        )
     dtype = x.dtype
     if poly:
         shift = False
@@ -287,6 +288,7 @@ def _expm_action(
         return y - mu * v if shift else y
 
     integral = torch.zeros_like(x) if integrate else None
+
     # b^(i)(t) of the forcing polynomial b0 + sum_j poly[j-1] t^j, i >= 1, at time t.
     def forcing_derivative(i: int, t: float):
         out = None
@@ -300,7 +302,7 @@ def _expm_action(
         tk = k * h
         term = apply(x) + b0
         for j, c in enumerate(poly, start=1):
-            term = term + tk ** j * c
+            term = term + tk**j * c
         result = x + h * term
         piece = h * x + (0.5 * h * h) * term if integrate else None
         coef = h

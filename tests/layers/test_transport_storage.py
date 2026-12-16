@@ -28,7 +28,12 @@ def _step(scheme, *, q, v_old, v_new, x0=1.0, dt=1.0, carry_capacity=True, remov
     net.add_node("zone")
     net.add_edge("zone", "ambient", kind="flow")
     layer = TransportLayer(
-        net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"], scheme=scheme,
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        scheme=scheme,
         removal=None if removal is None else _t([[removal]]),
     )
     model = Model(net, {"c": layer}, closures=[lambda state, drivers: {"c.q": _t([q])}])
@@ -79,23 +84,38 @@ def _bare_layer(scheme):
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("zone", "ambient", kind="flow")
-    return TransportLayer(net, "c", capacity=_t([1.0]), flow_kind="flow",
-                          boundary=["ambient"], scheme=scheme)
+    return TransportLayer(
+        net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"], scheme=scheme
+    )
 
 
 @pytest.mark.parametrize("scheme", ["backward_euler", "trapezoidal"])
 def test_layer_step_with_capacity_prev_conserves_the_amount(scheme):
     layer = _bare_layer(scheme)
-    x = layer.step(_t([1.0]), _t([-1.0]), _t([0.0, 0.0]), _t([0.0]), 1.0,
-                   capacity=_t([2.0]), capacity_prev=_t([1.0]))
+    x = layer.step(
+        _t([1.0]),
+        _t([-1.0]),
+        _t([0.0, 0.0]),
+        _t([0.0]),
+        1.0,
+        capacity=_t([2.0]),
+        capacity_prev=_t([1.0]),
+    )
     assert x.item() == pytest.approx(0.5, rel=1e-12)
 
 
 def test_the_exact_scheme_refuses_a_changing_capacity_by_name():
     layer = _bare_layer("exact")
     with pytest.raises(ValueError, match="'c'.*exact.*capacity"):
-        layer.step(_t([1.0]), _t([-1.0]), _t([0.0, 0.0]), _t([0.0]), 1.0,
-                   capacity=_t([2.0]), capacity_prev=_t([1.0]))
+        layer.step(
+            _t([1.0]),
+            _t([-1.0]),
+            _t([0.0, 0.0]),
+            _t([0.0]),
+            1.0,
+            capacity=_t([2.0]),
+            capacity_prev=_t([1.0]),
+        )
 
 
 @pytest.mark.parametrize("scheme", ["backward_euler", "trapezoidal"])
@@ -103,8 +123,15 @@ def test_gradients_flow_through_both_capacities(scheme):
     layer = _bare_layer(scheme)
 
     def f(v_old, v_new):
-        return layer.step(_t([1.0]), _t([0.5]), _t([0.0, 0.0]), _t([0.0]), 1.0,
-                          capacity=v_new, capacity_prev=v_old)
+        return layer.step(
+            _t([1.0]),
+            _t([0.5]),
+            _t([0.0, 0.0]),
+            _t([0.0]),
+            1.0,
+            capacity=v_new,
+            capacity_prev=v_old,
+        )
 
     v_old = _t([1.0]).requires_grad_(True)
     v_new = _t([1.5]).requires_grad_(True)
@@ -117,13 +144,20 @@ def test_substeps_interpolate_the_capacity_and_conserve_the_amount():
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("zone", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.0]), flow_kind="flow",
-                           boundary=["ambient"], scheme="backward_euler")
-    model = Model(net, {"c": layer}, closures=[lambda s, d: {"c.q": _t([-1.0])}],
-                  substeps={"c": 4})
-    new = model.step({"c.x": _t([1.0]), "c.capacity": _t([1.0])},
-                     {"c.x_boundary": _t([0.0]), "c.sources": _t([0.0, 0.0]),
-                      "c.capacity": _t([2.0])}, 1.0)
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        scheme="backward_euler",
+    )
+    model = Model(net, {"c": layer}, closures=[lambda s, d: {"c.q": _t([-1.0])}], substeps={"c": 4})
+    new = model.step(
+        {"c.x": _t([1.0]), "c.capacity": _t([1.0])},
+        {"c.x_boundary": _t([0.0]), "c.sources": _t([0.0, 0.0]), "c.capacity": _t([2.0])},
+        1.0,
+    )
     assert new["c.x"].item() == pytest.approx(0.5, rel=1e-12)
     assert new["c.capacity"].item() == 2.0
 
@@ -135,12 +169,21 @@ def test_a_steady_solve_records_the_capacity_it_was_solved_with():
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("zone", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.0]), flow_kind="flow",
-                           boundary=["ambient"], scheme="backward_euler")
-    model = Model(net, {"c": layer}, closures=[lambda s, d: {"c.q": _t([1.0]),
-                                                             "c.capacity": _t([2.0])}])
-    out = model.steady({"c.x": _t([1.0]), "c.capacity": _t([3.0])},
-                       {"c.x_boundary": _t([0.0]), "c.sources": _t([0.0, 0.0])})
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        scheme="backward_euler",
+    )
+    model = Model(
+        net, {"c": layer}, closures=[lambda s, d: {"c.q": _t([1.0]), "c.capacity": _t([2.0])}]
+    )
+    out = model.steady(
+        {"c.x": _t([1.0]), "c.capacity": _t([3.0])},
+        {"c.x_boundary": _t([0.0]), "c.sources": _t([0.0, 0.0])},
+    )
     assert torch.equal(out["c.capacity"], _t([2.0]))
 
 
@@ -149,10 +192,17 @@ def test_a_written_capacity_driver_requires_the_capacity_in_the_start_state():
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("zone", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.0]), flow_kind="flow",
-                           boundary=["ambient"], scheme="backward_euler")
-    model = Model(net, {"c": layer}, closures=[lambda s, d: {"c.q": _t([0.0]),
-                                                             "c.capacity": _t([2.0])}])
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        scheme="backward_euler",
+    )
+    model = Model(
+        net, {"c": layer}, closures=[lambda s, d: {"c.q": _t([0.0]), "c.capacity": _t([2.0])}]
+    )
     with pytest.raises(KeyError, match="c.capacity.*initial_capacities"):
         model.step({"c.x": _t([1.0])}, {"c.x_boundary": _t([0.0])}, 1.0)
     caps = model.initial_capacities({"c.x": _t([1.0])}, {"c.x_boundary": _t([0.0])})
@@ -180,18 +230,34 @@ def test_two_species_kinetics_across_a_changing_capacity_match_the_amount_equati
     """No flow (q = 0), one tank, V 1 -> 2, two species with kinetics K and removal r.
     Amount rate F(x) = V (K - diag r) x. Trapezoidal amount form, solved by hand:
         (V_new I - dt/2 V_new A) x_new = (V_old I + dt/2 V_old A) x_old,  A = K - diag r."""
-    K = torch.tensor([[[-0.4, 0.0], [0.4, -0.1]]], dtype=F64)         # (n_i, K, K)
-    r = torch.tensor([[0.2, 0.3]], dtype=F64)                          # (n_i, K)
+    K = torch.tensor([[[-0.4, 0.0], [0.4, -0.1]]], dtype=F64)  # (n_i, K, K)
+    r = torch.tensor([[0.2, 0.3]], dtype=F64)  # (n_i, K)
     net = Network(dtype=F64)
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("zone", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-                           n_species=2, kinetics=K, removal=r, scheme="trapezoidal")
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        n_species=2,
+        kinetics=K,
+        removal=r,
+        scheme="trapezoidal",
+    )
     x0 = _t([[1.0, 0.5]])
     dt, v_old, v_new = 0.8, 1.0, 2.0
-    got = layer.step(x0, _t([0.0]), torch.zeros(2, 2, dtype=F64), torch.zeros(1, 2, dtype=F64),
-                     dt, capacity=_t([v_new]), capacity_prev=_t([v_old]))
+    got = layer.step(
+        x0,
+        _t([0.0]),
+        torch.zeros(2, 2, dtype=F64),
+        torch.zeros(1, 2, dtype=F64),
+        dt,
+        capacity=_t([v_new]),
+        capacity_prev=_t([v_old]),
+    )
     A = K[0] - torch.diag(r[0])
     eye = torch.eye(2, dtype=F64)
     lhs = v_new * (eye - 0.5 * dt * A)
@@ -205,12 +271,26 @@ def test_trapezoidal_gradients_through_both_capacities_with_removal():
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("zone", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-                           removal=_t([[0.7]]), scheme="trapezoidal")
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        removal=_t([[0.7]]),
+        scheme="trapezoidal",
+    )
 
     def f(v_old, v_new):
-        return layer.step(_t([1.0]), _t([-1.0]), torch.zeros(2, dtype=F64), _t([0.0]), 1.0,
-                          capacity=v_new, capacity_prev=v_old)
+        return layer.step(
+            _t([1.0]),
+            _t([-1.0]),
+            torch.zeros(2, dtype=F64),
+            _t([0.0]),
+            1.0,
+            capacity=v_new,
+            capacity_prev=v_old,
+        )
 
     v_old = _t([1.0]).requires_grad_(True)
     v_new = _t([2.0]).requires_grad_(True)

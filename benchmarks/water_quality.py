@@ -38,19 +38,32 @@ def _run(name: str, path: Path, *, hours: float | None = None, attached: bool = 
     if attached:
         n_pipes = len(net.pipes)
         base = net.quality.global_bulk
-        drivers = {**drivers, "quality.bulk_coefficient":
-                   torch.full((n_pipes,), base, dtype=torch.float64, requires_grad=True)}
+        drivers = {
+            **drivers,
+            "quality.bulk_coefficient": torch.full(
+                (n_pipes,), base, dtype=torch.float64, requires_grad=True
+            ),
+        }
         kwargs["differentiable"] = True
     diagnostics: dict = {}
     started = time.perf_counter()
-    results = water_run(model, state, drivers, duration=hours_run * 3600, quality=True,
-                        diagnostics=diagnostics, **kwargs)
+    results = water_run(
+        model,
+        state,
+        drivers,
+        duration=hours_run * 3600,
+        quality=True,
+        diagnostics=diagnostics,
+        **kwargs,
+    )
     elapsed = time.perf_counter() - started
     entry = diagnostics["quality"][0]
     steps = len(entry["segments"])
     peak = max(sum(counts) for counts in entry["segments"])
-    line = (f"water_quality: {name}, {hours_run:g} h, {'attached' if attached else 'detached'}: "
-            f"{elapsed:.2f} s, {steps} quality steps, peak {peak} segments")
+    line = (
+        f"water_quality: {name}, {hours_run:g} h, {'attached' if attached else 'detached'}: "
+        f"{elapsed:.2f} s, {steps} quality steps, peak {peak} segments"
+    )
     if attached:
         started = time.perf_counter()
         results.node_quality[-1].sum().backward()

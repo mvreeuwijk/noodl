@@ -52,32 +52,32 @@ Tensor = torch.Tensor
 class FoldBucket(NamedTuple):
     """The groups of one size `m`, padded to `p` neighbours each. Index tensors only."""
 
-    groups: int          # G
-    size: int            # m, nodes per group
-    width: int           # p, neighbours per group (padded)
-    folded: Tensor       # (G*m,) interior positions of the group nodes, group-major
-    edges: Tensor        # (ne,) conduction-edge positions of the edges touching these groups
-    k_sel: Tensor        # stencil entries (of `edges`) that land in K ...
-    k_pos: Tensor        # ... at these flat positions of (G, m, m)
-    b_sel: Tensor        # stencil entries that land in B (negated) ...
-    b_pos: Tensor        # ... at these flat positions of (G, m, p)
-    neighbours: Tensor   # (G*p,) full node index of each neighbour slot, n for padding
-    kept_slot: Tensor    # (G*p,) kept position of each neighbour slot, n_k if not kept
-    pairs: Tensor        # flat positions in (G, p, p) of the equivalent conductances kept
-    inner_sel: Tensor    # positions in `edges` of the edges inside a group
-    inner_row: Tensor    # (2 * inner,) local (g*m + i) ends of those edges, both directions
+    groups: int  # G
+    size: int  # m, nodes per group
+    width: int  # p, neighbours per group (padded)
+    folded: Tensor  # (G*m,) interior positions of the group nodes, group-major
+    edges: Tensor  # (ne,) conduction-edge positions of the edges touching these groups
+    k_sel: Tensor  # stencil entries (of `edges`) that land in K ...
+    k_pos: Tensor  # ... at these flat positions of (G, m, m)
+    b_sel: Tensor  # stencil entries that land in B (negated) ...
+    b_pos: Tensor  # ... at these flat positions of (G, m, p)
+    neighbours: Tensor  # (G*p,) full node index of each neighbour slot, n for padding
+    kept_slot: Tensor  # (G*p,) kept position of each neighbour slot, n_k if not kept
+    pairs: Tensor  # flat positions in (G, p, p) of the equivalent conductances kept
+    inner_sel: Tensor  # positions in `edges` of the edges inside a group
+    inner_row: Tensor  # (2 * inner,) local (g*m + i) ends of those edges, both directions
     inner_col: Tensor
 
 
 class FoldPlan(NamedTuple):
     """Which nodes are folded, in which groups, and the folded network's edges."""
 
-    kept: Tensor         # (n_k,) interior positions of the nodes the layer still steps
-    folded: Tensor       # (n_e,) interior positions of the folded nodes
-    kept_edges: Tensor   # conduction-edge positions with no folded end
-    touching: Tensor     # conduction-edge positions with a folded end
-    src: Tensor          # (b_r,) ends of the folded network's conduction edges: the kept
-    tgt: Tensor          # edges, then the equivalent edges of every bucket in order
+    kept: Tensor  # (n_k,) interior positions of the nodes the layer still steps
+    folded: Tensor  # (n_e,) interior positions of the folded nodes
+    kept_edges: Tensor  # conduction-edge positions with no folded end
+    touching: Tensor  # conduction-edge positions with a folded end
+    src: Tensor  # (b_r,) ends of the folded network's conduction edges: the kept
+    tgt: Tensor  # edges, then the equivalent edges of every bucket in order
     buckets: tuple[FoldBucket, ...]
 
 
@@ -85,7 +85,7 @@ class Folded(NamedTuple):
     """One call's folding: the folded network's conductances and, per bucket, the Cholesky
     factor of `K`, `X = K^-1 B` and the held nodes (`None` when no conductance is zero)."""
 
-    conductance: Tensor                                  # (..., b_r)
+    conductance: Tensor  # (..., b_r)
     blocks: tuple[tuple[Tensor, Tensor, Tensor | None], ...]
 
 
@@ -94,8 +94,15 @@ def _long(values) -> Tensor:
 
 
 def plan_folding(
-    *, name: str, nodes: list, interior_idx: Tensor, folded_mask: Tensor,
-    src: Tensor, tgt: Tensor, boundary_idx: Tensor, n: int,
+    *,
+    name: str,
+    nodes: list,
+    interior_idx: Tensor,
+    folded_mask: Tensor,
+    src: Tensor,
+    tgt: Tensor,
+    boundary_idx: Tensor,
+    n: int,
 ) -> FoldPlan:
     """Group the folded nodes (`folded_mask`, over the interior) by the conduction edges
     `src -> tgt` (full node indices) joining them, and lay out the index tensors each call
@@ -119,7 +126,7 @@ def plan_folding(
             uf.union(s, t)
 
     members: dict[int, list[int]] = {}
-    for v in folded_nodes:                       # interior order within each group
+    for v in folded_nodes:  # interior order within each group
         members.setdefault(uf.find(v), []).append(v)
     edges_of: dict[int, list[int]] = {root: [] for root in members}
     neighbours_of: dict[int, list[int]] = {root: [] for root in members}
@@ -175,7 +182,7 @@ def plan_folding(
             for a in range(len(nbs)):
                 for b in range(a + 1, len(nbs)):
                     if nbs[a] in boundary and nbs[b] in boundary:
-                        continue                 # between two prescribed values: no unknown
+                        continue  # between two prescribed values: no unknown
                     pairs.append(g * p * p + a * p + b)
                     red_src.append(nbs[a])
                     red_tgt.append(nbs[b])
@@ -183,7 +190,7 @@ def plan_folding(
         k_sel, k_pos, b_sel, b_pos = [], [], [], []
         for entry, (r, c) in enumerate(zip(row.tolist(), col.tolist(), strict=True)):
             if r >= G * m:
-                continue                         # a neighbour's own row: not needed
+                continue  # a neighbour's own row: not needed
             g, i = divmod(r, m)
             if c < G * m:
                 k_sel.append(entry)
@@ -191,17 +198,33 @@ def plan_folding(
             else:
                 b_sel.append(entry)
                 b_pos.append(g * m * p + i * p + (c - G * m - g * p))
-        buckets.append(FoldBucket(
-            groups=G, size=m, width=p, folded=_long(folded_b), edges=_long(edges),
-            k_sel=_long(k_sel), k_pos=_long(k_pos), b_sel=_long(b_sel), b_pos=_long(b_pos),
-            neighbours=_long(nb_nodes), kept_slot=_long(nb_kept), pairs=_long(pairs),
-            inner_sel=_long(inner_sel), inner_row=_long(inner_row + inner_col),
-            inner_col=_long(inner_col + inner_row),
-        ))
+        buckets.append(
+            FoldBucket(
+                groups=G,
+                size=m,
+                width=p,
+                folded=_long(folded_b),
+                edges=_long(edges),
+                k_sel=_long(k_sel),
+                k_pos=_long(k_pos),
+                b_sel=_long(b_sel),
+                b_pos=_long(b_pos),
+                neighbours=_long(nb_nodes),
+                kept_slot=_long(nb_kept),
+                pairs=_long(pairs),
+                inner_sel=_long(inner_sel),
+                inner_row=_long(inner_row + inner_col),
+                inner_col=_long(inner_col + inner_row),
+            )
+        )
     device = interior_idx.device
     plan = FoldPlan(
-        kept=_long(kept_pos), folded=_long(folded_pos), kept_edges=_long(kept_edges),
-        touching=_long(touching), src=_long(red_src), tgt=_long(red_tgt),
+        kept=_long(kept_pos),
+        folded=_long(folded_pos),
+        kept_edges=_long(kept_edges),
+        touching=_long(touching),
+        src=_long(red_src),
+        tgt=_long(red_tgt),
         buckets=tuple(buckets),
     )
     if device.type != "cpu":
@@ -212,12 +235,14 @@ def plan_folding(
 def _to_device(plan: FoldPlan, device) -> FoldPlan:
     def move(t):
         return t.to(device) if isinstance(t, Tensor) else t
+
     buckets = tuple(FoldBucket(*(move(v) for v in b)) for b in plan.buckets)
     return FoldPlan(*(move(v) for v in plan[:-1]), buckets)
 
 
-def fold_conductance(plan: FoldPlan, g: Tensor, refuse_closed,
-                     some_zero: bool | None = None) -> Folded:
+def fold_conductance(
+    plan: FoldPlan, g: Tensor, refuse_closed, some_zero: bool | None = None
+) -> Folded:
     """The folded network's conductances `(..., b_r)` for the per-call conductances
     `g` `(..., b_c)`, and the per-bucket factors the sources and the recovery use.
 
@@ -235,10 +260,16 @@ def fold_conductance(plan: FoldPlan, g: Tensor, refuse_closed,
         G, m, p = b.groups, b.size, b.width
         gb = g.index_select(-1, b.edges)
         values = laplacian_coo_values(gb)
-        K = g.new_zeros(batch + (G * m * m,)).index_add(
-            -1, b.k_pos, values.index_select(-1, b.k_sel)).reshape(batch + (G, m, m))
-        B = g.new_zeros(batch + (G * m * p,)).index_add(
-            -1, b.b_pos, -values.index_select(-1, b.b_sel)).reshape(batch + (G, m, p))
+        K = (
+            g.new_zeros(batch + (G * m * m,))
+            .index_add(-1, b.k_pos, values.index_select(-1, b.k_sel))
+            .reshape(batch + (G, m, m))
+        )
+        B = (
+            g.new_zeros(batch + (G * m * p,))
+            .index_add(-1, b.b_pos, -values.index_select(-1, b.b_sel))
+            .reshape(batch + (G, m, p))
+        )
         idle = None
         if some_zero:
             with torch.no_grad():
@@ -270,8 +301,7 @@ def zero_touching_folded(plan: FoldPlan, g: Tensor) -> Tensor:
     return (g.detach().index_select(-1, plan.touching) == 0).any()
 
 
-def fold_sources(plan: FoldPlan, folded: Folded, src: Tensor
-                 ) -> tuple[Tensor, list[Tensor] | None]:
+def fold_sources(plan: FoldPlan, folded: Folded, src: Tensor) -> tuple[Tensor, list[Tensor] | None]:
     """`src` `(..., n_i, K)` (interior, node-major) folded onto the kept nodes:
     `(..., n_k, K)`, and per bucket `Y = K^-1 s_group` for the recovery (`None` when the
     folded nodes carry no source and no gradient asks for one)."""
@@ -285,16 +315,26 @@ def fold_sources(plan: FoldPlan, folded: Folded, src: Tensor
         G, m, p = b.groups, b.size, b.width
         s_g = src.index_select(-2, b.folded).reshape(src.shape[:-2] + (G, m, K))
         ys.append(torch.cholesky_solve(s_g, L))
-        share = X.transpose(-1, -2) @ s_g                # B^T K^-1 s, (..., G, p, K)
+        share = X.transpose(-1, -2) @ s_g  # B^T K^-1 s, (..., G, p, K)
         flat = share.reshape(share.shape[:-3] + (G * p, K))
         padded = flat.new_zeros(flat.shape[:-2] + (n_k + 1, K)).index_add(-2, b.kept_slot, flat)
         kept = kept + padded[..., :n_k, :]
     return kept, ys
 
 
-def recover(plan: FoldPlan, folded: Folded, ys: list[Tensor] | None, x_kept: Tensor,
-            x_boundary: Tensor, *, kept_nodes: Tensor, boundary_idx: Tensor, n: int,
-            x_held: Tensor | None, y_scale: float = 1.0) -> Tensor:
+def recover(
+    plan: FoldPlan,
+    folded: Folded,
+    ys: list[Tensor] | None,
+    x_kept: Tensor,
+    x_boundary: Tensor,
+    *,
+    kept_nodes: Tensor,
+    boundary_idx: Tensor,
+    n: int,
+    x_held: Tensor | None,
+    y_scale: float = 1.0,
+) -> Tensor:
     """The interior values `(..., n_i, K)` from the kept nodes' `x_kept` `(..., n_k, K)`
     and the boundary values `(..., n_b, K)`: `x_group = X x_neighbours + y_scale Y`, and a
     held node's value from `x_held` `(..., n_i, K)`. Linear in its inputs, so the same call
@@ -305,7 +345,8 @@ def recover(plan: FoldPlan, folded: Folded, ys: list[Tensor] | None, x_kept: Ten
     values = x_kept.new_zeros(batch + (n + 1, K))
     values = values.index_copy(-2, kept_nodes, x_kept.expand(batch + x_kept.shape[-2:]))
     values = values.index_copy(
-        -2, boundary_idx, x_boundary.to(x_kept.dtype).expand(batch + x_boundary.shape[-2:]))
+        -2, boundary_idx, x_boundary.to(x_kept.dtype).expand(batch + x_boundary.shape[-2:])
+    )
     groups = []
     for i, (b, (_L, X, idle)) in enumerate(zip(plan.buckets, folded.blocks, strict=True)):
         G, m, p = b.groups, b.size, b.width

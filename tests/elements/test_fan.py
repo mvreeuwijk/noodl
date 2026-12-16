@@ -121,37 +121,45 @@ def test_dflow_gradients_are_finite_at_a_zero_slope_shut_boundary():
 
 F64 = torch.float64
 RHO_293 = 101325.0 / (287.055 * 293.15)
-CURVE = dict(coeffs=torch.tensor([200.0, -100.0, -200.0, -800.0], dtype=F64),
-             q_max=torch.tensor(0.5, dtype=F64))
+CURVE = dict(
+    coeffs=torch.tensor([200.0, -100.0, -200.0, -800.0], dtype=F64),
+    q_max=torch.tensor(0.5, dtype=F64),
+)
 
 
 def _fan(**kw):
-    return AffinityFan(FanCurve(**CURVE, kind="fan"), src=[0], tgt=[1], rho_ref=1.2041,
-                       kind="fan", **kw)
+    return AffinityFan(
+        FanCurve(**CURVE, kind="fan"), src=[0], tgt=[1], rho_ref=1.2041, kind="fan", **kw
+    )
 
 
-@pytest.mark.parametrize("speed, T, dp, contamx", [
-    (1.0, 293.15, -23.571704864501953, 0.4726639688014984),
-    (0.8, 293.15, -15.085563659667969, 0.3781316578388214),
-    (1.2, 293.15, -33.94355773925781, 0.5671964883804321),
-    (1.0, 313.15, -20.800249099731445, 0.4440062642097473),
-])
+@pytest.mark.parametrize(
+    "speed, T, dp, contamx",
+    [
+        (1.0, 293.15, -23.571704864501953, 0.4726639688014984),
+        (0.8, 293.15, -15.085563659667969, 0.3781316578388214),
+        (1.2, 293.15, -33.94355773925781, 0.5671964883804321),
+        (1.0, 313.15, -20.800249099731445, 0.4440062642097473),
+    ],
+)
 def test_the_fan_laws_reproduce_contamx(speed, T, dp, contamx):
     """ContamX 3.4.1.7: F = s r F0(-dp / (s^2 r)), r = rho_up / 1.2041. Budget: the four
     float32 coefficients and the rating density move F by at most 2 u, the temperature 1 u
     through r, and the float32 pressure 1 u: 4 u (2.4e-7)."""
     fan = _fan(speed_key="speed")
     rho = 101325.0 / (287.055 * torch.tensor([T, 293.15], dtype=F64))
-    q = fan.flow(torch.tensor([dp], dtype=F64),
-                 {"rho": rho, "speed": torch.tensor([speed], dtype=F64)})
+    q = fan.flow(
+        torch.tensor([dp], dtype=F64), {"rho": rho, "speed": torch.tensor([speed], dtype=F64)}
+    )
     assert q.item() == pytest.approx(contamx, rel=4 * 2.0**-24)
 
 
 def test_a_multiplier_is_fans_in_parallel():
     """ContamX, path mult 2: 0.8186134 kg/s at dp = -70.70461 Pa (two fans each at P = 70.7)."""
     fan = _fan(multiplier=torch.tensor([2.0], dtype=F64))
-    q = fan.flow(torch.tensor([-70.70461], dtype=F64),
-                 {"rho": torch.full((2,), RHO_293, dtype=F64)})
+    q = fan.flow(
+        torch.tensor([-70.70461], dtype=F64), {"rho": torch.full((2,), RHO_293, dtype=F64)}
+    )
     assert q.item() == pytest.approx(0.8186134, rel=2e-7)
 
 
@@ -160,12 +168,20 @@ def test_below_its_off_ratio_the_fan_is_its_shutoff_orifice():
     from a 303.15 K zone = 1.5 * 0.0084853 * sqrt(rho_up) * sqrt(dp)."""
     rho_up = 101325.0 / (287.055 * 303.15)
     C = 0.0084853 * math.sqrt(1.2041)
-    shut = UpstreamDensityPowerLaw(torch.tensor(C, dtype=F64), torch.tensor(0.5, dtype=F64),
-                                   src=[0], tgt=[1], m=0.5, rho_ref=1.2041, kind="fan")
-    fan = _fan(speed_key="speed", off=0.1, multiplier=torch.tensor([1.5], dtype=F64),
-               shutoff=shut)
-    d = {"rho": torch.tensor([rho_up, RHO_293], dtype=F64),
-         "speed": torch.tensor([0.05], dtype=F64)}
+    shut = UpstreamDensityPowerLaw(
+        torch.tensor(C, dtype=F64),
+        torch.tensor(0.5, dtype=F64),
+        src=[0],
+        tgt=[1],
+        m=0.5,
+        rho_ref=1.2041,
+        kind="fan",
+    )
+    fan = _fan(speed_key="speed", off=0.1, multiplier=torch.tensor([1.5], dtype=F64), shutoff=shut)
+    d = {
+        "rho": torch.tensor([rho_up, RHO_293], dtype=F64),
+        "speed": torch.tensor([0.05], dtype=F64),
+    }
     q = fan.flow(torch.tensor([0.1356435], dtype=F64), d)
     assert q.item() == pytest.approx(0.005058304, rel=1e-6)
     assert _fan(speed_key="speed", off=0.1).flow(torch.tensor([0.1], dtype=F64), d).item() == 0
@@ -190,10 +206,18 @@ def test_the_fan_slope_follows_the_affinity_laws_and_batches():
 
 def _shutoff_fan(off):
     C = 0.0084853 * math.sqrt(1.2041)
-    shut = UpstreamDensityPowerLaw(torch.tensor(C, dtype=F64), torch.tensor(0.5, dtype=F64),
-                                   src=[0], tgt=[1], m=0.5, rho_ref=1.2041, kind="fan")
-    return _fan(speed_key="speed", off=off, multiplier=torch.tensor([1.5], dtype=F64),
-                shutoff=shut), shut
+    shut = UpstreamDensityPowerLaw(
+        torch.tensor(C, dtype=F64),
+        torch.tensor(0.5, dtype=F64),
+        src=[0],
+        tgt=[1],
+        m=0.5,
+        rho_ref=1.2041,
+        kind="fan",
+    )
+    return _fan(
+        speed_key="speed", off=off, multiplier=torch.tensor([1.5], dtype=F64), shutoff=shut
+    ), shut
 
 
 def _finite_everywhere(fan, speed, dp):
@@ -228,7 +252,7 @@ def test_around_its_off_ratio_the_fan_and_its_gradients_stay_finite(speed):
     on either side, and at a stopped edge, flow, slope and gradients are finite."""
     fan, _ = _shutoff_fan(0.1)
     q, _ = _finite_everywhere(fan, speed, -0.5)
-    assert (q.item() > 0) == (speed >= 0.1)     # running: pushes; stopped: the orifice leaks back
+    assert (q.item() > 0) == (speed >= 0.1)  # running: pushes; stopped: the orifice leaks back
 
 
 def test_a_negative_speed_is_refused_naming_the_fan_and_the_value():

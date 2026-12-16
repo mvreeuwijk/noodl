@@ -66,14 +66,15 @@ ducts.add_to(net)
 net.add_edge("fan_in", "fan_out", kind="fan")
 net.add_edge("room", "ambient", kind="leak")
 laws, heads = duct_laws_from_edges(net)
-laws += [FixedFlow(torch.tensor([0.05], dtype=F64), kind="fan"),
-         PowerLaw(torch.tensor([0.5], dtype=F64), torch.tensor([0.5], dtype=F64),
-                  kind="leak")]
+laws += [
+    FixedFlow(torch.tensor([0.05], dtype=F64), kind="fan"),
+    PowerLaw(torch.tensor([0.5], dtype=F64), torch.tensor([0.5], dtype=F64), kind="leak"),
+]
 # A model runs the EdgeHeads closure itself; a hand-built layer applies it to the drivers.
 air = KirchhoffLayer(net, "air", laws, boundary=["ambient"])
 rho = torch.full((net.n,), 1.204097, dtype=F64)
 drivers = {"rho": rho}
-drivers.update(EdgeHeads(air, heads)(None, drivers))     # writes "air.edge_head"
+drivers.update(EdgeHeads(air, heads)(None, drivers))  # writes "air.edge_head"
 phi, q = air.solve(torch.zeros(1, dtype=F64), drivers)
 print([round(v, 4) for v in air.flows_of_kind(q, "duct_terminal").tolist()], "kg/s")
 print(f"room at {phi[net.node_index('room')].item():.4f} Pa")
@@ -186,8 +187,13 @@ mass fraction of 1e-3:
 ```python
 import torch
 from noodl.apps.building_physics import (
-    add_air_handler, air_handler_from_edges, air_handler_plenums, build_model,
-    initial_drivers, initial_state, orifice_law_from_edges,
+    add_air_handler,
+    air_handler_from_edges,
+    air_handler_plenums,
+    build_model,
+    initial_drivers,
+    initial_state,
+    orifice_law_from_edges,
 )
 from noodl.heads import Stack
 from noodl.topology import Network
@@ -197,13 +203,19 @@ net = Network(dtype=F64)
 net.add_node("ambient", z_ref=0.0, T0=293.15)
 net.add_node("office", z_ref=0.0, T0=293.15, volume=300.0)
 net.add_edge("ambient", "office", kind="airpath", z_path=1.0, Cd=0.6, area=0.01)
-add_air_handler(net, supplies={"office": 0.1}, returns={"office": 0.1},
-                outdoor_air_fraction=0.3)
+add_air_handler(net, supplies={"office": 0.1}, returns={"office": 0.1}, outdoor_air_fraction=0.3)
 handler, closure = air_handler_from_edges(net, "air_handler")
 plenums = air_handler_plenums(net, "air_handler")
-model = build_model(net, air_laws=[orifice_law_from_edges(net, "airpath"), handler],
-                    heads=[Stack.from_network(net, "airpath")], thermal=False, species=1,
-                    closures=[closure], flow_balanced=plenums, storage_free=plenums)
+model = build_model(
+    net,
+    air_laws=[orifice_law_from_edges(net, "airpath"), handler],
+    heads=[Stack.from_network(net, "airpath")],
+    thermal=False,
+    species=1,
+    closures=[closure],
+    flow_balanced=plenums,
+    storage_free=plenums,
+)
 drivers = initial_drivers(model)
 drivers["rho"] = torch.full((net.n,), 1.2041, dtype=F64)
 flows = closure({}, drivers)["prescribed_flow.air_handler"]
@@ -351,8 +363,16 @@ b = Component("building")
 b.inner("ambient", z_ref=0.0, T0=293.15)
 office = b.add(room("office", volume=300.0))
 store = b.add(room("store", volume=100.0))
-ahu = b.add(air_handler("ahu", supplies=[0.1], returns=[0.1], outdoor_air_fraction=0.3,
-                        supply_volume=0.0, return_volume=0.0))
+ahu = b.add(
+    air_handler(
+        "ahu",
+        supplies=[0.1],
+        returns=[0.1],
+        outdoor_air_fraction=0.3,
+        supply_volume=0.0,
+        return_volume=0.0,
+    )
+)
 b.connect(ahu.ports["supplies[0]"], office.ports.air)
 b.connect(ahu.ports["returns[0]"], office.ports.air)
 transfer = b.add(duct("transfer", length=4.0, diameter=0.15, z_a=2.5, z_b=2.5))
@@ -369,11 +389,13 @@ plenums = air_handler_plenums(net, "air_handler")
 ducts, duct_heads = duct_laws_from_edges(net)
 model = build_model(
     net,
-    air_laws=[orifice_law_from_edges(net, "airpath"), *ducts,
-              fan_law_from_edges(net), handler],
+    air_laws=[orifice_law_from_edges(net, "airpath"), *ducts, fan_law_from_edges(net), handler],
     heads=[Stack.from_network(net, "airpath"), *duct_heads],
-    thermal=False, species=1, closures=[closure],
-    flow_balanced=plenums, storage_free=plenums,
+    thermal=False,
+    species=1,
+    closures=[closure],
+    flow_balanced=plenums,
+    storage_free=plenums,
 )
 drivers = initial_drivers(model)
 drivers["rho"] = torch.full((net.n,), 1.2041, dtype=F64)

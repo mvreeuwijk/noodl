@@ -23,8 +23,7 @@ class DenseOperator:
     def __init__(self, A: Tensor, *, symmetric: bool = False) -> None:
         if A.ndim < 2 or A.shape[-1] != A.shape[-2]:
             raise ValueError(
-                f"DenseOperator requires a square (..., m, m) tensor, got shape "
-                f"{tuple(A.shape)}"
+                f"DenseOperator requires a square (..., m, m) tensor, got shape {tuple(A.shape)}"
             )
         self.A = A
         self.shape = tuple(A.shape)

@@ -1157,8 +1157,8 @@ def test_one_biochemistry_call_by_hand():
     assert denitri_water < 0.5 * din
     din_before = din
     din_ = din - denitri_water
-    gain = {n: 0.0 for n in BIO_POLLUTANTS}
-    loss = {n: 0.0 for n in BIO_POLLUTANTS}
+    gain = dict.fromkeys(BIO_POLLUTANTS, 0.0)
+    loss = dict.fromkeys(BIO_POLLUTANTS, 0.0)
     for pol in ("ammonia", "nitrate"):
         lost = (din - din_) / din * s[pol]
         loss[pol] += lost

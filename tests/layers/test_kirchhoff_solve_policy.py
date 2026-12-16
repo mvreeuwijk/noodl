@@ -60,10 +60,11 @@ def _net(nodes, edges):
 
 def _classic():
     """ambient_w -> z1 -> z2 -> ambient_l, a power law per edge, a wind head."""
-    net = _net(["w", "z1", "z2", "l"], [("w", "z1", "airpath"), ("z1", "z2", "airpath"),
-                                        ("z2", "l", "airpath")])
-    element = PowerLaw(torch.tensor([0.010, 0.008, 0.012], dtype=F64), 0.65,
-                       dp_transition=1e-6)
+    net = _net(
+        ["w", "z1", "z2", "l"],
+        [("w", "z1", "airpath"), ("z1", "z2", "airpath"), ("z2", "l", "airpath")],
+    )
+    element = PowerLaw(torch.tensor([0.010, 0.008, 0.012], dtype=F64), 0.65, dp_transition=1e-6)
     layer = KirchhoffLayer(net, "e", [element], boundary=["w", "l"])
     base = torch.tensor([12.0, 0.0, 0.0], dtype=F64)
 
@@ -79,12 +80,15 @@ def _mna():
     load (flow unknowns)."""
     net = _net(["g", "a", "b"], [("a", "g", "source"), ("a", "b", "r"), ("b", "g", "load")])
     layer = KirchhoffLayer(
-        net, "e", [Source(torch.tensor([1.0], dtype=F64)),
-                   PowerLaw(torch.tensor([0.5], dtype=F64), 0.65, kind="r",
-                            dp_transition=1e-6),
-                   PowerLaw(torch.tensor([0.3], dtype=F64), 0.8, kind="load",
-                            dp_transition=1e-6)],
-        boundary=["g"])
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0], dtype=F64)),
+            PowerLaw(torch.tensor([0.5], dtype=F64), 0.65, kind="r", dp_transition=1e-6),
+            PowerLaw(torch.tensor([0.3], dtype=F64), 0.8, kind="load", dp_transition=1e-6),
+        ],
+        boundary=["g"],
+    )
     assert layer.implicit_edges.numel() > 0
 
     def call(reaches):
@@ -122,10 +126,16 @@ class _Impedance(ImplicitLaw):
 def _phasor():
     net = _net(["g", "s", "a"], [("s", "g", "source"), ("s", "a", "line"), ("a", "g", "load")])
     layer = KirchhoffLayer(
-        net, "e", [Source(torch.tensor([1.0], dtype=F64)),
-                   _Impedance(torch.tensor([0.01 + 0.05j], dtype=C128)),
-                   _ConstantPower(torch.tensor([0.5 + 0.2j], dtype=C128))],
-        boundary=["g"], phasor=True)
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0], dtype=F64)),
+            _Impedance(torch.tensor([0.01 + 0.05j], dtype=C128)),
+            _ConstantPower(torch.tensor([0.5 + 0.2j], dtype=C128)),
+        ],
+        boundary=["g"],
+        phasor=True,
+    )
     phi0 = torch.ones(len(layer.interior), dtype=C128)
 
     def call(reaches):
@@ -137,15 +147,18 @@ def _phasor():
 
 
 LAYERS: dict[str, Callable[[], tuple[KirchhoffLayer, Callable]]] = {
-    "classic": _classic, "mna": _mna, "phasor": _phasor,
+    "classic": _classic,
+    "mna": _mna,
+    "phasor": _phasor,
 }
 
 
 # ------------------------------------------------------------------ the matrix
 
 
-def _run(kind: str, *, differentiable, on_failure, with_diagnostics, reaches, forced,
-         grad_mode) -> dict[str, Any]:
+def _run(
+    kind: str, *, differentiable, on_failure, with_diagnostics, reaches, forced, grad_mode
+) -> dict[str, Any]:
     layer, call = LAYERS[kind]()
     args, _, leaf = call(reaches)
     kwargs: dict[str, Any] = {"differentiable": differentiable}
@@ -161,7 +174,8 @@ def _run(kind: str, *, differentiable, on_failure, with_diagnostics, reaches, fo
         with torch.set_grad_enabled(grad_mode):
             phi, q = layer.solve(*args, **kwargs)
             rec: dict[str, Any] = {
-                "phi": ser(phi), "q": ser(q),
+                "phi": ser(phi),
+                "q": ser(q),
                 "phi_requires_grad": bool(phi.requires_grad),
                 "q_requires_grad": bool(q.requires_grad),
                 "diagnostics": None if diagnostics is None else ser(diagnostics),
@@ -179,13 +193,22 @@ def _run(kind: str, *, differentiable, on_failure, with_diagnostics, reaches, fo
 def build_matrix(kind: str) -> dict[str, Any]:
     """Every combination of the policy axes for one layer kind, keyed by a readable id."""
     out: dict[str, Any] = {}
-    for (diff, on_failure, diag, reaches, forced, mode) in itertools.product(
-            DIFFERENTIABLE, ON_FAILURE, DIAGNOSTICS, REACHES, FORCED, GRAD_MODE):
-        key = (f"diff={diff}|on_failure={on_failure}|diag={diag}|"
-               f"reaches={reaches}|forced={forced}|grad_mode={mode}")
-        out[key] = _run(kind, differentiable=diff, on_failure=on_failure,
-                        with_diagnostics=diag, reaches=reaches, forced=forced,
-                        grad_mode=mode)
+    for diff, on_failure, diag, reaches, forced, mode in itertools.product(
+        DIFFERENTIABLE, ON_FAILURE, DIAGNOSTICS, REACHES, FORCED, GRAD_MODE
+    ):
+        key = (
+            f"diff={diff}|on_failure={on_failure}|diag={diag}|"
+            f"reaches={reaches}|forced={forced}|grad_mode={mode}"
+        )
+        out[key] = _run(
+            kind,
+            differentiable=diff,
+            on_failure=on_failure,
+            with_diagnostics=diag,
+            reaches=reaches,
+            forced=forced,
+            grad_mode=mode,
+        )
     return out
 
 
@@ -206,8 +229,11 @@ def test_the_solve_policy_matrix_matches_the_golden_record(kind, golden):
     actual = json.loads(json.dumps(build_matrix(kind)))
     expected = golden[kind]
     assert set(actual) == set(expected), "the matrix axes changed: regenerate the golden"
-    bad = [(k, first_difference(actual[k], expected[k])) for k in actual
-           if first_difference(actual[k], expected[k])]
+    bad = [
+        (k, first_difference(actual[k], expected[k]))
+        for k in actual
+        if first_difference(actual[k], expected[k])
+    ]
     assert not bad, f"{len(bad)} of {len(actual)} combinations differ; first: {bad[0]}"
 
 
@@ -219,6 +245,9 @@ def test_the_matrix_exercises_errors_successes_and_gradients(kind, golden):
     assert any("grad" in r.get("ok", {}) for r in records)
     assert any(r.get("ok", {}).get("diagnostics_keys") for r in records)
     # a forced non-convergence is reported through the diagnostics where the policy allows it
-    unconverged = [r["ok"]["diagnostics"] for k, r in golden[kind].items()
-                   if "ok" in r and "forced=True" in k and r["ok"]["diagnostics"]]
+    unconverged = [
+        r["ok"]["diagnostics"]
+        for k, r in golden[kind].items()
+        if "ok" in r and "forced=True" in k and r["ok"]["diagnostics"]
+    ]
     assert unconverged

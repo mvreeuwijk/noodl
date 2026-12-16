@@ -10,6 +10,7 @@ is a separate, reported quantity, never silently dropped.
 The docstrings below record the mathematics and the failure modes each guard exists for,
 which is what a later reader needs.
 """
+
 from __future__ import annotations
 
 import math
@@ -59,13 +60,10 @@ class AllocatedFlowLayer(TopologyGuard):
     ) -> None:
         if mode not in _MODES:
             raise ValueError(
-                f"AllocatedFlowLayer {name!r}: mode must be one of {_MODES}, "
-                f"got {mode!r}"
+                f"AllocatedFlowLayer {name!r}: mode must be one of {_MODES}, got {mode!r}"
             )
         if mode == "smooth" and tau is None:
-            raise ValueError(
-                f"AllocatedFlowLayer {name!r}: mode='smooth' requires tau"
-            )
+            raise ValueError(f"AllocatedFlowLayer {name!r}: mode='smooth' requires tau")
         # `tau` is a temperature: every smooth-mode helper divides by it unconditionally.
         # `tau == 0` gives a division by zero (inf/NaN); `tau < 0` is worse -- it silently
         # flips `_clip`'s softmin into a softMAX and `_select`'s sigmoid blend the wrong way
@@ -73,19 +71,14 @@ class AllocatedFlowLayer(TopologyGuard):
         # "smooth": a tau passed alongside "hard"/"projection" is ignored, and a nonsense
         # value there is a configuration error worth naming rather than quietly accepting.
         if tau is not None and not tau > 0:
-            raise ValueError(
-                f"AllocatedFlowLayer {name!r}: tau must be > 0, got {tau!r}"
-            )
+            raise ValueError(f"AllocatedFlowLayer {name!r}: tau must be > 0, got {tau!r}")
         if n_passes < 1:
-            raise ValueError(
-                f"AllocatedFlowLayer {name!r}: n_passes must be >= 1, got {n_passes}"
-            )
+            raise ValueError(f"AllocatedFlowLayer {name!r}: n_passes must be >= 1, got {n_passes}")
         try:
             src, tgt = net.endpoints(kind)
         except KeyError as exc:
             raise ValueError(
-                f"AllocatedFlowLayer {name!r}: edge kind {kind!r} has no edges "
-                f"in the network"
+                f"AllocatedFlowLayer {name!r}: edge kind {kind!r} has no edges in the network"
             ) from exc
         n_edges = src.numel()
         if c_arc.shape[-1] != n_edges:
@@ -158,9 +151,7 @@ class AllocatedFlowLayer(TopologyGuard):
         clamp against `s_max`.
         """
         if self.mode == "smooth":
-            return -self.tau * torch.logsumexp(
-                torch.stack([-a / self.tau, -b / self.tau]), dim=0
-            )
+            return -self.tau * torch.logsumexp(torch.stack([-a / self.tau, -b / self.tau]), dim=0)
         return torch.minimum(a, b)
 
     def _nonneg(self, x):
@@ -438,13 +429,9 @@ class AllocatedFlowLayer(TopologyGuard):
             )
             return torch.zeros_like(target).index_add(-1, self._tgt, f_e) - target
 
-        lam = solve_monotone(
-            _residual, lo, hi, remaining_safe, avail_safe, preference, target
-        )
+        lam = solve_monotone(_residual, lo, hi, remaining_safe, avail_safe, preference, target)
         lam_e = lam.index_select(-1, self._tgt)
-        return torch.clamp(
-            remaining - lam_e / preference, torch.zeros_like(remaining), avail_e
-        )
+        return torch.clamp(remaining - lam_e / preference, torch.zeros_like(remaining), avail_e)
 
     def step(self, s, drivers, dt, *, diagnostics=None):
         """One explicit step. `s` is the previous per-node storage, `dt` in seconds.
@@ -492,9 +479,7 @@ class AllocatedFlowLayer(TopologyGuard):
         key = f"{self.name}.requests"
         r = drivers.get(key)
         if r is None:
-            raise KeyError(
-                f"AllocatedFlowLayer {self.name!r}: driver {key!r} is required"
-            )
+            raise KeyError(f"AllocatedFlowLayer {self.name!r}: driver {key!r} is required")
         # Same shape-refusal pattern (and message shape) as `Model._kind_flows` uses for
         # the "<layer>.q" flow driver: a wrong-shaped `r` otherwise reaches `torch.minimum`
         # and surfaces as an unnamed broadcast `RuntimeError` naming neither this layer nor
@@ -518,7 +503,11 @@ class AllocatedFlowLayer(TopologyGuard):
         # unbatched requests) allocates correctly; the scatter buffers below take it.
         try:
             _, (s, r, s_max, c_arc, preference) = layout.broadcast_batch(
-                (s, 1), (r, 1), (self.s_max, 1), (self.c_arc, 1), (self.preference, 1),
+                (s, 1),
+                (r, 1),
+                (self.s_max, 1),
+                (self.c_arc, 1),
+                (self.preference, 1),
             )
         except RuntimeError as exc:
             raise RuntimeError(
@@ -615,4 +604,3 @@ class AllocatedFlowLayer(TopologyGuard):
         if diagnostics is not None:
             diagnostics["overflow"] = self._nonneg(s_unclamped - s_max) / dt
         return s_new, f
-

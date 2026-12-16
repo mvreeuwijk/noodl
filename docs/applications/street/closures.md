@@ -8,24 +8,29 @@ from noodl.apps.street_aq import build_model, from_test_network
 net = from_test_network()
 model, state, drivers = build_model(
     net,
-    preset="sirane",              # 'sirane' | 'munich': the full closure set
-    canyon_wind=None,             # 'bessel_profile' | 'exponential_profile'
-    roof_wind=None,               # 'bessel_canyon_mean' | 'canopy_log_law'
-    roof_exchange=None,           # 'turbulent_velocity' | 'aspect_ratio_scaled'
-    junction_routing=None,        # 'non_crossing_streamlines' | 'perfect_mixing'
-    direction_averaging=None,     # 'none' | 'exact_gaussian' | 'rectangle_rule' | 'gauss_hermite'
-    direction_spread=None,        # 'driver' | 'turbulence_intensity'
-    stability=None,               # 'neutral' | 'monin_obukhov'
-    sigma_w_height=None,          # 'canopy_height' | 'street_height'
-    h_canopy=None,                # m: the canopy height (SIRANE's H_R)
-    shape_constant=None,          # 'exact_root' | 'grid_search'
+    preset="sirane",  # 'sirane' | 'munich': the full closure set
+    canyon_wind=None,  # 'bessel_profile' | 'exponential_profile'
+    roof_wind=None,  # 'bessel_canyon_mean' | 'canopy_log_law'
+    roof_exchange=None,  # 'turbulent_velocity' | 'aspect_ratio_scaled'
+    junction_routing=None,  # 'non_crossing_streamlines' | 'perfect_mixing'
+    direction_averaging=None,  # 'none' | 'exact_gaussian' | 'rectangle_rule' | 'gauss_hermite'
+    direction_spread=None,  # 'driver' | 'turbulence_intensity'
+    stability=None,  # 'neutral' | 'monin_obukhov'
+    sigma_w_height=None,  # 'canopy_height' | 'street_height'
+    h_canopy=None,  # m: the canopy height (SIRANE's H_R)
+    shape_constant=None,  # 'exact_root' | 'grid_search'
     species=("nox",),
     chemistry=None,
-    kappa=None, canyon_wind_min=None, u_d_min=None, sigma_w_min=None, sigma_v_min=None,
-    z_ref=30.0, pblh_floor=True,
-    meteo="uniform",              # 'uniform' | 'per_street'
-    background="uniform",         # 'uniform' | 'per_street'
-    puffs=None,                   # PuffOptions(...): unsteady above-roof puffs
+    kappa=None,
+    canyon_wind_min=None,
+    u_d_min=None,
+    sigma_w_min=None,
+    sigma_v_min=None,
+    z_ref=30.0,
+    pblh_floor=True,
+    meteo="uniform",  # 'uniform' | 'per_street'
+    background="uniform",  # 'uniform' | 'per_street'
+    puffs=None,  # PuffOptions(...): unsteady above-roof puffs
 )
 ```
 

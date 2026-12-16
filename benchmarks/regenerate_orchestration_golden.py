@@ -30,8 +30,10 @@ def main() -> None:
     data["solve_policy"] = policy.build_all()
     # the same exact round trip the tests compare against
     save_golden("orchestration", json.loads(json.dumps(data)))
-    print(f"wrote {len(data) - 1} orchestration cases and "
-          f"{sum(len(v) for v in data['solve_policy'].values())} solve-policy combinations")
+    print(
+        f"wrote {len(data) - 1} orchestration cases and "
+        f"{sum(len(v) for v in data['solve_policy'].values())} solve-policy combinations"
+    )
 
 
 if __name__ == "__main__":

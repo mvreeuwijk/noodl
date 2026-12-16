@@ -44,15 +44,20 @@ def zero_sources(layer: TransportLayer, like: Tensor, n_like: int, n_nodes: int)
     """Full-node zeros (`n_nodes` nodes) in `like`'s LAYOUT (reduced `(n,)` or stacked
     `(n, K)`); see `Model._zero_sources`."""
     _, reduced = layout.as_stacked(
-        like, n_like, layer.n_species, name="state", where=f"TransportLayer '{layer.name}'",
+        like,
+        n_like,
+        layer.n_species,
+        name="state",
+        where=f"TransportLayer '{layer.name}'",
     )
     batch = like.shape[:-1] if reduced else like.shape[:-2]
     tail = (n_nodes,) if reduced else (n_nodes, layer.n_species)
     return torch.zeros(batch + tail, dtype=like.dtype, device=like.device)
 
 
-def kind_flows(model: Model, name: str, state: Mapping[str, Tensor],
-               drivers: Mapping[str, Tensor]) -> Tensor:
+def kind_flows(
+    model: Model, name: str, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor]
+) -> Tensor:
     """Transport layer `name`'s branch flows, in its own `flow_kinds` order; see
     `Model._kind_flows`."""
     layer = model.transport[name]
@@ -91,9 +96,15 @@ def kind_flows(model: Model, name: str, state: Mapping[str, Tensor],
     return q
 
 
-def circuit_kwargs(name: str, layer: KirchhoffLayer, state: Mapping[str, Tensor],
-                   base: Mapping[str, Tensor], dt: float | None, t: float | None,
-                   scheme: str | None = None) -> dict:
+def circuit_kwargs(
+    name: str,
+    layer: KirchhoffLayer,
+    state: Mapping[str, Tensor],
+    base: Mapping[str, Tensor],
+    dt: float | None,
+    t: float | None,
+    scheme: str | None = None,
+) -> dict:
     """The step keywords of a layer's solve (`t`, and `q0`, `history`, `dt` and
     `storage_flow` where the layer reads them); see `Model._circuit_kwargs`. `scheme` is the
     step's (`None`: the layer's own). A layer that holds its storage at boundary nodes
@@ -135,17 +146,26 @@ def circuit_kwargs(name: str, layer: KirchhoffLayer, state: Mapping[str, Tensor]
                 # a missing step-start flow into storage is zero (the state at rest; the
                 # `refs` default), as after a steady solve
                 phi = base[f"{name}.phi"]
-                flow = torch.zeros(phi.shape[:-1] + (layer._n_entries,), dtype=phi.dtype,
-                                   device=phi.device)
+                flow = torch.zeros(
+                    phi.shape[:-1] + (layer._n_entries,), dtype=phi.dtype, device=phi.device
+                )
             if flow is not None:
                 out["storage_flow"] = flow
     return out
 
 
 def run_pass(
-    model: Model, state, drivers, dt, solve_kwargs, *, step_from: State | None = None,
-    t: float | None = None, boundary_transfers: bool | Collection[str] = False,
-    produced: list[str] | None = None, warm_start: bool = True,
+    model: Model,
+    state,
+    drivers,
+    dt,
+    solve_kwargs,
+    *,
+    step_from: State | None = None,
+    t: float | None = None,
+    boundary_transfers: bool | Collection[str] = False,
+    produced: list[str] | None = None,
+    warm_start: bool = True,
 ) -> tuple[State, dict, Drivers]:
     """One closures -> potential -> allocation -> transport -> reactions pass of `model`;
     the arguments and the returned `(state, diagnostics, drivers)` are `Model._pass`'s."""
@@ -175,19 +195,38 @@ def run_pass(
     made: list[str] = [] if produced is None else produced
     made.clear()
     diag: dict = {}
-    _solve_potentials(model, state, base, drv, dt, t, solve_kwargs, warm_start,
-                      new, made, diag)
+    _solve_potentials(model, state, base, drv, dt, t, solve_kwargs, warm_start, new, made, diag)
     _step_allocations(model, base, drv, dt, new, made, diag)
     transfer_layers = _transfer_layers(model, boundary_transfers, dt)
-    _advance_transport(model, base, drv, dt, transfer_layers, new, made, diag,
-                       solve_kwargs.get(LAYER_OPTIONS, {}),
-                       initial=solve_kwargs.get("mode") == "initial")
+    _advance_transport(
+        model,
+        base,
+        drv,
+        dt,
+        transfer_layers,
+        new,
+        made,
+        diag,
+        solve_kwargs.get(LAYER_OPTIONS, {}),
+        initial=solve_kwargs.get("mode") == "initial",
+    )
     _collect_closure_state(model, drv, written, new, made)
     return new, diag, drv
 
 
-def _solve_potentials(model: Model, state, base, drv, dt, t, solve_kwargs, warm_start,
-                      new: dict, made: list, diag: dict) -> None:
+def _solve_potentials(
+    model: Model,
+    state,
+    base,
+    drv,
+    dt,
+    t,
+    solve_kwargs,
+    warm_start,
+    new: dict,
+    made: list,
+    diag: dict,
+) -> None:
     """Solve every Kirchhoff layer at the closures' drivers, into `new`/`made`/`diag`."""
     for name, layer in model.kirchhoff.items():
         pb = require(drv, f"{name}.phi_boundary")
@@ -208,19 +247,27 @@ def _solve_potentials(model: Model, state, base, drv, dt, t, solve_kwargs, warm_
             # pass; at a held initial point, what balances each held node): the
             # trapezoidal scheme's step-start rate on the next step.
             new[f"{name}.storage_flow"] = layer._storage_flows_at(
-                phi, drv, dt=circuit.get("dt"), scheme=kwargs.get("scheme"),
-                history=circuit.get("history"), storage_flow=circuit.get("storage_flow"),
-                mode=kwargs.get("mode"), q=q, sources=sources, check_dt=False)
+                phi,
+                drv,
+                dt=circuit.get("dt"),
+                scheme=kwargs.get("scheme"),
+                history=circuit.get("history"),
+                storage_flow=circuit.get("storage_flow"),
+                mode=kwargs.get("mode"),
+                q=q,
+                sources=sources,
+                check_dt=False,
+            )
             made.append(f"{name}.storage_flow")
             if layer.holds_storage and dt is not None:
                 # ... and stepped after it, by forward Euler on the flow it received.
                 new[f"{name}.phi"] = layer.advance_storage(
-                    phi, new[f"{name}.storage_flow"], dt, drv)
+                    phi, new[f"{name}.storage_flow"], dt, drv
+                )
         diag[name] = d
 
 
-def _step_allocations(model: Model, base, drv, dt, new: dict, made: list,
-                      diag: dict) -> None:
+def _step_allocations(model: Model, base, drv, dt, new: dict, made: list, diag: dict) -> None:
     """Take every allocation layer's one explicit step from the step-start state."""
     if model.allocation and dt is None:
         raise ValueError(
@@ -236,8 +283,7 @@ def _step_allocations(model: Model, base, drv, dt, new: dict, made: list,
         s_prev = base.get(f"{name}.s")
         if s_prev is None:
             raise KeyError(
-                f"Model: state {name + '.s'!r} is required to step allocation "
-                f"layer {name!r}"
+                f"Model: state {name + '.s'!r} is required to step allocation layer {name!r}"
             )
         cd: dict = {}
         s_new, f = layer.step(s_prev, drv, dt, diagnostics=cd)
@@ -258,21 +304,32 @@ def _transfer_layers(model: Model, boundary_transfers, dt) -> set[str]:
             f"names, not a bare string; pass {boundary_transfers!r} in a set"
         )
     transfer_layers: set[str] = (
-        set(model.transport) if boundary_transfers is True
-        else set(boundary_transfers) if boundary_transfers
+        set(model.transport)
+        if boundary_transfers is True
+        else set(boundary_transfers)
+        if boundary_transfers
         else set()
     )
     if dt is None and transfer_layers:
         raise ValueError(
-            "Model: boundary_transfers has no meaning for a steady solve, which "
-            "integrates nothing"
+            "Model: boundary_transfers has no meaning for a steady solve, which integrates nothing"
         )
     return transfer_layers
 
 
-def _advance_transport(model: Model, base, drv, dt, transfer_layers: set[str], new: dict,
-                       made: list, diag: dict, options: Mapping[str, Mapping], *,
-                       initial: bool = False) -> None:
+def _advance_transport(
+    model: Model,
+    base,
+    drv,
+    dt,
+    transfer_layers: set[str],
+    new: dict,
+    made: list,
+    diag: dict,
+    options: Mapping[str, Mapping],
+    *,
+    initial: bool = False,
+) -> None:
     """Advance (or, with `dt=None`, solve to steady) every transport layer on the flows of
     its kinds, applying the reactions on the side of the step `reaction_order` names.
     `options` are the `layer_options`: a transport layer's `scheme` for this step. With
@@ -322,9 +379,15 @@ def _advance_transport(model: Model, base, drv, dt, transfer_layers: set[str], n
             if initial:
                 hold = require(base, f"{name}.x")
             x = layer.steady(
-                q_kind, sources, xb, capacity=cap, removal=removal,
-                transmission=transmission, conductance=conductance,
-                diagnostics=layer_diag, hold=hold,
+                q_kind,
+                sources,
+                xb,
+                capacity=cap,
+                removal=removal,
+                transmission=transmission,
+                conductance=conductance,
+                diagnostics=layer_diag,
+                hold=hold,
             )
             if cap is not None:
                 # The capacity this state was solved with, as a step records its own.
@@ -334,8 +397,7 @@ def _advance_transport(model: Model, base, drv, dt, transfer_layers: set[str], n
             x = base.get(f"{name}.x")
             if x is None:
                 raise KeyError(
-                    f"Model: state {name + '.x'!r} is required to step transport layer "
-                    f"{name!r}"
+                    f"Model: state {name + '.x'!r} is required to step transport layer {name!r}"
                 )
             if sources is None:
                 sources = model._zero_sources(layer, x, layer.n_i)
@@ -359,8 +421,10 @@ def _advance_transport(model: Model, base, drv, dt, transfer_layers: set[str], n
             # The sources at the step start, when a closure carries them as state: the
             # trapezoidal rule integrates them as it integrates the state (`Model`).
             src_prev = None
-            if (f"{name}.sources" in model.closure_state_keys
-                    and (layer.scheme if scheme is None else scheme) == "trapezoidal"):
+            if (
+                f"{name}.sources" in model.closure_state_keys
+                and (layer.scheme if scheme is None else scheme) == "trapezoidal"
+            ):
                 src_prev = require(base, f"{name}.sources")
             k = model.substeps[name]
             for j in range(1, k + 1):
@@ -375,22 +439,42 @@ def _advance_transport(model: Model, base, drv, dt, transfer_layers: set[str], n
                     src_j = src_prev + j / k * (sources - src_prev)
                 if want_transfer:
                     stepped = layer.step_with_transfer(
-                        x, q_kind, src_j, xb, dt / k,
-                        capacity=cap_j, capacity_prev=cap_prev_j, removal=removal,
-                        transmission=transmission, conductance=conductance,
-                        diagnostics=layer_diag, scheme=scheme, sources_prev=src_prev_j,
+                        x,
+                        q_kind,
+                        src_j,
+                        xb,
+                        dt / k,
+                        capacity=cap_j,
+                        capacity_prev=cap_prev_j,
+                        removal=removal,
+                        transmission=transmission,
+                        conductance=conductance,
+                        diagnostics=layer_diag,
+                        scheme=scheme,
+                        sources_prev=src_prev_j,
                     )
                     x = stepped.x
                     transfer_total = (
-                        stepped.boundary_transfer if transfer_total is None
+                        stepped.boundary_transfer
+                        if transfer_total is None
                         else transfer_total + stepped.boundary_transfer
                     )
                 else:
-                    x = layer.step(x, q_kind, src_j, xb, dt / k, capacity=cap_j,
-                                   capacity_prev=cap_prev_j, removal=removal,
-                                   transmission=transmission, conductance=conductance,
-                                   diagnostics=layer_diag, scheme=scheme,
-                                   sources_prev=src_prev_j)
+                    x = layer.step(
+                        x,
+                        q_kind,
+                        src_j,
+                        xb,
+                        dt / k,
+                        capacity=cap_j,
+                        capacity_prev=cap_prev_j,
+                        removal=removal,
+                        transmission=transmission,
+                        conductance=conductance,
+                        diagnostics=layer_diag,
+                        scheme=scheme,
+                        sources_prev=src_prev_j,
+                    )
             if cap is not None:
                 new[f"{name}.capacity"] = cap
                 made.append(f"{name}.capacity")
@@ -409,8 +493,7 @@ def _advance_transport(model: Model, base, drv, dt, transfer_layers: set[str], n
             diag[name]["boundary_transfer"] = transfer_total
 
 
-def _collect_closure_state(model: Model, drv, written: set[str], new: dict,
-                           made: list) -> None:
+def _collect_closure_state(model: Model, drv, written: set[str], new: dict, made: list) -> None:
     """Copy every closure-carried state key out of the closures' return into `new`."""
     # Closure-carried state: a declared key is copied OUT of the closure's
     # return into the state, so the next step's closures read it back. A closure that

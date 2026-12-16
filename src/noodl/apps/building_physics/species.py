@@ -60,8 +60,9 @@ class KineticReaction:
     first-order decay of s. Coefficients may be tensors that carry gradients.
     """
 
-    def __init__(self, coefficients: Mapping[tuple[str, str], float | Tensor], *,
-                 name: str = "") -> None:
+    def __init__(
+        self, coefficients: Mapping[tuple[str, str], float | Tensor], *, name: str = ""
+    ) -> None:
         self.coefficients = dict(coefficients)
         self.name = name
 
@@ -71,19 +72,29 @@ class KineticReaction:
         index = {s: i for i, s in enumerate(species)}
         missing = sorted({s for pair in self.coefficients for s in pair} - set(index))
         if missing:
-            raise KeyError(f"KineticReaction {self.name!r}: species {missing} are not among "
-                           f"the model's species {list(species)}")
+            raise KeyError(
+                f"KineticReaction {self.name!r}: species {missing} are not among "
+                f"the model's species {list(species)}"
+            )
         K = len(species)
-        entries = {(index[p], index[r]): torch.as_tensor(k, dtype=F64)
-                   for (p, r), k in self.coefficients.items()}
+        entries = {
+            (index[p], index[r]): torch.as_tensor(k, dtype=F64)
+            for (p, r), k in self.coefficients.items()
+        }
         zero = torch.zeros((), dtype=F64)
-        return torch.stack([torch.stack([entries.get((i, j), zero) for j in range(K)])
-                            for i in range(K)])
+        return torch.stack(
+            [torch.stack([entries.get((i, j), zero) for j in range(K)]) for i in range(K)]
+        )
 
 
-def reaction_kinetics(net: Network, *, species: Sequence[str],
-                      reactions: Mapping[Hashable, KineticReaction], ambient="ambient",
-                      flow_kinds=("airpath",)) -> Tensor:
+def reaction_kinetics(
+    net: Network,
+    *,
+    species: Sequence[str],
+    reactions: Mapping[Hashable, KineticReaction],
+    ambient="ambient",
+    flow_kinds=("airpath",),
+) -> Tensor:
     """The species layer's `kinetics`, `(n_i, K, K)`: each node's reaction matrix in the
     layer's active interior order (`active_interior(net, flow_kinds, [ambient])`), zero
     where a node has none. Pass the same `ambient` and `flow_kinds` as to
@@ -96,9 +107,11 @@ def reaction_kinetics(net: Network, *, species: Sequence[str],
     for node, reaction in reactions.items():
         i = net.node_index(node)
         if i not in order:
-            raise KeyError(f"reaction_kinetics: node {node!r} is not an active interior node "
-                           f"of the species layer (flow kinds {tuple(flow_kinds)}), so it has "
-                           f"no concentration to react")
+            raise KeyError(
+                f"reaction_kinetics: node {node!r} is not an active interior node "
+                f"of the species layer (flow kinds {tuple(flow_kinds)}), so it has "
+                f"no concentration to react"
+            )
         j = order.index(i)
         rows[j] = rows[j] + reaction.matrix(species)
     return torch.stack(rows) if rows else torch.zeros(0, K, K, dtype=F64)

@@ -45,7 +45,7 @@ def _set_airflow_convergence(prj: Path, rcnvg: float, acnvg: float) -> None:
             if len(tok) < 9:
                 break
             tok[3], tok[4] = f"{float(rcnvg):.6e}", f"{float(acnvg):.6e}"
-            ending = lines[i + 1][len(lines[i + 1].rstrip("\r\n")):]
+            ending = lines[i + 1][len(lines[i + 1].rstrip("\r\n")) :]
             lines[i + 1] = " ".join(tok) + ending
             prj.write_bytes("".join(lines).encode())
             return
@@ -97,7 +97,7 @@ def _isolated(prj_path, airflow_convergence=None):
     with tempfile.TemporaryDirectory(prefix="noodl-contamx-") as tmp:
         for sibling in sorted(src.parent.glob(f"{src.stem}.*")):
             if sibling.suffix.lower() in _RESULT_SUFFIXES:
-                continue                       # an earlier run's: never read back as this one's
+                continue  # an earlier run's: never read back as this one's
             shutil.copy2(sibling, Path(tmp) / sibling.name)
         for name in _named_files(src):
             if (src.parent / name).is_file() and not (Path(tmp) / name).exists():
@@ -219,8 +219,10 @@ def _result_files(prj) -> dict:
         head, rows = _header_and_rows(ebw, 2)
         n_exp, n_species = int(head[0]), int(head[1])
         if any(len(r) != 3 + n_exp for r in rows) or len(rows) % n_species:
-            raise ValueError(f"contamx: {ebw.name} declares {n_exp} exposures and "
-                             f"{n_species} species, which its rows do not match")
+            raise ValueError(
+                f"contamx: {ebw.name} declares {n_exp} exposures and "
+                f"{n_species} species, which its rows do not match"
+            )
         values = [[float(v) for v in r[3:]] for r in rows]
         table = torch.tensor(values, dtype=torch.float64).reshape(-1, n_species, n_exp)
         out["exposure"] = table.transpose(-1, -2)
@@ -228,17 +230,15 @@ def _result_files(prj) -> dict:
         head, rows = _header_and_rows(age, 1)
         n_zones = int(head[0])
         if any(len(r) != 2 + n_zones for r in rows):
-            raise ValueError(f"contamx: {age.name} declares {n_zones} zones, which its rows "
-                             f"do not match")
-        out["age"] = torch.tensor([[float(v) for v in r[2:]] for r in rows],
-                                  dtype=torch.float64)
+            raise ValueError(
+                f"contamx: {age.name} declares {n_zones} zones, which its rows do not match"
+            )
+        out["age"] = torch.tensor([[float(v) for v in r[2:]] for r in rows], dtype=torch.float64)
     if ach.exists():
         head, rows = _header_and_rows(ach, 6)
         if any(len(r) != 5 for r in rows):
-            raise ValueError(f"contamx: {ach.name} rows are not date, time, path, duct, "
-                             f"total")
-        out["air_change_rate"] = torch.tensor([float(r[4]) for r in rows],
-                                              dtype=torch.float64)
+            raise ValueError(f"contamx: {ach.name} rows are not date, time, path, duct, total")
+        out["air_change_rate"] = torch.tensor([float(r[4]) for r in rows], dtype=torch.float64)
         out["building_volume"] = float(head[5])
     return out
 
@@ -251,8 +251,9 @@ def _header_and_rows(path: Path, n_head: int) -> tuple[list[str], list[list[str]
     rows = _data_rows(path)
     if len(head) < n_head or not rows:
         missing = "header" if len(head) < n_head else "step rows"
-        raise ValueError(f"contamx: {path.name} has no {missing} (an empty or truncated "
-                         f"result file)")
+        raise ValueError(
+            f"contamx: {path.name} has no {missing} (an empty or truncated result file)"
+        )
     return head, rows
 
 
@@ -331,6 +332,7 @@ def run_project(prj_path, *, airflow_convergence=None) -> dict:
                     f"contamx: {prj_path} runs {duration} s, not a whole number (>= 1) of "
                     f"{dt} s time steps"
                 )
+
             def control():
                 return [cx.getOutputControlValue(i + 1) for i in range(cx.nOutputControls)]
 
@@ -352,5 +354,5 @@ def run_project(prj_path, *, airflow_convergence=None) -> dict:
             out["control"] = torch.tensor(controls, dtype=torch.float64).reshape(n + 1, -1)
         finally:
             cx.endSimulation()
-        out.update(_result_files(prj))         # complete only once the simulation ended
+        out.update(_result_files(prj))  # complete only once the simulation ended
     return out

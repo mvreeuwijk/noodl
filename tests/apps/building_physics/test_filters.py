@@ -25,8 +25,9 @@ F64 = torch.float64
 SARIN = Species("sarin", molar_mass=140.09)
 PM = Species("pm", mean_diameter=2e-6, effective_density=1000.0)
 # The curve measured against ContamX 3.4.1.7 (efficiencies at 0.7, 1.5 and 2.5 um below).
-MERV = ParticleFilter([0.3e-6, 0.5e-6, 1e-6, 2e-6, 3e-6, 5e-6],
-                      [0.1, 0.1, 0.4, 0.65, 0.8, 0.8], name="merv")
+MERV = ParticleFilter(
+    [0.3e-6, 0.5e-6, 1e-6, 2e-6, 3e-6, 5e-6], [0.1, 0.1, 0.4, 0.65, 0.8, 0.8], name="merv"
+)
 
 
 def test_a_constant_efficiency_filter_acts_on_the_species_it_lists_only():
@@ -44,9 +45,11 @@ def test_a_constant_efficiency_filter_naming_an_unknown_species_is_refused():
 def test_the_particle_curve_is_contamx_s_clamped_spline_in_log_diameter():
     """ContamX: 0.203118324, 0.544660687, 0.757098794 (float32). The float64 references are
     scipy's CubicSpline(log10 d[1:-1], e[1:-1], bc_type='clamped')."""
-    for d, ref64, contamx in ((0.7e-6, 0.20311833998640128, 0.203118324),
-                              (1.5e-6, 0.5446606796932887, 0.544660687),
-                              (2.5e-6, 0.7570988051763687, 0.757098794)):
+    for d, ref64, contamx in (
+        (0.7e-6, 0.20311833998640128, 0.203118324),
+        (1.5e-6, 0.5446606796932887, 0.544660687),
+        (2.5e-6, 0.7570988051763687, 0.757098794),
+    ):
         assert MERV.at(d).item() == pytest.approx(ref64, rel=1e-12)
         assert MERV.at(d).item() == pytest.approx(contamx, rel=2e-7)
 
@@ -54,11 +57,12 @@ def test_the_particle_curve_is_contamx_s_clamped_spline_in_log_diameter():
 def test_the_particle_curve_passes_its_points_and_is_flat_beyond_them():
     assert MERV.at(1e-6).item() == pytest.approx(0.4, rel=1e-14)
     assert MERV.at(2e-6).item() == pytest.approx(0.65, rel=1e-14)
-    assert MERV.at(0.4e-6).item() == pytest.approx(0.1, rel=1e-14)      # flat first segment
-    assert MERV.at(0.1e-6).item() == pytest.approx(0.1, rel=1e-14)      # below the curve
-    assert MERV.at(1e-5).item() == pytest.approx(0.8, rel=1e-14)        # above it
-    torch.testing.assert_close(MERV.efficiency([SARIN, PM]),
-                               torch.tensor([0.0, 0.65], dtype=F64))   # a gas passes
+    assert MERV.at(0.4e-6).item() == pytest.approx(0.1, rel=1e-14)  # flat first segment
+    assert MERV.at(0.1e-6).item() == pytest.approx(0.1, rel=1e-14)  # below the curve
+    assert MERV.at(1e-5).item() == pytest.approx(0.8, rel=1e-14)  # above it
+    torch.testing.assert_close(
+        MERV.efficiency([SARIN, PM]), torch.tensor([0.0, 0.65], dtype=F64)
+    )  # a gas passes
 
 
 def test_a_particle_curve_without_flat_ends_is_refused():
@@ -89,12 +93,12 @@ def test_the_particle_curve_carries_gradients_to_its_efficiencies():
 
 def test_filters_in_series_pass_the_product_of_their_stages():
     """ContamX: two constant-efficiency stages of 0.1 and 0.2 remove 0.2800000310."""
-    two = FilterSeries([ConstantEfficiencyFilter({"sarin": 0.1}),
-                        ConstantEfficiencyFilter({"sarin": 0.2})])
+    two = FilterSeries(
+        [ConstantEfficiencyFilter({"sarin": 0.1}), ConstantEfficiencyFilter({"sarin": 0.2})]
+    )
     assert two.efficiency([SARIN]).item() == pytest.approx(0.28, rel=1e-14)
     both = FilterSeries([ConstantEfficiencyFilter({"sarin": 0.3}), MERV])
-    torch.testing.assert_close(both.efficiency([SARIN, PM]),
-                               torch.tensor([0.3, 0.65], dtype=F64))
+    torch.testing.assert_close(both.efficiency([SARIN, PM]), torch.tensor([0.3, 0.65], dtype=F64))
 
 
 def test_filter_transmission_is_one_minus_the_efficiency_in_flow_order():
@@ -104,8 +108,12 @@ def test_filter_transmission_is_one_minus_the_efficiency_in_flow_order():
     door = net.add_edge("a", "b", kind="door")
     leak = net.add_edge("ambient", "a", kind="airpath")
     net.add_edge("b", "ambient", kind="airpath")
-    t = filter_transmission(net, ("airpath", "door"), [SARIN, PM],
-                            {door: MERV, leak: ConstantEfficiencyFilter({"sarin": 0.3})})
+    t = filter_transmission(
+        net,
+        ("airpath", "door"),
+        [SARIN, PM],
+        {door: MERV, leak: ConstantEfficiencyFilter({"sarin": 0.3})},
+    )
     expected = torch.tensor([[0.7, 1.0], [1.0, 1.0], [1.0, 0.35]], dtype=F64)
     torch.testing.assert_close(t, expected)
     with pytest.raises(KeyError, match=r"kind 'door'.*\('airpath',\)"):
@@ -124,26 +132,40 @@ def test_a_batched_differentiable_transmission_steps_through_a_transport_layer()
     capacity, q, dt = 360.0, 0.1, 300.0
     x_amb = torch.tensor([[1e-3, 2e-3]], dtype=F64)
 
-    def transmission(designs):                       # rows: (eta_sarin, lo, hi)
+    def transmission(designs):  # rows: (eta_sarin, lo, hi)
         rows = []
         for eta, lo, hi in designs:
-            flt = FilterSeries([ConstantEfficiencyFilter({"sarin": eta}),
-                                ParticleFilter([0.5e-6, 1e-6, 3e-6, 5e-6],
-                                               torch.stack([lo, lo, hi, hi]))])
+            flt = FilterSeries(
+                [
+                    ConstantEfficiencyFilter({"sarin": eta}),
+                    ParticleFilter([0.5e-6, 1e-6, 3e-6, 5e-6], torch.stack([lo, lo, hi, hi])),
+                ]
+            )
             rows.append(filter_transmission(net, ("airpath",), [SARIN, PM], {supply: flt}))
-        return torch.stack(rows)                     # (B, b_flow, K)
+        return torch.stack(rows)  # (B, b_flow, K)
 
     def step(designs):
-        layer = TransportLayer(net, "species", capacity=torch.tensor([capacity], dtype=F64),
-                               flow_kind="airpath", boundary=["ambient"], n_species=2,
-                               transmission=transmission(designs))
-        return layer.step(torch.zeros(1, 2, dtype=F64), torch.tensor([q, q], dtype=F64),
-                          torch.zeros(2, 2, dtype=F64), x_amb, dt)
+        layer = TransportLayer(
+            net,
+            "species",
+            capacity=torch.tensor([capacity], dtype=F64),
+            flow_kind="airpath",
+            boundary=["ambient"],
+            n_species=2,
+            transmission=transmission(designs),
+        )
+        return layer.step(
+            torch.zeros(1, 2, dtype=F64),
+            torch.tensor([q, q], dtype=F64),
+            torch.zeros(2, 2, dtype=F64),
+            x_amb,
+            dt,
+        )
 
     designs = torch.tensor([[0.3, 0.1, 0.6], [0.5, 0.2, 0.9]], dtype=F64, requires_grad=True)
     x = step(designs)
     assert x.shape == (2, 1, 2)
-    passed = transmission(designs)[:, 0, :]          # the supply edge's pass fractions
+    passed = transmission(designs)[:, 0, :]  # the supply edge's pass fractions
     unfiltered = x_amb * (1.0 - math.exp(-q * dt / capacity))
     torch.testing.assert_close(x[:, 0, :], passed * unfiltered, rtol=1e-12, atol=0)
     assert gradcheck(step, (designs,), eps=1e-6, atol=1e-10, rtol=1e-6)
@@ -155,17 +177,29 @@ def test_a_filter_acts_on_air_flowing_against_its_edges_declared_direction():
     net = Network(dtype=F64)
     net.add_node("ambient")
     net.add_node("Z")
-    exhaust = net.add_edge("Z", "ambient", kind="airpath")      # declared outward
+    exhaust = net.add_edge("Z", "ambient", kind="airpath")  # declared outward
     net.add_edge("ambient", "Z", kind="airpath")
     capacity, q, dt = 360.0, 0.1, 300.0
     x_amb = torch.tensor([[1e-3]], dtype=F64)
-    t = filter_transmission(net, ("airpath",), [SARIN],
-                            {exhaust: ConstantEfficiencyFilter({"sarin": 0.3})})
-    layer = TransportLayer(net, "species", capacity=torch.tensor([capacity], dtype=F64),
-                           flow_kind="airpath", boundary=["ambient"], transmission=t)
+    t = filter_transmission(
+        net, ("airpath",), [SARIN], {exhaust: ConstantEfficiencyFilter({"sarin": 0.3})}
+    )
+    layer = TransportLayer(
+        net,
+        "species",
+        capacity=torch.tensor([capacity], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        transmission=t,
+    )
     # In through the filtered edge (against its direction), out through the other one.
-    x = layer.step(torch.zeros(1, 1, dtype=F64), torch.tensor([-q, -q], dtype=F64),
-                   torch.zeros(2, 1, dtype=F64), x_amb, dt)
+    x = layer.step(
+        torch.zeros(1, 1, dtype=F64),
+        torch.tensor([-q, -q], dtype=F64),
+        torch.zeros(2, 1, dtype=F64),
+        x_amb,
+        dt,
+    )
     unfiltered = 1e-3 * (1.0 - math.exp(-q * dt / capacity))
     assert x.reshape(-1).item() == pytest.approx(0.7 * unfiltered, rel=1e-12)
 
@@ -196,8 +230,14 @@ UV_MEASURED = [
 
 
 def _uvgi(c=(50.0, 0.0, 0.0, 0.0, 0.0), age=None, **kw):
-    params = dict(design_survival=0.1, design_velocity=2.5, design_mass_flow=0.1,
-                  design_rate_constant=0.5, output_coefficients=c, age_coefficients=age)
+    params = dict(
+        design_survival=0.1,
+        design_velocity=2.5,
+        design_mass_flow=0.1,
+        design_rate_constant=0.5,
+        output_coefficients=c,
+        age_coefficients=age,
+    )
     params.update(kw)
     return UVGIFilter(**params, name="uv")
 
@@ -212,7 +252,7 @@ def _air(F, T=293.15, time=0.0):
 def test_a_uvgi_filter_matches_contamx_s_efficiency(c, F, T, measured):
     eta = _uvgi(c).efficiency(UV_SPECIES, _air(F, T))
     assert eta[0].item() == pytest.approx(measured, rel=1e-6)
-    assert eta[1].item() == 0.0                       # no UV susceptibility: untouched
+    assert eta[1].item() == 0.0  # no UV susceptibility: untouched
 
 
 def test_the_lamp_output_is_clamped_between_0_and_100_percent():
@@ -223,19 +263,22 @@ def test_the_lamp_output_is_clamped_between_0_and_100_percent():
     assert full.item() == 1.0 == _uvgi((150.0, 0, 0, 0, 0)).output(f_air).item()
 
 
-@pytest.mark.parametrize(("age", "hours", "factor"), [
-    ((100.0, -10.0), 0.5, 1.0),                       # above 100 % before t_100 = 1 h
-    ((100.0, -10.0), 3900 / 3600, 1 - 0.1 * math.log(3900 / 3600)),   # ContamX 0.99201
-    ((100.0, -10.0), 2.0, 1 - 0.1 * math.log(2.0)),
-    ((90.0, 10.0), 1 / 12, 0.9 + 0.1 * math.log(1 / 12)),             # rising: no hold
-    ((50.0, 0.0), 1.0, 0.5),                          # K1 = 0: K0 / 100 from the start
-    ((150.0, 0.0), 1.0, 1.0),
-    ((5.0, 0.0), 1.0, 0.05),
-    ((0.0, 0.0), 1.0, 0.0),
-    ((-10.0, 0.0), 1.0, 0.1),                         # a negative output: ContamX's 0.1
-    ((10.0, -50.0), 1.1667, 0.1 - 0.5 * math.log(1.1667)),            # 0.023: passes
-    ((10.0, -50.0), 1.25, 0.1),
-])
+@pytest.mark.parametrize(
+    ("age", "hours", "factor"),
+    [
+        ((100.0, -10.0), 0.5, 1.0),  # above 100 % before t_100 = 1 h
+        ((100.0, -10.0), 3900 / 3600, 1 - 0.1 * math.log(3900 / 3600)),  # ContamX 0.99201
+        ((100.0, -10.0), 2.0, 1 - 0.1 * math.log(2.0)),
+        ((90.0, 10.0), 1 / 12, 0.9 + 0.1 * math.log(1 / 12)),  # rising: no hold
+        ((50.0, 0.0), 1.0, 0.5),  # K1 = 0: K0 / 100 from the start
+        ((150.0, 0.0), 1.0, 1.0),
+        ((5.0, 0.0), 1.0, 0.05),
+        ((0.0, 0.0), 1.0, 0.0),
+        ((-10.0, 0.0), 1.0, 0.1),  # a negative output: ContamX's 0.1
+        ((10.0, -50.0), 1.1667, 0.1 - 0.5 * math.log(1.1667)),  # 0.023: passes
+        ((10.0, -50.0), 1.25, 0.1),
+    ],
+)
 def test_the_lamp_age_factor_follows_contamx(age, hours, factor):
     got = _uvgi(age=age).age_factor(hours * 3600.0)
     assert got.item() == pytest.approx(factor, rel=1e-12, abs=1e-15)
@@ -257,9 +300,12 @@ def test_air_against_the_edge_gets_contamx_s_fixed_dose():
 
 
 def test_zero_flow_inactivates_everything_with_finite_gradients():
-    params = {k: torch.tensor(v, dtype=F64, requires_grad=True)
-              for k, v in dict(design_survival=0.1, design_velocity=2.5, design_mass_flow=0.1,
-                               design_rate_constant=0.5).items()}
+    params = {
+        k: torch.tensor(v, dtype=F64, requires_grad=True)
+        for k, v in dict(
+            design_survival=0.1, design_velocity=2.5, design_mass_flow=0.1, design_rate_constant=0.5
+        ).items()
+    }
     c = torch.tensor([50.0, 1.0, 1.0, 0.0, 0.0], dtype=F64, requires_grad=True)
     F = torch.tensor([0.0, 0.1, -0.1], dtype=F64, requires_grad=True)
     flt = UVGIFilter(**params, output_coefficients=c, age_coefficients=(100.0, -10.0))
@@ -272,17 +318,24 @@ def test_zero_flow_inactivates_everything_with_finite_gradients():
 
 def test_the_efficiency_is_differentiable_in_the_filter_and_the_air():
     def eta(S, u, Fd, k, c, ages, F, T):
-        flt = UVGIFilter(design_survival=S, design_velocity=u, design_mass_flow=Fd,
-                         design_rate_constant=k, output_coefficients=c,
-                         age_coefficients=ages)
+        flt = UVGIFilter(
+            design_survival=S,
+            design_velocity=u,
+            design_mass_flow=Fd,
+            design_rate_constant=k,
+            output_coefficients=c,
+            age_coefficients=ages,
+        )
         rho = 101325.0 / (287.055 * T)
         return flt.efficiency(UV_SPECIES, AirThroughFilter(F, T, rho, 7200.0))[..., 0]
 
     args = [torch.tensor(v, dtype=F64, requires_grad=True) for v in (0.1, 2.5, 0.1, 0.5)]
-    args += [torch.tensor([40.0, 0.5, 2.0, -0.01, -0.5], dtype=F64, requires_grad=True),
-             torch.tensor([100.0, -10.0], dtype=F64, requires_grad=True),
-             torch.tensor([0.08, 0.12], dtype=F64, requires_grad=True),
-             torch.tensor(298.15, dtype=F64, requires_grad=True)]
+    args += [
+        torch.tensor([40.0, 0.5, 2.0, -0.01, -0.5], dtype=F64, requires_grad=True),
+        torch.tensor([100.0, -10.0], dtype=F64, requires_grad=True),
+        torch.tensor([0.08, 0.12], dtype=F64, requires_grad=True),
+        torch.tensor(298.15, dtype=F64, requires_grad=True),
+    ]
     assert gradcheck(eta, args, eps=1e-6, atol=1e-9, rtol=1e-6)
 
 
@@ -324,28 +377,34 @@ def test_the_filter_transmission_closure_follows_the_flows():
     uv = _uvgi((50.0, 0.0, 1.0, 0.0, 0.0))
     cef = ConstantEfficiencyFilter({"bug": 0.3})
     seen = []
-    closure = FilterTransmission(net, ("airpath",), UV_SPECIES,
-                                 {supply: uv, middle: FilterSeries([cef, uv], name="both")},
-                                 airflow=_Air(), on_reverse=seen.append)
+    closure = FilterTransmission(
+        net,
+        ("airpath",),
+        UV_SPECIES,
+        {supply: uv, middle: FilterSeries([cef, uv], name="both")},
+        airflow=_Air(),
+        on_reverse=seen.append,
+    )
     T = torch.tensor([293.15, 303.15, 293.15], dtype=F64)
     drivers = {"T": T, "rho": 101325.0 / (287.055 * T), "time": torch.tensor(0.0)}
-    assert closure({}, drivers) == {}                  # no flows yet: nothing written
+    assert closure({}, drivers) == {}  # no flows yet: nothing written
     q = torch.tensor([0.10034079699252058, -0.05, 0.1], dtype=F64)
     tau = closure({"air.q": q}, drivers)["species.transmission"]
     assert tau.shape == (3, 2)
     assert tau[0, 0].item() == pytest.approx(1 - 0.3824392263818549, rel=1e-6)
-    assert tau[1, 0].item() == pytest.approx(0.7 * math.exp(-0.2), rel=1e-14)   # reverse
+    assert tau[1, 0].item() == pytest.approx(0.7 * math.exp(-0.2), rel=1e-14)  # reverse
     assert tau[2].tolist() == [1.0, 1.0] and tau[:, 1].tolist() == [1.0, 1.0, 1.0]
     closure({"air.q": q}, drivers)
-    assert [f.name for f in seen] == ["uv"]            # the UVGI stage, once
+    assert [f.name for f in seen] == ["uv"]  # the UVGI stage, once
     with pytest.raises(KeyError, match="driver 'rho' is missing"):
         closure({"air.q": q}, {"T": T})
 
 
 def test_an_aged_uvgi_filter_needs_the_time():
     net, supply, _ = _filtered_network()
-    closure = FilterTransmission(net, ("airpath",), UV_SPECIES,
-                                 {supply: _uvgi(age=(100.0, -10.0))}, airflow=_Air())
+    closure = FilterTransmission(
+        net, ("airpath",), UV_SPECIES, {supply: _uvgi(age=(100.0, -10.0))}, airflow=_Air()
+    )
     T = torch.tensor([293.15, 293.15, 293.15], dtype=F64)
     q = torch.tensor([0.1, 0.1, 0.1], dtype=F64)
     with pytest.raises(KeyError, match=r"driver 'time' is missing.*\['uv'\]"):

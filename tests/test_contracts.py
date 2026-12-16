@@ -31,6 +31,7 @@ def _mark(**attrs):
         for k, v in attrs.items():
             setattr(f, k, v)
         return f
+
     return deco
 
 
@@ -40,7 +41,7 @@ def _mark(**attrs):
 def test_two_arg_closure_is_called_without_ctx():
     spec = closure_spec(lambda s, d: {"x": s["s"] + d["d"]}, index=0)
     assert not spec.integrates and not spec.declares_integrates
-    assert spec(S, D, StepContext(dt=1.0))["x"] == 3.0     # ctx is never passed on
+    assert spec(S, D, StepContext(dt=1.0))["x"] == 3.0  # ctx is never passed on
 
 
 def test_three_arg_closure_receives_the_ctx():
@@ -51,7 +52,7 @@ def test_three_arg_closure_receives_the_ctx():
     spec = closure_spec(clock, index=0)
     assert spec.integrates and spec.declares_integrates
     assert spec(S, D, StepContext(dt=2.0))["dt"] == 2.0
-    assert spec(S, D, None)["dt"] == -1.0                    # a query
+    assert spec(S, D, None)["dt"] == -1.0  # a query
     assert spec(S, D)["dt"] == -1.0
 
 
@@ -89,8 +90,11 @@ def test_steady_refuses_an_integrating_closure():
         return {}
 
     spec = closure_spec(f, index=0)
-    with pytest.raises(ValueError, match=r"declares integrates=True and cannot be evaluated "
-                                         r"by steady\(\), which has no interval"):
+    with pytest.raises(
+        ValueError,
+        match=r"declares integrates=True and cannot be evaluated "
+        r"by steady\(\), which has no interval",
+    ):
         spec(S, D, StepContext(dt=None))
     # an algebraic closure is fine under steady()
     assert closure_spec(lambda s, d: {}, index=0)(S, D, StepContext(dt=None)) == {}
@@ -145,9 +149,18 @@ def test_every_declared_attribute_is_read_into_the_spec():
     labels = {"a": ("x", "y")}
     specs = {"u": 1}
 
-    @_mark(integrates=False, state_keys=["h"], key_labels=labels, inputs=["a", "b"],
-           outputs=("c",), input_specs=specs, edge_kinds=["pipe"], requires_coupling="iterate",
-           reads_flows_of="net", species_columns={"t": {"bod": 0}})
+    @_mark(
+        integrates=False,
+        state_keys=["h"],
+        key_labels=labels,
+        inputs=["a", "b"],
+        outputs=("c",),
+        input_specs=specs,
+        edge_kinds=["pipe"],
+        requires_coupling="iterate",
+        reads_flows_of="net",
+        species_columns={"t": {"bod": 0}},
+    )
     def f(s, d):
         return {}
 
@@ -197,8 +210,11 @@ def test_input_specs_is_read_lazily():
 
 
 def test_not_callable_message():
-    with pytest.raises(TypeError, match=r"^Model: closure 2 is a int, which is not callable; "
-                                        r"a closure is called as closure\(state, drivers\)"):
+    with pytest.raises(
+        TypeError,
+        match=r"^Model: closure 2 is a int, which is not callable; "
+        r"a closure is called as closure\(state, drivers\)",
+    ):
         closure_spec(3, index=2)
     with pytest.raises(TypeError, match="^Other: closure 0"):
         closure_spec(None, index=0, owner="Other")
@@ -209,8 +225,11 @@ def test_state_keys_without_integrates_message():
     def f(s, d):
         return {}
 
-    with pytest.raises(ValueError, match=r"declares state_keys \('h',\) but not `integrates`; "
-                                         r"set `integrates = True`"):
+    with pytest.raises(
+        ValueError,
+        match=r"declares state_keys \('h',\) but not `integrates`; "
+        r"set `integrates = True`",
+    ):
         closure_spec(f, index=0)
 
 
@@ -219,20 +238,27 @@ def test_integrates_true_with_two_positional_parameters_message():
     def f(s, d):
         return {}
 
-    with pytest.raises(ValueError, match=r"declares integrates=True but its call signature "
-                                         r"takes 2 positional arguments; an integrating "
-                                         r"closure is called as closure\(state, drivers, ctx\)"):
+    with pytest.raises(
+        ValueError,
+        match=r"declares integrates=True but its call signature "
+        r"takes 2 positional arguments; an integrating "
+        r"closure is called as closure\(state, drivers, ctx\)",
+    ):
         closure_spec(f, index=0)
 
 
 def test_a_closure_requiring_a_third_argument_without_integrates_is_refused():
     """The other direction of the arity check: called with two arguments, a closure that
     REQUIRES a third would fail on its first call; it is refused at construction."""
+
     def f(s, d, ctx):
         return {}
 
-    with pytest.raises(TypeError, match=r"requires 3 positional arguments but does not "
-                                        r"declare integrates=True"):
+    with pytest.raises(
+        TypeError,
+        match=r"requires 3 positional arguments but does not "
+        r"declare integrates=True",
+    ):
         closure_spec(f, index=0)
     f.integrates = False
     with pytest.raises(TypeError, match=r"requires 3 positional arguments"):
@@ -255,16 +281,20 @@ def test_an_uninspectable_callable_is_accepted_as_declared(monkeypatch):
 
     monkeypatch.setattr(contracts.inspect, "signature", refuse)
     assert closure_spec(f, index=0)(S, D)["x"] == 1.0
-    f.integrates = True                       # cannot be checked either way: accepted
+    f.integrates = True  # cannot be checked either way: accepted
     assert closure_spec(f, index=0).integrates
-    monkeypatch.setattr(contracts.inspect, "signature",
-                        lambda *a, **k: (_ for _ in ()).throw(TypeError("not supported")))
+    monkeypatch.setattr(
+        contracts.inspect,
+        "signature",
+        lambda *a, **k: (_ for _ in ()).throw(TypeError("not supported")),
+    )
     assert not closure_spec(lambda s, d: {}, index=0).integrates
 
 
 def test_the_two_protocols_are_distinct_at_runtime():
     """`IntegratingClosure` needs the `integrates` attribute; `AlgebraicClosure` is any
     callable."""
+
     def plain(s, d):
         return {}
 
@@ -306,8 +336,17 @@ def test_a_non_bool_integrates_is_refused(bad):
         closure_spec(f, index=0)
 
 
-@pytest.mark.parametrize("bad", [["t"], {"t": ["bod"]}, {"t": {"bod": "0"}},
-                                 {"t": {"bod": True}}, {1: {"bod": 0}}, {"t": {1: 0}}])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        ["t"],
+        {"t": ["bod"]},
+        {"t": {"bod": "0"}},
+        {"t": {"bod": True}},
+        {1: {"bod": 0}},
+        {"t": {1: 0}},
+    ],
+)
 def test_malformed_species_columns_is_refused(bad):
     @_mark(species_columns=bad)
     def f(s, d):
@@ -332,8 +371,18 @@ def test_closure_attributes_table_is_complete():
     names = [a.name for a in CLOSURE_ATTRIBUTES]
     assert len(names) == len(set(names))
     assert set(names) == {
-        "integrates", "state_keys", "key_labels", "inputs", "outputs", "input_specs",
-        "output_units", "edge_kinds", "requires_coupling", "reads_flows_of", "species_columns"}
+        "integrates",
+        "state_keys",
+        "key_labels",
+        "inputs",
+        "outputs",
+        "input_specs",
+        "output_units",
+        "edge_kinds",
+        "requires_coupling",
+        "reads_flows_of",
+        "species_columns",
+    }
     assert all(a.meaning and a.consumer and a.type for a in CLOSURE_ATTRIBUTES)
 
 
@@ -341,8 +390,9 @@ def test_closure_spec_reads_every_attribute_in_the_table():
     # every attribute of the table is read from the closure by closure_spec / ClosureSpec
     source = Path(contracts.__file__).read_text(encoding="utf-8")
     for attr in CLOSURE_ATTRIBUTES:
-        assert re.search(rf"""["']{attr.name}["']|getattr\([^)]*["']{attr.name}["']""", source), \
+        assert re.search(rf"""["']{attr.name}["']|getattr\([^)]*["']{attr.name}["']""", source), (
             attr.name
+        )
 
 
 def test_no_code_outside_contracts_reads_a_closure_attribute_directly():
@@ -381,8 +431,11 @@ def test_check_species_columns_accepts_matching_declarations():
 
 
 def test_check_species_columns_unknown_layer():
-    with pytest.raises(ValueError, match=r"^c: species_columns names 'x', not a transport "
-                                         r"layer of this model \(\['sew'\]\)"):
+    with pytest.raises(
+        ValueError,
+        match=r"^c: species_columns names 'x', not a transport "
+        r"layer of this model \(\['sew'\]\)",
+    ):
         check_species_columns("c", {"x": {"a": 0}}, {"sew": _layer(1)})
 
 

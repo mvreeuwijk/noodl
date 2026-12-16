@@ -40,9 +40,15 @@ G = [0.7, 1.3, 0.4]
 def _layer(scheme="backward_euler", kinds=("wall", "film", "rad"), g=None, **kwargs):
     net = _net(kinds if len(set(kinds)) == 3 else ("c", "c", "c"))
     return TransportLayer(
-        net, "heat", capacity=_t([2.0, 3.0]), flow_kind="flow", boundary=["ambient"],
+        net,
+        "heat",
+        capacity=_t([2.0, 3.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
         conduction_kind=kinds if len(set(kinds)) > 1 else kinds[0],
-        conductance=_t(G if g is None else g), scheme=scheme, **kwargs,
+        conductance=_t(G if g is None else g),
+        scheme=scheme,
+        **kwargs,
     )
 
 
@@ -72,18 +78,26 @@ def test_conduction_edges_are_the_kinds_in_order():
     blocks = layer.conduction_edges
     assert [b[0] for b in blocks] == ["wall", "film", "rad"]
     nodes = layer.net.nodes
-    ends = [[(nodes[int(s)], nodes[int(t)]) for s, t in zip(src, tgt, strict=True)]
-            for _, src, tgt in blocks]
+    ends = [
+        [(nodes[int(s)], nodes[int(t)]) for s, t in zip(src, tgt, strict=True)]
+        for _, src, tgt in blocks
+    ]
     assert ends == [[("a", "b")], [("b", "ambient")], [("a", "ambient")]]
     # reversed kinds: the conductance is the kinds concatenated in the order GIVEN
     rev = TransportLayer(
-        _net(), "heat", capacity=_t([2.0, 3.0]), flow_kind="flow", boundary=["ambient"],
-        conduction_kind=("rad", "wall"), conductance=_t([0.4, 0.7]),
+        _net(),
+        "heat",
+        capacity=_t([2.0, 3.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        conduction_kind=("rad", "wall"),
+        conductance=_t([0.4, 0.7]),
     )
     assert [b[0] for b in rev.conduction_edges] == ["rad", "wall"]
     assert _layer().net.edge_kinds().count("flow") == 1
-    no_conduction = TransportLayer(_net(), "h", capacity=_t([2.0]), flow_kind="flow",
-                                   boundary=["ambient"])
+    no_conduction = TransportLayer(
+        _net(), "h", capacity=_t([2.0]), flow_kind="flow", boundary=["ambient"]
+    )
     assert no_conduction.conduction_edges == ()
 
 
@@ -96,8 +110,13 @@ def test_every_conduction_kind_is_a_touch_for_active_interior():
     net.add_edge("a", "rad_only", kind="rad")
     net.add_edge("alone", "ambient", kind="other")
     layer = TransportLayer(
-        net, "h", capacity=_t([1.0, 1.0, 1.0]), flow_kind="flow", boundary=["ambient"],
-        conduction_kind=("film", "rad"), conductance=_t([1.0, 1.0]),
+        net,
+        "h",
+        capacity=_t([1.0, 1.0, 1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        conduction_kind=("film", "rad"),
+        conductance=_t([1.0, 1.0]),
     )
     names = [net.nodes[int(i)] for i in layer.interior_idx]
     assert names == ["a", "film_only", "rad_only"]
@@ -138,8 +157,7 @@ def test_gradient_flows_through_the_driver(scheme):
     def f(g):
         return layer.step(X0, Q, SRC, XB, 0.8, conductance=g)
 
-    assert gradcheck(f, (_t([0.9, 1.1, 0.6], requires_grad=True),),
-                     eps=1e-6, atol=1e-7, rtol=1e-6)
+    assert gradcheck(f, (_t([0.9, 1.1, 0.6], requires_grad=True),), eps=1e-6, atol=1e-7, rtol=1e-6)
 
 
 def test_gradient_flows_through_the_driver_steady():
@@ -148,8 +166,7 @@ def test_gradient_flows_through_the_driver_steady():
     def f(g):
         return layer.steady(Q, SRC, XB, conductance=g)
 
-    assert gradcheck(f, (_t([0.9, 1.1, 0.6], requires_grad=True),),
-                     eps=1e-6, atol=1e-7, rtol=1e-6)
+    assert gradcheck(f, (_t([0.9, 1.1, 0.6], requires_grad=True),), eps=1e-6, atol=1e-7, rtol=1e-6)
 
 
 def test_the_driver_is_refused_by_name_when_malformed():
@@ -163,8 +180,7 @@ def test_the_driver_is_refused_by_name_when_malformed():
         layer.step(X0, Q, SRC, XB, 0.8, conductance=_t([1.0, -0.1, 1.0]))
     with pytest.raises(ValueError, match="zero or positive"):
         layer.step(X0, Q, SRC, XB, 0.8, conductance=_t([[1.0, 1.0, 1.0], [1.0, 1.0, -1.0]]))
-    plain = TransportLayer(_net(), "h", capacity=_t([2.0]), flow_kind="flow",
-                           boundary=["ambient"])
+    plain = TransportLayer(_net(), "h", capacity=_t([2.0]), flow_kind="flow", boundary=["ambient"])
     with pytest.raises(ValueError, match="no conduction_kind"):
         plain.step(X0[:1], Q, SRC, XB, 0.8, conductance=_t([1.0]))
 
@@ -174,7 +190,7 @@ def test_a_zero_driver_isolates_a_node_for_that_call():
     conduction: a transient step still solves (the node only gains its source), a steady
     solve names the node as undefined."""
     layer = _layer("backward_euler")
-    g = _t([0.0, 1.0, 0.0])               # a-b, a-ambient zero; only b-ambient conducts
+    g = _t([0.0, 1.0, 0.0])  # a-b, a-ambient zero; only b-ambient conducts
     out = layer.step(X0, Q, SRC, XB, 0.8, conductance=g)
     assert torch.isfinite(out).all()
     with pytest.raises(UndefinedSteadyState, match=r"\['a'\]|'a'"):
@@ -194,8 +210,14 @@ def test_a_zero_driver_leaves_a_storage_free_node_idle():
     net.add_edge("s", "ambient", kind="wall")
     net.add_edge("s", "plenum", kind="film")
     layer = TransportLayer(
-        net, "heat", capacity=_t([2.0, 0.0]), flow_kind="flow", boundary=["ambient"],
-        conduction_kind=("wall", "film"), conductance=_t([1.0, 2.0]), scheme="backward_euler",
+        net,
+        "heat",
+        capacity=_t([2.0, 0.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        conduction_kind=("wall", "film"),
+        conductance=_t([1.0, 2.0]),
+        scheme="backward_euler",
         storage_free=["plenum"],
     )
     x0, q, xb, src = _t([1.0, 0.7]), _t([0.0]), _t([0.0]), _t([0.0, 0.0, 1.0])
@@ -232,13 +254,28 @@ def _radiative_model(scheme):
     net.add_edge("s", "amb", kind="wall")
     net.add_edge("s", "env", kind="rad")
     layer = TransportLayer(
-        net, "thermal", capacity=_t([CAP]), flow_kind="flow", boundary=["amb", "env"],
-        conduction_kind=("wall", "rad"), conductance=_t([UA, 1.0]), scheme=scheme,
+        net,
+        "thermal",
+        capacity=_t([CAP]),
+        flow_kind="flow",
+        boundary=["amb", "env"],
+        conduction_kind=("wall", "rad"),
+        conductance=_t([UA, 1.0]),
+        scheme=scheme,
     )
-    model = Model(net, {"thermal": layer}, closures=[_RadiativeCoefficient()],
-                  coupling="iterate", iterate_tol={"thermal": 1e-12}, iterate_max=200)
-    drivers = {"thermal.x_boundary": _t([T_AMB, T_ENV]), "thermal.q": _t([0.0]),
-               "thermal.sources": _t([0.0, 0.0, POWER])}
+    model = Model(
+        net,
+        {"thermal": layer},
+        closures=[_RadiativeCoefficient()],
+        coupling="iterate",
+        iterate_tol={"thermal": 1e-12},
+        iterate_max=200,
+    )
+    drivers = {
+        "thermal.x_boundary": _t([T_AMB, T_ENV]),
+        "thermal.q": _t([0.0]),
+        "thermal.sources": _t([0.0, 0.0, POWER]),
+    }
     return model, drivers
 
 
@@ -254,7 +291,7 @@ def test_iterating_the_radiative_coefficient_converges_to_the_fourth_power_stead
     model, drivers = _radiative_model("backward_euler")
     diag: dict = {}
     out = model.steady({"thermal.x": _t([T_AMB])}, drivers, diagnostics=diag)
-    assert diag["passes"] >= 3                       # the coefficient really was iterated
+    assert diag["passes"] >= 3  # the coefficient really was iterated
     assert out["thermal.x"].item() == pytest.approx(root, abs=1e-7)
     # a linearised-once balance (h_r frozen at the start temperature) is NOT the root
     h0 = SIGMA * EPS_A * (T_AMB**2 + T_ENV**2) * (T_AMB + T_ENV)

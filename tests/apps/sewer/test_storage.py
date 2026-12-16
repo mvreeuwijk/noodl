@@ -64,8 +64,9 @@ def test_functional_area_and_volume_are_swmms_power_law():
         depth = torch.tensor([d, d], dtype=F64)
         area, volume = sc.area(depth), sc.volume(depth)
         assert area[0].item() == pytest.approx(5.0 + 20.0 * d**1.5, rel=1e-14, abs=1e-14)
-        assert volume[0].item() == pytest.approx(5.0 * d + 20.0 / 2.5 * d**2.5, rel=1e-14,
-                                                 abs=1e-14)
+        assert volume[0].item() == pytest.approx(
+            5.0 * d + 20.0 / 2.5 * d**2.5, rel=1e-14, abs=1e-14
+        )
         # a2 = 0: pow(d, 0) = 1 even at d = 0 (C's pow), so the area is a0 + a1 throughout
         assert area[1].item() == pytest.approx(3.0, rel=1e-14)
         assert volume[1].item() == pytest.approx(3.0 * d, rel=1e-14, abs=1e-14)
@@ -82,12 +83,15 @@ def test_volume_is_capped_at_the_full_volume_and_zero_at_zero_depth():
     torch.testing.assert_close(sc.full_volume, torch.tensor([full], dtype=F64))
 
 
-@pytest.mark.parametrize("xs,ys", [
-    ((0.0, 0.5, 1.0, 2.0), (10.0, 30.0, 60.0, 80.0)),      # starts at 0, rising
-    ((0.3, 1.0, 2.0), (12.0, 40.0, 25.0)),                 # starts above 0, falls at the end
-    ((0.0, 1.0), (50.0, 50.0)),                            # a prism
-    ((0.4,), (30.0,)),                                     # one point
-])
+@pytest.mark.parametrize(
+    "xs,ys",
+    [
+        ((0.0, 0.5, 1.0, 2.0), (10.0, 30.0, 60.0, 80.0)),  # starts at 0, rising
+        ((0.3, 1.0, 2.0), (12.0, 40.0, 25.0)),  # starts above 0, falls at the end
+        ((0.0, 1.0), (50.0, 50.0)),  # a prism
+        ((0.4,), (30.0,)),  # one point
+    ],
+)
 def test_tabular_area_and_volume_follow_swmms_table_loops(xs, ys):
     """TABULAR: the area is `table_lookupEx` (linear below the first point from 0, linear
     inside, the last segment's slope floored at 0 beyond) and the volume the end-area method
@@ -97,8 +101,9 @@ def test_tabular_area_and_volume_follow_swmms_table_loops(xs, ys):
     sc = _curves(("tabular", xs, ys), full=(100.0,))
     for d in DEPTHS + [0.4, 0.3, 4.9]:
         depth = torch.tensor([d], dtype=F64)
-        assert sc.area(depth).item() == pytest.approx(_lookup_ex(xs, ys, d), rel=1e-13,
-                                                      abs=1e-13), d
+        assert sc.area(depth).item() == pytest.approx(
+            _lookup_ex(xs, ys, d), rel=1e-13, abs=1e-13
+        ), d
         expected = 0.0 if d == 0.0 else _storage_volume(xs, ys, d)
         assert sc.volume(depth).item() == pytest.approx(expected, rel=1e-13, abs=1e-13), d
 
@@ -113,12 +118,15 @@ def test_tabular_volume_beyond_a_falling_table_stops_where_the_area_reaches_zero
     assert v == pytest.approx(_storage_volume(xs, ys, 5.0), rel=1e-14)
 
 
-@pytest.mark.parametrize("curve,area", [
-    (("cylindrical", 4.0, 2.0), lambda d: math.pi * 2.0 * 1.0),
-    (("conical", 4.0, 2.0, 0.5), lambda d: math.pi * (2.0 + 0.5 * d) * (1.0 + 0.5 * d / 2.0)),
-    (("paraboloid", 4.0, 2.0, 3.0), lambda d: math.pi * 2.0 * 1.0 * d / 3.0),
-    (("pyramidal", 4.0, 2.0, 0.5), lambda d: (4.0 + 2 * 0.5 * d) * (2.0 + 2 * 0.5 * d)),
-])
+@pytest.mark.parametrize(
+    "curve,area",
+    [
+        (("cylindrical", 4.0, 2.0), lambda d: math.pi * 2.0 * 1.0),
+        (("conical", 4.0, 2.0, 0.5), lambda d: math.pi * (2.0 + 0.5 * d) * (1.0 + 0.5 * d / 2.0)),
+        (("paraboloid", 4.0, 2.0, 3.0), lambda d: math.pi * 2.0 * 1.0 * d / 3.0),
+        (("pyramidal", 4.0, 2.0, 0.5), lambda d: (4.0 + 2 * 0.5 * d) * (2.0 + 2 * 0.5 * d)),
+    ],
+)
 def test_closed_shapes_are_their_solids(curve, area):
     """CYLINDRICAL/CONICAL/PARABOLOID/PYRAMIDAL (node.c:750-783 coefficients, :1008-1013
     area, :964-971 volume): the water-surface area of the elliptic cylinder (L, W), the
@@ -142,18 +150,21 @@ def test_non_storage_junctions_have_no_area_or_volume_and_the_gradient_is_finite
     assert torch.isfinite(depth.grad).all()
 
 
-@pytest.mark.parametrize("curve,match", [
-    (("functional", 1.0, 1.0, -0.5), "c .*>= 0"),
-    (("functional", 1.0, -1.0, 0.5), "exponent"),
-    (("tabular", (0.0, 1.0, 1.0), (1.0, 2.0, 3.0)), "strictly increasing"),
-    (("tabular", (), ()), "at least one"),
-    (("tabular", (0.0, 1.0), (1.0,)), "as many"),
-    (("cylindrical", 0.0, 2.0), "> 0"),
-    (("conical", 2.0, 2.0, -1.0), ">= 0"),
-    (("paraboloid", 2.0, 2.0, 0.0), "> 0"),
-    (("bowl", 1.0), "shape"),
-    ("functional", "tuple"),
-])
+@pytest.mark.parametrize(
+    "curve,match",
+    [
+        (("functional", 1.0, 1.0, -0.5), "c .*>= 0"),
+        (("functional", 1.0, -1.0, 0.5), "exponent"),
+        (("tabular", (0.0, 1.0, 1.0), (1.0, 2.0, 3.0)), "strictly increasing"),
+        (("tabular", (), ()), "at least one"),
+        (("tabular", (0.0, 1.0), (1.0,)), "as many"),
+        (("cylindrical", 0.0, 2.0), "> 0"),
+        (("conical", 2.0, 2.0, -1.0), ">= 0"),
+        (("paraboloid", 2.0, 2.0, 0.0), "> 0"),
+        (("bowl", 1.0), "shape"),
+        ("functional", "tuple"),
+    ],
+)
 def test_bad_curves_are_refused_by_name(curve, match):
     with pytest.raises(ValueError, match=rf"SU1.*{match}"):
         validate_storage_curve("SU1", curve)
@@ -162,13 +173,20 @@ def test_bad_curves_are_refused_by_name(curve, match):
 def test_a_negative_full_volume_is_refused_by_name():
     """node.c:219-222 (ERR_STORAGE_VOLUME)."""
     with pytest.raises(ValueError, match="SU1.*negative volume"):
-        StorageCurves([("functional", -5.0, 1.0, 1.0)], torch.tensor([2.0], dtype=F64),
-                      names=["SU1"])
+        StorageCurves(
+            [("functional", -5.0, 1.0, 1.0)], torch.tensor([2.0], dtype=F64), names=["SU1"]
+        )
 
 
-@pytest.mark.parametrize("curve", [("pyramidal", 20.0, 10.0, 10.0), ("conical", 20.0, 10.0, 8.0),
-                                   ("functional", 3.0, 2.5, 1.0), ("tabular", (0.0, 2.0),
-                                                                   (5.0, 9.0))])
+@pytest.mark.parametrize(
+    "curve",
+    [
+        ("pyramidal", 20.0, 10.0, 10.0),
+        ("conical", 20.0, 10.0, 8.0),
+        ("functional", 3.0, 2.5, 1.0),
+        ("tabular", (0.0, 2.0), (5.0, 9.0)),
+    ],
+)
 def test_the_depth_gradient_is_the_curves_own_at_any_depth(curve):
     """Every branch is both-branches safe: a closed shape's quadratic coefficient (4 Z^2 =
     400 for a pyramid of side slope 10) is never used as an exponent, so at 7 m (area

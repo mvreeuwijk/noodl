@@ -77,35 +77,45 @@ def test_net1_gpm_and_feet_are_converted_field_by_field():
     assert junction.demand == pytest.approx(150 * FLOW_UNITS["GPM"], rel=1e-15)
     tank = net.tanks[0]
     assert (tank.elevation, tank.init_level, tank.min_level, tank.max_level) == (
-        pytest.approx(850 * FOOT, rel=1e-15), pytest.approx(120 * FOOT, rel=1e-15),
-        pytest.approx(100 * FOOT, rel=1e-15), pytest.approx(150 * FOOT, rel=1e-15),
+        pytest.approx(850 * FOOT, rel=1e-15),
+        pytest.approx(120 * FOOT, rel=1e-15),
+        pytest.approx(100 * FOOT, rel=1e-15),
+        pytest.approx(150 * FOOT, rel=1e-15),
     )
     assert tank.diameter == pytest.approx(50.5 * FOOT, rel=1e-15)
 
 
 def test_net1_pump_curve_controls_pattern_and_times():
     net = read_epanet_inp(DATA / "Net1.inp")
-    assert net.pumps == (
-        type(net.pumps[0])("9", "9", "10", "1", None, 1.0),
-    )
+    assert net.pumps == (type(net.pumps[0])("9", "9", "10", "1", None, 1.0),)
     assert net.curves["1"] == ((1500 * FLOW_UNITS["GPM"], 250 * FOOT),)
     assert [(c.link, c.status, c.trigger, c.node, c.above) for c in net.controls] == [
-        ("9", OPEN, "node", "2", False), ("9", CLOSED, "node", "2", True)
+        ("9", OPEN, "node", "2", False),
+        ("9", CLOSED, "node", "2", True),
     ]
-    assert [c.value for c in net.controls] == pytest.approx(
-        [110 * FOOT, 140 * FOOT], rel=1e-15
-    )
-    assert net.patterns["1"] == (
-        1.0, 1.2, 1.4, 1.6, 1.4, 1.2, 1.0, 0.8, 0.6, 0.4, 0.6, 0.8
-    )
+    assert [c.value for c in net.controls] == pytest.approx([110 * FOOT, 140 * FOOT], rel=1e-15)
+    assert net.patterns["1"] == (1.0, 1.2, 1.4, 1.6, 1.4, 1.2, 1.0, 0.8, 0.6, 0.4, 0.6, 0.8)
     assert net.demand_pattern == "1"
-    assert (net.duration, net.hydraulic_timestep, net.pattern_timestep,
-            net.report_timestep) == (86400.0, 3600.0, 7200.0, 3600.0)
+    assert (net.duration, net.hydraulic_timestep, net.pattern_timestep, net.report_timestep) == (
+        86400.0,
+        3600.0,
+        7200.0,
+        3600.0,
+    )
 
 
 def test_every_flow_unit_is_a_positive_conversion():
     assert set(FLOW_UNITS) == {
-        "CFS", "GPM", "MGD", "IMGD", "AFD", "LPS", "LPM", "MLD", "CMH", "CMD"
+        "CFS",
+        "GPM",
+        "MGD",
+        "IMGD",
+        "AFD",
+        "LPS",
+        "LPM",
+        "MLD",
+        "CMH",
+        "CMD",
     }
     assert all(value > 0 for value in FLOW_UNITS.values())
     assert FLOW_UNITS["GPM"] == pytest.approx(6.309019640343977e-05, rel=1e-15)
@@ -115,40 +125,51 @@ def test_every_flow_unit_is_a_positive_conversion():
 
 # ----------------------------------------------------------------------- refusals
 def test_an_unknown_flow_unit_is_refused(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp", (" Units              \tLPS",
-                                              " Units              \tFURLONGS"))
+    path = _edit(
+        tmp_path, "twoloop_si.inp", (" Units              \tLPS", " Units              \tFURLONGS")
+    )
     with pytest.raises(ValueError, match="UNITS 'FURLONGS'"):
         read_epanet_inp(path)
 
 
 def test_an_emitters_section_with_content_is_read_and_validates(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[EMITTERS]\n;Junction        \tCoefficient",
-                  "[EMITTERS]\n;Junction        \tCoefficient\n J1              \t0.5"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        (
+            "[EMITTERS]\n;Junction        \tCoefficient",
+            "[EMITTERS]\n;Junction        \tCoefficient\n J1              \t0.5",
+        ),
+    )
     net = read_epanet_inp(path)
     net.validate()
     assert [e.node for e in net.emitters] == ["J1"]
 
 
 def test_a_status_section_is_read_into_initial_status(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[STATUS]\n;ID              \tStatus/Setting",
-                  "[STATUS]\n;ID              \tStatus/Setting\n P1              \tClosed"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        (
+            "[STATUS]\n;ID              \tStatus/Setting",
+            "[STATUS]\n;ID              \tStatus/Setting\n P1              \tClosed",
+        ),
+    )
     net = read_epanet_inp(path)
     assert net.initial_status == {"P1": "CLOSED"}
     net.validate()
 
 
 def test_an_unknown_section_with_content_is_refused(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[END]", "[LEAKAGE]\n J1   0.001\n\n[END]"))
+    path = _edit(tmp_path, "twoloop_si.inp", ("[END]", "[LEAKAGE]\n J1   0.001\n\n[END]"))
     with pytest.raises(ValueError, match=r"\[LEAKAGE\]"):
         read_epanet_inp(path)
 
 
 def test_a_clocktime_control_is_read_and_accepted(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[CONTROLS]", "[CONTROLS]\n LINK P1 CLOSED AT CLOCKTIME 6 AM"))
+    path = _edit(
+        tmp_path, "twoloop_si.inp", ("[CONTROLS]", "[CONTROLS]\n LINK P1 CLOSED AT CLOCKTIME 6 AM")
+    )
     net = read_epanet_inp(path)
     assert net.controls[0].trigger == "clocktime"
     assert net.controls[0].value == 6 * 3600.0
@@ -156,26 +177,34 @@ def test_a_clocktime_control_is_read_and_accepted(tmp_path):
 
 
 def test_a_malformed_control_is_refused(tmp_path):
-    path = _edit(tmp_path, "Net1.inp",
-                 (" LINK 9 OPEN IF NODE 2 BELOW 110",
-                  " LINK 9 OPEN WHEN NODE 2 IS BELOW 110"))
+    path = _edit(
+        tmp_path,
+        "Net1.inp",
+        (" LINK 9 OPEN IF NODE 2 BELOW 110", " LINK 9 OPEN WHEN NODE 2 IS BELOW 110"),
+    )
     with pytest.raises(ValueError, match="only controls of the form"):
         read_epanet_inp(path)
 
 
 def test_a_control_with_an_unknown_test_is_refused(tmp_path):
-    path = _edit(tmp_path, "Net1.inp",
-                 (" LINK 9 OPEN IF NODE 2 BELOW 110",
-                  " LINK 9 OPEN IF NODE 2 NEAR 110"))
+    path = _edit(
+        tmp_path,
+        "Net1.inp",
+        (" LINK 9 OPEN IF NODE 2 BELOW 110", " LINK 9 OPEN IF NODE 2 NEAR 110"),
+    )
     with pytest.raises(ValueError, match="BELOW or ABOVE"):
         read_epanet_inp(path)
 
 
 def test_a_constant_power_pump_is_read_in_kilowatts(tmp_path):
-    path = _edit(tmp_path, "Net1.inp", (" 9               \t9               \t10"
-                                        "              \tHEAD 1\t;",
-                                        " 9               \t9               \t10"
-                                        "              \tPOWER 50\t;"))
+    path = _edit(
+        tmp_path,
+        "Net1.inp",
+        (
+            " 9               \t9               \t10              \tHEAD 1\t;",
+            " 9               \t9               \t10              \tPOWER 50\t;",
+        ),
+    )
     net = read_epanet_inp(path)
     assert net.pumps[0].power == pytest.approx(50 * 0.745699872, rel=1e-15)
     net.validate()
@@ -199,30 +228,34 @@ def test_a_volume_curve_that_does_not_cover_the_tank_levels_is_refused(tmp_path)
     """EPANET 2.2 refuses a tank whose minimum or maximum level lies outside its volume
     curve (`input1.c`, `validatetanks`, error 225)."""
     path = _edit(
-        tmp_path, "Net1.inp",
-        (" 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t0           \t                \t;",
-         " 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t0           \tVC1             \t;"),
+        tmp_path,
+        "Net1.inp",
+        (
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t0           \t                \t;",
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t0           \tVC1             \t;",
+        ),
         ("[CURVES]", "[CURVES]\n VC1 0 0\n VC1 100 5000"),
     )
     net = read_epanet_inp(path)
     assert net.tanks[0].volume_curve == "VC1"
-    with pytest.raises(ValueError, match=r"tank '2'.*levels \[30.48, 45.72\] m.*volume curve "
-                                         r"'VC1'"):
+    with pytest.raises(
+        ValueError,
+        match=r"tank '2'.*levels \[30.48, 45.72\] m.*volume curve "
+        r"'VC1'",
+    ):
         net.validate()
 
 
 def test_a_demand_for_an_unknown_junction_is_refused(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[CURVES]", "[DEMANDS]\n JX   5\n\n[CURVES]"))
+    path = _edit(tmp_path, "twoloop_si.inp", ("[CURVES]", "[DEMANDS]\n JX   5\n\n[CURVES]"))
     with pytest.raises(ValueError, match=r"\[DEMANDS\] names \['JX'\]"):
         read_epanet_inp(path)
 
 
 def test_a_supplemental_demand_overrides_the_junction_demand(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[CURVES]", "[DEMANDS]\n J1   25   Pat9\n\n[CURVES]"))
+    path = _edit(tmp_path, "twoloop_si.inp", ("[CURVES]", "[DEMANDS]\n J1   25   Pat9\n\n[CURVES]"))
     net = read_epanet_inp(path)
     junction = next(j for j in net.junctions if j.name == "J1")
     assert junction.demand == pytest.approx(25 * 1e-3, rel=1e-15)
@@ -230,31 +263,40 @@ def test_a_supplemental_demand_overrides_the_junction_demand(tmp_path):
 
 
 def test_a_short_record_is_refused_naming_the_line(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 (" J1              \t0           \t5           \t                \t;",
-                  " J1"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        (" J1              \t0           \t5           \t                \t;", " J1"),
+    )
     with pytest.raises(ValueError, match="a junction needs 2 fields"):
         read_epanet_inp(path)
 
 
 def test_a_non_numeric_field_is_refused_naming_the_field(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 (" J1              \t0           \t5           \t                \t;",
-                  " J1              \tsurface     \t5"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        (
+            " J1              \t0           \t5           \t                \t;",
+            " J1              \tsurface     \t5",
+        ),
+    )
     with pytest.raises(ValueError, match="the elevation must be a number"):
         read_epanet_inp(path)
 
 
 def test_a_zero_diameter_tank_is_refused(tmp_path):
-    path = _edit(tmp_path, "Net1.inp", ("\t150         \t50.5        \t0",
-                                        "\t150         \t0           \t0"))
+    path = _edit(
+        tmp_path, "Net1.inp", ("\t150         \t50.5        \t0", "\t150         \t0           \t0")
+    )
     with pytest.raises(ValueError, match="a cylindrical tank needs a positive one"):
         read_epanet_inp(path)
 
 
 def test_darcy_weisbach_roughness_is_converted_from_millimetres(tmp_path):
     path = _edit(
-        tmp_path, "twoloop_si.inp",
+        tmp_path,
+        "twoloop_si.inp",
         (" Headloss           \tH-W", " Headloss           \tD-W"),
         ("130         \t0           \tOpen", "0.26        \t0           \tOpen"),
     )
@@ -264,9 +306,12 @@ def test_darcy_weisbach_roughness_is_converted_from_millimetres(tmp_path):
 
 
 def test_darcy_weisbach_roughness_is_converted_from_millifeet(tmp_path):
-    path = _edit(tmp_path, "Net1.inp",
-                 (" Headloss           \tH-W", " Headloss           \tD-W"),
-                 ("\t10530       \t18          \t100", "\t10530       \t18          \t0.85"))
+    path = _edit(
+        tmp_path,
+        "Net1.inp",
+        (" Headloss           \tH-W", " Headloss           \tD-W"),
+        ("\t10530       \t18          \t100", "\t10530       \t18          \t0.85"),
+    )
     net = read_epanet_inp(path)
     pipe = next(p for p in net.pipes if p.name == "10")
     assert pipe.roughness == pytest.approx(0.85 * FOOT * 1e-3, rel=1e-15)
@@ -287,9 +332,7 @@ def test_the_flow_unit_is_carried_onto_the_options():
         ("Net1.inp", "2.2e-5", 2.0),
     ],
 )
-def test_viscosity_is_a_multiplier_or_an_actual_value_as_in_epanet(
-    tmp_path, name, value, ratio
-):
+def test_viscosity_is_a_multiplier_or_an_actual_value_as_in_epanet(tmp_path, name, value, ratio):
     old = " Viscosity          \t1.0"
     path = _edit(tmp_path, name, (old, f" Viscosity          \t{value}"))
     assert read_epanet_inp(path).options.viscosity == pytest.approx(ratio, rel=1e-12)
@@ -310,10 +353,14 @@ def test_a_default_file_reads_dda_with_epanets_own_defaults():
 
 def test_a_pda_file_reads_the_demand_model_and_the_three_pressures(tmp_path):
     path = _edit(
-        tmp_path, "twoloop_si.inp",
-        (" Pattern            \t1", " Pattern            \t1\n"
-         " DEMAND MODEL       \tPDA\n MINIMUM PRESSURE   \t0\n"
-         " REQUIRED PRESSURE  \t60\n PRESSURE EXPONENT  \t0.5"),
+        tmp_path,
+        "twoloop_si.inp",
+        (
+            " Pattern            \t1",
+            " Pattern            \t1\n"
+            " DEMAND MODEL       \tPDA\n MINIMUM PRESSURE   \t0\n"
+            " REQUIRED PRESSURE  \t60\n PRESSURE EXPONENT  \t0.5",
+        ),
     )
     net = read_epanet_inp(path)
     assert net.options.demand_model == "PDA"
@@ -327,9 +374,11 @@ def test_a_pda_file_reads_the_demand_model_and_the_three_pressures(tmp_path):
 
 
 def test_an_unknown_demand_model_is_refused(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 (" Pattern            \t1", " Pattern            \t1\n"
-                  " DEMAND MODEL       \tPDD"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        (" Pattern            \t1", " Pattern            \t1\n DEMAND MODEL       \tPDD"),
+    )
     with pytest.raises(ValueError, match="DEMAND MODEL 'PDD'"):
         read_epanet_inp(path)
 
@@ -345,10 +394,14 @@ def test_an_unrecognised_option_is_recorded_not_dropped():
 
 def test_required_pressure_in_a_us_units_file_is_converted_from_psi(tmp_path):
     path = _edit(
-        tmp_path, "Net1.inp",
-        (" Pattern            \t1", " Pattern            \t1\n"
-         " DEMAND MODEL       \tPDA\n MINIMUM PRESSURE   \t0\n"
-         " REQUIRED PRESSURE  \t20\n PRESSURE EXPONENT  \t0.5"),
+        tmp_path,
+        "Net1.inp",
+        (
+            " Pattern            \t1",
+            " Pattern            \t1\n"
+            " DEMAND MODEL       \tPDA\n MINIMUM PRESSURE   \t0\n"
+            " REQUIRED PRESSURE  \t20\n PRESSURE EXPONENT  \t0.5",
+        ),
     )
     net = read_epanet_inp(path)
     assert net.options.required_pressure == pytest.approx(20 * FOOT / 0.4333, rel=1e-15)
@@ -356,22 +409,28 @@ def test_required_pressure_in_a_us_units_file_is_converted_from_psi(tmp_path):
 
 # ------------------------------------------------------- [DEMANDS] categories, [TIMES] units
 def test_demand_categories_of_one_junction_add_up(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[CURVES]", "[DEMANDS]\n J1   5\n J1   7\n\n[CURVES]"))
+    path = _edit(
+        tmp_path, "twoloop_si.inp", ("[CURVES]", "[DEMANDS]\n J1   5\n J1   7\n\n[CURVES]")
+    )
     junction = next(j for j in read_epanet_inp(path).junctions if j.name == "J1")
     assert junction.demand == pytest.approx(12e-3, rel=1e-14)
 
 
 def test_demand_categories_with_different_patterns_are_refused(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[CURVES]", "[DEMANDS]\n J1   5   Pat1\n J1   7   Pat2\n\n[CURVES]"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        ("[CURVES]", "[DEMANDS]\n J1   5   Pat1\n J1   7   Pat2\n\n[CURVES]"),
+    )
     with pytest.raises(ValueError, match="different patterns"):
         read_epanet_inp(path)
 
 
 def _with_default_pattern(tmp_path, demands, option="Pat1"):
-    pairs = [("[CURVES]", f"[PATTERNS]\n Pat1 1 2\n Pat2 2 1\n\n[DEMANDS]\n{demands}\n\n[CURVES]"),
-             (" Pattern            	1", f" Pattern            	{option}")]
+    pairs = [
+        ("[CURVES]", f"[PATTERNS]\n Pat1 1 2\n Pat2 2 1\n\n[DEMANDS]\n{demands}\n\n[CURVES]"),
+        (" Pattern            	1", f" Pattern            	{option}"),
+    ]
     return _edit(tmp_path, "twoloop_si.inp", *pairs)
 
 
@@ -379,16 +438,22 @@ def _with_default_pattern(tmp_path, demands, option="Pat1"):
 def test_no_pattern_equals_an_explicit_default_pattern_either_way_round(tmp_path, demands):
     """A demand with no pattern uses the [OPTIONS] default pattern, so it is the SAME pattern
     as one naming that default explicitly."""
-    junction = next(j for j in read_epanet_inp(_with_default_pattern(tmp_path, demands)).junctions
-                    if j.name == "J1")
+    junction = next(
+        j
+        for j in read_epanet_inp(_with_default_pattern(tmp_path, demands)).junctions
+        if j.name == "J1"
+    )
     assert junction.demand == pytest.approx(12e-3, rel=1e-14)
     assert junction.pattern in ("Pat1", None)
 
 
 def test_no_pattern_equals_pattern_1_when_no_default_option_is_given(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 (" Pattern            	1", ""),
-                 ("[CURVES]", "[PATTERNS]\n 1 1 2\n\n[DEMANDS]\n J1 5\n J1 7 1\n\n[CURVES]"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        (" Pattern            	1", ""),
+        ("[CURVES]", "[PATTERNS]\n 1 1 2\n\n[DEMANDS]\n J1 5\n J1 7 1\n\n[CURVES]"),
+    )
     junction = next(j for j in read_epanet_inp(path).junctions if j.name == "J1")
     assert junction.demand == pytest.approx(12e-3, rel=1e-14)
 
@@ -400,8 +465,11 @@ def test_no_pattern_differs_from_a_non_default_pattern(tmp_path):
 
 
 def test_demand_categories_sharing_a_pattern_add_up(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[CURVES]", "[DEMANDS]\n J1   5   Pat1\n J1   7   Pat1\n\n[CURVES]"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        ("[CURVES]", "[DEMANDS]\n J1   5   Pat1\n J1   7   Pat1\n\n[CURVES]"),
+    )
     junction = next(j for j in read_epanet_inp(path).junctions if j.name == "J1")
     assert junction.demand == pytest.approx(12e-3, rel=1e-14)
     assert junction.pattern == "Pat1"
@@ -419,13 +487,26 @@ def _times(tmp_path, body):
 
 @pytest.mark.parametrize(
     ("text", "seconds"),
-    [("30 MINUTES", 1800.0), ("30 min", 1800.0), ("90 SECONDS", 90.0),
-     ("2 HOURS", 7200.0), ("2", 7200.0), ("1 DAYS", 86400.0), ("1:30", 5400.0),
-     ("30 MINS", 1800.0), ("90 secs", 90.0), ("2 hou", 7200.0), ("1 Dayx", 86400.0)],
+    [
+        ("30 MINUTES", 1800.0),
+        ("30 min", 1800.0),
+        ("90 SECONDS", 90.0),
+        ("2 HOURS", 7200.0),
+        ("2", 7200.0),
+        ("1 DAYS", 86400.0),
+        ("1:30", 5400.0),
+        ("30 MINS", 1800.0),
+        ("90 secs", 90.0),
+        ("2 hou", 7200.0),
+        ("1 Dayx", 86400.0),
+    ],
 )
 def test_explicit_time_units_are_honoured(tmp_path, text, seconds):
-    net = _times(tmp_path, f"Duration {text}\nHydraulic Timestep {text}\n"
-                           f"Pattern Timestep {text}\nReport Timestep {text}")
+    net = _times(
+        tmp_path,
+        f"Duration {text}\nHydraulic Timestep {text}\n"
+        f"Pattern Timestep {text}\nReport Timestep {text}",
+    )
     assert net.duration == seconds
     assert net.hydraulic_timestep == seconds
     assert net.pattern_timestep == seconds
@@ -457,7 +538,10 @@ def test_net3_reads_status_time_controls_and_clock():
     # the four tank-level controls are read as before, in metres (Net3 is a GPM file)
     tank_level = [c for c in net.controls if c.trigger == "node"]
     assert [(c.link, c.node, c.above) for c in tank_level] == [
-        ("335", "1", False), ("335", "1", True), ("330", "1", False), ("330", "1", True)
+        ("335", "1", False),
+        ("335", "1", True),
+        ("330", "1", False),
+        ("330", "1", True),
     ]
     assert tank_level[0].value == pytest.approx(17.1 * FOOT, rel=1e-15)
     # the CLOSED pipe, the [STATUS] line and the time controls are modelled
@@ -502,11 +586,14 @@ def test_anytown_reads_speed_patterns_and_efficiency_curves():
 
 def test_a_curve_used_as_head_and_volume_is_refused(tmp_path):
     path = _edit(
-        tmp_path, "Net1.inp",
-        (" 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t0           \t                \t;",
-         " 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t0           \t1               \t;"),
+        tmp_path,
+        "Net1.inp",
+        (
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t0           \t                \t;",
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t0           \t1               \t;",
+        ),
     )
     with pytest.raises(ValueError, match="curve '1'"):
         read_epanet_inp(path)
@@ -514,11 +601,14 @@ def test_a_curve_used_as_head_and_volume_is_refused(tmp_path):
 
 def test_a_volume_curve_is_converted_to_metres_and_cubic_metres(tmp_path):
     path = _edit(
-        tmp_path, "Net1.inp",
-        (" 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t0           \t                \t;",
-         " 2               \t850         \t120         \t100         \t150         "
-         "\t0           \t0           \tVC1             \tYES"),
+        tmp_path,
+        "Net1.inp",
+        (
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t0           \t                \t;",
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t0           \t0           \tVC1             \tYES",
+        ),
         ("[CURVES]", "[CURVES]\n VC1 100 1000\n VC1 150 3000"),
     )
     net = read_epanet_inp(path)
@@ -530,11 +620,14 @@ def test_a_volume_curve_is_converted_to_metres_and_cubic_metres(tmp_path):
 
 def test_a_tank_overflow_flag_is_read(tmp_path):
     path = _edit(
-        tmp_path, "Net1.inp",
-        (" 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t0           \t                \t;",
-         " 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t0           \t*               \tYES"),
+        tmp_path,
+        "Net1.inp",
+        (
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t0           \t                \t;",
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t0           \t*               \tYES",
+        ),
     )
     net = read_epanet_inp(path)
     assert net.tanks[0].volume_curve is None
@@ -564,14 +657,16 @@ def test_rules_are_parsed(tmp_path):
     net = read_epanet_inp(path)
     first, second = net.rules
     assert (first.name, first.priority) == ("R1", 2.0)
-    assert [(p.conjunction, p.object, p.id, p.attribute, p.relation, p.value)
-            for p in first.premises] == [
+    assert [
+        (p.conjunction, p.object, p.id, p.attribute, p.relation, p.value) for p in first.premises
+    ] == [
         ("IF", "NODE", "J1", "PRESSURE", ">", 20.0),
         ("AND", "LINK", "P2", "STATUS", "=", float(OPEN)),
         ("OR", "SYSTEM", "", "CLOCKTIME", ">=", 20 * 3600.0),
     ]
     assert [(a.link, a.attribute, a.value) for a in first.then_actions] == [
-        ("P3", "STATUS", float(CLOSED)), ("P4", "STATUS", float(CLOSED))
+        ("P3", "STATUS", float(CLOSED)),
+        ("P4", "STATUS", float(CLOSED)),
     ]
     assert [(a.link, a.attribute, a.value) for a in first.else_actions] == [
         ("P3", "STATUS", float(OPEN))
@@ -579,13 +674,18 @@ def test_rules_are_parsed(tmp_path):
     assert second.priority == 0.0
     assert second.premises[0].value == 6 * 3600.0
     assert second.premises[0].relation == "<"
-    net.validate()   # rules are no longer refused
+    net.validate()  # rules are no longer refused
 
 
 def test_a_rule_naming_an_unknown_link_is_refused(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[CURVES]", "[RULES]\nRULE R\nIF SYSTEM TIME > 1\n"
-                              "THEN LINK NOPE STATUS IS OPEN\n\n[CURVES]"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        (
+            "[CURVES]",
+            "[RULES]\nRULE R\nIF SYSTEM TIME > 1\nTHEN LINK NOPE STATUS IS OPEN\n\n[CURVES]",
+        ),
+    )
     with pytest.raises(ValueError, match="NOPE"):
         read_epanet_inp(path)
 
@@ -601,9 +701,12 @@ def test_emitters_are_converted(tmp_path):
 
 
 def test_an_si_emitter_is_only_converted_by_the_flow_unit(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 (" Emitter Exponent   	0.5", " Emitter Exponent   	0.6"),
-                 ("[CURVES]", "[EMITTERS]\n J2 2.0\n\n[CURVES]"))
+    path = _edit(
+        tmp_path,
+        "twoloop_si.inp",
+        (" Emitter Exponent   	0.5", " Emitter Exponent   	0.6"),
+        ("[CURVES]", "[EMITTERS]\n J2 2.0\n\n[CURVES]"),
+    )
     net = read_epanet_inp(path)
     assert net.emitters[0].coefficient == pytest.approx(2.0e-3, rel=1e-15)
     assert net.options.emitter_exponent == 0.6
@@ -616,8 +719,9 @@ def test_an_emitter_at_a_non_junction_is_refused(tmp_path):
 
 
 def test_the_chezy_manning_headloss_is_read_and_validates(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 (" Headloss           \tH-W", " Headloss           \tC-M"))
+    path = _edit(
+        tmp_path, "twoloop_si.inp", (" Headloss           \tH-W", " Headloss           \tC-M")
+    )
     net = read_epanet_inp(path)
     assert net.headloss == "C-M"
     net.validate()
@@ -626,16 +730,24 @@ def test_the_chezy_manning_headloss_is_read_and_validates(tmp_path):
 
 @pytest.mark.parametrize(
     ("text", "seconds"),
-    [("12 am", 0.0), ("12 AM", 0.0), ("12 pm", 12 * 3600.0), ("6:30 PM", 18.5 * 3600.0),
-     ("18", 18 * 3600.0), ("1:15:30 am", 4530.0), ("0", 0.0)],
+    [
+        ("12 am", 0.0),
+        ("12 AM", 0.0),
+        ("12 pm", 12 * 3600.0),
+        ("6:30 PM", 18.5 * 3600.0),
+        ("18", 18 * 3600.0),
+        ("1:15:30 am", 4530.0),
+        ("0", 0.0),
+    ],
 )
 def test_start_clocktime_reads_am_pm_and_the_24_hour_clock(tmp_path, text, seconds):
     assert _times(tmp_path, f"Start ClockTime {text}").start_clocktime == seconds
 
 
 def test_the_other_time_options_are_read(tmp_path):
-    net = _times(tmp_path, "Hydraulic Timestep 1\nRule Timestep 0:05\nPattern Start 2\n"
-                           "Report Start 3:30")
+    net = _times(
+        tmp_path, "Hydraulic Timestep 1\nRule Timestep 0:05\nPattern Start 2\nReport Start 3:30"
+    )
     assert net.rule_timestep == 300.0
     assert net.pattern_start == 7200.0
     assert net.report_start == 12600.0
@@ -643,33 +755,41 @@ def test_the_other_time_options_are_read(tmp_path):
 
 
 def test_every_control_form_is_read(tmp_path):
-    text = (" LINK 9 CLOSED AT CLOCKTIME 6:30 PM\n LINK 9 OPEN AT TIME 1:30\n"
-            " LINK 9 0.5 AT TIME 2\n LINK 9 0.8 IF NODE 2 ABOVE 140")
+    text = (
+        " LINK 9 CLOSED AT CLOCKTIME 6:30 PM\n LINK 9 OPEN AT TIME 1:30\n"
+        " LINK 9 0.5 AT TIME 2\n LINK 9 0.8 IF NODE 2 ABOVE 140"
+    )
     net = read_epanet_inp(_edit(tmp_path, "Net1.inp", ("[CONTROLS]", "[CONTROLS]\n" + text)))
     clock, timed, speed_timed, speed_level = net.controls[:4]
     assert (clock.trigger, clock.status, clock.setting, clock.value) == (
-        "clocktime", CLOSED, None, 18.5 * 3600.0
+        "clocktime",
+        CLOSED,
+        None,
+        18.5 * 3600.0,
     )
     assert (timed.trigger, timed.status, timed.value) == ("time", OPEN, 5400.0)
     assert (speed_timed.status, speed_timed.setting, speed_timed.value) == (None, 0.5, 7200.0)
     assert (speed_level.trigger, speed_level.node, speed_level.above, speed_level.setting) == (
-        "node", "2", True, 0.8
+        "node",
+        "2",
+        True,
+        0.8,
     )
     assert speed_level.value == pytest.approx(140 * FOOT, rel=1e-15)
     net.validate()
 
 
 def test_a_junction_pressure_control_is_converted_from_psi(tmp_path):
-    path = _edit(tmp_path, "Net1.inp",
-                 ("[CONTROLS]", "[CONTROLS]\n LINK 9 OPEN IF NODE 10 BELOW 30"))
+    path = _edit(
+        tmp_path, "Net1.inp", ("[CONTROLS]", "[CONTROLS]\n LINK 9 OPEN IF NODE 10 BELOW 30")
+    )
     net = read_epanet_inp(path)
     assert net.controls[0].value == pytest.approx(30 * PSI_TO_M, rel=1e-15)
     net.validate()
 
 
 def test_a_numeric_setting_on_a_pipe_is_refused(tmp_path):
-    path = _edit(tmp_path, "twoloop_si.inp",
-                 ("[CONTROLS]", "[CONTROLS]\n LINK P1 0.5 AT TIME 2"))
+    path = _edit(tmp_path, "twoloop_si.inp", ("[CONTROLS]", "[CONTROLS]\n LINK P1 0.5 AT TIME 2"))
     with pytest.raises(ValueError, match="no meaning"):
         read_epanet_inp(path)
 
@@ -678,18 +798,28 @@ def test_a_status_line_reads_a_word_or_a_setting_in_si(tmp_path):
     path = _edit(tmp_path, "Net1.inp", ("[CURVES]", "[STATUS]\n 9 0.7\n 10 Closed\n\n[CURVES]"))
     net = read_epanet_inp(path)
     assert net.initial_status == {"9": 0.7, "10": "CLOSED"}
-    net.validate()                     # pump 9 at speed 0.7 (`changestatus`)
+    net.validate()  # pump 9 at speed 0.7 (`changestatus`)
 
 
 def test_energy_options_and_pump_overrides_are_read(tmp_path):
-    path = _edit(tmp_path, "Net1.inp",
-                 ("[CURVES]", "[CURVES]\n E1 1500 60\n"),
-                 ("[END]", "[ENERGY]\n Global Efficiency 70\n Global Price 0.12\n"
-                           " Global Pattern 1\n Demand Charge 4\n Pump 9 Efficiency E1\n"
-                           " Pump 9 Price 0.2\n Pump 9 Pattern 1\n\n[END]"))
+    path = _edit(
+        tmp_path,
+        "Net1.inp",
+        ("[CURVES]", "[CURVES]\n E1 1500 60\n"),
+        (
+            "[END]",
+            "[ENERGY]\n Global Efficiency 70\n Global Price 0.12\n"
+            " Global Pattern 1\n Demand Charge 4\n Pump 9 Efficiency E1\n"
+            " Pump 9 Price 0.2\n Pump 9 Pattern 1\n\n[END]",
+        ),
+    )
     net = read_epanet_inp(path)
-    assert (net.energy.global_efficiency, net.energy.global_price,
-            net.energy.global_pattern, net.energy.demand_charge) == (70.0, 0.12, "1", 4.0)
+    assert (
+        net.energy.global_efficiency,
+        net.energy.global_price,
+        net.energy.global_pattern,
+        net.energy.demand_charge,
+    ) == (70.0, 0.12, "1", 4.0)
     pump = net.pumps[0]
     assert (pump.efficiency_curve, pump.price, pump.price_pattern) == ("E1", 0.2, "1")
     assert net.curves["E1"] == ((1500 * FLOW_UNITS["GPM"], 60.0),)
@@ -697,10 +827,13 @@ def test_energy_options_and_pump_overrides_are_read(tmp_path):
 
 
 def test_a_check_valve_pipe_is_read_and_validated(tmp_path):
-    cv = read_epanet_inp(_edit(
-        tmp_path, "twoloop_si.inp",
-        ("130         \t0           \tOpen", "130         \t0           \tCV"),
-    ))
+    cv = read_epanet_inp(
+        _edit(
+            tmp_path,
+            "twoloop_si.inp",
+            ("130         \t0           \tOpen", "130         \t0           \tCV"),
+        )
+    )
     assert cv.pipes[0].status == "CV"
     cv.validate()
 
@@ -709,7 +842,8 @@ def test_a_check_valve_pipe_is_read_and_validated(tmp_path):
 def test_a_us_emitter_coefficient_honours_the_emitter_exponent(tmp_path):
     """q = C p^n: C_si = f C_us / PSI_TO_M**n for any n (EPANET `convertunits`), not sqrt."""
     path = _edit(
-        tmp_path, "Net1.inp",
+        tmp_path,
+        "Net1.inp",
         (" Emitter Exponent   	0.5", " Emitter Exponent   	0.6"),
         ("[CURVES]", "[EMITTERS]\n 10 2.0\n\n[CURVES]"),
     )
@@ -726,8 +860,9 @@ def test_a_us_emitter_coefficient_honours_the_emitter_exponent(tmp_path):
 
 def test_a_control_time_takes_an_optional_unit(tmp_path):
     def control(time):
-        path = _edit(tmp_path, "Net1.inp",
-                     ("[CONTROLS]", f"[CONTROLS]\n LINK 9 OPEN AT TIME {time}"))
+        path = _edit(
+            tmp_path, "Net1.inp", ("[CONTROLS]", f"[CONTROLS]\n LINK 9 OPEN AT TIME {time}")
+        )
         return read_epanet_inp(path).controls[0]
 
     assert control("90 MIN").value == 5400.0
@@ -739,8 +874,10 @@ def test_a_control_time_takes_an_optional_unit(tmp_path):
 
 
 def test_a_rule_system_time_takes_an_optional_unit_and_grade_is_head(tmp_path):
-    rules = ("[RULES]\nRULE R1\nIF SYSTEM TIME > 90 MIN\nAND NODE J1 GRADE < 30\n"
-             "THEN LINK P3 STATUS IS OPEN\n\n[CURVES]")
+    rules = (
+        "[RULES]\nRULE R1\nIF SYSTEM TIME > 90 MIN\nAND NODE J1 GRADE < 30\n"
+        "THEN LINK P3 STATUS IS OPEN\n\n[CURVES]"
+    )
     net = read_epanet_inp(_edit(tmp_path, "twoloop_si.inp", ("[CURVES]", rules)))
     time, grade = net.rules[0].premises
     assert time.value == 5400.0
@@ -757,8 +894,7 @@ def test_status_active_on_a_pump_or_pipe_control_is_refused_by_check(tmp_path):
 
 
 def test_an_energy_pattern_that_does_not_exist_is_refused(tmp_path):
-    path = _edit(tmp_path, "Net1.inp",
-                 ("[END]", "[ENERGY]\n Global Pattern NOPE\n\n[END]"))
+    path = _edit(tmp_path, "Net1.inp", ("[END]", "[ENERGY]\n Global Pattern NOPE\n\n[END]"))
     with pytest.raises(ValueError, match="NOPE"):
         read_epanet_inp(path)
 
@@ -777,11 +913,14 @@ def test_unrecognised_times_are_recorded_and_the_tank_minimum_volume_is_read(tmp
     assert net.notes["unrecognised_times"] == "Statistic NONE"
     assert "unrecognised_times" not in _times(tmp_path, "Hydraulic Timestep 1").notes
     path = _edit(
-        tmp_path, "Net1.inp",
-        (" 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t0           \t                \t;",
-         " 2               \t850         \t120         \t100         \t150         "
-         "\t50.5        \t5000        \t                \t;"),
+        tmp_path,
+        "Net1.inp",
+        (
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t0           \t                \t;",
+            " 2               \t850         \t120         \t100         \t150         "
+            "\t50.5        \t5000        \t                \t;",
+        ),
     )
     assert read_epanet_inp(path).tanks[0].min_volume == pytest.approx(5000 * FOOT**3, rel=1e-15)
     assert read_epanet_inp(DATA / "twoloop_si.inp").tanks == ()

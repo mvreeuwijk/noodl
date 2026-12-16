@@ -26,14 +26,20 @@ OPTIONS = PuffOptions(sigma_theta=math.radians(6.0))
 
 
 def _meteorology(*, theta=0.0, u_star=0.5):
-    return {"u_star": torch.tensor(u_star, dtype=DT), "theta_w": torch.tensor(theta, dtype=DT),
-            "h_abl": torch.tensor(800.0, dtype=DT)}
+    return {
+        "u_star": torch.tensor(u_star, dtype=DT),
+        "theta_w": torch.tensor(theta, dtype=DT),
+        "h_abl": torch.tensor(800.0, dtype=DT),
+    }
 
 
 def _drivers(model, drivers, *, bg=2.0**-26, theta=0.0, sources=None):
     n = len(street_index(model))
-    out = {**drivers, **_meteorology(theta=theta),
-           "street.x_boundary": torch.full((n,), bg, dtype=DT)}
+    out = {
+        **drivers,
+        **_meteorology(theta=theta),
+        "street.x_boundary": torch.full((n,), bg, dtype=DT),
+    }
     if sources is not None:
         out["street.sources"] = sources
     return out
@@ -64,8 +70,9 @@ def test_without_puffs_build_model_is_unchanged():
 
 def _puff_model(**kwargs):
     net, names = twelve_street_grid(**kwargs.pop("grid", {}))
-    model, state, drivers = build_model(net, background="per_street",
-                                        puffs=kwargs.pop("puffs", OPTIONS), **kwargs)
+    model, state, drivers = build_model(
+        net, background="per_street", puffs=kwargs.pop("puffs", OPTIONS), **kwargs
+    )
     return net, names, model, state, drivers
 
 
@@ -78,8 +85,10 @@ def test_build_model_appends_the_closure_and_seeds_the_state():
     puff = PuffState.from_state(seeded)
     assert puff.mass.shape == (1, OPTIONS.capacity) and not bool(puff.live.any())
     assert torch.equal(seeded["puff.c_ext"], torch.zeros(12, dtype=DT))
-    assert seeded["puff.q"].shape == model.current_flows(
-        "street", seeded, _drivers(model, model.driver_template)).shape
+    assert (
+        seeded["puff.q"].shape
+        == model.current_flows("street", seeded, _drivers(model, model.driver_template)).shape
+    )
     assert seeded["puff.time"].tolist() == [0.0, 0.0]
 
 
@@ -87,7 +96,8 @@ def test_build_model_appends_the_closure_and_seeds_the_state():
 def test_no_emission_keeps_c_ext_at_background(junction_source):
     bg = 2.0**-26
     _, _, model, state, drivers = _puff_model(
-        puffs=PuffOptions(sigma_theta=math.radians(6.0), junction_source=junction_source))
+        puffs=PuffOptions(sigma_theta=math.radians(6.0), junction_source=junction_source)
+    )
     state = {**state, "street.x": torch.full((12,), bg, dtype=DT)}
     drv = _drivers(model, drivers, bg=bg, theta=0.3)
     for k in range(50):
@@ -169,8 +179,13 @@ def test_batched_drivers_expand_the_unbatched_seed():
     src = _street_sources(model, {names[2]: 1e-3})
     drv = _drivers(model, drivers, sources=src)
     # (StreetFlows needs every meteorology driver batched alike)
-    drv.update({"u_star": torch.tensor([0.4, 0.5, 0.6], dtype=DT),
-                "theta_w": torch.zeros(3, dtype=DT), "h_abl": torch.full((3,), 800.0, dtype=DT)})
+    drv.update(
+        {
+            "u_star": torch.tensor([0.4, 0.5, 0.6], dtype=DT),
+            "theta_w": torch.zeros(3, dtype=DT),
+            "h_abl": torch.full((3,), 800.0, dtype=DT),
+        }
+    )
     for k in range(3):
         state = model.step(state, drv, 5.0, t=5.0 * k)
     assert state["puff.mass"].shape == (3, OPTIONS.capacity)
@@ -183,13 +198,18 @@ def test_batched_drivers_expand_the_unbatched_seed():
 
 def test_released_puff_reaches_the_streets():
     _, _, model, state, drivers = _puff_model(
-        puffs=PuffOptions(sigma_theta=math.radians(6.0), n_releases=1, puff_dt=30.0))
+        puffs=PuffOptions(sigma_theta=math.radians(6.0), n_releases=1, puff_dt=30.0)
+    )
     drv = _drivers(model, drivers, bg=0.0)
-    drv.update({"puff.release_xy": torch.tensor([[[-150.0, 100.0]]], dtype=DT),
-                "puff.release_z": torch.tensor([[30.0]], dtype=DT),
-                "puff.release_rate": torch.tensor([[1e-3]], dtype=DT),
-                "puff.release_start": torch.tensor([[0.0]], dtype=DT),
-                "puff.release_duration": torch.tensor([[10.0]], dtype=DT)})
+    drv.update(
+        {
+            "puff.release_xy": torch.tensor([[[-150.0, 100.0]]], dtype=DT),
+            "puff.release_z": torch.tensor([[30.0]], dtype=DT),
+            "puff.release_rate": torch.tensor([[1e-3]], dtype=DT),
+            "puff.release_start": torch.tensor([[0.0]], dtype=DT),
+            "puff.release_duration": torch.tensor([[10.0]], dtype=DT),
+        }
+    )
     # the release over [0, 10] s is accumulated over the first puff interval (30 s, six
     # steps) and emitted as one puff at the start of the seventh step
     for k in range(6):
@@ -221,21 +241,31 @@ def test_refusals_are_named():
     with pytest.raises(ValueError, match="one species"):
         build_model(net, background="per_street", species=("nox", "o3"), puffs=OPTIONS)
     with pytest.raises(ValueError, match="junction_source"):
-        build_model(net, background="per_street",
-                    puffs=PuffOptions(sigma_theta=0.1, junction_source="both"))
+        build_model(
+            net, background="per_street", puffs=PuffOptions(sigma_theta=0.1, junction_source="both")
+        )
     with pytest.raises(ValueError, match="shear=True needs along_wind='sigma_y'"):
-        build_model(net, background="per_street",
-                    puffs=PuffOptions(sigma_theta=0.1, shear=True, along_wind="none"))
+        build_model(
+            net,
+            background="per_street",
+            puffs=PuffOptions(sigma_theta=0.1, shear=True, along_wind="none"),
+        )
     for bad in (0.0, -30.0, math.inf):
         with pytest.raises(ValueError, match="puff_dt"):
-            build_model(net, background="per_street",
-                        puffs=PuffOptions(sigma_theta=0.1, puff_dt=bad))
+            build_model(
+                net, background="per_street", puffs=PuffOptions(sigma_theta=0.1, puff_dt=bad)
+            )
 
     model, state, drivers = build_model(net, background="per_street", puffs=OPTIONS)
     drv = _drivers(model, drivers)
     closure = model.closures[-1]
-    iterated = Model(model.net, model.layers, closures=model.closures, coupling="iterate",
-                     iterate_tol={"street": 1e-12})
+    iterated = Model(
+        model.net,
+        model.layers,
+        closures=model.closures,
+        coupling="iterate",
+        iterate_tol={"street": 1e-12},
+    )
     closure.bind(iterated)
     with pytest.raises(ValueError, match="coupling='pingpong'"):
         iterated.step(state, drv, 5.0, t=0.0)
@@ -253,8 +283,9 @@ def test_refusals_are_named():
         model.step(state, no_u_star, 5.0, t=0.0)
     model.step(state, drv, 5.0, t=0.0)
     # a street step must divide puff_dt (30 s), and the steps of an interval fill it
-    model, state, drivers = build_model(net, background="per_street",
-                                        puffs=replace(OPTIONS, puff_dt=30.0))
+    model, state, drivers = build_model(
+        net, background="per_street", puffs=replace(OPTIONS, puff_dt=30.0)
+    )
     drv = _drivers(model, drivers)
     with pytest.raises(ValueError, match=r"does not divide PuffOptions\.puff_dt"):
         model.step(state, drv, 7.0, t=0.0)
@@ -305,8 +336,10 @@ def test_a_grad_run_after_a_no_grad_warm_up_has_the_full_gradient():
 
 
 def _resume_leaves():
-    return (torch.tensor(0.5, dtype=DT, requires_grad=True),
-            torch.tensor(0.2, dtype=DT, requires_grad=True))
+    return (
+        torch.tensor(0.5, dtype=DT, requires_grad=True),
+        torch.tensor(0.2, dtype=DT, requires_grad=True),
+    )
 
 
 def _resume_steps(model, state, drv, k0, n):
@@ -331,12 +364,12 @@ def test_a_run_resumes_from_a_detached_state_after_a_backward():
     u_star.grad = theta.grad = None
     resumed = _resume_steps(model, dict(stored), drv, 4, 4)
     got = torch.autograd.grad(resumed["street.x"].sum(), (u_star, theta))
-    assert model.closures[-1].last["rebuilt"] is False       # rebuilt once, at the resume
+    assert model.closures[-1].last["rebuilt"] is False  # rebuilt once, at the resume
     _, _, fresh, _, fresh_drivers = _puff_model()
-    f_drv = {**_drivers(fresh, fresh_drivers, sources=src), "u_star": u_star,
-             "theta_w": theta}
+    f_drv = {**_drivers(fresh, fresh_drivers, sources=src), "u_star": u_star, "theta_w": theta}
     want = torch.autograd.grad(
-        _resume_steps(fresh, dict(stored), f_drv, 4, 4)["street.x"].sum(), (u_star, theta))
+        _resume_steps(fresh, dict(stored), f_drv, 4, 4)["street.x"].sum(), (u_star, theta)
+    )
     for g, w in zip(got, want, strict=True):
         assert torch.equal(g, w)
         assert float(w) != 0.0
@@ -347,8 +380,11 @@ def test_a_resume_with_no_live_puffs_rebuilds_too():
     # even when nothing is live at the resume
     _, names, model, state, drivers = _puff_model()
     u_star, theta = _resume_leaves()
-    drv = {**_drivers(model, drivers, sources=_street_sources(model, {names[2]: 1e-3})),
-           "u_star": u_star, "theta_w": theta}
+    drv = {
+        **_drivers(model, drivers, sources=_street_sources(model, {names[2]: 1e-3})),
+        "u_star": u_star,
+        "theta_w": theta,
+    }
     state = _resume_steps(model, state, drv, 0, 4)
     state["street.x"].sum().backward()
     stored = {k: v.detach() for k, v in state.items()}
@@ -395,32 +431,51 @@ def test_fresh_equal_valued_drivers_do_not_rebuild(monkeypatch):
     # a grad-carrying driver still matches by identity: a new leaf rebuilds
     for k in range(5, 7):
         u_star = torch.tensor(0.5, dtype=DT, requires_grad=True)
-        state = model.step(state, {**_drivers(model, drivers, sources=src), "u_star": u_star},
-                           5.0, t=5.0 * k)
+        state = model.step(
+            state, {**_drivers(model, drivers, sources=src), "u_star": u_star}, 5.0, t=5.0 * k
+        )
     assert builds["tables"] == 3
 
 
 # ------------------------------------------------------------------ the mass budget (Test 3)
 
 
-def _budget_run(junction_source, thetas, capacity, *, n_steps=60, dt=5.0, puff_dt=30.0,
-                shear=False, retire="distance"):
+def _budget_run(
+    junction_source,
+    thetas,
+    capacity,
+    *,
+    n_steps=60,
+    dt=5.0,
+    puff_dt=30.0,
+    shear=False,
+    retire="distance",
+):
     """A pulse in street 3 (canopy) and an above-roof pulse, stepped `n_steps` times with
     the wind direction `thetas[k]` at step `k`; yields `(k, state, terms)` after every
     step, `terms` the budget's sides (`_budget_sides`)."""
     from noodl.apps.street_aq.puff import mass_in_streets, pending_roof_mass, pulse_mass
 
     bg = 2.0e-8
-    options = PuffOptions(sigma_theta=math.radians(6.0), junction_source=junction_source,
-                          capacity=capacity, n_releases=1, x_max=300.0, puff_dt=puff_dt,
-                          shear=shear, retire=retire)
+    options = PuffOptions(
+        sigma_theta=math.radians(6.0),
+        junction_source=junction_source,
+        capacity=capacity,
+        n_releases=1,
+        x_max=300.0,
+        puff_dt=puff_dt,
+        shear=shear,
+        retire=retire,
+    )
     _, names, model, state, drivers = _puff_model(puffs=options)
     state = {**state, "street.x": torch.full((12,), bg, dtype=DT)}
-    release = {"puff.release_xy": torch.tensor([[[-60.0, 90.0]]], dtype=DT),
-               "puff.release_z": torch.tensor([[30.0]], dtype=DT),
-               "puff.release_rate": torch.tensor([[3e-3]], dtype=DT),
-               "puff.release_start": torch.tensor([[7.0]], dtype=DT),
-               "puff.release_duration": torch.tensor([[23.0]], dtype=DT)}
+    release = {
+        "puff.release_xy": torch.tensor([[[-60.0, 90.0]]], dtype=DT),
+        "puff.release_z": torch.tensor([[30.0]], dtype=DT),
+        "puff.release_rate": torch.tensor([[3e-3]], dtype=DT),
+        "puff.release_start": torch.tensor([[7.0]], dtype=DT),
+        "puff.release_duration": torch.tensor([[23.0]], dtype=DT),
+    }
     pulse = _street_sources(model, {names[2]: 1.7e-3, names[8]: 0.3e-3})
     steady = _street_sources(model, {names[5]: 2e-6})
     inputs = 0.0
@@ -430,35 +485,62 @@ def _budget_run(junction_source, thetas, capacity, *, n_steps=60, dt=5.0, puff_d
         drv = {**_drivers(model, drivers, bg=bg, theta=thetas[k], sources=sources), **release}
         state = model.step(state, drv, dt, t=t)
         # what entered over this step: the canopy sources (emission_scale 1) and the release
-        inputs = inputs + sources.sum() * dt + pulse_mass(
-            t, dt, release["puff.release_start"], release["puff.release_duration"],
-            release["puff.release_rate"]).sum()
+        inputs = (
+            inputs
+            + sources.sum() * dt
+            + pulse_mass(
+                t,
+                dt,
+                release["puff.release_start"],
+                release["puff.release_duration"],
+                release["puff.release_rate"],
+            ).sum()
+        )
         puff = PuffState.from_state(state)
         c_bg = drv["street.x_boundary"]
-        emit_next, drawn_next = pending_roof_mass(model, state, c_bg,
-                                                  junction_source=junction_source)
+        emit_next, drawn_next = pending_roof_mass(
+            model, state, c_bg, junction_source=junction_source
+        )
         # the release's mass of this step is emitted by the next step too
         emit_next = emit_next + pulse_mass(
-            t, dt, release["puff.release_start"], release["puff.release_duration"],
-            release["puff.release_rate"]).sum(-1)
-        held = (mass_in_streets(model, state, c_bg) + puff_mass(puff) + puff.mass_out
-                + puff.mass_dropped - puff.mass_drawn_down + emit_next - drawn_next)
+            t,
+            dt,
+            release["puff.release_start"],
+            release["puff.release_duration"],
+            release["puff.release_rate"],
+        ).sum(-1)
+        held = (
+            mass_in_streets(model, state, c_bg)
+            + puff_mass(puff)
+            + puff.mass_out
+            + puff.mass_dropped
+            - puff.mass_drawn_down
+            + emit_next
+            - drawn_next
+        )
         yield k, model, state, held, inputs
 
 
-def _assert_budget(junction_source, thetas, capacity, puff_dt=30.0, shear=False,
-                   retire="distance"):
+def _assert_budget(junction_source, thetas, capacity, puff_dt=30.0, shear=False, retire="distance"):
     """Assert the identity after every step; return the final state and what the run
     exercised (the largest `mass_out`, `mass_dropped` and accumulated `"puff.pending"`,
     the puffs evicted)."""
     seen = {"out": 0.0, "dropped": 0.0, "evicted": 0, "pending": 0.0, "sxz": 0.0}
-    for k, model, state, held, inputs in _budget_run(junction_source, thetas, capacity,
-                                                     n_steps=len(thetas),
-                                                     puff_dt=puff_dt, shear=shear,
-                                                     retire=retire):
+    for k, model, state, held, inputs in _budget_run(
+        junction_source,
+        thetas,
+        capacity,
+        n_steps=len(thetas),
+        puff_dt=puff_dt,
+        shear=shear,
+        retire=retire,
+    ):
         assert held.shape == (1,)
         assert abs(float(held[0]) - float(inputs)) <= 1e-12 * float(inputs), (
-            k, float(held[0]), float(inputs))
+            k,
+            float(held[0]),
+            float(inputs),
+        )
         puff = PuffState.from_state(state)
         seen["out"] = max(seen["out"], float(puff.mass_out[0]))
         seen["dropped"] = max(seen["dropped"], float(puff.mass_dropped[0]))
@@ -544,17 +626,20 @@ def _line_run(retire):
 
     n = 15
     net = StreetNetwork(
-        streets=[Street(str(i + 1), f"N{i}", f"N{i + 1}", 100.0, 20.0, 20.0)
-                 for i in range(n)],
-        x={f"N{i}": 100.0 * i for i in range(n + 1)}, y={f"N{i}": 0.0 for i in range(n + 1)})
+        streets=[Street(str(i + 1), f"N{i}", f"N{i + 1}", 100.0, 20.0, 20.0) for i in range(n)],
+        x={f"N{i}": 100.0 * i for i in range(n + 1)},
+        y={f"N{i}": 0.0 for i in range(n + 1)},
+    )
     options = PuffOptions(sigma_theta=math.radians(6.0), n_releases=1, retire=retire)
     model, state, drivers = build_model(net, background="per_street", puffs=options)
-    drv = {**_drivers(model, drivers, bg=0.0),
-           "puff.release_xy": torch.tensor([[[-50.0, 0.0]]], dtype=DT),
-           "puff.release_z": torch.tensor([[30.0]], dtype=DT),
-           "puff.release_rate": torch.tensor([[1e-3]], dtype=DT),
-           "puff.release_start": torch.tensor([[0.0]], dtype=DT),
-           "puff.release_duration": torch.tensor([[20.0]], dtype=DT)}
+    drv = {
+        **_drivers(model, drivers, bg=0.0),
+        "puff.release_xy": torch.tensor([[[-50.0, 0.0]]], dtype=DT),
+        "puff.release_z": torch.tensor([[30.0]], dtype=DT),
+        "puff.release_rate": torch.tensor([[1e-3]], dtype=DT),
+        "puff.release_start": torch.tensor([[0.0]], dtype=DT),
+        "puff.release_duration": torch.tensor([[20.0]], dtype=DT),
+    }
     furthest, far = 0.0, 0.0
     for k in range(45):
         state = model.step(state, drv, 20.0, t=20.0 * k)
@@ -597,8 +682,15 @@ def test_mass_in_streets_is_the_volume_weighted_excess():
 # --- Test 2: the steady limit (design Sect. 2, 4.3) ------------------------------------------
 
 _STEADY_THETA = 0.3
-_STEADY_MET = {"u_star": 0.5, "h_abl": 800.0, "lmo": math.inf, "h_canopy": 20.0, "z0": 1.0,
-               "d": 13.0, "sigma_theta": math.radians(6.0)}
+_STEADY_MET = {
+    "u_star": 0.5,
+    "h_abl": 800.0,
+    "lmo": math.inf,
+    "h_canopy": 20.0,
+    "z0": 1.0,
+    "d": 13.0,
+    "sigma_theta": math.radians(6.0),
+}
 
 
 def _steady_setup(along_wind, met=None):
@@ -613,8 +705,13 @@ def _steady_setup(along_wind, met=None):
     met = _STEADY_MET if met is None else met
     net, _ = twelve_street_grid()
     table = plume_table(**met)
-    kernel = torch.cat([street_kernel(net, table, theta_w=_STEADY_THETA),
-                        junction_kernel(net, table, theta_w=_STEADY_THETA)], dim=1)
+    kernel = torch.cat(
+        [
+            street_kernel(net, table, theta_w=_STEADY_THETA),
+            junction_kernel(net, table, theta_w=_STEADY_THETA),
+        ],
+        dim=1,
+    )
     tables = puff_tables(centres=torch.tensor([10.0], dtype=DT), **met)
     field = PuffField.for_network(net, theta_w=_STEADY_THETA, along_wind=along_wind)
     return net, kernel, tables, field, street_midpoints(net)
@@ -632,19 +729,25 @@ def _steady_train(field, tables, dt, puff_dt=None):
     if puff_dt is None:
         ages = torch.arange(1, int(float(tables.t[0, 0, -1]) / dt) + 2, dtype=DT) * dt
     else:
-        ages = (puff_dt / 2.0 + dt / 2.0 + torch.arange(
-            int(float(tables.t[0, 0, -1]) / puff_dt) + 2, dtype=DT) * puff_dt)
+        ages = (
+            puff_dt / 2.0
+            + dt / 2.0
+            + torch.arange(int(float(tables.t[0, 0, -1]) / puff_dt) + 2, dtype=DT) * puff_dt
+        )
         dt = puff_dt
     x = tables.at_age(ages, zero, zero)[0]
     ages, x = ages[x <= tables.x_max], x[x <= tables.x_max]
     k = ages.numel()
     e = torch.tensor([math.cos(_STEADY_THETA), math.sin(_STEADY_THETA)], dtype=DT)
     empty = PuffState.empty((n_src,), k)
-    return replace(empty, mass=torch.full((n_src, k), dt, dtype=DT),
-                   age=ages.expand(n_src, k).clone(),
-                   disp=(x[:, None] * e).expand(n_src, k, 2).clone(),
-                   source=torch.arange(n_src)[:, None].expand(n_src, k).clone(),
-                   live=torch.ones(n_src, k, dtype=torch.bool))
+    return replace(
+        empty,
+        mass=torch.full((n_src, k), dt, dtype=DT),
+        age=ages.expand(n_src, k).clone(),
+        disp=(x[:, None] * e).expand(n_src, k, 2).clone(),
+        source=torch.arange(n_src)[:, None].expand(n_src, k).clone(),
+        live=torch.ones(n_src, k, dtype=torch.bool),
+    )
 
 
 def _kernel_error(field, tables, receptors, kernel, state, dt):
@@ -653,8 +756,9 @@ def _kernel_error(field, tables, receptors, kernel, state, dt):
     from noodl.apps.street_aq.puff import roof_concentration
 
     n = receptors.shape[0]
-    k_puff = roof_concentration(field, state, tables, receptors, _STEADY_THETA, dt,
-                                receptor_owner=torch.arange(n)).T
+    k_puff = roof_concentration(
+        field, state, tables, receptors, _STEADY_THETA, dt, receptor_owner=torch.arange(n)
+    ).T
     return float((k_puff - kernel).abs().max() / kernel.abs().max())
 
 
@@ -665,21 +769,26 @@ def test_steady_train_is_what_the_step_loop_leaves():
     dt, n_src = 10.0, field.n_sources
     state = PuffState.empty((n_src,), 200)
     for _ in range(int(float(tables.t[0, 0, -1]) / dt) + 3):
-        state, _ = emit(field, state, torch.eye(n_src, dtype=DT) * dt,
-                        torch.zeros(n_src, dtype=torch.long), tables=tables)
+        state, _ = emit(
+            field,
+            state,
+            torch.eye(n_src, dtype=DT) * dt,
+            torch.zeros(n_src, dtype=torch.long),
+            tables=tables,
+        )
         state = advance(state, tables, dt, _STEADY_THETA)
         state = housekeep(field, state, tables, drop_below=0.0)
     direct = _steady_train(field, tables, dt)
     order = torch.argsort(state.age.masked_fill(~state.live, math.inf), dim=1)
     live = int(state.live[0].sum())
     assert live == direct.age.shape[1]
-    torch.testing.assert_close(state.age.gather(1, order)[:, :live], direct.age,
-                               rtol=0, atol=0)
+    torch.testing.assert_close(state.age.gather(1, order)[:, :live], direct.age, rtol=0, atol=0)
     disp = state.disp.gather(1, order[..., None].expand(-1, -1, 2))[:, :live]
     torch.testing.assert_close(disp, direct.disp, rtol=1e-13, atol=1e-11)
     looped = _kernel_error(field, tables, receptors, kernel, state, dt)
-    assert looped == pytest.approx(_kernel_error(field, tables, receptors, kernel, direct,
-                                                 dt), abs=1e-14)
+    assert looped == pytest.approx(
+        _kernel_error(field, tables, receptors, kernel, direct, dt), abs=1e-14
+    )
 
 
 def test_steady_train_with_a_puff_interval_is_what_the_step_loop_leaves():
@@ -694,22 +803,28 @@ def test_steady_train_with_a_puff_interval_is_what_the_step_loop_leaves():
     n_emit = int(float(tables.t[0, 0, -1]) / puff_dt) + 3
     for k in range(6 * n_emit + 1):
         if k % 6 == 0:
-            state, _ = emit(field, state, torch.eye(n_src, dtype=DT) * puff_dt,
-                            torch.zeros(n_src, dtype=torch.long), tables=tables,
-                            age=puff_dt / 2.0 - dt / 2.0, theta_w=_STEADY_THETA)
+            state, _ = emit(
+                field,
+                state,
+                torch.eye(n_src, dtype=DT) * puff_dt,
+                torch.zeros(n_src, dtype=torch.long),
+                tables=tables,
+                age=puff_dt / 2.0 - dt / 2.0,
+                theta_w=_STEADY_THETA,
+            )
         state = advance(state, tables, dt, _STEADY_THETA)
         state = housekeep(field, state, tables, drop_below=0.0)
     direct = _steady_train(field, tables, dt, puff_dt)
     order = torch.argsort(state.age.masked_fill(~state.live, math.inf), dim=1)
     live = int(state.live[0].sum())
     assert live == direct.age.shape[1]
-    torch.testing.assert_close(state.age.gather(1, order)[:, :live], direct.age,
-                               rtol=0, atol=0)
+    torch.testing.assert_close(state.age.gather(1, order)[:, :live], direct.age, rtol=0, atol=0)
     disp = state.disp.gather(1, order[..., None].expand(-1, -1, 2))[:, :live]
     torch.testing.assert_close(disp, direct.disp, rtol=1e-13, atol=1e-11)
     looped = _kernel_error(field, tables, receptors, kernel, state, puff_dt)
-    assert looped == pytest.approx(_kernel_error(field, tables, receptors, kernel, direct,
-                                                 puff_dt), abs=1e-14)
+    assert looped == pytest.approx(
+        _kernel_error(field, tables, receptors, kernel, direct, puff_dt), abs=1e-14
+    )
 
 
 def _train_disp(tables, ages):
@@ -732,11 +847,20 @@ def test_steady_limit_with_a_puff_interval_is_the_kernel():
     later = []
     for j in range(1, 6):
         age = train.age + j * dt
-        later.append(_kernel_error(field, tables, receptors, kernel,
-                                   replace(train, age=age, disp=_train_disp(tables, age)),
-                                   puff_dt))
-    print(f"steady limit, puff_dt = 30 s, dt = 5 s: e = {e:.2e} after an emission; at the "
-          f"later steps {[f'{v:.2e}' for v in later]}")
+        later.append(
+            _kernel_error(
+                field,
+                tables,
+                receptors,
+                kernel,
+                replace(train, age=age, disp=_train_disp(tables, age)),
+                puff_dt,
+            )
+        )
+    print(
+        f"steady limit, puff_dt = 30 s, dt = 5 s: e = {e:.2e} after an emission; at the "
+        f"later steps {[f'{v:.2e}' for v in later]}"
+    )
     assert e <= 1e-12
 
 
@@ -747,9 +871,10 @@ def test_steady_limit_without_along_wind_spread_is_the_kernel():
     (design Sect. 4.3) the error is rounding from dt = 10 s down (no pair falls in the
     first slug's emission-lag gap here)."""
     _, kernel, tables, field, receptors = _steady_setup("none")
-    errors = {dt: _kernel_error(field, tables, receptors, kernel,
-                                _steady_train(field, tables, dt), dt)
-              for dt in (10.0, 5.0, 2.5, 1.25, 0.625)}
+    errors = {
+        dt: _kernel_error(field, tables, receptors, kernel, _steady_train(field, tables, dt), dt)
+        for dt in (10.0, 5.0, 2.5, 1.25, 0.625)
+    }
     print("steady limit, along_wind='none', e(dt):", errors)
     # measured (measurements.md, Round 3): 3.8e-16 to 7.5e-16 at every dt, i.e. rounding
     assert all(e <= 1e-12 for e in errors.values())
@@ -762,9 +887,10 @@ def test_steady_limit_in_a_weakly_unstable_hour_is_the_kernel():
     rounding."""
     met = {**_STEADY_MET, "u_star": 0.3, "h_abl": 330.0, "lmo": -2000.0}
     _, kernel, tables, field, receptors = _steady_setup("none", met)
-    errors = {dt: _kernel_error(field, tables, receptors, kernel,
-                                _steady_train(field, tables, dt), dt)
-              for dt in (10.0, 2.5)}
+    errors = {
+        dt: _kernel_error(field, tables, receptors, kernel, _steady_train(field, tables, dt), dt)
+        for dt in (10.0, 2.5)
+    }
     print("steady limit, weakly unstable, along_wind='none', e(dt):", errors)
     assert all(e <= 1e-12 for e in errors.values())
 
@@ -775,9 +901,10 @@ def test_steady_limit_in_a_weakly_stable_hour_is_the_kernel():
     rounding."""
     met = {**_STEADY_MET, "u_star": 0.3, "h_abl": 330.0, "lmo": 660.0}
     _, kernel, tables, field, receptors = _steady_setup("none", met)
-    errors = {dt: _kernel_error(field, tables, receptors, kernel,
-                                _steady_train(field, tables, dt), dt)
-              for dt in (10.0, 2.5)}
+    errors = {
+        dt: _kernel_error(field, tables, receptors, kernel, _steady_train(field, tables, dt), dt)
+        for dt in (10.0, 2.5)
+    }
     print("steady limit, weakly stable, along_wind='none', e(dt):", errors)
     assert all(e <= 1e-12 for e in errors.values())
 
@@ -790,9 +917,10 @@ def test_steady_limit_with_along_wind_spread_has_a_converged_floor():
     (1.25 s), 0.0468 (0.625 s): below 0.10 from 5 s, and converged at O(dt) because a
     receptor reads the table at its own distance clamped to the slug's ends."""
     _, kernel, tables, field, receptors = _steady_setup("sigma_y")
-    floor = {dt: _kernel_error(field, tables, receptors, kernel,
-                               _steady_train(field, tables, dt), dt)
-             for dt in (5.0, 2.5, 1.25, 0.625)}
+    floor = {
+        dt: _kernel_error(field, tables, receptors, kernel, _steady_train(field, tables, dt), dt)
+        for dt in (5.0, 2.5, 1.25, 0.625)
+    }
     print("steady limit, along_wind='sigma_y', floor against the plain kernel:", floor)
     assert all(f < 0.10 for f in floor.values())
     assert abs(floor[0.625] - floor[1.25]) < 0.10 * floor[1.25]
@@ -819,28 +947,40 @@ def test_coupled_steady_limit_without_along_wind_spread_is_the_steady_model(dt):
     src = torch.zeros(plain.net.n, dtype=DT)
     for i, name in enumerate(street_index(plain)):
         src[plain.net.node_index(name)] = 1e-6 * (i + 1)
-    met = {"u_star": torch.tensor(_STEADY_MET["u_star"], dtype=DT),
-           "theta_w": torch.tensor(_STEADY_THETA, dtype=DT),
-           "h_abl": torch.tensor(_STEADY_MET["h_abl"], dtype=DT)}
-    drv = {**d0, **met, "street.x_boundary": torch.full((12,), bg, dtype=DT),
-           "street.sources": src}
+    met = {
+        "u_star": torch.tensor(_STEADY_MET["u_star"], dtype=DT),
+        "theta_w": torch.tensor(_STEADY_THETA, dtype=DT),
+        "h_abl": torch.tensor(_STEADY_MET["h_abl"], dtype=DT),
+    }
+    drv = {**d0, **met, "street.x_boundary": torch.full((12,), bg, dtype=DT), "street.sources": src}
     table = plume_table(**_STEADY_MET)
     ref = street_steady_with_plume(
-        plain, s0, drv, kernel=street_kernel(net, table, theta_w=_STEADY_THETA),
+        plain,
+        s0,
+        drv,
+        kernel=street_kernel(net, table, theta_w=_STEADY_THETA),
         junction_kernel=junction_kernel(net, table, theta_w=_STEADY_THETA),
-        junction_source="upward")["street.c_ext"]
-    model, state, d1 = build_model(net, background="per_street", puffs=PuffOptions(
-        sigma_theta=_STEADY_MET["sigma_theta"], along_wind="none", junction_source="upward",
-        drop_below=0.0, capacity=2000, puff_dt=None))
-    drv1 = {**d1, **met, "street.x_boundary": drv["street.x_boundary"],
-            "street.sources": src}
+        junction_source="upward",
+    )["street.c_ext"]
+    model, state, d1 = build_model(
+        net,
+        background="per_street",
+        puffs=PuffOptions(
+            sigma_theta=_STEADY_MET["sigma_theta"],
+            along_wind="none",
+            junction_source="upward",
+            drop_below=0.0,
+            capacity=2000,
+            puff_dt=None,
+        ),
+    )
+    drv1 = {**d1, **met, "street.x_boundary": drv["street.x_boundary"], "street.sources": src}
     prev = None
     with torch.no_grad():
         for k in range(2000):
             state = model.step(state, drv1, dt, t=dt * k)
             c = state["puff.c_ext"]
-            if prev is not None and float((c - prev).abs().max()
-                                          / (c - bg).abs().max()) < 1e-12:
+            if prev is not None and float((c - prev).abs().max() / (c - bg).abs().max()) < 1e-12:
                 break
             prev = c
     e = float((c - ref).abs().max() / (ref - bg).abs().max())
@@ -856,13 +996,21 @@ def test_coupled_steady_limit_without_along_wind_spread_is_the_steady_model(dt):
 # the release end inside a step (28 s, 29 s), away from the overlap's kinks.
 # They run one puff per step (puff_dt=None): under puff_dt = 30 s the release [12, 29] s
 # lies inside one emission interval, so its start has no effect on the puffs.
-_GRAD_OPTIONS = PuffOptions(sigma_theta=math.radians(6.0), n_releases=1, drop_below=0.0,
-                            capacity=1024, puff_dt=None)
+_GRAD_OPTIONS = PuffOptions(
+    sigma_theta=math.radians(6.0), n_releases=1, drop_below=0.0, capacity=1024, puff_dt=None
+)
 _GRAD_TARGET = 6  # street 7 (D-B), downwind of the pulse street 8 (E8-C) along 0.3 rad
 _GRAD_PULSE_STREET = 7
-_GRAD_PARAMS = {"pulse.rate": 1e-3, "pulse.start": 7.0, "puff.release_rate": 3e-3,
-                "puff.release_start": 12.0, "puff.release_duration": 17.0,
-                "puff.release_xy": (-150.0, 20.0), "u_star": 0.5, "theta_w": 0.3}
+_GRAD_PARAMS = {
+    "pulse.rate": 1e-3,
+    "pulse.start": 7.0,
+    "puff.release_rate": 3e-3,
+    "puff.release_start": 12.0,
+    "puff.release_duration": 17.0,
+    "puff.release_xy": (-150.0, 20.0),
+    "u_star": 0.5,
+    "theta_w": 0.3,
+}
 
 
 def _pulse_model(options=_GRAD_OPTIONS):
@@ -872,8 +1020,9 @@ def _pulse_model(options=_GRAD_OPTIONS):
 
     net, names = twelve_street_grid()
     model, state, drivers = build_model(net, background="per_street", puffs=options)
-    pulsed = Model(model.net, model.layers,
-                   closures=[PulseSource(model.net, names), *model.closures])
+    pulsed = Model(
+        model.net, model.layers, closures=[PulseSource(model.net, names), *model.closures]
+    )
     model.closures[-1].bind(pulsed)
     return pulsed, state, drivers
 
@@ -887,16 +1036,22 @@ def _release_drivers(drivers, p, street):
     def full(*shape, value):
         return torch.full(shape, value, dtype=DT)
 
-    return {**drivers, "u_star": p["u_star"], "theta_w": p["theta_w"],
-            "h_abl": full(n, value=800.0), "street.x_boundary": full(12, value=2.0**-26),
-            "pulse.weights": torch.nn.functional.one_hot(street, 12).to(DT),
-            "pulse.rate": p["pulse.rate"], "pulse.start": p["pulse.start"],
-            "pulse.duration": full(n, value=21.0),
-            "puff.release_xy": p["puff.release_xy"][:, None, :],
-            "puff.release_z": full(n, 1, value=30.0),
-            "puff.release_rate": p["puff.release_rate"][:, None],
-            "puff.release_start": p["puff.release_start"][:, None],
-            "puff.release_duration": p["puff.release_duration"][:, None]}
+    return {
+        **drivers,
+        "u_star": p["u_star"],
+        "theta_w": p["theta_w"],
+        "h_abl": full(n, value=800.0),
+        "street.x_boundary": full(12, value=2.0**-26),
+        "pulse.weights": torch.nn.functional.one_hot(street, 12).to(DT),
+        "pulse.rate": p["pulse.rate"],
+        "pulse.start": p["pulse.start"],
+        "pulse.duration": full(n, value=21.0),
+        "puff.release_xy": p["puff.release_xy"][:, None, :],
+        "puff.release_z": full(n, 1, value=30.0),
+        "puff.release_rate": p["puff.release_rate"][:, None],
+        "puff.release_start": p["puff.release_start"][:, None],
+        "puff.release_duration": p["puff.release_duration"][:, None],
+    }
 
 
 def _integrated_c_ext(model, state, drv, *, steps=40, dt=5.0):
@@ -925,8 +1080,11 @@ def _gradient_check(options=_GRAD_OPTIONS):
     street = torch.tensor([_GRAD_PULSE_STREET])
     loss = _integrated_c_ext(model, state, _release_drivers(drivers, leaves, street))
     grads = torch.autograd.grad(loss[0, _GRAD_TARGET], list(leaves.values()))
-    cases = [(name, c) for name in _GRAD_PARAMS
-             for c in ((0, 1) if name == "puff.release_xy" else (None,))]
+    cases = [
+        (name, c)
+        for name in _GRAD_PARAMS
+        for c in ((0, 1) if name == "puff.release_xy" else (None,))
+    ]
     p = _grad_leaves(2 * len(cases), requires_grad=False)
     steps = []
     for j, (name, c) in enumerate(cases):
@@ -937,7 +1095,8 @@ def _gradient_check(options=_GRAD_OPTIONS):
         steps.append(float(p[name][at][0] - p[name][at][1]))
     with torch.no_grad():
         values = _integrated_c_ext(
-            model, state, _release_drivers(drivers, p, street.expand(2 * len(cases))))
+            model, state, _release_drivers(drivers, p, street.expand(2 * len(cases)))
+        )
     values = values[:, _GRAD_TARGET]
     out = {}
     for j, (name, c) in enumerate(cases):
@@ -952,9 +1111,19 @@ def gradient_check():
     return _gradient_check()
 
 
-@pytest.mark.parametrize("param", ["pulse.rate", "pulse.start", "puff.release_rate",
-                                   "puff.release_start", "puff.release_duration",
-                                   "puff.release_xy", "u_star", "theta_w"])
+@pytest.mark.parametrize(
+    "param",
+    [
+        "pulse.rate",
+        "pulse.start",
+        "puff.release_rate",
+        "puff.release_start",
+        "puff.release_duration",
+        "puff.release_xy",
+        "u_star",
+        "theta_w",
+    ],
+)
 def test_gradient_matches_central_differences(param, gradient_check):
     """Test 4: the gradient of the downwind street's integrated `C_ext` over 40 steps at
     dt = 5 s to the release, the pulse and the meteorology, against central differences
@@ -996,7 +1165,7 @@ def test_batch_of_three_releases_equals_three_runs():
         for k in range(40):
             s = model.step(s, drv, 5.0, t=5.0 * k)
             history.append(torch.cat([s["puff.c_ext"], s["street.x"]], dim=-1))
-        history = torch.stack(history, dim=1)          # (B, steps, 24)
+        history = torch.stack(history, dim=1)  # (B, steps, 24)
         loss = history[..., :12].sum()
         return history.detach(), torch.autograd.grad(loss, [p[name] for name in wrt])
 
@@ -1016,8 +1185,9 @@ def test_second_order_is_refused_by_name():
     street = torch.tensor([_GRAD_PULSE_STREET])
     for name in ("u_star", "pulse.rate"):
         leaves = _grad_leaves()
-        loss = _integrated_c_ext(model, state, _release_drivers(drivers, leaves, street),
-                                 steps=8)[0, _GRAD_TARGET]
+        loss = _integrated_c_ext(model, state, _release_drivers(drivers, leaves, street), steps=8)[
+            0, _GRAD_TARGET
+        ]
         with pytest.raises(RuntimeError, match="second-order differentiation"):
             torch.autograd.grad(loss, leaves[name], create_graph=True)
 
@@ -1060,8 +1230,10 @@ def test_checkpoint_leaves_values_and_gradients_bit_identical(monkeypatch, puff_
             assert torch.equal(g_a, g_b)
     # the release [12, 29] s inside one 30 s interval: its start moves no puff
     moot = {"puff.release_start"} if puff_dt else set()
-    assert all(bool((g != 0).any()) == (name not in moot)
-               for name, g in zip(_GRAD_PARAMS, out[True, 0][2], strict=True))
+    assert all(
+        bool((g != 0).any()) == (name not in moot)
+        for name, g in zip(_GRAD_PARAMS, out[True, 0][2], strict=True)
+    )
 
 
 def _saved_bytes_per_step(steps=40):
@@ -1096,7 +1268,7 @@ def test_saved_bytes_grow_linearly_with_the_live_puffs(monkeypatch):
     from noodl.apps.street_aq import puff
 
     def straight_line_residual(rows):
-        live, saved = rows[5:, 0], rows[5:, 1]   # past the first puffs' arrival
+        live, saved = rows[5:, 0], rows[5:, 1]  # past the first puffs' arrival
         a = torch.stack([torch.ones_like(live), live], dim=1)
         fit = torch.linalg.lstsq(a, saved[:, None]).solution
         return float((a @ fit - saved[:, None]).abs().max() / saved[-1])
@@ -1126,11 +1298,12 @@ def test_gradient_with_a_puff_interval_matches_central_differences():
     for j, name in enumerate(names):
         v = p[name][2 * j].clone()
         h = 1e-6 * abs(float(v))
-        p[name][2 * j:2 * j + 2] = torch.stack([v + h, v - h])
+        p[name][2 * j : 2 * j + 2] = torch.stack([v + h, v - h])
         steps.append(float(p[name][2 * j] - p[name][2 * j + 1]))
     with torch.no_grad():
         values = _integrated_c_ext(
-            model, state, _release_drivers(drivers, p, street.expand(2 * len(names))))
+            model, state, _release_drivers(drivers, p, street.expand(2 * len(names)))
+        )
     values = values[:, _GRAD_TARGET]
     for j, name in enumerate(names):
         auto = float(grads[j][0])
@@ -1141,8 +1314,7 @@ def test_gradient_with_a_puff_interval_matches_central_differences():
 
 # ------------------------------------------------------------------ the emission interval
 
-_REGRESSION = (Path(__file__).parents[2] / "data" / "street"
-               / "puff_one_per_step_regression.pt")
+_REGRESSION = Path(__file__).parents[2] / "data" / "street" / "puff_one_per_step_regression.pt"
 
 
 def _regression_run(options):
@@ -1157,20 +1329,25 @@ def _regression_run(options):
     state = {**state, "street.x": torch.full((12,), bg, dtype=DT)}
     pulse = _street_sources(model, {names[2]: 1.7e-3, names[8]: 0.3e-3})
     steady = _street_sources(model, {names[5]: 2e-6})
-    release = {"puff.release_xy": torch.tensor([[[-60.0, 90.0]]], dtype=DT),
-               "puff.release_z": torch.tensor([[30.0]], dtype=DT),
-               "puff.release_rate": torch.tensor([[3e-3]], dtype=DT),
-               "puff.release_start": torch.tensor([[7.0]], dtype=DT),
-               "puff.release_duration": torch.tensor([[23.0]], dtype=DT)}
+    release = {
+        "puff.release_xy": torch.tensor([[[-60.0, 90.0]]], dtype=DT),
+        "puff.release_z": torch.tensor([[30.0]], dtype=DT),
+        "puff.release_rate": torch.tensor([[3e-3]], dtype=DT),
+        "puff.release_start": torch.tensor([[7.0]], dtype=DT),
+        "puff.release_duration": torch.tensor([[23.0]], dtype=DT),
+    }
     c, x = [], []
     for k in range(40):
         t = 5.0 * k
-        drv = {**drivers, "u_star": torch.tensor(0.5, dtype=DT),
-               "theta_w": torch.tensor(0.3 + 0.01 * k, dtype=DT),
-               "h_abl": torch.tensor(800.0, dtype=DT),
-               "street.x_boundary": torch.full((12,), bg, dtype=DT),
-               "street.sources": steady + (pulse if t < 20.0 else torch.zeros_like(pulse)),
-               **release}
+        drv = {
+            **drivers,
+            "u_star": torch.tensor(0.5, dtype=DT),
+            "theta_w": torch.tensor(0.3 + 0.01 * k, dtype=DT),
+            "h_abl": torch.tensor(800.0, dtype=DT),
+            "street.x_boundary": torch.full((12,), bg, dtype=DT),
+            "street.sources": steady + (pulse if t < 20.0 else torch.zeros_like(pulse)),
+            **release,
+        }
         state = model.step(state, drv, 5.0, t=t)
         c.append(state["puff.c_ext"].clone())
         x.append(state["street.x"].clone())
@@ -1183,8 +1360,9 @@ def test_puff_dt_none_is_bit_identical_to_one_puff_per_step():
     rounding, `assert_matches_record`; the live puffs exactly), and `puff_dt` equal to the
     street step is the same model, bit for bit."""
     ref = torch.load(_REGRESSION, weights_only=True)
-    options = PuffOptions(sigma_theta=math.radians(6.0), n_releases=1, drop_below=1e-6,
-                          capacity=4096, puff_dt=None)
+    options = PuffOptions(
+        sigma_theta=math.radians(6.0), n_releases=1, drop_below=1e-6, capacity=4096, puff_dt=None
+    )
     c, x, state = _regression_run(options)
     assert_matches_record(c, ref["c_ext"], "c_ext")
     assert_matches_record(x, ref["street_x"], "street_x")
@@ -1224,8 +1402,10 @@ def release_series():
     """The release run under (puff_dt, drop_below) = (None, 1e-6), (30 s, 1e-6) and
     (None, 1e-3)."""
     base = replace(_GRAD_OPTIONS, capacity=4096)
-    return {(puff_dt, drop): _release_series(replace(base, puff_dt=puff_dt, drop_below=drop))
-            for puff_dt, drop in ((None, 1e-6), (30.0, 1e-6), (None, 1e-3))}
+    return {
+        (puff_dt, drop): _release_series(replace(base, puff_dt=puff_dt, drop_below=drop))
+        for puff_dt, drop in ((None, 1e-6), (30.0, 1e-6), (None, 1e-3))
+    }
 
 
 # the street the release reaches most (street 3, index 2: peak excess 3.7e-8 kg/m3)
@@ -1275,23 +1455,33 @@ def test_puff_street_couples_to_a_building_through_union():
 
     net, names = twelve_street_grid(L=200.0)
     model, state, drivers = build_model(
-        net, background="per_street", puffs=PuffOptions(sigma_theta=math.radians(6.0),
-                                                        n_releases=1))
+        net, background="per_street", puffs=PuffOptions(sigma_theta=math.radians(6.0), n_releases=1)
+    )
     target = names.index("4")
-    drv = {**_drivers(model, drivers, bg=0.0),
-           "puff.release_xy": torch.tensor([[-150.0, 200.0]], dtype=DT),
-           "puff.release_z": torch.tensor([30.0], dtype=DT),
-           "puff.release_rate": torch.tensor([1e-3], dtype=DT),
-           "puff.release_start": torch.tensor([0.0], dtype=DT),
-           "puff.release_duration": torch.tensor([10.0], dtype=DT)}
+    drv = {
+        **_drivers(model, drivers, bg=0.0),
+        "puff.release_xy": torch.tensor([[-150.0, 200.0]], dtype=DT),
+        "puff.release_z": torch.tensor([30.0], dtype=DT),
+        "puff.release_rate": torch.tensor([1e-3], dtype=DT),
+        "puff.release_start": torch.tensor([0.0], dtype=DT),
+        "puff.release_duration": torch.tensor([10.0], dtype=DT),
+    }
     state = {**state, "street.x": torch.zeros(12, dtype=DT)}
     b_model, b_state, b_drivers = tiny_building_model()
     b_state = {"species.x": torch.zeros(1, dtype=DT)}
-    link = ValueLink(from_model="street", from_key="street.x", from_index=target,
-                     to_model="building", to_key="species.x_boundary", to_index=0,
-                     convert=CONCENTRATION_TO_MASS_FRACTION, two_way=True)
-    city, s, d = union({"street": (model, state, drv), "building": (b_model, b_state, b_drivers)},
-                       shared=[link])
+    link = ValueLink(
+        from_model="street",
+        from_key="street.x",
+        from_index=target,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
+        convert=CONCENTRATION_TO_MASS_FRACTION,
+        two_way=True,
+    )
+    city, s, d = union(
+        {"street": (model, state, drv), "building": (b_model, b_state, b_drivers)}, shared=[link]
+    )
     indoor, outdoor = [], []
     for k in range(30):
         s = city.step(s, d, 10.0, t=10.0 * k)

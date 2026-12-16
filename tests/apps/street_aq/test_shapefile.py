@@ -1,5 +1,6 @@
 """`_shapefile.py`: the minimal PolyLine Shapefile + dBase III reader/writer this app uses
 for SIRANE street networks."""
+
 import struct
 from pathlib import Path
 
@@ -31,18 +32,36 @@ FIELDS = [
 # any value in that file (unlike its own `(N,9,9)` descriptors, which cannot be reused for
 # writing: see the module docstring's note that `decimals` only matters to the writer).
 SK_FIELDS = [
-    ("TYPE", "N", 20, 0), ("NDDEB", "C", 50, 0), ("NDFIN", "C", 50, 0),
-    ("WG", "N", 20, 6), ("WD", "N", 20, 6), ("HG", "N", 20, 6), ("HD", "N", 20, 6),
-    ("MODUL_EMIS", "N", 20, 0), ("ID", "N", 20, 0), ("LEN", "N", 20, 6),
-    ("X_S", "N", 20, 6), ("Y_S", "N", 20, 6), ("X_E", "N", 20, 6), ("Y_E", "N", 20, 6),
-    ("NO", "N", 20, 6), ("NO2", "N", 20, 6), ("O3", "N", 20, 6),
+    ("TYPE", "N", 20, 0),
+    ("NDDEB", "C", 50, 0),
+    ("NDFIN", "C", 50, 0),
+    ("WG", "N", 20, 6),
+    ("WD", "N", 20, 6),
+    ("HG", "N", 20, 6),
+    ("HD", "N", 20, 6),
+    ("MODUL_EMIS", "N", 20, 0),
+    ("ID", "N", 20, 0),
+    ("LEN", "N", 20, 6),
+    ("X_S", "N", 20, 6),
+    ("Y_S", "N", 20, 6),
+    ("X_E", "N", 20, 6),
+    ("Y_E", "N", 20, 6),
+    ("NO", "N", 20, 6),
+    ("NO2", "N", 20, 6),
+    ("O3", "N", 20, 6),
 ]
 
 
 def _record(i):
     return {
-        "TYPE": 0, "NDDEB": str(i), "NDFIN": str(i + 1), "WG": 4.5, "WD": 4.5,
-        "HG": 12.5, "HD": 12.5, "MODUL_EMIS": 0,
+        "TYPE": 0,
+        "NDDEB": str(i),
+        "NDFIN": str(i + 1),
+        "WG": 4.5,
+        "WD": 4.5,
+        "HG": 12.5,
+        "HD": 12.5,
+        "MODUL_EMIS": 0,
     }
 
 
@@ -79,8 +98,23 @@ def test_read_polylines_reads_the_south_kensington_network():
     assert all(len(points) == 2 for points in lines)
 
     expected_fields = {
-        "TYPE", "NDDEB", "NDFIN", "WG", "WD", "HG", "HD", "MODUL_EMIS",
-        "ID", "LEN", "X_S", "Y_S", "X_E", "Y_E", "NO", "NO2", "O3",
+        "TYPE",
+        "NDDEB",
+        "NDFIN",
+        "WG",
+        "WD",
+        "HG",
+        "HD",
+        "MODUL_EMIS",
+        "ID",
+        "LEN",
+        "X_S",
+        "Y_S",
+        "X_E",
+        "Y_E",
+        "NO",
+        "NO2",
+        "O3",
     }
     assert expected_fields <= set(records[0])
 
@@ -164,10 +198,10 @@ def test_write_polylines_shx_offsets_point_to_shp_record_headers(tmp_path):
     shp = stem.with_suffix(".shp").read_bytes()
     for i in range(len(lines)):
         entry_start = MAIN_HEADER_SIZE + 8 * i
-        offset_words, content_words = struct.unpack(">2i", shx[entry_start:entry_start + 8])
+        offset_words, content_words = struct.unpack(">2i", shx[entry_start : entry_start + 8])
         header_start = offset_words * 2
         record_number, header_content_words = struct.unpack(
-            ">2i", shp[header_start:header_start + 8]
+            ">2i", shp[header_start : header_start + 8]
         )
         assert record_number == i + 1
         assert header_content_words == content_words

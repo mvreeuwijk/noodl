@@ -114,13 +114,23 @@ J3               FLOW             ""               FLOW     1.0      1.0      0.
 DEFAULT_EVAPORATION = "CONSTANT         0.0\nDRY_ONLY         NO\n"
 
 
-def fixture(*, body=CHANNELS, evaporation=DEFAULT_EVAPORATION, extra="",
-            start=("01/01/2026", "00:00:00"), end=("01/01/2026", "00:20:00")):
+def fixture(
+    *,
+    body=CHANNELS,
+    evaporation=DEFAULT_EVAPORATION,
+    extra="",
+    start=("01/01/2026", "00:00:00"),
+    end=("01/01/2026", "00:20:00"),
+):
     """The text of one fixture: the options, `[EVAPORATION]` `evaporation`, the `body`'s
     nodes, links and inflows, and any `extra` sections."""
-    return (HEADER.format(start_date=start[0], start_time=start[1], end_date=end[0],
-                          end_time=end[1])
-            + "\n[EVAPORATION]\n" + evaporation + body + extra)
+    return (
+        HEADER.format(start_date=start[0], start_time=start[1], end_date=end[0], end_time=end[1])
+        + "\n[EVAPORATION]\n"
+        + evaporation
+        + body
+        + extra
+    )
 
 
 def swmm_rows(inp: Path):
@@ -132,9 +142,13 @@ def swmm_rows(inp: Path):
         conn = {link.linkid: link.connections for link in pyswmm.Links(sim)}
         for _ in sim:
             nodes = list(pyswmm.Nodes(sim))
-            rows.append(({link.linkid: link.flow for link in pyswmm.Links(sim)},
-                         {node.nodeid: node.depth for node in nodes},
-                         {node.nodeid: node.volume for node in nodes}))
+            rows.append(
+                (
+                    {link.linkid: link.flow for link in pyswmm.Links(sim)},
+                    {node.nodeid: node.depth for node in nodes},
+                    {node.nodeid: node.volume for node in nodes},
+                )
+            )
         assert str(sim.engine_version) == "5.2.4"
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text())
     assert m is not None and float(m.group(1)) == 0.0, "SWMM did not converge on every step"
@@ -159,8 +173,10 @@ def compare(tmp_path, text, name="fixture"):
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
     invert = hyd.node_invert[idx]
     names = list(model.net.nodes)
-    ends = {n: (names[int(u)], names[int(v)]) for n, u, v in
-            zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)}
+    ends = {
+        n: (names[int(u)], names[int(v)])
+        for n, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)
+    }
     sign = {n: (1.0 if tuple(conn[n]) == pair else -1.0) for n, pair in ends.items()}
     worst_depth, worst_flow, worst_volume = 0.0, -TOL_FLOW_ABS, -float("inf")
     for k, (flows, depths, volumes) in enumerate(rows):
@@ -172,16 +188,21 @@ def compare(tmp_path, text, name="fixture"):
             worst_depth = max(worst_depth, abs(y[j].item() - depths[n]))
         for i, n in enumerate(model.link_names):
             swmm = sign[n] * flows[n]
-            worst_flow = max(worst_flow, abs(hist["water.q"][k, i].item() - swmm)
-                             - (TOL_FLOW_REL * abs(swmm) + TOL_FLOW_ABS))
+            worst_flow = max(
+                worst_flow,
+                abs(hist["water.q"][k, i].item() - swmm)
+                - (TOL_FLOW_REL * abs(swmm) + TOL_FLOW_ABS),
+            )
         if hyd.storage_curves is not None:
             depth = torch.tensor([depths[n] for n in junctions], dtype=torch.float64)
             area = hyd.storage_curves.area(depth)
             for j, m in enumerate(net.manholes):
                 if m.storage is not None:
-                    worst_volume = max(worst_volume, abs(hist["sewer.storage_volume"][k, j].item()
-                                                         - volumes[m.name])
-                                       - TOL_DEPTH * area[j].item())
+                    worst_volume = max(
+                        worst_volume,
+                        abs(hist["sewer.storage_volume"][k, j].item() - volumes[m.name])
+                        - TOL_DEPTH * area[j].item(),
+                    )
     return worst_depth, worst_flow, worst_volume, rows, hist, net
 
 
@@ -196,7 +217,6 @@ def lost_water(a, b, link="C4"):
     """The largest difference (m3/s) between the flow of `link` in two SWMM runs, the rows `a`
     and `b`: the fixture's effect, so that a test knows the loss is not negligible."""
     return max(abs(x[0][link] - y[0][link]) for x, y in zip(a, b, strict=True))
-
 
 
 def constant(rate, dry_only="NO"):
@@ -220,10 +240,13 @@ def test_conduit_evaporation_matches_swmm(tmp_path):
 def test_a_closed_network_loses_nothing_to_evaporation(tmp_path):
     """The same rate over circular conduits only: SWMM evaporates open sections only
     (link.c:1359), and so does noodl (no climate is even attached)."""
-    closed = (CHANNELS.replace("TRAPEZOIDAL  0.8          0.5        1.0        1.0",
-                               "CIRCULAR     0.6          0          0          0")
-              .replace("RECT_OPEN    0.8          0.9        0          0",
-                       "CIRCULAR     0.7          0          0          0"))
+    closed = CHANNELS.replace(
+        "TRAPEZOIDAL  0.8          0.5        1.0        1.0",
+        "CIRCULAR     0.6          0          0          0",
+    ).replace(
+        "RECT_OPEN    0.8          0.9        0          0",
+        "CIRCULAR     0.7          0          0          0",
+    )
     result = compare(tmp_path, fixture(body=closed, evaporation=constant(4000)), "closed")
     assert_parity(result)
     assert result[5].climate is None
@@ -237,9 +260,12 @@ def test_a_monthly_rate_and_its_adjustment_change_at_the_month_boundary(tmp_path
     step."""
     rates = " ".join(["800"] + ["3500"] * 11)
     adjust = " ".join(["0"] + ["400"] * 11)
-    text = fixture(evaporation=f"MONTHLY          {rates}\nDRY_ONLY         NO\n",
-                   extra=f"\n[ADJUSTMENTS]\nEVAPORATION      {adjust}\n",
-                   start=("01/31/2026", "23:50:00"), end=("02/01/2026", "00:10:00"))
+    text = fixture(
+        evaporation=f"MONTHLY          {rates}\nDRY_ONLY         NO\n",
+        extra=f"\n[ADJUSTMENTS]\nEVAPORATION      {adjust}\n",
+        start=("01/31/2026", "23:50:00"),
+        end=("02/01/2026", "00:10:00"),
+    )
     result = compare(tmp_path, text, "monthly")
     assert_parity(result)
     flat = fixture(start=("01/31/2026", "23:50:00"), end=("02/01/2026", "00:10:00"))
@@ -253,16 +279,20 @@ def test_seepage_matches_swmm_in_every_section_kind(tmp_path):
     width is the section's at the depth limited to its widest point (the circle's half depth,
     the closed rectangle's wMax), and the loss is a sizeable part of the inflow. (A seeping
     conduit at the foot of the chain leaves SWMM itself oscillating on a few steps.)"""
-    body = CHANNELS.replace("RECT_OPEN    0.8          0.9        0          0",
-                            "RECT_CLOSED  0.8          0.9        0          0")
-    losses = ("\n[LOSSES]\nC1 0 0 0 NO 40\nC2 0 0 0 NO 25\nC3 0 0 0 NO 60\n"
-              "\n[ADJUSTMENTS]\nCONDUCTIVITY    " + " ".join(["0.6"] * 12) + "\n")
+    body = CHANNELS.replace(
+        "RECT_OPEN    0.8          0.9        0          0",
+        "RECT_CLOSED  0.8          0.9        0          0",
+    )
+    losses = (
+        "\n[LOSSES]\nC1 0 0 0 NO 40\nC2 0 0 0 NO 25\nC3 0 0 0 NO 60\n"
+        "\n[ADJUSTMENTS]\nCONDUCTIVITY    " + " ".join(["0.6"] * 12) + "\n"
+    )
     result = compare(tmp_path, fixture(body=body, extra=losses), "seepage")
     assert_parity(result)
     plain = compare(tmp_path, fixture(body=body), "seepage_lossless")
     assert lost_water(result[3], plain[3]) > 1e-3
     pipes = {p.name: p.seepage for p in result[5].pipes}
-    assert pipes["C1"] == pytest.approx(40.0 / 3.6e6)             # mm/hr to m/s
+    assert pipes["C1"] == pytest.approx(40.0 / 3.6e6)  # mm/hr to m/s
     assert result[5].climate.adjustments.conductivity == (0.6,) * 12
 
 
@@ -273,9 +303,10 @@ def test_a_dry_junction_with_a_net_outflow_is_the_stiff_beds_alone(tmp_path):
     its flow, at the edge of the target -- with no loss at all: it is the stiff bed
     (`dynwave.K_BED`) that stands in for SWMM's ``yNew < 0 -> 0`` on a dry junction, not the
     loss. Depths are unaffected (clamped at 0 as SWMM's are)."""
-    dry = CHANNELS.replace('J3               FLOW             ""               FLOW     1.0      '
-                           '1.0      0.01', 'J3               FLOW             ""               '
-                           'FLOW     1.0      1.0      -0.0042')
+    dry = CHANNELS.replace(
+        'J3               FLOW             ""               FLOW     1.0      1.0      0.01',
+        'J3               FLOW             ""               FLOW     1.0      1.0      -0.0042',
+    )
     result = compare(tmp_path, fixture(body=dry), "dry_outflow")
     assert result[0] <= TOL_DEPTH
     assert result[1] <= 1e-8
@@ -319,7 +350,7 @@ def test_dry_only_does_not_stop_conduit_evaporation_while_it_rains(tmp_path):
     assert yes[5].hydrology is not None and yes[5].climate is None
     assert yes[5].hydrology.evaporation.dry_only
     dry_only_effect = max(abs(a[0]["C4"] - b[0]["C4"]) for a, b in zip(yes[3], no[3], strict=True))
-    assert dry_only_effect > 1e-7           # the subcatchment evaporates differently, so the
+    assert dry_only_effect > 1e-7  # the subcatchment evaporates differently, so the
     #                                         runoff differs; the losses did not switch off
 
 
@@ -364,8 +395,9 @@ CYLINDER = "CYLINDRICAL 4         3          0"
 
 
 def storage(shape1=BOWL, shape2=FUNCTIONAL, fevap1=0, fevap2=0, exfil1="", exfil2=""):
-    return STORAGE.format(shape1=shape1, shape2=shape2, fevap1=fevap1, fevap2=fevap2,
-                          exfil1=exfil1, exfil2=exfil2)
+    return STORAGE.format(
+        shape1=shape1, shape2=shape2, fevap1=fevap1, fevap2=fevap2, exfil1=exfil1, exfil2=exfil2
+    )
 
 
 def test_storage_evaporation_matches_swmm(tmp_path):
@@ -376,8 +408,9 @@ def test_storage_evaporation_matches_swmm(tmp_path):
     result = compare(tmp_path, text, "storage_evap")
     assert_parity(result)
     plain = compare(tmp_path, fixture(body=storage(), evaporation=constant(4000)), "storage_no")
-    assert max(abs(a[2]["S1"] - b[2]["S1"]) for a, b in zip(result[3], plain[3],
-                                                            strict=True)) > 0.01
+    assert (
+        max(abs(a[2]["S1"] - b[2]["S1"]) for a, b in zip(result[3], plain[3], strict=True)) > 0.01
+    )
 
 
 @pytest.mark.slow
@@ -390,8 +423,9 @@ def test_storage_exfiltration_through_ksat_matches_swmm(tmp_path):
     result = compare(tmp_path, text, "storage_ksat")
     assert_parity(result)
     plain = compare(tmp_path, fixture(body=storage(shape2=CONICAL)), "storage_ksat_no")
-    assert max(abs(a[2]["S1"] - b[2]["S1"]) for a, b in zip(result[3], plain[3],
-                                                            strict=True)) > 0.01
+    assert (
+        max(abs(a[2]["S1"] - b[2]["S1"]) for a, b in zip(result[3], plain[3], strict=True)) > 0.01
+    )
 
 
 @pytest.mark.slow
@@ -400,8 +434,10 @@ def test_storage_exfiltration_through_green_ampt_matches_swmm(tmp_path):
     bottom and half the depth above the banks' foot, exfil.c:163-194) on a TABULAR unit
     (100 mm, 2500 mm/hr, 0.3), a FUNCTIONAL unit (60 mm, 1800 mm/hr, 0.45) and evaporation
     on both: the infiltration state runs from step to step."""
-    text = fixture(body=storage(fevap1=1.0, fevap2=1.0, exfil1="100 2500 0.3",
-                                exfil2="60 1800 0.45"), evaporation=constant(1500))
+    text = fixture(
+        body=storage(fevap1=1.0, fevap2=1.0, exfil1="100 2500 0.3", exfil2="60 1800 0.45"),
+        evaporation=constant(1500),
+    )
     result = compare(tmp_path, text, "storage_ga")
     assert_parity(result)
 
@@ -420,33 +456,48 @@ def test_seepage_takes_its_mass_with_it_as_swmm_does(tmp_path):
     enters everywhere at 100 mg/L stays at 100 mg/L down a seeping chain, in SWMM and in noodl
     (whose seepage would otherwise raise it by the lost share of the water, 14 % here). Both
     are read after 40 minutes, once the contents have turned over, at 1e-3 relative."""
-    body = (CHANNELS.replace("TRAPEZOIDAL  0.8          0.5        1.0        1.0",
-                             "CIRCULAR     0.8          0          0          0")
-            .replace("RECT_OPEN    0.8          0.9        0          0",
-                     "CIRCULAR     0.8          0          0          0")
-            .replace("RECT_CLOSED  0.6          0.8        0          0",
-                     "CIRCULAR     0.8          0          0          0"))
+    body = (
+        CHANNELS.replace(
+            "TRAPEZOIDAL  0.8          0.5        1.0        1.0",
+            "CIRCULAR     0.8          0          0          0",
+        )
+        .replace(
+            "RECT_OPEN    0.8          0.9        0          0",
+            "CIRCULAR     0.8          0          0          0",
+        )
+        .replace(
+            "RECT_CLOSED  0.6          0.8        0          0",
+            "CIRCULAR     0.8          0          0          0",
+        )
+    )
     loads = "".join(f'{n} Tracer "" CONCENTRATION 1.0 1.0 100\n' for n in ("J1", "J2", "J3"))
     body = body.replace("0.01\n", "0.01\n" + loads, 1) if False else body + loads
-    extra = ("\n[POLLUTANTS]\nTracer MG/L 0 0 0 0 NO * 0 0 0\n"
-             "\n[LOSSES]\nC1 0 0 0 NO 60\nC2 0 0 0 NO 60\nC3 0 0 0 NO 60\n")
+    extra = (
+        "\n[POLLUTANTS]\nTracer MG/L 0 0 0 0 NO * 0 0 0\n"
+        "\n[LOSSES]\nC1 0 0 0 NO 60\nC2 0 0 0 NO 60\nC3 0 0 0 NO 60\n"
+    )
     text = fixture(body=body, extra=extra, end=("01/01/2026", "00:40:00"))
     inp = tmp_path / "seep_quality.inp"
     inp.write_text(text)
-    with pyswmm.Simulation(str(inp), str(inp.with_suffix(".rpt")),
-                           str(inp.with_suffix(".out"))) as sim:
+    with pyswmm.Simulation(
+        str(inp), str(inp.with_suffix(".rpt")), str(inp.with_suffix(".out"))
+    ) as sim:
         for _ in sim:
             pass
         swmm = {lk.linkid: lk.pollut_quality["Tracer"] for lk in pyswmm.Links(sim)}
     assert swmm["C4"] == pytest.approx(100.0, rel=1e-3)
     net, _, _ = read_swmm_inp(inp)
-    model, state, drivers = build_model(net, quality=True, species=("tracer",),
-                                        iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
+    model, state, drivers = build_model(
+        net, quality=True, species=("tracer",), iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX
+    )
     load = torch.zeros(model.net.n, dtype=torch.float64)
     load[model.junction_idx] = 0.1
     drivers = dict(drivers, tracer_in=load)
     steps = 40 * 60 // 5
     state, _ = simulate_dynamic_wave(model, state, drivers, steps=steps)
-    torch.testing.assert_close(state["water_quality.x"],
-                               torch.full_like(state["water_quality.x"], 0.1), rtol=1e-3,
-                               atol=0.0)
+    torch.testing.assert_close(
+        state["water_quality.x"],
+        torch.full_like(state["water_quality.x"], 0.1),
+        rtol=1e-3,
+        atol=0.0,
+    )

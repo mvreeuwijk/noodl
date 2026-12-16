@@ -29,19 +29,19 @@ def _join(prefix: str, name: str) -> str:
 @dataclass
 class _Visit:
     comp: Component
-    path: str                        # "" for the root
-    offset: Offset                   # absolute placement (m)
-    scope: tuple[Component, ...]     # root ... comp, for inner/outer and tables
+    path: str  # "" for the root
+    offset: Offset  # absolute placement (m)
+    scope: tuple[Component, ...]  # root ... comp, for inner/outer and tables
     depth: int
 
 
 @dataclass
 class _Slot:
     path: str
-    owner: str                       # path of the component that added it
+    owner: str  # path of the component that added it
     depth: int
     order: int
-    attrs: dict | None               # None: a terminal
+    attrs: dict | None  # None: a terminal
     offset: Offset
 
 
@@ -52,15 +52,26 @@ def _walk(root: Component) -> list[_Visit]:
         visit = _Visit(comp, path, offset, (*scope, comp), depth)
         visits.append(visit)
         for name, (child, at) in comp._children.items():
-            go(child, _join(path, name),
-               tuple(o + a for o, a in zip(offset, at, strict=True)), visit.scope, depth + 1)
+            go(
+                child,
+                _join(path, name),
+                tuple(o + a for o, a in zip(offset, at, strict=True)),
+                visit.scope,
+                depth + 1,
+            )
 
     go(root, "", (0.0, 0.0, 0.0), (), 0)
     return visits
 
 
-def flatten(root: Component, *, dtype: torch.dtype = torch.float32, node_elevations=None,
-            edge_elevations=None, table_lookups=None) -> tuple[Network, NameMap]:
+def flatten(
+    root: Component,
+    *,
+    dtype: torch.dtype = torch.float32,
+    node_elevations=None,
+    edge_elevations=None,
+    table_lookups=None,
+) -> tuple[Network, NameMap]:
     """The `Network` the tree under `root` describes, and its `NameMap`.
 
     Raises `ComponentError` listing every problem at once: two real nodes merged into one,
@@ -73,18 +84,19 @@ def flatten(root: Component, *, dtype: torch.dtype = torch.float32, node_elevati
 class _Flattener:
     def __init__(self, root, node_elevations, edge_elevations, table_lookups) -> None:
         self.root = root
-        self.node_elev = frozenset(_registry.node_elevations() if node_elevations is None
-                                   else node_elevations)
-        self.edge_elev = frozenset(_registry.edge_elevations() if edge_elevations is None
-                                   else edge_elevations)
-        self.lookups = dict(_registry.table_lookups() if table_lookups is None
-                            else table_lookups)
+        self.node_elev = frozenset(
+            _registry.node_elevations() if node_elevations is None else node_elevations
+        )
+        self.edge_elev = frozenset(
+            _registry.edge_elevations() if edge_elevations is None else edge_elevations
+        )
+        self.lookups = dict(_registry.table_lookups() if table_lookups is None else table_lookups)
         self.visits = _walk(root)
         self.errors: list[str] = []
         self.slots: list[_Slot] = []
         self.index: dict[tuple, int] = {}
         self.used_ports: set[tuple[int, str]] = set()
-        self.external: set[int] = set()      # slots reached through a port from outside
+        self.external: set[int] = set()  # slots reached through a port from outside
         self.uf: UnionFind[int] = UnionFind()
 
     def where(self, visit: _Visit) -> str:
@@ -99,14 +111,15 @@ class _Flattener:
                 attrs = None if local.attrs is None else dict(local.attrs)
                 self._new(("local", id(v.comp), name), v, name, attrs)
             for end in v.comp._ports.values():
-                if isinstance(end, PortRef):            # a re-export uses the child's port
+                if isinstance(end, PortRef):  # a re-export uses the child's port
                     self.used_ports.add((id(end.component), end.name))
         self.uf = UnionFind(range(len(self.slots)))
 
     def _new(self, key, v: _Visit, name: str, attrs) -> None:
         self.index[key] = len(self.slots)
-        self.slots.append(_Slot(_join(v.path, name), v.path, v.depth, len(self.slots), attrs,
-                                v.offset))
+        self.slots.append(
+            _Slot(_join(v.path, name), v.path, v.depth, len(self.slots), attrs, v.offset)
+        )
 
     def find(self, i: int) -> int:
         return self.uf.find(i)
@@ -151,12 +164,16 @@ class _Flattener:
             reals = [m for m in ms if self.slots[m].attrs is not None]
             if len(reals) > 1:
                 self.errors.append(
-                    "connecting merges " + " and ".join(repr(self.slots[m].path) for m in reals)
+                    "connecting merges "
+                    + " and ".join(repr(self.slots[m].path) for m in reals)
                     + " into one node, but each carries its own attributes: two zones cannot "
                     "be one air volume. Put a door, opening or other component between them."
                 )
-            rep[root] = reals[0] if reals else min(
-                ms, key=lambda m: (self.slots[m].depth, self.slots[m].order))
+            rep[root] = (
+                reals[0]
+                if reals
+                else min(ms, key=lambda m: (self.slots[m].depth, self.slots[m].order))
+            )
         return members, rep
 
     def reject_hidden_terminals(self, dropped: set[int]) -> None:
@@ -239,7 +256,8 @@ class _Flattener:
                 f"the application that defines the height attributes (noodl.apps.building_physics "
                 f"registers z_ref and z_path), call noodl.components.register_elevations(...), "
                 f"or pass node_elevations= / edge_elevations= to flatten()",
-                UserWarning, stacklevel=5,
+                UserWarning,
+                stacklevel=5,
             )
 
     # ------------------------------------------------------------------ run
@@ -249,14 +267,19 @@ class _Flattener:
         for v in self.visits:
             for a, b in v.comp._connects:
                 self.union(self.resolve(v, a), self.resolve(v, b))
-        raw = [(v, e, self.resolve(v, e.source), self.resolve(v, e.target))
-               for v in self.visits for e in v.comp._edges]
+        raw = [
+            (v, e, self.resolve(v, e.source), self.resolve(v, e.target))
+            for v in self.visits
+            for e in v.comp._edges
+        ]
         members, rep = self.representatives()
         # A terminal nobody outside its component reached (by connect or by an edge) is a
         # closed opening: drop it with its edges.
-        dropped = {r for r, ms in members.items()
-                   if len(ms) == 1 and self.slots[ms[0]].attrs is None
-                   and ms[0] not in self.external}
+        dropped = {
+            r
+            for r, ms in members.items()
+            if len(ms) == 1 and self.slots[ms[0]].attrs is None and ms[0] not in self.external
+        }
         self.reject_hidden_terminals(dropped)
         self.reject_user_positions()
 
@@ -297,12 +320,16 @@ class _Flattener:
         edge_owner: dict[str, str] = {}
         for v, e, rs, rt, attrs in kept:
             name = _join(v.path, e.name)
-            net.add_edge(self.slots[rep[rs]].path, self.slots[rep[rt]].path, kind=e.kind,
-                         name=name, **attrs)
+            net.add_edge(
+                self.slots[rep[rs]].path, self.slots[rep[rt]].path, kind=e.kind, name=name, **attrs
+            )
             edge_owner[name] = v.path
         net.aliases = {
             self.slots[m].path: self.slots[rep[r]].path
-            for r, ms in members.items() if r not in dropped for m in ms if m != rep[r]
+            for r, ms in members.items()
+            if r not in dropped
+            for m in ms
+            if m != rep[r]
         }
 
         components: dict[str, ComponentInfo] = {}
@@ -312,12 +339,23 @@ class _Flattener:
                 r = self.find(self.port_slot(PortRef(v.comp, pname)))
                 ports[pname] = None if r in dropped else self.slots[rep[r]].path
             components[v.path] = ComponentInfo(
-                v.comp.name, v.comp.template, v.offset, ports,
-                [_join(v.path, c) for c in v.comp._children])
+                v.comp.name,
+                v.comp.template,
+                v.offset,
+                ports,
+                [_join(v.path, c) for c in v.comp._children],
+            )
         unconnected = [
-            _join(v.path, pname) for v in self.visits[1:] for pname in v.comp._ports
+            _join(v.path, pname)
+            for v in self.visits[1:]
+            for pname in v.comp._ports
             if (id(v.comp), pname) not in self.used_ports
         ]
-        names = NameMap(net, node_owner=node_owner, edge_owner=edge_owner,
-                        components=components, unconnected_ports=unconnected)
+        names = NameMap(
+            net,
+            node_owner=node_owner,
+            edge_owner=edge_owner,
+            components=components,
+            unconnected_ports=unconnected,
+        )
         return net, names

@@ -94,7 +94,10 @@ def test_gradients_against_central_differences():
 
     def loss(inflow, f_i, f_air, leak_area):
         model, state, drivers = build_model(
-            tree_steady(), quality=False, f_i=float(f_i), f_air=float(f_air),
+            tree_steady(),
+            quality=False,
+            f_i=float(f_i),
+            f_air=float(f_air),
             leak_area=float(leak_area),
         )
         drivers = dict(drivers)
@@ -125,8 +128,9 @@ def test_gradients_against_central_differences():
         up[i] += h
         down = inflow.detach().clone()
         down[i] -= h
-        return (float(loss(up, 7.49e-4, 0.02, 8e-4))
-                - float(loss(down, 7.49e-4, 0.02, 8e-4))) / (2 * h)
+        return (float(loss(up, 7.49e-4, 0.02, 8e-4)) - float(loss(down, 7.49e-4, 0.02, 8e-4))) / (
+            2 * h
+        )
 
     for i in range(3):
         fd = (4.0 * central(i, eps) - central(i, 2.0 * eps)) / 3.0
@@ -188,13 +192,19 @@ def test_gradient_reaches_a_learnable_leak_area():
 
     def loss(leak_area):
         model, state, drivers = build_model(
-            tree_steady(), quality=False, leak_area=float(leak_area), leak_cd=leak_cd,
+            tree_steady(),
+            quality=False,
+            leak_area=float(leak_area),
+            leak_cd=leak_cd,
         )
         new = model.step(state, drivers, 60.0)
         return float(new["air.q"].abs().sum())
 
     model, state, drivers = build_model(
-        tree_steady(), quality=False, leak_area=base, leak_cd=leak_cd,
+        tree_steady(),
+        quality=False,
+        leak_area=base,
+        leak_cd=leak_cd,
     )
     leak = next(el for el in model.kirchhoff["air"]._laws if el.kind == "leak")
     leak.C.requires_grad_(True)
@@ -214,9 +224,7 @@ def test_gradient_reaches_a_learnable_leak_area():
 
 def test_gradient_reaches_a_learnable_headspace_friction():
     model, state, drivers = build_model(tree_steady(), quality=False)
-    element = next(
-        el for el in model.kirchhoff["air"]._laws if el.kind == "headspace"
-    )
+    element = next(el for el in model.kirchhoff["air"]._laws if el.kind == "headspace")
     element.f_air.requires_grad_(True)
     new = model.step(state, drivers, 60.0)
     new["air.q"].abs().sum().backward()
@@ -227,6 +235,7 @@ def test_gradient_reaches_a_learnable_headspace_friction():
 def test_gradient_reaches_the_interfacial_drag_coefficient():
     """`f_i` is a `Drag` head term's attribute; the `EdgeHeads` closure writes the head as a
     driver, so a gradient reaches it and equals a central difference."""
+
     def loss(f_i):
         model, state, drivers = build_model(tree_steady(), quality=False, f_i=f_i)
         return model.step(state, dict(drivers), 60.0)["air.q"].abs().sum()
@@ -234,8 +243,9 @@ def test_gradient_reaches_the_interfacial_drag_coefficient():
     f_i = torch.tensor(7.49e-4, dtype=F64, requires_grad=True)
     loss(f_i).backward()
     h = 1e-7
-    fd = (loss(torch.tensor(7.49e-4 + h, dtype=F64))
-          - loss(torch.tensor(7.49e-4 - h, dtype=F64))) / (2 * h)
+    fd = (
+        loss(torch.tensor(7.49e-4 + h, dtype=F64)) - loss(torch.tensor(7.49e-4 - h, dtype=F64))
+    ) / (2 * h)
     assert f_i.grad.item() == pytest.approx(fd.item(), rel=1e-6)
 
 

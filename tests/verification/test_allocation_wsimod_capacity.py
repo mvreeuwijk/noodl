@@ -82,16 +82,16 @@ import torch
 
 pytest.importorskip("wsimod")
 
-from wsimod.arcs.arcs import Arc  # noqa: E402
-from wsimod.core import constants  # noqa: E402
-from wsimod.nodes.nodes import Node  # noqa: E402
-from wsimod.nodes.storage import Storage  # noqa: E402
-from wsimod.nodes.waste import Waste  # noqa: E402
-from wsimod.orchestration.model import Model  # noqa: E402
+from wsimod.arcs.arcs import Arc
+from wsimod.core import constants
+from wsimod.nodes.nodes import Node
+from wsimod.nodes.storage import Storage
+from wsimod.nodes.waste import Waste
+from wsimod.orchestration.model import Model
 
-from noodl.layers.allocation import AllocatedFlowLayer  # noqa: E402
-from noodl.topology import Network  # noqa: E402
-from tests.verification._wsimod_reference import capture_events  # noqa: E402
+from noodl.layers.allocation import AllocatedFlowLayer
+from noodl.topology import Network
+from tests.verification._wsimod_reference import capture_events
 
 F64 = torch.float64
 DT = 86400.0  # WSIMOD's daily timestep, s
@@ -332,9 +332,7 @@ def test_push_distributed_with_unequal_preferences_clips_and_matches():
     small = Storage(name="small", capacity=6.0)
     a1 = Arc(name="a1", in_port=src, out_port=big, capacity=4.0, preference=5.0)
     a2 = Arc(name="a2", in_port=src, out_port=small, capacity=10.0, preference=1.0)
-    run = _Run([src, big, small], [a1, a2]).run(
-        [lambda: _push(src, 9.0), lambda: _push(src, 20.0)]
-    )
+    run = _Run([src, big, small], [a1, a2]).run([lambda: _push(src, 9.0), lambda: _push(src, 20.0)])
     req, real, _ = _assert_parity(run, compare_storage=("big", "small"))
     assert req[0, 0] == pytest.approx(9.0 * 20.0 / 26.0) and real[0, 0] == pytest.approx(4.0)
     assert real[0, 1] == pytest.approx(5.0)

@@ -64,15 +64,20 @@ if TYPE_CHECKING:
     from noodl.apps.sewer.dynwave import DynamicWaveHydraulics
     from noodl.apps.sewer.network import SewerNetwork
 
+
 def control_start(controls) -> float:
     """SWMM's ``StartDate`` (link.c:526): the DateTime (days) of the midnight of the day a run
     starts, which a link's time since last set counts from until its first change."""
     return float(int(start_serial(controls.start)))
 
 
-def iterate_tolerances(options: DynamicWaveOptions, *, iterate_tol: float | None = None,
-                       iterate_max: int | None = None,
-                       iterate_flow_tol: float | None = None) -> dict:
+def iterate_tolerances(
+    options: DynamicWaveOptions,
+    *,
+    iterate_tol: float | None = None,
+    iterate_max: int | None = None,
+    iterate_flow_tol: float | None = None,
+) -> dict:
     """The iteration controls `build_dynamic_wave_model` builds with: ``{"iterate_tol",
     "iterate_flow_tol", "iterate_max", "on_limit"}``. Each argument given is used as is;
     each left ``None`` follows the file (`options`) as SWMM does:
@@ -98,27 +103,41 @@ def iterate_tolerances(options: DynamicWaveOptions, *, iterate_tol: float | None
     """
     tol = options.head_tol if iterate_tol is None else float(iterate_tol)
     if iterate_flow_tol is None:
-        min_area = (DEFAULT_MIN_SURFACE_AREA_FT2 * _AREA_SI if options.min_surface_area is None
-                    else options.min_surface_area)
+        min_area = (
+            DEFAULT_MIN_SURFACE_AREA_FT2 * _AREA_SI
+            if options.min_surface_area is None
+            else options.min_surface_area
+        )
         iterate_flow_tol = max(FLOW_TOL_FLOOR, 2.0 * min_area * tol / options.routing_step)
-    return {"iterate_tol": tol, "iterate_flow_tol": float(iterate_flow_tol),
-            "iterate_max": max(2, options.trials) if iterate_max is None else int(iterate_max),
-            "on_limit": "accept" if iterate_max is None else "raise"}
+    return {
+        "iterate_tol": tol,
+        "iterate_flow_tol": float(iterate_flow_tol),
+        "iterate_max": max(2, options.trials) if iterate_max is None else int(iterate_max),
+        "on_limit": "accept" if iterate_max is None else "raise",
+    }
 
 
-def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = None,
-                             iterate_max: int | None = None, relaxation: float = 0.5,
-                             acceleration: str | None = "anderson", memory: int = 5,
-                             iterate_flow_tol: float | None = None,
-                             outfall_stage: Mapping | None = None,
-                             quality: bool = False,
-                             species: tuple[str, ...] = ("bod", "sulfide"),
-                             scheme: str = "backward_euler",
-                             air: bool = False, f_air: float = F_AIR_DEFAULT,
-                             f_i: float = F_I_DEFAULT, c_s: float = 1.0,
-                             leak_area: float = 8e-4, leak_cd: float = 0.6,
-                             fans: tuple = (),
-                             ) -> tuple[Model, State, Drivers]:
+def build_dynamic_wave_model(
+    net: SewerNetwork,
+    *,
+    iterate_tol: float | None = None,
+    iterate_max: int | None = None,
+    relaxation: float = 0.5,
+    acceleration: str | None = "anderson",
+    memory: int = 5,
+    iterate_flow_tol: float | None = None,
+    outfall_stage: Mapping | None = None,
+    quality: bool = False,
+    species: tuple[str, ...] = ("bod", "sulfide"),
+    scheme: str = "backward_euler",
+    air: bool = False,
+    f_air: float = F_AIR_DEFAULT,
+    f_i: float = F_I_DEFAULT,
+    c_s: float = 1.0,
+    leak_area: float = 8e-4,
+    leak_cd: float = 0.6,
+    fans: tuple = (),
+) -> tuple[Model, State, Drivers]:
     """Assemble a dynamic-wave sewer and return ``(model, state, drivers)``.
 
     One `KirchhoffLayer` ``"water"`` (quantity ``"head"``, m; flows m3/s) over the pipes,
@@ -171,15 +190,20 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
     net.validate()
     if net.routing != "dynamic_wave":
         raise ValueError(
-            f"build_dynamic_wave_model: network routing is {net.routing!r}, not "
-            f"'dynamic_wave'")
+            f"build_dynamic_wave_model: network routing is {net.routing!r}, not 'dynamic_wave'"
+        )
     if net.geometry != "tabulated":
         raise ValueError(
             f"build_dynamic_wave_model: network geometry is {net.geometry!r}; dynamic wave "
             f"always routes on SWMM's tabulated circle (xsect_tables.py), so build the "
-            f"network with geometry='tabulated' (read_swmm_inp's default)")
-    controls = iterate_tolerances(net.dynamic_wave, iterate_tol=iterate_tol,
-                                  iterate_max=iterate_max, iterate_flow_tol=iterate_flow_tol)
+            f"network with geometry='tabulated' (read_swmm_inp's default)"
+        )
+    controls = iterate_tolerances(
+        net.dynamic_wave,
+        iterate_tol=iterate_tol,
+        iterate_max=iterate_max,
+        iterate_flow_tol=iterate_flow_tol,
+    )
     iterate_tol, iterate_max = controls["iterate_tol"], controls["iterate_max"]
     iterate_flow_tol = controls["iterate_flow_tol"]
     if air:
@@ -191,7 +215,8 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
                 f"build_dynamic_wave_model: conduit(s) {shaped} have a non-circular cross "
                 f"section; the water quality and headspace air models are circular-pipe "
                 f"geometry (the sulfide and two-film correlations, the headspace law) and "
-                f"are refused for them (build with air=False, quality=False)")
+                f"are refused for them (build with air=False, quality=False)"
+            )
     graph = Network(dtype=F64)
     for manhole in net.manholes:
         graph.add_node(manhole.name, invert=manhole.invert, ground=manhole.ground)
@@ -210,16 +235,17 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
     sulfide_air = air and quality and "sulfide" in species
     from noodl.apps.sewer.dynwave import DynamicWaveHydraulics
 
-    closure = DynamicWaveHydraulics(graph, net,
-                                    quality_layer="water_quality" if quality else None,
-                                    air=air)
+    closure = DynamicWaveHydraulics(
+        graph, net, quality_layer="water_quality" if quality else None, air=air
+    )
     if quality and closure._storage_inputs is not None:
         raise ValueError(
             "build_dynamic_wave_model: the network has storage units that evaporate or "
             "exfiltrate; water quality with those losses is not modelled (SWMM's choice of "
             "what mass they take is not reproduced) -- build with quality=False. Conduit "
             "seepage and evaporation are modelled: seepage takes its mass, evaporation "
-            "concentrates")
+            "concentrates"
+        )
     junction_idx = closure.junction_idx
     junction_invert = closure.node_invert[junction_idx]
 
@@ -227,14 +253,23 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
         return [DynamicWaveConduit(), *(StructureLink(k) for k in closure.structures)]
 
     layer = KirchhoffLayer(
-        graph, "water", laws(), boundary=boundary,
-        storage=[closure.storage], scheme=_JUNCTION_SCHEME,
-        quantity="head", unit="m", flow_unit="m3/s",
+        graph,
+        "water",
+        laws(),
+        boundary=boundary,
+        storage=[closure.storage],
+        scheme=_JUNCTION_SCHEME,
+        quantity="head",
+        unit="m",
+        flow_unit="m3/s",
         linear_solver="direct" if len(net.manholes) <= DENSE_SOLVE_MAX_JUNCTIONS else "auto",
-        newton_defaults=HEAD_SOLVE_NEWTON)
+        newton_defaults=HEAD_SOLVE_NEWTON,
+    )
     if layer.bound.tolist() != closure.outfall_idx.tolist():
-        raise ValueError("build_dynamic_wave_model: the layer's boundary order differs from "
-                         "the outfall order the closure writes 'water.phi_boundary' in")
+        raise ValueError(
+            "build_dynamic_wave_model: the layer's boundary order differs from "
+            "the outfall order the closure writes 'water.phi_boundary' in"
+        )
     layers: dict = {"water": layer}
     closures: list = [closure]
     tolerances = {"water": iterate_tol}
@@ -245,8 +280,17 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
         closures.append(parts["loads"])
         tolerances["water_quality"] = QUALITY_ITERATE_TOL
     if air:
-        layers["air"] = air_layer(graph, net, plan, f_air=f_air, f_i=f_i, c_s=c_s,
-                                  leak_area=leak_area, leak_cd=leak_cd, fans=fans)
+        layers["air"] = air_layer(
+            graph,
+            net,
+            plan,
+            f_air=f_air,
+            f_i=f_i,
+            c_s=c_s,
+            leak_area=leak_area,
+            leak_cd=leak_cd,
+            fans=fans,
+        )
         closures.append(air_heads(layers["air"], graph, net, plan, f_i=f_i, c_s=c_s))
         air_parts = _air_parts(graph, closure, scheme, fans, sulfide=sulfide_air)
         parts["drivers"].update(air_parts["drivers"])
@@ -254,26 +298,44 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
         if "layer" in air_parts:
             layers["air_quality"] = air_parts["layer"]
             tolerances["air_quality"] = QUALITY_ITERATE_TOL
-            closures.append(H2STransfer(graph.n, closure.junction_idx,
-                                        sulfide=layout.species_columns(
-                                            species, ["sulfide"], where="build_model")[0],
-                                        out_pipe=parts["out_pipe"]))
+            closures.append(
+                H2STransfer(
+                    graph.n,
+                    closure.junction_idx,
+                    sulfide=layout.species_columns(species, ["sulfide"], where="build_model")[0],
+                    out_pipe=parts["out_pipe"],
+                )
+            )
     # "before_transport": SWMM reacts a conduit's step-start concentration, then mixes it
     # with the inflow (qualrout.c:337-341), as the kinematic path does
-    model = Model(graph, layers, closures=closures, reactions=parts["reactions"],
-                  coupling="iterate", reaction_order="before_transport",
-                  iterate_tol=tolerances, iterate_max=iterate_max,
-                  iterate_relaxation=relaxation, iterate_acceleration=acceleration,
-                  iterate_memory=memory,
-                  iterate_flow_tol={"water": iterate_flow_tol},
-                  iterate_on_limit=controls["on_limit"])
+    model = Model(
+        graph,
+        layers,
+        closures=closures,
+        reactions=parts["reactions"],
+        coupling="iterate",
+        reaction_order="before_transport",
+        iterate_tol=tolerances,
+        iterate_max=iterate_max,
+        iterate_relaxation=relaxation,
+        iterate_acceleration=acceleration,
+        iterate_memory=memory,
+        iterate_flow_tol={"water": iterate_flow_tol},
+        iterate_on_limit=controls["on_limit"],
+    )
     inflow = torch.zeros(graph.n, dtype=F64)
     inflow[junction_idx] = torch.tensor([m.inflow for m in net.manholes], dtype=F64)
     # a TIMESERIES outfall's file series is its stage unless `outfall_stage` overrides it
     stage_functions = closure.check_outfall_stage(
-        {**{o.name: o.stage_series.held for o in net.outfalls
-            if o.kind == "timeseries" and o.stage_series is not None},
-         **({} if outfall_stage is None else outfall_stage)})
+        {
+            **{
+                o.name: o.stage_series.held
+                for o in net.outfalls
+                if o.kind == "timeseries" and o.stage_series is not None
+            },
+            **({} if outfall_stage is None else outfall_stage),
+        }
+    )
     initial = {"inflow": inflow}
     if bool(closure.outfall_staged.any()):
         initial["outfall_stage"] = closure.outfall_stage(0.0, stage_functions)
@@ -286,8 +348,11 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
         drivers["outfall_stage"] = initial["outfall_stage"]
     if closure.has_wet_losses:
         # the climate at the start of the run; `simulate_dynamic_wave` sets it each step
-        start = ClimateClock(None if closure.climate is None else
-                             dataclasses.replace(closure.climate, subcatchments=(), gages=()))
+        start = ClimateClock(
+            None
+            if closure.climate is None
+            else dataclasses.replace(closure.climate, subcatchments=(), gages=())
+        )
         first = start.at(0.0, 0.0)
         drivers[EVAP_DRIVER] = torch.tensor(first.evap * LCF, dtype=F64)
         drivers[HYDCON_DRIVER] = torch.tensor(first.hydcon, dtype=F64)
@@ -303,8 +368,12 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
         + f" and flows to {iterate_flow_tol} m3/s"
         + f" within {iterate_max} passes"
         + ("" if acceleration is None else f" ({acceleration}-accelerated)")
-        + ("; a step that uses them up is accepted, as SWMM does"
-           if controls["on_limit"] == "accept" else ""))
+        + (
+            "; a step that uses them up is accepted, as SWMM does"
+            if controls["on_limit"] == "accept"
+            else ""
+        )
+    )
     model.notes = closure.notes
     model.junction_idx = junction_idx
     model.junction_invert = junction_invert
@@ -316,24 +385,35 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
     model.link_names = list(closure.link_names)
     model.pipe_columns = PIPE_COLUMNS
     model.input_specs = {
-        "inflow": dict(description="lateral inflow at each manhole", unit="m3/s",
-                       over="nodes"),
+        "inflow": dict(description="lateral inflow at each manhole", unit="m3/s", over="nodes"),
     }
     model.input_specs.update(parts["specs"])
     if closure.has_wet_losses:
-        model.input_specs.update({
-            EVAP_DRIVER: dict(description="potential evaporation rate (SWMM's Evap.rate; "
-                                          "simulate_dynamic_wave sets it each step from the "
-                                          "file's climate)", unit="m/s", over="scalar"),
-            HYDCON_DRIVER: dict(description="monthly conductivity adjustment (SWMM's "
-                                            "Adjust.hydconFactor) of conduit seepage and "
-                                            "storage exfiltration", unit="-", over="scalar"),
-        })
+        model.input_specs.update(
+            {
+                EVAP_DRIVER: dict(
+                    description="potential evaporation rate (SWMM's Evap.rate; "
+                    "simulate_dynamic_wave sets it each step from the "
+                    "file's climate)",
+                    unit="m/s",
+                    over="scalar",
+                ),
+                HYDCON_DRIVER: dict(
+                    description="monthly conductivity adjustment (SWMM's "
+                    "Adjust.hydconFactor) of conduit seepage and "
+                    "storage exfiltration",
+                    unit="-",
+                    over="scalar",
+                ),
+            }
+        )
         if closure.storage_losses is not None:
             model.input_specs[STORAGE_DRIVER] = dict(
                 description="evaporation plus exfiltration lost from each storage unit over the "
-                            "step (DynamicWaveHydraulics.storage_loss)", unit="m3/s",
-                over="junctions")
+                "step (DynamicWaveHydraulics.storage_loss)",
+                unit="m3/s",
+                over="junctions",
+            )
     if quality or air:
         model.manhole_idx = junction_idx
     if quality:
@@ -342,9 +422,11 @@ def build_dynamic_wave_model(net: SewerNetwork, *, iterate_tol: float | None = N
     if "outfall_stage" in drivers:
         model.input_specs["outfall_stage"] = dict(
             description="stage elevation of each outfall (TIDAL and TIMESERIES outfalls "
-                        "read it; simulate_dynamic_wave sets it each step from the tide "
-                        "curve or the outfall_stage functions)",
-            unit="m", over=list(closure.outfall_names))
+            "read it; simulate_dynamic_wave sets it each step from the tide "
+            "curve or the outfall_stage functions)",
+            unit="m",
+            over=list(closure.outfall_names),
+        )
     model.driver_template = dict(drivers)
     model.inflow_schedule = net.inflows
     return model, state, drivers
@@ -362,9 +444,13 @@ PIPE_COLUMNS = ("q", "h", "v", "R_h", "d_m", "T", "A_air", "D_h", "V_wet", "V_ai
 QUALITY_ITERATE_TOL = 1e-12
 
 
-
-def _quality_parts(net: SewerNetwork, graph: Network, closure: DynamicWaveHydraulics,
-                   species: tuple[str, ...], scheme: str) -> dict:
+def _quality_parts(
+    net: SewerNetwork,
+    graph: Network,
+    closure: DynamicWaveHydraulics,
+    species: tuple[str, ...],
+    scheme: str,
+) -> dict:
     """The quality pieces of a dynamic-wave model: the layer, the lateral-load
     closure, the reactions, their drivers and input specs.
 
@@ -385,39 +471,60 @@ def _quality_parts(net: SewerNetwork, graph: Network, closure: DynamicWaveHydrau
     if "sulfide" in species and "bod" not in species:
         raise ValueError(
             f"build_model: species 'sulfide' needs 'bod' (Pomeroy-Parkhurst generation reads "
-            f"the BOD), got {species!r}")
+            f"the BOD), got {species!r}"
+        )
     junctions = list(closure.junction_names)
     k = len(species)
     closure.quality_species = k
     closure.quality_scheme = scheme
     layer = TransportLayer(
-        graph, "water_quality", capacity=torch.ones(len(junctions), dtype=F64),
-        flow_kind=closure.edge_kinds, boundary=list(closure.outfall_names),
-        n_species=k, scheme=scheme, quantity="concentration", unit="kg/m3",
-        species_names=species, source_unit="kg/s", capacity_unit="m3", flow_unit="m3/s")
+        graph,
+        "water_quality",
+        capacity=torch.ones(len(junctions), dtype=F64),
+        flow_kind=closure.edge_kinds,
+        boundary=list(closure.outfall_names),
+        n_species=k,
+        scheme=scheme,
+        quantity="concentration",
+        unit="kg/m3",
+        species_names=species,
+        source_unit="kg/s",
+        capacity_unit="m3",
+        flow_unit="m3/s",
+    )
     ordered = [graph.nodes[i] for i in layer.interior_idx.tolist()]
     if ordered != junctions:
         raise ValueError(
             f"build_model: the water_quality layer's active interior came out as {ordered}, "
-            f"not the junction order {junctions}; the capacity is written in junction order")
+            f"not the junction order {junctions}; the capacity is written in junction order"
+        )
     n_out = len(closure.outfall_names)
     drivers: Drivers = {
-        "water_quality.x_boundary": torch.zeros((n_out,) if k == 1 else (n_out, k),
-                                                dtype=F64),
+        "water_quality.x_boundary": torch.zeros((n_out,) if k == 1 else (n_out, k), dtype=F64),
         **{f"{name}_in": torch.zeros(graph.n, dtype=F64) for name in species},
     }
-    specs = {f"{name}_in": dict(description=f"{name} concentration of the lateral inflow",
-                                unit="kg/m3", over="nodes") for name in species}
+    specs = {
+        f"{name}_in": dict(
+            description=f"{name} concentration of the lateral inflow", unit="kg/m3", over="nodes"
+        )
+        for name in species
+    }
     parts: dict = {
-        "layer": layer, "reactions": [("water_quality", OverflowLoss(k))], "drivers": drivers,
+        "layer": layer,
+        "reactions": [("water_quality", OverflowLoss(k))],
+        "drivers": drivers,
         "specs": specs,
-        "loads": LateralLoads(graph.n, columns={i: f"{name}_in"
-                                                for i, name in enumerate(species)},
-                              n_species=k)}
+        "loads": LateralLoads(
+            graph.n, columns={i: f"{name}_in" for i, name in enumerate(species)}, n_species=k
+        ),
+    }
     if "bod" not in species:
         return parts
-    sulfide = (layout.species_columns(species, ["sulfide"], where="build_model")[0]
-               if "sulfide" in species else None)
+    sulfide = (
+        layout.species_columns(species, ["sulfide"], where="build_model")[0]
+        if "sulfide" in species
+        else None
+    )
     out_pipe = None
     if sulfide is not None:
         outgoing: dict[str, list[int]] = {name: [] for name in junctions}
@@ -429,35 +536,55 @@ def _quality_parts(net: SewerNetwork, graph: Network, closure: DynamicWaveHydrau
             raise ValueError(
                 f"build_model: sulfide generation reads each junction's outgoing conduit, "
                 f"and junction(s) {bad} have none or several (a loop, an adverse conduit or "
-                f"a regulator); build quality without 'sulfide', e.g. species=('bod',)")
+                f"a regulator); build quality without 'sulfide', e.g. species=('bod',)"
+            )
         out_pipe = torch.tensor([outgoing[name][0] for name in junctions], dtype=torch.long)
         drivers["sewer.q_slope"] = torch.tensor(
-            [net.pipes[i].slope for i in out_pipe.tolist()], dtype=F64)
+            [net.pipes[i].slope for i in out_pipe.tolist()], dtype=F64
+        )
         specs["sewer.q_slope"] = dict(
-            description="slope of each junction's outgoing conduit", unit="m/m",
-            over=junctions, ordering="junction order")
+            description="slope of each junction's outgoing conduit",
+            unit="m/m",
+            over=junctions,
+            ordering="junction order",
+        )
         parts["out_pipe"] = out_pipe
     drivers["T_water"] = torch.tensor(18.0, dtype=F64)
     specs["T_water"] = dict(description="wastewater temperature", unit="degC")
-    parts["reactions"].insert(0, ("water_quality", SulfideGeneration(
-        bod=layout.species_columns(species, ["bod"], where="build_model")[0],
-        sulfide=sulfide, out_pipe=out_pipe,
-        manhole_idx=closure.junction_idx, n_nodes=graph.n, n_species=k)))
+    parts["reactions"].insert(
+        0,
+        (
+            "water_quality",
+            SulfideGeneration(
+                bod=layout.species_columns(species, ["bod"], where="build_model")[0],
+                sulfide=sulfide,
+                out_pipe=out_pipe,
+                manhole_idx=closure.junction_idx,
+                n_nodes=graph.n,
+                n_species=k,
+            ),
+        ),
+    )
     return parts
 
 
-def _air_parts(graph: Network, closure: DynamicWaveHydraulics, scheme: str, fans: tuple,
-               *, sulfide: bool) -> dict:
+def _air_parts(
+    graph: Network, closure: DynamicWaveHydraulics, scheme: str, fans: tuple, *, sulfide: bool
+) -> dict:
     """The air pieces of a dynamic-wave model, as the kinematic builder's: the
     drivers (``"air.phi_boundary"``, the temperatures ``"T_head"`` and ``"T_amb"`` (K) and,
     with `sulfide`, the pH ``"pH"`` and the ``"air_quality.x_boundary"`` of H2S), their input
     specs and, with `sulfide`, the ``"air_quality"`` layer. The air layer carries H2S only, so
     it is built where the water carries sulfide (`H2STransfer` couples them)."""
-    drivers: Drivers = {"air.phi_boundary": torch.zeros(1, dtype=F64),
-                        "T_head": torch.tensor(293.15, dtype=F64),
-                        "T_amb": torch.tensor(283.15, dtype=F64)}
-    specs = {"T_head": dict(description="headspace air temperature", unit="K"),
-             "T_amb": dict(description="ambient air temperature", unit="K")}
+    drivers: Drivers = {
+        "air.phi_boundary": torch.zeros(1, dtype=F64),
+        "T_head": torch.tensor(293.15, dtype=F64),
+        "T_amb": torch.tensor(283.15, dtype=F64),
+    }
+    specs = {
+        "T_head": dict(description="headspace air temperature", unit="K"),
+        "T_amb": dict(description="ambient air temperature", unit="K"),
+    }
     parts: dict = {"drivers": drivers, "specs": specs}
     if not sulfide:
         return parts
@@ -466,16 +593,27 @@ def _air_parts(graph: Network, closure: DynamicWaveHydraulics, scheme: str, fans
     boundary = ["ambient"] + list(closure.outfall_names)
     interior, _ = active_interior(graph, kinds, boundary)
     layer = TransportLayer(
-        graph, "air_quality", capacity=torch.ones(interior.numel(), dtype=F64),
-        flow_kind=kinds, boundary=boundary, n_species=1, scheme=scheme,
-        quantity="concentration", unit="kg/m3", species_names=("h2s",),
-        source_unit="kg/s", capacity_unit="m3", flow_unit="m3/s")
+        graph,
+        "air_quality",
+        capacity=torch.ones(interior.numel(), dtype=F64),
+        flow_kind=kinds,
+        boundary=boundary,
+        n_species=1,
+        scheme=scheme,
+        quantity="concentration",
+        unit="kg/m3",
+        species_names=("h2s",),
+        source_unit="kg/s",
+        capacity_unit="m3",
+        flow_unit="m3/s",
+    )
     ordered = [graph.nodes[i] for i in layer.interior_idx.tolist()]
     if ordered != junctions:
         raise ValueError(
             f"build_model: the air_quality layer's active interior came out as {ordered}, "
             f"not the junction order {junctions}; H2STransfer reads 'air_quality.x' as a "
-            f"per-junction array")
+            f"per-junction array"
+        )
     drivers["air_quality.x_boundary"] = torch.zeros(len(boundary), dtype=F64)
     drivers["pH"] = torch.tensor(7.0, dtype=F64)
     specs["pH"] = dict(description="wastewater pH", unit="-")
@@ -486,8 +624,10 @@ def _air_parts(graph: Network, closure: DynamicWaveHydraulics, scheme: str, fans
 def air_state(model: Model) -> State:
     """The air layer's initial state: zero pressures and flows (the quiescent headspace)."""
     layer = model.kirchhoff["air"]
-    return {"air.phi": torch.zeros(model.net.n, dtype=F64),
-            "air.q": torch.zeros(len(layer.cols), dtype=F64)}
+    return {
+        "air.phi": torch.zeros(model.net.n, dtype=F64),
+        "air.q": torch.zeros(len(layer.cols), dtype=F64),
+    }
 
 
 def quality_state(model: Model, state: State, drivers: Drivers) -> State:
@@ -512,16 +652,16 @@ def solve_atol(model: Model, dt: float | None = None) -> float:
     2.5e-9 m3/s. A wet junction's head is then solved to within ``atol dt / (2 A_s)`` m, at
     most 5e-9 m in that case."""
     dt = model.routing_step if dt is None else float(dt)
-    storage = next(st for st in model.layers["water"].storage
-                   if isinstance(st, JunctionStorage))
+    storage = next(st for st in model.layers["water"].storage if isinstance(st, JunctionStorage))
     slope = 2.0 * storage.bed_area * (1.0 + K_BED) / dt
     height = float(storage.bed.abs().max())
     floor = slope * torch.finfo(F64).eps * height / 2.0
     return max(SOLVE_ATOL, _BED_FLOOR_MARGIN * floor)
 
 
-def routing_step_size(hyd: DynamicWaveHydraulics, before: Mapping | None, after: Mapping,
-                      previous_dt: float | None) -> float:
+def routing_step_size(
+    hyd: DynamicWaveHydraulics, before: Mapping | None, after: Mapping, previous_dt: float | None
+) -> float:
     """SWMM's next routing step (s): `dynwave.c::dynwave_getRoutingStep` (dynwave.c:195-220).
 
     `after` is the state at the end of the step just taken (``previous_dt`` s) and `before`
@@ -550,51 +690,60 @@ def routing_step_size(hyd: DynamicWaveHydraulics, before: Mapping | None, after:
     """
     opts = hyd.options
     fixed = opts.routing_step
-    if opts.variable_step == 0.0 or fixed < MIN_TIME_STEP:                   # dynwave.c:204-205
+    if opts.variable_step == 0.0 or fixed < MIN_TIME_STEP:  # dynwave.c:204-205
         return fixed
-    if before is None:                                                       # dynwave.c:209-212
+    if before is None:  # dynwave.c:209-212
         step = opts.min_route_step
     else:
         step = _variable_step(hyd, before, after, float(previous_dt), fixed)
-    return math.floor(1000.0 * step) / 1000.0                                # dynwave.c:218
+    return math.floor(1000.0 * step) / 1000.0  # dynwave.c:218
 
 
-def _variable_step(hyd: DynamicWaveHydraulics, before: Mapping, after: Mapping,
-                   dt: float, max_step: float) -> float:
+def _variable_step(
+    hyd: DynamicWaveHydraulics, before: Mapping, after: Mapping, dt: float, max_step: float
+) -> float:
     """`dynwave.c::getVariableStep` (dynwave.c:799-833), `max_step` s, `dt` the last step."""
     with torch.no_grad():
         terms = hyd._terms(after, dt)
         barrels = hyd.geo.barrels
-        q = after[f"{hyd.layer}.q"][..., :hyd.n_pipes].abs() / QCF / barrels  # dynwave.c:852
+        q = after[f"{hyd.layer}.q"][..., : hyd.n_pipes].abs() / QCF / barrels  # dynwave.c:852
         fr = terms.froude
-        live = (q > FUDGE) & (terms.mid_area > FUDGE) & (fr > 0.01)          # dynwave.c:853-856
-        residence = (terms.volume / barrels
-                     / torch.where(live, q, torch.ones_like(q)))             # dynwave.c:859
-        residence = residence * hyd.geo.mod_length / hyd.geo.length          # dynwave.c:865
-        courant = residence * fr / (1.0 + fr) * hyd.options.variable_step    # dynwave.c:861-862
+        live = (q > FUDGE) & (terms.mid_area > FUDGE) & (fr > 0.01)  # dynwave.c:853-856
+        residence = (
+            terms.volume / barrels / torch.where(live, q, torch.ones_like(q))
+        )  # dynwave.c:859
+        residence = residence * hyd.geo.mod_length / hyd.geo.length  # dynwave.c:865
+        courant = residence * fr / (1.0 + fr) * hyd.options.variable_step  # dynwave.c:861-862
         t_link = torch.where(live, courant, torch.full_like(courant, max_step))
         t_min = min(max_step, float(t_link.min())) if t_link.numel() else max_step
         depth = after["sewer.junction_depth"] / LCF
-        rate = (depth - before["sewer.junction_depth"] / LCF).abs() / dt     # dynwave.c:758
+        rate = (depth - before["sewer.junction_depth"] / LCF).abs() / dt  # dynwave.c:758
         crown = hyd.crown_ft
-        allowed = 0.25 * crown                                               # dynwave.c:904
-        live = ((depth > FUDGE) & (depth + FUDGE < crown) & (allowed >= FUDGE)
-                & (rate >= FUDGE))                                           # dynwave.c:897-910
-        t_node = allowed / torch.where(live, rate, torch.ones_like(rate))    # dynwave.c:913
+        allowed = 0.25 * crown  # dynwave.c:904
+        live = (
+            (depth > FUDGE) & (depth + FUDGE < crown) & (allowed >= FUDGE) & (rate >= FUDGE)
+        )  # dynwave.c:897-910
+        t_node = allowed / torch.where(live, rate, torch.ones_like(rate))  # dynwave.c:913
         t_node = torch.where(live, t_node, torch.full_like(t_node, t_min))
         if t_node.numel():
             t_min = min(t_min, float(t_node.min()))
-    return max(t_min, hyd.options.min_route_step)                            # dynwave.c:828
+    return max(t_min, hyd.options.min_route_step)  # dynwave.c:828
 
 
-def simulate_dynamic_wave(model: Model, state: State, drivers: Drivers, *,
-                          steps: int | None = None, duration: float | None = None,
-                          dt: float | None = None,
-                          inflow: Tensor | Callable[[float], Tensor] | None = None,
-                          outfall_stage: Mapping | None = None,
-                          record: tuple[str, ...] = ("water.phi", "water.q"),
-                          diagnostics: list | None = None, **solve_kwargs
-                          ) -> tuple[State, dict[str, Tensor]]:
+def simulate_dynamic_wave(
+    model: Model,
+    state: State,
+    drivers: Drivers,
+    *,
+    steps: int | None = None,
+    duration: float | None = None,
+    dt: float | None = None,
+    inflow: Tensor | Callable[[float], Tensor] | None = None,
+    outfall_stage: Mapping | None = None,
+    record: tuple[str, ...] = ("water.phi", "water.q"),
+    diagnostics: list | None = None,
+    **solve_kwargs,
+) -> tuple[State, dict[str, Tensor]]:
     """Run the dynamic wave from `state` for `steps` steps, or for `duration` s.
 
     Exactly one of `steps` and `duration` is required. Under a variable step one call is one
@@ -664,8 +813,10 @@ def simulate_dynamic_wave(model: Model, state: State, drivers: Drivers, *,
     """
     hyd = model.dynamic_wave
     if (steps is None) == (duration is None):
-        raise ValueError("simulate_dynamic_wave: give exactly one of steps and duration "
-                         f"(got steps={steps!r}, duration={duration!r})")
+        raise ValueError(
+            "simulate_dynamic_wave: give exactly one of steps and duration "
+            f"(got steps={steps!r}, duration={duration!r})"
+        )
     if duration is not None and not duration > 0:
         raise ValueError(f"simulate_dynamic_wave: duration must be > 0 s, got {duration!r}")
     variable = hyd.options.variable_step > 0
@@ -673,17 +824,19 @@ def simulate_dynamic_wave(model: Model, state: State, drivers: Drivers, *,
         raise ValueError(
             f"simulate_dynamic_wave: dt={dt!r} s given, but options.variable_step = "
             f"{hyd.options.variable_step} chooses every step (SWMM's variable routing step); "
-            f"set variable_step to 0 for a fixed dt")
+            f"set variable_step to 0 for a fixed dt"
+        )
     fixed_dt = model.routing_step if dt is None else float(dt)
     staged = bool(hyd.outfall_staged.any())
     stage_functions = hyd.check_outfall_stage(
-        {**model.outfall_stage, **({} if outfall_stage is None else outfall_stage)})
+        {**model.outfall_stage, **({} if outfall_stage is None else outfall_stage)}
+    )
     atol_given = "atol" in solve_kwargs
     solve_kwargs.setdefault("rtol", 0.0)
     n = model.net.n
     series = None
     schedule = getattr(model, "inflow_schedule", None)
-    if inflow is None and schedule is not None:      # the file's [INFLOWS] and [DWF]
+    if inflow is None and schedule is not None:  # the file's [INFLOWS] and [DWF]
         inflow = schedule.driver(list(model.net.nodes))
     if callable(inflow):
         step_inflow = inflow
@@ -694,19 +847,23 @@ def simulate_dynamic_wave(model: Model, state: State, drivers: Drivers, *,
         if series.dim() not in (1, 2, 3) or series.shape[-1] != n:
             raise ValueError(
                 f"simulate_dynamic_wave: inflow must be (n,), (B, n) or (steps, B, n) with "
-                f"n = {n} nodes, got shape {tuple(series.shape)}")
+                f"n = {n} nodes, got shape {tuple(series.shape)}"
+            )
         if series.dim() == 3:
             if steps is None:
-                raise ValueError("simulate_dynamic_wave: an inflow series (steps, B, n) "
-                                 "needs steps=, not duration=")
+                raise ValueError(
+                    "simulate_dynamic_wave: an inflow series (steps, B, n) "
+                    "needs steps=, not duration="
+                )
             if series.shape[0] < steps:
-                raise ValueError(f"simulate_dynamic_wave: inflow has {series.shape[0]} "
-                                 f"steps, {steps} asked")
+                raise ValueError(
+                    f"simulate_dynamic_wave: inflow has {series.shape[0]} steps, {steps} asked"
+                )
         step_inflow = None
 
     step_aware = bool(getattr(step_inflow, "step_aware", False))
     clock = None
-    if hyd.has_wet_losses:        # the evaporation and seepage losses read the file's climate
+    if hyd.has_wet_losses:  # the evaporation and seepage losses read the file's climate
         shared = getattr(step_inflow, "model", None)
         clock = ClimateClock(hyd.climate, shared if isinstance(shared, RunoffModel) else None)
         hyd.reset_losses()
@@ -716,40 +873,44 @@ def simulate_dynamic_wave(model: Model, state: State, drivers: Drivers, *,
             return series[k] if series.dim() == 3 else series
         if step_inflow is None:
             return None
-        value = torch.as_tensor(step_inflow(t, step) if step_aware else step_inflow(t),
-                                dtype=F64)
+        value = torch.as_tensor(step_inflow(t, step) if step_aware else step_inflow(t), dtype=F64)
         if value.dim() not in (1, 2) or value.shape[-1] != n:
             raise ValueError(
                 f"simulate_dynamic_wave: inflow(t={t}) must return (n,) or (B, n) with "
-                f"n = {n} nodes, got shape {tuple(value.shape)}")
+                f"n = {n} nodes, got shape {tuple(value.shape)}"
+            )
         return value
 
     first_step = None
-    if step_aware:          # a runoff driver needs the step's length: the first step's
-        first_step = (routing_step_size(hyd, None, state, None) if variable else fixed_dt)
+    if step_aware:  # a runoff driver needs the step's length: the first step's
+        first_step = routing_step_size(hyd, None, state, None) if variable else fixed_dt
         if duration is not None and 1000.0 * first_step > 1000.0 * duration:
             first_step = max(float(duration), 1.0 / 1000.0)
-    first = inflow_at(0, 0.0, first_step)   # step 0's inflow, reused in the loop; it also
+    first = inflow_at(0, 0.0, first_step)  # step 0's inflow, reused in the loop; it also
     #                                         sets the batch
     batch: tuple[int, ...] = ()
     if first is not None and first.dim() > 1:
         batch = tuple(first.shape[:-1])
     if variable and batch:
-        raise ValueError("simulate_dynamic_wave: a batched inflow cannot be combined with "
-                         "options.variable_step > 0 (one step for every member)")
+        raise ValueError(
+            "simulate_dynamic_wave: a batched inflow cannot be combined with "
+            "options.variable_step > 0 (one step for every member)"
+        )
     state = dict(state)
     if batch:
         # an unbatched key is 1-D, but a multi-species concentration (junctions, species)
-        unbatched = {f"{name}.x": 2 for name, layer in model.transport.items()
-                     if layer.n_species > 1}
-        state = {k: (v.expand(batch + v.shape).clone() if v.dim() == unbatched.get(k, 1)
-                     else v)
-                 for k, v in state.items()}
+        unbatched = {
+            f"{name}.x": 2 for name, layer in model.transport.items() if layer.n_species > 1
+        }
+        state = {
+            k: (v.expand(batch + v.shape).clone() if v.dim() == unbatched.get(k, 1) else v)
+            for k, v in state.items()
+        }
     rows: dict[str, list[Tensor]] = {key: [] for key in record}
     ends: list[float] = []
     lengths: list[float] = []
     converged: list[Tensor] = []
-    now_ms = 0.0                                          # swmm5.c: NewRoutingTime, ms
+    now_ms = 0.0  # swmm5.c: NewRoutingTime, ms
     end_ms = None if duration is None else 1000.0 * float(duration)
     previous: tuple[State, float] | None = None
     control = LinkControl(hyd) if hyd.controlled else None
@@ -757,34 +918,43 @@ def simulate_dynamic_wave(model: Model, state: State, drivers: Drivers, *,
     k = 0
     while (k < steps) if steps is not None else (now_ms < end_ms):
         if variable:
-            step = routing_step_size(hyd, None if previous is None else previous[0], state,
-                                     None if previous is None else previous[1])
+            step = routing_step_size(
+                hyd,
+                None if previous is None else previous[0],
+                state,
+                None if previous is None else previous[1],
+            )
         else:
             step = fixed_dt
-        if control is not None:                                             # routing.c:189-195
+        if control is not None:  # routing.c:189-195
             step = control.rule_step_limit(now_ms, step)
-        next_ms = now_ms + 1000.0 * step                                    # swmm5.c:530
-        if end_ms is not None and next_ms > end_ms:                         # swmm5.c:531-536
+        next_ms = now_ms + 1000.0 * step  # swmm5.c:530
+        if end_ms is not None and next_ms > end_ms:  # swmm5.c:531-536
             step = max((end_ms - now_ms) / 1000.0, 1.0 / 1000.0)
             next_ms = end_ms
         t = now_ms / 1000.0
         if inflow is not None:
             drivers = dict(drivers, inflow=first if k == 0 else inflow_at(k, t, step))
-        if staged:                                    # node.c:1449, 1456: the step's END
-            drivers = dict(drivers,
-                           outfall_stage=hyd.outfall_stage(next_ms / 1000.0, stage_functions))
+        if staged:  # node.c:1449, 1456: the step's END
+            drivers = dict(
+                drivers, outfall_stage=hyd.outfall_stage(next_ms / 1000.0, stage_functions)
+            )
         kwargs = dict(solve_kwargs)
         if not atol_given:
             kwargs["atol"] = solve_atol(model, step)
         diag: dict = {}
-        if control is not None:      # the pump limits and rules, on the step-start state
+        if control is not None:  # the pump limits and rules, on the step-start state
             state = control.apply(state, now_ms, step, lateral)
         before = state
-        if clock is not None:                                      # routing.c:363-365
+        if clock is not None:  # routing.c:363-365
             climate = clock.at(now_ms, next_ms)
-            drivers = dict(drivers, **{
-                EVAP_DRIVER: torch.tensor(climate.evap * LCF, dtype=F64),
-                HYDCON_DRIVER: torch.tensor(climate.hydcon, dtype=F64)})
+            drivers = dict(
+                drivers,
+                **{
+                    EVAP_DRIVER: torch.tensor(climate.evap * LCF, dtype=F64),
+                    HYDCON_DRIVER: torch.tensor(climate.hydcon, dtype=F64),
+                },
+            )
             lost = hyd.storage_loss(state, step, climate)
             if lost is not None:
                 drivers[STORAGE_DRIVER] = lost
@@ -815,8 +985,10 @@ def simulate_dynamic_wave(model: Model, state: State, drivers: Drivers, *,
                 if report is None:
                     report = hyd(state, drivers)
                 if key not in report:
-                    raise KeyError(f"simulate_dynamic_wave: record names {key!r}, which is "
-                                   f"neither a state key nor a closure reporting key")
+                    raise KeyError(
+                        f"simulate_dynamic_wave: record names {key!r}, which is "
+                        f"neither a state key nor a closure reporting key"
+                    )
                 rows[key].append(report[key])
     out = {key: torch.stack(v) for key, v in rows.items()}
     out["t"] = torch.tensor(ends, dtype=F64)

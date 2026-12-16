@@ -20,9 +20,12 @@ DATA = Path(__file__).resolve().parent / "data"
 
 def _streets():
     return street_aq.StreetNetwork(
-        streets=[street_aq.Street("s1", "a", "b", 100.0, 20.0, 20.0),
-                 street_aq.Street("s2", "b", "c", 100.0, 20.0, 20.0)],
-        x={"a": 0.0, "b": 100.0, "c": 200.0}, y={"a": 0.0, "b": 0.0, "c": 0.0},
+        streets=[
+            street_aq.Street("s1", "a", "b", 100.0, 20.0, 20.0),
+            street_aq.Street("s2", "b", "c", 100.0, 20.0, 20.0),
+        ],
+        x={"a": 0.0, "b": 100.0, "c": 200.0},
+        y={"a": 0.0, "b": 0.0, "c": 0.0},
     )
 
 
@@ -42,7 +45,7 @@ def test_the_street_meteorology_is_declared_per_instance():
     assert {"U_ref", "theta_w", "h_abl", "u_star", "lmo"} <= set(inputs)
     assert isinstance(inputs["theta_w"], Field) and inputs["theta_w"].scalar
     assert inputs["theta_w"].unit == "rad" and inputs["theta_w"].required == "always"
-    assert inputs["U_ref"].required == "optional"          # u_star may replace it
+    assert inputs["U_ref"].required == "optional"  # u_star may replace it
 
 
 def test_missing_meteorology_is_an_error_before_any_run():
@@ -67,7 +70,8 @@ def test_per_street_meteorology_is_declared_over_the_streets_and_junctions():
 def test_the_chemistry_declares_its_photolysis_rate_and_temperature():
     reaction = street_aq.photostationary_for_streets(("no", "no2", "o3"))
     model, state, drivers = street_aq.build_model(
-        _streets(), species=("no", "no2", "o3"), chemistry=reaction)
+        _streets(), species=("no", "no2", "o3"), chemistry=reaction
+    )
     assert {"J_NO2", "temperature"} <= set(model.refs.inputs)
     report = model.check(state, {**drivers, **_meteo()})
     assert ("missing-input", "J_NO2") in _codes(report)
@@ -87,8 +91,7 @@ def test_the_sewer_inputs_are_declared_with_their_layouts_and_units():
     inputs = model.refs.inputs
     assert inputs["inflow"].ordering == "full node order" and inputs["inflow"].unit == "m3/s"
     assert inputs["T_water"].unit == "degC" and inputs["T_head"].unit == "K"
-    assert inputs["sewer.q_slope"].labels == tuple(
-        m.name for m in sewer.tree_steady().manholes)
+    assert inputs["sewer.q_slope"].labels == tuple(m.name for m in sewer.tree_steady().manholes)
     assert model.check(state, drivers).ok
 
 
@@ -120,5 +123,5 @@ def test_contam_temperatures_pressure_and_wind_are_declared():
     assert inputs["T"].ordering == "full node order" and inputs["T"].unit == "K"
     assert inputs["P_ref"].scalar and inputs["P_ref"].unit == "Pa"
     assert inputs["V_met"].scalar and inputs["theta_w"].unit == "deg"
-    assert "rho" not in inputs                       # a closure output now, not an input
+    assert "rho" not in inputs  # a closure output now, not an input
     assert model.check(state, drivers).ok

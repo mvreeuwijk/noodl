@@ -123,7 +123,11 @@ def test_steady_singular_system_raises_naming_instance():
     # fail by name. A nonzero source makes the system inconsistent as well (x = 0 does not
     # solve it), which is what genuinely fails to converge.
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([100.0, 100.0]), flow_kind="airpath", boundary=[],
+        net,
+        "co2",
+        capacity=torch.tensor([100.0, 100.0]),
+        flow_kind="airpath",
+        boundary=[],
         removal=torch.full((2, 1), 5e-324, dtype=torch.float64),
     )
     q = torch.zeros(2, dtype=torch.float64)
@@ -140,7 +144,11 @@ def test_steady_on_failure_return_gives_failing_status_instead_of_raising():
     net.add_edge("A", "B", kind="airpath")
     net.add_edge("B", "A", kind="airpath")
     layer = TransportLayer(  # numerically singular, as in the test above
-        net, "co2", capacity=torch.tensor([100.0, 100.0]), flow_kind="airpath", boundary=[],
+        net,
+        "co2",
+        capacity=torch.tensor([100.0, 100.0]),
+        flow_kind="airpath",
+        boundary=[],
         removal=torch.full((2, 1), 5e-324, dtype=torch.float64),
     )
     q = torch.zeros(2, dtype=torch.float64)
@@ -322,8 +330,9 @@ def test_backward_memory_independent_of_solver_iterations():
 def test_implicit_step_sparse_matches_dense_reference():
     net = flow_through_zone()
     cap = torch.tensor([1000.0], dtype=torch.float64)
-    layer = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath",
-                            boundary=["ambient"], scheme="backward_euler")
+    layer = TransportLayer(
+        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"], scheme="backward_euler"
+    )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c0 = torch.tensor([100.0], dtype=torch.float64)
     source = torch.tensor([2.0], dtype=torch.float64)
@@ -344,8 +353,12 @@ def test_implicit_step_sparse_matches_dense_reference():
 def test_gradcheck_implicit_step_wrt_x_q_sources_boundary():
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler",
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
     )
     x = torch.tensor([150.0], dtype=torch.float64, requires_grad=True)
     q = torch.tensor([0.4, 0.4], dtype=torch.float64, requires_grad=True)
@@ -361,8 +374,9 @@ def test_gradcheck_implicit_step_wrt_x_q_sources_boundary():
 def test_trapezoidal_step_sparse_matches_dense_reference():
     net = flow_through_zone()
     cap = torch.tensor([1000.0], dtype=torch.float64)
-    layer = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath",
-                            boundary=["ambient"], scheme="trapezoidal")
+    layer = TransportLayer(
+        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"], scheme="trapezoidal"
+    )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c0 = torch.tensor([100.0], dtype=torch.float64)
     source = torch.tensor([2.0], dtype=torch.float64)
@@ -388,8 +402,9 @@ def test_two_sealed_zones_conserve_total_amount_sparse_path():
     net.add_edge("A", "B", kind="airpath")
     net.add_edge("B", "A", kind="airpath")
     cap = torch.tensor([100.0, 300.0], dtype=torch.float64)
-    layer = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath",
-                            boundary=["ambient"], scheme="backward_euler")
+    layer = TransportLayer(
+        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"], scheme="backward_euler"
+    )
     q = torch.tensor([0.05, 0.05], dtype=torch.float64)
     c = torch.tensor([1000.0, 400.0], dtype=torch.float64)
     total0 = (cap * c).sum()
@@ -407,8 +422,12 @@ def test_implicit_step_on_failure_return_does_not_raise():
     net.add_edge("A", "B", kind="airpath")
     net.add_edge("B", "A", kind="airpath")
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([100.0, 100.0]), flow_kind="airpath",
-        boundary=[], scheme="backward_euler",
+        net,
+        "co2",
+        capacity=torch.tensor([100.0, 100.0]),
+        flow_kind="airpath",
+        boundary=[],
+        scheme="backward_euler",
     )
     q = torch.zeros(2, dtype=torch.float64)
     x = torch.tensor([10.0, 5.0], dtype=torch.float64)
@@ -503,7 +522,12 @@ def test_expm_action_matches_dense_three_species_kinetics():
     kinetics[1, 1] = -l2
     kinetics[2, 1] = l2
     layer = TransportLayer(
-        net, "chain", capacity=cap, flow_kind="airpath", boundary=["ambient"], n_species=3,
+        net,
+        "chain",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=3,
         kinetics=kinetics,
     )
     q = torch.zeros(2, dtype=torch.float64)
@@ -528,8 +552,10 @@ def test_expm_action_flow_reversal_matches_dense():
     xb = torch.tensor([420.0], dtype=torch.float64)
     sources = torch.zeros(1, dtype=torch.float64)
     dt = 300.0
-    for q in (torch.tensor([0.5, 0.5], dtype=torch.float64),
-              torch.tensor([-0.5, -0.5], dtype=torch.float64)):
+    for q in (
+        torch.tensor([0.5, 0.5], dtype=torch.float64),
+        torch.tensor([-0.5, -0.5], dtype=torch.float64),
+    ):
         M, N = layer.operator(q)
         b0 = (N @ xb.unsqueeze(-1)).squeeze(-1) + sources / cap
         dense = _van_loan_step_dense(M, x0, b0, dt)
@@ -576,7 +602,11 @@ def test_exact_scheme_preserves_positivity_sparse_path():
 def test_error_control_triggers_substepping_on_a_stiff_case(dt):
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         removal=torch.tensor([500.0], dtype=torch.float64),  # a stiff removal rate
     )
     q = torch.zeros(2, dtype=torch.float64)
@@ -604,7 +634,11 @@ def test_error_control_triggers_substepping_on_a_stiff_case(dt):
 def test_error_control_refuses_a_step_that_exceeds_the_matvec_budget():
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         removal=torch.tensor([1e6], dtype=torch.float64),
     )
     q = torch.zeros(2, dtype=torch.float64)
@@ -618,7 +652,11 @@ def test_error_control_refuses_a_step_that_exceeds_the_matvec_budget():
     b0 = (N @ xb.unsqueeze(-1)).squeeze(-1) + sources / layer.capacity
     with pytest.raises(RuntimeError, match="matvecs"):
         _expm_action(
-            op, x0, b0, dt=1e9, max_matvecs=100,
+            op,
+            x0,
+            b0,
+            dt=1e9,
+            max_matvecs=100,
             where=f"TransportLayer '{layer.name}' exact step",
         )
 
@@ -635,13 +673,17 @@ def test_step_passes_the_structural_shift_verdict_computed_from_xb_and_sources(m
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         removal=torch.tensor([500.0], dtype=torch.float64),
     )
     q = torch.zeros(2, dtype=torch.float64, requires_grad=True)
     x0 = torch.tensor([10.0], dtype=torch.float64)
-    xb = torch.tensor([0.0], dtype=torch.float64)          # constant zero, not grad-tracked
-    sources = torch.zeros(1, dtype=torch.float64)          # constant zero, not grad-tracked
+    xb = torch.tensor([0.0], dtype=torch.float64)  # constant zero, not grad-tracked
+    sources = torch.zeros(1, dtype=torch.float64)  # constant zero, not grad-tracked
     full_source = _full(layer, sources)
 
     recorded = {}
@@ -664,7 +706,11 @@ def test_step_records_shift_false_when_sources_require_grad(monkeypatch):
     resulting gradient's correctness; this only pins the recorded flag."""
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         removal=torch.tensor([500.0], dtype=torch.float64),
     )
     q = torch.zeros(2, dtype=torch.float64)
@@ -726,10 +772,18 @@ def test_expm_action_backward_memory_scales_with_substep_count(dt):
     """
     net = flow_through_zone()
     layer_mild = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
     )
     layer_stiff = TransportLayer(
-        net, "co2", capacity=torch.tensor([1.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         removal=torch.tensor([500.0], dtype=torch.float64),
     )
 
@@ -781,7 +835,11 @@ def test_expm_action_mixed_stiffness_batch_matches_standalone_within_tolerance(d
     rates = [0.01, 500.0]
     layers = [
         TransportLayer(
-            net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
+            net,
+            "co2",
+            capacity=cap,
+            flow_kind="airpath",
+            boundary=["ambient"],
             removal=torch.tensor([r], dtype=torch.float64),
         )
         for r in rates
@@ -817,9 +875,7 @@ def test_expm_action_mixed_stiffness_batch_matches_standalone_within_tolerance(d
     assert out.substeps > 1
     sparse = out.x
 
-    x_standalone = [
-        torch.tensor([x0_val], dtype=torch.float64, requires_grad=True) for _ in rates
-    ]
+    x_standalone = [torch.tensor([x0_val], dtype=torch.float64, requires_grad=True) for _ in rates]
     standalone_results = []
     for layer, xi in zip(layers, x_standalone, strict=True):
         op = layer._advection_operator(q)  # a FRESH operator per instance, never op_batch
@@ -831,17 +887,13 @@ def test_expm_action_mixed_stiffness_batch_matches_standalone_within_tolerance(d
         standalone_results.append(result_i)
 
     for i in range(2):
-        torch.testing.assert_close(
-            sparse[i], standalone_results[i].detach(), rtol=1e-9, atol=1e-12
-        )
+        torch.testing.assert_close(sparse[i], standalone_results[i].detach(), rtol=1e-9, atol=1e-12)
 
     sparse.sum().backward()
     assert torch.isfinite(x_batch.grad).all()
     for i in range(2):
         standalone_results[i].backward()
-        torch.testing.assert_close(
-            x_batch.grad[i], x_standalone[i].grad, rtol=1e-8, atol=1e-8
-        )
+        torch.testing.assert_close(x_batch.grad[i], x_standalone[i].grad, rtol=1e-8, atol=1e-8)
 
 
 def _conduction_chain_layer() -> TransportLayer:
@@ -1007,9 +1059,7 @@ def test_step_broadcasts_unbatched_state_against_batched_flow(scheme):
 def test_steady_broadcasts_unbatched_state_against_batched_flow():
     net = three_node_chain()
     cap = torch.tensor([50.0, 80.0], dtype=torch.float64)
-    layer = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"]
-    )
+    layer = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"])
     # A mass-conserving circulation ambient -> A -> B -> ambient, so the steady system is
     # nonsingular; the ensemble varies its magnitude.
     q = torch.tensor([0.3, 0.3, 0.3], dtype=torch.float64) * torch.linspace(
@@ -1134,8 +1184,12 @@ def test_unknown_linear_solver_refused_by_name_at_construction():
     net = flow_through_zone()
     with pytest.raises(ValueError, match="bogus"):
         TransportLayer(
-            net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-            boundary=["ambient"], linear_solver="bogus",
+            net,
+            "co2",
+            capacity=torch.tensor([1000.0]),
+            flow_kind="airpath",
+            boundary=["ambient"],
+            linear_solver="bogus",
         )
 
 
@@ -1182,8 +1236,13 @@ def test_gradcheck_gmres_preconditioner_names_through_implicit_step(name):
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", linear_solver=name,
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        linear_solver=name,
     )
     x = torch.tensor([150.0], dtype=torch.float64, requires_grad=True)
     q = torch.tensor([0.4, 0.4], dtype=torch.float64, requires_grad=True)
@@ -1204,8 +1263,13 @@ def test_diagnostics_linear_reports_the_resolved_preconditioner_backend(name):
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", linear_solver=name,
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        linear_solver=name,
     )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c0 = torch.tensor([100.0], dtype=torch.float64)
@@ -1230,8 +1294,13 @@ def test_gmres_resolves_bit_identical_to_the_bare_select_solve_auto():
     net = flow_through_zone()
     cap = torch.tensor([1000.0], dtype=torch.float64)
     layer = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-        scheme="backward_euler", linear_solver="gmres",
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        linear_solver="gmres",
     )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c0 = torch.tensor([100.0], dtype=torch.float64)
@@ -1262,13 +1331,21 @@ def test_auto_resolves_to_sparse_direct_at_or_under_the_batch_cap():
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
     )
     assert layer._resolve_solver(1) == {
-        "method": "sparse_direct", "preconditioner": None, "restart": 30,
+        "method": "sparse_direct",
+        "preconditioner": None,
+        "restart": 30,
     }
     assert layer._resolve_solver(select_module._SPARSE_DIRECT_MAX_BATCH) == {
-        "method": "sparse_direct", "preconditioner": None, "restart": 30,
+        "method": "sparse_direct",
+        "preconditioner": None,
+        "restart": 30,
     }
 
 
@@ -1281,10 +1358,16 @@ def test_auto_resolves_to_gmres_above_the_batch_cap():
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
     )
     assert layer._resolve_solver(select_module._SPARSE_DIRECT_MAX_BATCH + 1) == {
-        "method": "gmres", "preconditioner": None, "restart": 30,
+        "method": "gmres",
+        "preconditioner": None,
+        "restart": 30,
     }
 
 
@@ -1297,12 +1380,22 @@ def test_implicit_step_sparse_direct_matches_gmres_to_high_precision():
     c_out = torch.tensor([420.0], dtype=torch.float64)
     dt = 200.0
     layer_gmres = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-        scheme="backward_euler", linear_solver="gmres",
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        linear_solver="gmres",
     )
     layer_sd = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-        scheme="backward_euler", linear_solver="sparse_direct",
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        linear_solver="sparse_direct",
     )
     x_gmres = layer_gmres.step(c0, q, _full(layer_gmres, source), c_out, dt)
     x_sd = layer_sd.step(c0, q, _full(layer_sd, source), c_out, dt)
@@ -1318,12 +1411,22 @@ def test_trapezoidal_step_sparse_direct_matches_gmres_to_high_precision():
     c_out = torch.tensor([420.0], dtype=torch.float64)
     dt = 200.0
     layer_gmres = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-        scheme="trapezoidal", linear_solver="gmres",
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="trapezoidal",
+        linear_solver="gmres",
     )
     layer_sd = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-        scheme="trapezoidal", linear_solver="sparse_direct",
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="trapezoidal",
+        linear_solver="sparse_direct",
     )
     x_gmres = layer_gmres.step(c0, q, _full(layer_gmres, source), c_out, dt)
     x_sd = layer_sd.step(c0, q, _full(layer_sd, source), c_out, dt)
@@ -1337,11 +1440,19 @@ def test_steady_sparse_direct_matches_gmres_to_high_precision():
     source = torch.tensor([2.0], dtype=torch.float64)
     c_out = torch.tensor([420.0], dtype=torch.float64)
     layer_gmres = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
         linear_solver="gmres",
     )
     layer_sd = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
         linear_solver="sparse_direct",
     )
     x_gmres = layer_gmres.steady(q, _full(layer_gmres, source), c_out)
@@ -1355,8 +1466,13 @@ def test_gradcheck_implicit_step_sparse_direct_adjoint_through_superlu():
     `forward`."""
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", linear_solver="sparse_direct",
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        linear_solver="sparse_direct",
     )
     x = torch.tensor([150.0], dtype=torch.float64, requires_grad=True)
     q = torch.tensor([0.4, 0.4], dtype=torch.float64, requires_grad=True)
@@ -1372,8 +1488,13 @@ def test_gradcheck_implicit_step_sparse_direct_adjoint_through_superlu():
 def test_diagnostics_linear_reports_sparse_direct_backend_and_one_iteration():
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", linear_solver="sparse_direct",
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        linear_solver="sparse_direct",
     )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c0 = torch.tensor([100.0], dtype=torch.float64)
@@ -1389,8 +1510,12 @@ def test_diagnostics_linear_reports_sparse_direct_backend_and_one_iteration():
 def test_diagnostics_linear_reports_gmres_backend_and_at_least_one_iteration():
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler",
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
         linear_solver="gmres",  # the default "auto" resolves to sparse_direct here
     )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
@@ -1410,8 +1535,12 @@ def test_diagnostics_linear_reports_sparse_direct_backend_under_the_default_auto
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler",  # default linear_solver="auto"
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",  # default linear_solver="auto"
     )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c0 = torch.tensor([100.0], dtype=torch.float64)
@@ -1442,7 +1571,11 @@ def test_auto_falls_back_to_gmres_and_warns_once_when_scipy_is_not_importable(mo
     monkeypatch.setattr(builtins, "__import__", no_scipy)
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
     )
     with pytest.warns(RuntimeWarning, match="scipy"):
         resolved = layer._resolve_solver(1)
@@ -1450,6 +1583,7 @@ def test_auto_falls_back_to_gmres_and_warns_once_when_scipy_is_not_importable(mo
     # Once per process: a second resolution under the same missing-scipy condition must not
     # warn again.
     import warnings as warnings_module
+
     with warnings_module.catch_warnings():
         warnings_module.simplefilter("error")
         again = layer._resolve_solver(1)
@@ -1468,8 +1602,13 @@ def test_auto_falls_back_to_gmres_for_a_grad_requiring_on_failure_return_solve()
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", linear_solver="auto",
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        linear_solver="auto",
     )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64, requires_grad=True)
     c0 = torch.tensor([100.0], dtype=torch.float64)
@@ -1501,8 +1640,12 @@ def test_differentiable_step_builds_the_system_exactly_once_per_pass(monkeypatch
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler",
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
     )
     x = torch.tensor([150.0], dtype=torch.float64, requires_grad=True)
     q = torch.tensor([0.4, 0.4], dtype=torch.float64, requires_grad=True)

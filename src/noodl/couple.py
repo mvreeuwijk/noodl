@@ -51,9 +51,11 @@ class Conversion(NamedTuple):
 
 _CONVERSIONS: dict[str, Conversion] = {
     CONCENTRATION_TO_MASS_FRACTION: Conversion(
-        "kg/m3", "kg/kg", lambda value, drivers: value / drivers["rho_amb"]),
+        "kg/m3", "kg/kg", lambda value, drivers: value / drivers["rho_amb"]
+    ),
     MASS_FRACTION_TO_CONCENTRATION: Conversion(
-        "kg/kg", "kg/m3", lambda value, drivers: value * drivers["rho_amb"]),
+        "kg/kg", "kg/m3", lambda value, drivers: value * drivers["rho_amb"]
+    ),
     # Compass Wd (CONTAM's convention): degrees clockwise from north, the direction the
     # wind blows FROM. Mathematical theta_w (the street app's convention): radians
     # counter-clockwise from east, the direction it blows TOWARD. West wind: Wd=270 <->
@@ -61,11 +63,13 @@ _CONVERSIONS: dict[str, Conversion] = {
     # `DriverAlias` targets, and a DRIVER carries no unit metadata to check against -- their
     # "rad"/"deg" are recorded here for the reader, not enforced anywhere.
     MATH_RAD_TO_COMPASS_DEG: Conversion(
-        "rad", "deg",
-        lambda value, drivers: torch.remainder(270.0 - torch.rad2deg(value), 360.0)),
+        "rad", "deg", lambda value, drivers: torch.remainder(270.0 - torch.rad2deg(value), 360.0)
+    ),
     COMPASS_DEG_TO_MATH_RAD: Conversion(
-        "deg", "rad",
-        lambda value, drivers: torch.remainder(torch.deg2rad(270.0 - value), 2.0 * math.pi)),
+        "deg",
+        "rad",
+        lambda value, drivers: torch.remainder(torch.deg2rad(270.0 - value), 2.0 * math.pi),
+    ),
 }
 
 
@@ -81,7 +85,12 @@ def _reduced(x: Tensor, n_last: int) -> Tensor:
 
 
 def _write_at(
-    target: Tensor, n_last: int, position: int, value: Tensor, *, add: bool = False,
+    target: Tensor,
+    n_last: int,
+    position: int,
+    value: Tensor,
+    *,
+    add: bool = False,
 ) -> Tensor:
     """`target` with `value` written (`add=True`: ADDED) at `position` on its node axis, in
     the caller's own layout and, for a batched `value`, broadcast up to its batch
@@ -137,7 +146,7 @@ def transport_boundary_inflow(
     full[..., interior_idx] = x_interior.expand(*batch_shape, interior_idx.numel())
     full[..., boundary_idx] = x_boundary.expand(*batch_shape, boundary_idx.numel())
     src, tgt = net.endpoints(kind)
-    upstream = torch.where(q >= 0, src, tgt)                       # (..., b_kind)
+    upstream = torch.where(q >= 0, src, tgt)  # (..., b_kind)
     mass_flux = q * torch.gather(full, -1, upstream.expand(*batch_shape, upstream.shape[-1]))
     net_outflow = net.accumulate(mass_flux, kind)
     node_idx = int(boundary_idx[node_position])
@@ -284,9 +293,7 @@ class CoupledModel:
         self.substeps = {tag: int(k) for tag, k in substeps.items()}
         self.relaxation = float(relaxation)
         if not (0.0 < self.relaxation <= 1.0):
-            raise ValueError(
-                f"CoupledModel: relaxation must be in (0, 1], got {relaxation!r}"
-            )
+            raise ValueError(f"CoupledModel: relaxation must be in (0, 1], got {relaxation!r}")
         self.iterate_rtol, self.iterate_atol = float(iterate_rtol), float(iterate_atol)
         if not (math.isfinite(self.iterate_rtol) and self.iterate_rtol >= 0.0):
             raise ValueError(
@@ -304,9 +311,7 @@ class CoupledModel:
             )
         for tag, k in self.substeps.items():
             if tag not in self.models or k < 1:
-                raise ValueError(
-                    f"CoupledModel: substeps[{tag!r}] = {k!r} (unknown model or < 1)"
-                )
+                raise ValueError(f"CoupledModel: substeps[{tag!r}] = {k!r} (unknown model or < 1)")
         for link in self.links:
             for name in (link.convert, link.convert_back):
                 if name is not None and name not in _CONVERSIONS:
@@ -444,9 +449,11 @@ class CoupledModel:
                     f"{_registered_conversions()})"
                 )
             return
-        conversion = _CONVERSIONS[link.convert]   # registration already checked above
-        if not (units_agree(from_layer.unit, conversion.from_unit)
-                and units_agree(to_layer.unit, conversion.to_unit)):
+        conversion = _CONVERSIONS[link.convert]  # registration already checked above
+        if not (
+            units_agree(from_layer.unit, conversion.from_unit)
+            and units_agree(to_layer.unit, conversion.to_unit)
+        ):
             raise ValueError(
                 f"CoupledModel: link {self._link_key(link)} names conversion "
                 f"{link.convert!r}, which maps {conversion.from_unit!r} to "
@@ -494,8 +501,13 @@ class CoupledModel:
                 drivers[model][key] = apply_conversion(name, value, drivers[model])
 
     def _refresh_ambient_density(
-        self, tag: str, state: State, drivers: dict,
-        *, dt: float | None = None, t: float | None = None,
+        self,
+        tag: str,
+        state: State,
+        drivers: dict,
+        *,
+        dt: float | None = None,
+        t: float | None = None,
     ) -> None:
         """Set `drivers["rho_amb"]` to what model `tag`'s own closures compute at the start of
         this step, when a closure declares it among its `outputs`.
@@ -527,7 +539,10 @@ class CoupledModel:
             drivers["rho_amb"] = drv["rho_amb"]
 
     def _forward_value(
-        self, link: ValueLink, latest: Mapping[str, State], drivers: dict[str, Drivers],
+        self,
+        link: ValueLink,
+        latest: Mapping[str, State],
+        drivers: dict[str, Drivers],
     ) -> Tensor:
         from_layer = self._layer(link.from_model, link.from_layer)
         value = _reduced(latest[link.from_model][link.from_key], from_layer.n_i)[
@@ -536,7 +551,10 @@ class CoupledModel:
         return apply_conversion(link.convert, value, drivers[link.to_model])
 
     def _write_forward(
-        self, link: ValueLink, value: Tensor, drivers: dict[str, Drivers],
+        self,
+        link: ValueLink,
+        value: Tensor,
+        drivers: dict[str, Drivers],
     ) -> Tensor:
         to_layer = self._layer(link.to_model, link.to_layer)
         boundary = _write_at(
@@ -546,7 +564,11 @@ class CoupledModel:
         return boundary
 
     def _apply_transfer(
-        self, link: ValueLink, transfer: Tensor, dt: float, drivers: dict[str, Drivers],
+        self,
+        link: ValueLink,
+        transfer: Tensor,
+        dt: float,
+        drivers: dict[str, Drivers],
     ) -> Tensor:
         """Add the recipient's integrated transfer at the linked boundary node, as a source
         RATE over the donor's outer step, into the donor's sources (ADDED, never overwritten).
@@ -573,8 +595,13 @@ class CoupledModel:
 
     # ------------------------------------------------------------------- step
     def step(
-        self, state: Mapping[str, State], drivers: Mapping[str, Drivers], dt: float,
-        *, t: float | None = None, diagnostics: dict | None = None,
+        self,
+        state: Mapping[str, State],
+        drivers: Mapping[str, Drivers],
+        dt: float,
+        *,
+        t: float | None = None,
+        diagnostics: dict | None = None,
     ) -> dict[str, State]:
         """Advance every model over one outer step `dt` (s) from `state`, exchanging the
         `links` values (iterated to a fixed point when any link is two-way).
@@ -602,8 +629,9 @@ class CoupledModel:
                 )
             new = {}
             for tag in self.models:
-                new[tag], _ = self._step_model(tag, start[tag], pass_drivers[tag], dt,
-                                                 t=t, want_transfers=set())
+                new[tag], _ = self._step_model(
+                    tag, start[tag], pass_drivers[tag], dt, t=t, want_transfers=set()
+                )
             if diagnostics is not None:
                 # One pass, nothing iterated: `converged` is true for every instance by
                 # construction, and `max_change` is EMPTY rather than 0.0 -- no change was
@@ -613,20 +641,28 @@ class CoupledModel:
                 # single explicit pass has no fixed point to differentiate implicitly, so no
                 # adjoint was attached, and `adjoint_batched` is False along with it. The
                 # keys are present so that both paths report the same set.
-                diagnostics.update({
-                    "passes": 1,
-                    "converged": torch.ones((), dtype=torch.bool),
-                    "max_change": {},
-                    "transfers": {},
-                    "adjoint": None,
-                    "adjoint_batched": False,
-                })
+                diagnostics.update(
+                    {
+                        "passes": 1,
+                        "converged": torch.ones((), dtype=torch.bool),
+                        "max_change": {},
+                        "transfers": {},
+                        "adjoint": None,
+                        "adjoint_batched": False,
+                    }
+                )
             return new
         return self._iterate(start, drivers, dt, diagnostics, t=t)
 
     def _step_model(
-        self, tag: str, start: State, drivers: Drivers, dt: float,
-        *, t: float | None = None, want_transfers: Collection[str],
+        self,
+        tag: str,
+        start: State,
+        drivers: Drivers,
+        dt: float,
+        *,
+        t: float | None = None,
+        want_transfers: Collection[str],
     ) -> tuple[State, dict[str, Tensor]]:
         """Step model `tag` ONCE over `dt` -- in `k` sub-steps of `dt/k` when named in
         `substeps`, its glue-derived drivers held constant across them. `want_transfers` names the
@@ -644,8 +680,12 @@ class CoupledModel:
         for i in range(k):
             d: dict = {}
             s = self.models[tag].step(
-                s, drivers, dt / k, t=None if t is None else t + i * (dt / k),
-                diagnostics=d, boundary_transfers=want_transfers,
+                s,
+                drivers,
+                dt / k,
+                t=None if t is None else t + i * (dt / k),
+                diagnostics=d,
+                boundary_transfers=want_transfers,
             )
             if want_transfers:
                 for name, layer_diag in d["layers"].items():
@@ -658,13 +698,16 @@ class CoupledModel:
     def _link_key(link: ValueLink) -> str:
         """The name a link answers to in diagnostics and in the non-convergence message."""
         return (
-            f"{link.from_model}:{link.from_key}[{link.from_index}]->"
-            f"{link.to_model}:{link.to_key}"
+            f"{link.from_model}:{link.from_key}[{link.from_index}]->{link.to_model}:{link.to_key}"
         )
 
     def _one_pass(
-        self, start: Mapping[str, State], drivers: Mapping[str, Drivers], dt: float,
-        values: Sequence[Tensor], t: float | None = None,
+        self,
+        start: Mapping[str, State],
+        drivers: Mapping[str, Drivers],
+        dt: float,
+        values: Sequence[Tensor],
+        t: float | None = None,
     ) -> tuple[dict[str, State], dict[str, Tensor], dict[str, Drivers]]:
         """ONE recipient-first pass with EVERY link's forward value taken from `values` (one
         entry per link in `self.links` order, one-way and two-way alike, already relaxed by
@@ -692,7 +735,7 @@ class CoupledModel:
             self._write_forward(link, value, pass_drivers)
         new: dict[str, State] = {}
         transfers: dict[str, Tensor] = {}
-        for tag in self._recipients:                      # recipients first
+        for tag in self._recipients:  # recipients first
             layers = {link.to_layer for link in self._two_way if link.to_model == tag}
             new[tag], totals = self._step_model(
                 tag, start[tag], pass_drivers[tag], dt, t=t, want_transfers=layers
@@ -702,7 +745,7 @@ class CoupledModel:
                     transfers[self._link_key(link)] = self._apply_transfer(
                         link, totals[link.to_layer], dt, pass_drivers
                     )
-        for tag in self._others:                          # donors and uncoupled models
+        for tag in self._others:  # donors and uncoupled models
             new[tag], _ = self._step_model(
                 tag, start[tag], pass_drivers[tag], dt, t=t, want_transfers=set()
             )
@@ -840,9 +883,12 @@ class CoupledModel:
             # another's.
             adjoint_report: dict = {}
             flat = differentiate_fixed_point(
-                values, pass_fn, rtol=self.adjoint_rtol,
+                values,
+                pass_fn,
+                rtol=self.adjoint_rtol,
                 where="CoupledModel two-way coupling",
-                batch_shape=tuple(converged.shape), report=adjoint_report,
+                batch_shape=tuple(converged.shape),
+                report=adjoint_report,
             )
             result: dict[str, State] = {}
             it = iter(flat)
@@ -860,8 +906,14 @@ class CoupledModel:
             result, reported, adjoint = new, last_transfers, None
         if diagnostics is not None:
             diagnostics.update(
-                {"passes": passes, "converged": converged, "max_change": change,
-                 "transfers": reported, "adjoint": adjoint, "adjoint_batched": adjoint_batched}
+                {
+                    "passes": passes,
+                    "converged": converged,
+                    "max_change": change,
+                    "transfers": reported,
+                    "adjoint": adjoint,
+                    "adjoint_batched": adjoint_batched,
+                }
             )
         return result
 
@@ -889,8 +941,7 @@ class _CoupledPasses:
     def forward_values(self, latest: Mapping[str, State]) -> list[Tensor]:
         """Every link's forward value read from `latest`, unrelaxed."""
         scratch = {tag: dict(d) for tag, d in self.drivers.items()}
-        return [self.coupled._forward_value(link, latest, scratch)
-                for link in self.coupled.links]
+        return [self.coupled._forward_value(link, latest, scratch) for link in self.coupled.links]
 
     def run(self, z: list[Tensor]):
         return self.coupled._one_pass(self.start, self.drivers, self.dt, z, self.t)
@@ -977,8 +1028,14 @@ def union(
                 f"{type(item).__name__}: {item!r}"
             )
     coupled_model = CoupledModel(
-        model_map, links, aliases, substeps or {}, relaxation=relaxation,
-        iterate_rtol=iterate_rtol, iterate_atol=iterate_atol, iterate_max=iterate_max,
+        model_map,
+        links,
+        aliases,
+        substeps or {},
+        relaxation=relaxation,
+        iterate_rtol=iterate_rtol,
+        iterate_atol=iterate_atol,
+        iterate_max=iterate_max,
         adjoint_rtol=adjoint_rtol,
     )
     return coupled_model, state_map, drivers_map

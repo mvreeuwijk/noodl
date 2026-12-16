@@ -76,8 +76,9 @@ def check_scheme(layer_name: str, scheme) -> None:
 class _StepMixin:
     """The `_step` methods of `KirchhoffLayer`; see the module docstring."""
 
-    def _public_step(self, phi_boundary, dt, t, scheme, history, storage_flow,
-                     drivers) -> tuple[_Step, torch.Tensor]:
+    def _public_step(
+        self, phi_boundary, dt, t, scheme, history, storage_flow, drivers
+    ) -> tuple[_Step, torch.Tensor]:
         """The `_Step` of `residual`, `jacobian` and `adjoint`, and every boundary node's
         potential (`_hold_boundary`): their step keywords, checked as `solve` checks them
         (refused on a layer that takes no step)."""
@@ -103,8 +104,19 @@ class _StepMixin:
                 f"step by scheme='forward_euler' only; got scheme={scheme!r}"
             )
 
-    def _step(self, mode, dt, t, scheme, history, storage_flow, drivers, *,
-              check_dt: bool = True, omega: bool = True) -> _Step:
+    def _step(
+        self,
+        mode,
+        dt,
+        t,
+        scheme,
+        history,
+        storage_flow,
+        drivers,
+        *,
+        check_dt: bool = True,
+        omega: bool = True,
+    ) -> _Step:
         """The `_Step` of one solve (and of `residual`, `jacobian`, `adjoint` and
         `storage_flows`): the context its laws are evaluated in and what its storage does.
 
@@ -140,8 +152,7 @@ class _StepMixin:
             check_scheme(name, scheme)
             if mode == "phasor":
                 raise ValueError(
-                    f"KirchhoffLayer {name!r}: mode='phasor' needs a layer built with "
-                    f"phasor=True"
+                    f"KirchhoffLayer {name!r}: mode='phasor' needs a layer built with phasor=True"
                 )
             if mode is not None and mode not in ("dc", "initial"):
                 raise ValueError(
@@ -149,8 +160,11 @@ class _StepMixin:
                     f"None (transient when dt is given, dc otherwise)"
                 )
             if mode is not None and dt is not None:
-                what = ("the consistent initial point" if mode == "initial"
-                        else "the steady operating point")
+                what = (
+                    "the consistent initial point"
+                    if mode == "initial"
+                    else "the steady operating point"
+                )
                 raise ValueError(
                     f"KirchhoffLayer {name!r}: mode={mode!r} is {what}, which takes no step; "
                     f"drop dt"
@@ -165,20 +179,27 @@ class _StepMixin:
                     f"reads the step's context, so it takes no step; drop {stepping}"
                 )
         if dt is None:
-            extra = [k for k, v in (("history", history), ("storage_flow", storage_flow))
-                     if v is not None]
+            extra = [
+                k
+                for k, v in (("history", history), ("storage_flow", storage_flow))
+                if v is not None
+            ]
             if extra:
                 raise ValueError(
                     f"KirchhoffLayer {name!r}: {extra} given without dt; a steady solve "
                     f"takes no step"
                 )
             if self.phasor:
-                ctx = LawContext(mode="phasor", t=t,
-                                 omega=angular_frequency(self, drivers) if omega else None)
+                ctx = LawContext(
+                    mode="phasor", t=t, omega=angular_frequency(self, drivers) if omega else None
+                )
                 return _Step(ctx, None)
             ctx = LawContext(mode="dc" if mode is None else mode, t=t)
-            found = (self._held_values(drivers, self._owner_call, check=True)
-                     if mode == "initial" and self._storage else None)
+            found = (
+                self._held_values(drivers, self._owner_call, check=True)
+                if mode == "initial" and self._storage
+                else None
+            )
             if found is None:
                 return _Step(ctx, None)
             if self._unknowns is not None:
@@ -257,7 +278,8 @@ class _StepMixin:
         `previous`, with every storage's columns of the two."""
         columns = tuple(
             (phi_prev[..., st.nodes], None if previous is None else previous[..., s:e])
-            for st, (s, e) in zip(self._storage, self._storage_slices, strict=True))
+            for st, (s, e) in zip(self._storage, self._storage_slices, strict=True)
+        )
         return _StorageStep(phi_prev, previous, columns)
 
     def _with_history(self, ctx: LawContext, phi_prev, q_prev) -> LawContext:

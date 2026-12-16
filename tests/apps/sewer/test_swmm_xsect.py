@@ -32,9 +32,9 @@ def test_tables_are_swmm_5_2_verbatim():
 
 
 def test_geometry_at_a_table_node_is_the_table():
-    d = torch.tensor(1.5, dtype=F64)                   # 1.5 ft pipe
+    d = torch.tensor(1.5, dtype=F64)  # 1.5 ft pipe
     a_full = torch.tensor(math.pi / 4 * 1.5**2, dtype=F64)
-    y = 0.5 * d                                        # node 25 exactly
+    y = 0.5 * d  # node 25 exactly
     assert sx.width_of_depth(y, d).item() == pytest.approx(1.5, rel=1e-15)
     assert sx.radius_of_depth(y, d).item() == pytest.approx(1.5 / 4, rel=1e-15)
     assert sx.area_of_depth(y, d, a_full).item() == pytest.approx(0.5 * a_full.item(), rel=1e-15)
@@ -78,7 +78,7 @@ def _pipe(**kw):
     return {k: torch.tensor([v], dtype=F64, requires_grad=True) for k, v in base.items()}
 
 
-@pytest.mark.parametrize("fill", [0.004, 0.37])   # near-invert closed form, and the table
+@pytest.mark.parametrize("fill", [0.004, 0.37])  # near-invert closed form, and the table
 def test_kinwave_steady_gradients_against_central_differences(fill):
     p = _pipe()
     q_full = sx.full_flow(p["diameter"], p["roughness"], p["slope"]).detach()
@@ -93,8 +93,9 @@ def test_kinwave_steady_gradients_against_central_differences(fill):
             minus = [y.detach().clone() for y in inputs]
             plus[i] += h
             minus[i] -= h
-            fd = (float(sx.kinwave_steady(*plus)[output]) -
-                  float(sx.kinwave_steady(*minus)[output])) / (2 * h)
+            fd = (
+                float(sx.kinwave_steady(*plus)[output]) - float(sx.kinwave_steady(*minus)[output])
+            ) / (2 * h)
             assert float(grads[i]) == pytest.approx(fd, rel=1e-4, abs=1e-12), (output, i)
 
 
@@ -112,8 +113,9 @@ def test_velocity_is_zero_at_or_below_a_hundredth_of_a_foot():
     p = _pipe(diameter=1.05)
     q_full = sx.full_flow(p["diameter"], p["roughness"], p["slope"]).detach()
     q = torch.logspace(-7, -3, 200, dtype=F64) * q_full
-    h, _, v = sx.kinwave_steady(q, p["diameter"].detach(), p["roughness"].detach(),
-                                p["slope"].detach())
+    h, _, v = sx.kinwave_steady(
+        q, p["diameter"].detach(), p["roughness"].detach(), p["slope"].detach()
+    )
     shallow = h <= 0.01 * sx.LCF
     assert shallow.any() and (~shallow).any()
     assert torch.all(v[shallow] == 0.0) and torch.all(v[~shallow] > 0.0)
@@ -121,9 +123,7 @@ def test_velocity_is_zero_at_or_below_a_hundredth_of_a_foot():
 
 def test_read_swmm_inp_defaults_to_tabulated_geometry():
     assert read_swmm_inp(DATA / "tree_kinwave.inp")[0].geometry == "tabulated"
-    assert read_swmm_inp(DATA / "tree_kinwave.inp", geometry="analytic")[0].geometry == (
-        "analytic"
-    )
+    assert read_swmm_inp(DATA / "tree_kinwave.inp", geometry="analytic")[0].geometry == ("analytic")
     assert tree_steady().geometry == "analytic"
 
 
@@ -154,8 +154,11 @@ def test_swmm_names_the_tabulated_geometry():
 
 @pytest.mark.parametrize("geometry", ["circle"])
 def test_unknown_geometry_is_refused_by_name(geometry):
-    with pytest.raises(ValueError, match=rf"geometry must be 'analytic' or 'tabulated', got "
-                                         rf"'{geometry}'"):
+    with pytest.raises(
+        ValueError,
+        match=rf"geometry must be 'analytic' or 'tabulated', got "
+        rf"'{geometry}'",
+    ):
         read_swmm_inp(DATA / "tree_kinwave.inp", geometry=geometry)
 
 
@@ -179,7 +182,7 @@ def test_tabulated_geometry_is_batched():
     assert torch.all(batched["sewer.h"][1] < batched["sewer.h"][0])
 
 
-D_FT = torch.tensor(1.5, dtype=F64)          # 1.5 ft pipe
+D_FT = torch.tensor(1.5, dtype=F64)  # 1.5 ft pipe
 A_FULL = math.pi / 4 * 1.5**2
 
 
@@ -194,7 +197,8 @@ def test_froude_is_zero_when_dry_or_full():
     y = t(0.75)
     hd = (sx.area_of_depth(y, D_FT, t(A_FULL)) / sx.width_of_depth(y, D_FT)).item()
     assert sx.froude_number(v, y, D_FT, t(A_FULL)).item() == pytest.approx(
-        3.0 / math.sqrt(32.2 * hd), rel=1e-14)
+        3.0 / math.sqrt(32.2 * hd), rel=1e-14
+    )
 
 
 def test_critical_depth_brackets_and_inverts_the_critical_flow():
@@ -202,7 +206,7 @@ def test_critical_depth_brackets_and_inverts_the_critical_flow():
     yc = sx.critical_depth(q, D_FT, t(A_FULL))
     assert yc[0].item() == 0.0
     assert torch.all(yc[1:] > 0) and torch.all(yc <= D_FT)
-    assert torch.all(yc[1:].diff() > 0)                # monotone in q
+    assert torch.all(yc[1:].diff() > 0)  # monotone in q
     # SWMM interpolates Qc linearly between 25 depth stations. Qc ~ y^2.5 is strongly convex
     # in the first interval (y < 0.04 D), where linear interpolation puts Qc(yc) 8.8 % below q
     # (q = 0.05 cfs); above it the error is below 0.3 %. Hence 10 % for the first interval,
@@ -217,9 +221,11 @@ def test_critical_depth_brackets_and_inverts_the_critical_flow():
 def test_normal_depth_saturates_at_full():
     y_full, a_full, s_full, beta = sx.conduit_constants(t(0.4572), t(0.013), t(0.005))
     q_full = (s_full * beta).item()
-    yn = sx.normal_depth_ft(t([0.0, 0.5 * q_full, q_full, 2 * q_full]),
-                            y_full, a_full, s_full, beta)
+    yn = sx.normal_depth_ft(
+        t([0.0, 0.5 * q_full, q_full, 2 * q_full]), y_full, a_full, s_full, beta
+    )
     assert yn[0].item() == 0.0
     assert 0 < yn[1].item() < y_full.item()
     assert yn[2].item() == pytest.approx(y_full.item()) and yn[3].item() == pytest.approx(
-        y_full.item())
+        y_full.item()
+    )

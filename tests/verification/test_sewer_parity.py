@@ -23,7 +23,6 @@ DATA = Path(__file__).resolve().parents[1] / "data" / "sewer"
 LINKS = ["C1", "C2", "C3", "C4", "C5"]
 
 
-
 #: The kinematic-wave parity networks: the hand-built 5-conduit tree, the conduit network of
 #: EPA SWMM 5's published Example 1 (13 conduits, in metres, runoff replaced by rational-method
 #: constant inflows), and a synthetic 32-conduit tree whose fills span 8e-5 to 0.81 of
@@ -174,15 +173,13 @@ def test_tracer_concentration(tmp_path):
     swmm = _run_swmm(tmp_path, "tree_kinwave_pollut.inp")
     worst = 0.0
     for name in LINKS:
-        theirs = swmm[name]["pollut"]["Tracer"] * 1e-3      # mg/L -> kg/m3
+        theirs = swmm[name]["pollut"]["Tracer"] * 1e-3  # mg/L -> kg/m3
         mine = c[name]
         if mine == 0.0:
             assert abs(theirs) < 1e-12
             continue
         worst = max(worst, abs(mine - theirs) / mine)
     assert worst < 1e-9, worst
-
-
 
 
 def _tracer_model(net, loads, pollutants):
@@ -202,13 +199,17 @@ def _tracer_model(net, loads, pollutants):
     from noodl.apps.sewer.quality import SulfideGeneration
 
     model, state, drivers = build_model(net, air=False, quality=True)
-    model.reactions = [(
-        "water_quality",
-        SulfideGeneration(
-            out_pipe=model.out_pipe, manhole_idx=model.manhole_idx,
-            n_nodes=model.net.n, k_bod=pollutants["Tracer"]["decay"] * 86400.0,
-        ),
-    )]
+    model.reactions = [
+        (
+            "water_quality",
+            SulfideGeneration(
+                out_pipe=model.out_pipe,
+                manhole_idx=model.manhole_idx,
+                n_nodes=model.net.n,
+                k_bod=pollutants["Tracer"]["decay"] * 86400.0,
+            ),
+        )
+    ]
     drivers = dict(drivers)
     bod_in = torch.zeros(model.net.n, dtype=F64)
     for node, species in loads.items():
@@ -270,8 +271,7 @@ _TRANSIENT_EDITS = (
     (
         'J1               Tracer           ""               CONCENTRATION   1.0      1.0'
         "      100.0",
-        "J1               Tracer           TRC              CONCENTRATION   1.0      1.0"
-        "      0.0",
+        "J1               Tracer           TRC              CONCENTRATION   1.0      1.0      0.0",
     ),
     ("END_TIME             02:00:00", "END_TIME             01:40:00"),
     (
@@ -334,11 +334,13 @@ def test_tracer_transient_at_every_step(tmp_path):
     ) as sim:
         links, nodes = pyswmm.Links(sim), pyswmm.Nodes(sim)
         for _ in sim:
-            samples.append((
-                (sim.current_time - sim.start_time).total_seconds(),
-                nodes["J1"].pollut_quality["Tracer"] * 1e-3,
-                {name: links[name].pollut_quality["Tracer"] * 1e-3 for name in LINKS},
-            ))
+            samples.append(
+                (
+                    (sim.current_time - sim.start_time).total_seconds(),
+                    nodes["J1"].pollut_quality["Tracer"] * 1e-3,
+                    {name: links[name].pollut_quality["Tracer"] * 1e-3 for name in LINKS},
+                )
+            )
 
     net, loads, pollutants = read_swmm_inp(DATA / "tree_kinwave_pollut.inp")
     model, state, drivers = _tracer_model(net, loads, pollutants)
@@ -383,6 +385,6 @@ def test_tracer_transient_at_every_step(tmp_path):
             worst_lag = max(worst_lag, abs(lagged[name] - theirs[name]) / theirs[name])
     # Every 5 s routing step up to the end of the run (pyswmm yields all but the last).
     assert [t for t, _, _ in samples] == [5.0 * (i + 1) for i in range(1199)]
-    assert loaded > 400                             # the load pulse was really seen
+    assert loaded > 400  # the load pulse was really seen
     assert worst_c1 < 1e-9, worst_c1
     assert worst_lag < 1e-9, worst_lag

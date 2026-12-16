@@ -39,7 +39,12 @@ def build_two_zone(*, learnable: bool = True):
     k = torch.tensor([1.0, 0.8, 1.2], dtype=F64)
     law = Sigmoid(k, learnable=learnable)
     layer = KirchhoffLayer(
-        net, "air", [law], boundary=["ambient"], quantity="pressure", unit="Pa",
+        net,
+        "air",
+        [law],
+        boundary=["ambient"],
+        quantity="pressure",
+        unit="Pa",
     )
     model = Model(net, {"air": layer})
 
@@ -117,8 +122,7 @@ class Tank:
     outputs = ("outflow",)
     output_units = {"tank.h": "m", "outflow": "m3/s"}
 
-    def __call__(self, state, drivers, ctx):
-        ...
+    def __call__(self, state, drivers, ctx): ...
 ```
 
 Everything else a closure may say about itself is one of the optional attributes in

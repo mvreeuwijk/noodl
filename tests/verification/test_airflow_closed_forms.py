@@ -53,9 +53,7 @@ def _series_layer(
     net.add_edge("z1", "z2", kind="airpath")
     net.add_edge("z2", "ambient_l", kind="airpath")
     element = PowerLaw(C, n, dp_transition=1e-6)
-    layer = KirchhoffLayer(
-        net, "series", [element], boundary=["ambient_w", "ambient_l"]
-    )
+    layer = KirchhoffLayer(net, "series", [element], boundary=["ambient_w", "ambient_l"])
     return net, layer
 
 
@@ -84,17 +82,13 @@ def test_series_closed_form_single_instance(record_property):
     C = [0.010, 0.008, 0.012]
     n = 0.65
     Pw = 12.0
-    net, layer = _series_layer(
-        torch.tensor(C, dtype=DTYPE), torch.tensor(n, dtype=DTYPE)
-    )
+    net, layer = _series_layer(torch.tensor(C, dtype=DTYPE), torch.tensor(n, dtype=DTYPE))
     drivers = {"series.edge_head": torch.tensor([Pw, 0.0, 0.0], dtype=DTYPE)}
     phi_boundary = torch.zeros(2, dtype=DTYPE)
     phi, q = layer.solve(phi_boundary, drivers, differentiable=False, **SOLVE_TIGHT)
 
     q_ref = _series_reference_q(C, n, Pw)
-    torch.testing.assert_close(
-        q, torch.full((3,), q_ref, dtype=DTYPE), **CLOSE
-    )
+    torch.testing.assert_close(q, torch.full((3,), q_ref, dtype=DTYPE), **CLOSE)
 
     c_series = sum(ci ** (-1.0 / n) for ci in C) ** (-n)
     assert abs(q_ref - c_series * Pw**n) < 1e-9
@@ -109,8 +103,13 @@ def test_series_closed_form_single_instance(record_property):
     )
     residual_last = phi_z2_ref - (q_ref / C[2]) ** (1.0 / n)
     assert abs(residual_last) < 1e-12
-    _record(record_property, "Series power laws, flows vs the closed form", "rel 1e-9",
-            q, torch.full((3,), q_ref, dtype=DTYPE))
+    _record(
+        record_property,
+        "Series power laws, flows vs the closed form",
+        "rel 1e-9",
+        q,
+        torch.full((3,), q_ref, dtype=DTYPE),
+    )
 
 
 def test_series_closed_form_batched(record_property):
@@ -136,9 +135,14 @@ def test_series_closed_form_batched(record_property):
     torch.testing.assert_close(q[:, 2], q_ref, **CLOSE)
 
     c_series = (C ** (-1.0 / n)).sum(dim=-1) ** (-n.squeeze(-1))
-    torch.testing.assert_close(q_ref, c_series * Pw**n.squeeze(-1), **CLOSE)
-    _record(record_property, "Series power laws, 64 instances, flows vs brentq", "rel 1e-9",
-            q, q_ref.unsqueeze(-1).expand(m, 3))
+    torch.testing.assert_close(q_ref, c_series * Pw ** n.squeeze(-1), **CLOSE)
+    _record(
+        record_property,
+        "Series power laws, 64 instances, flows vs brentq",
+        "rel 1e-9",
+        q,
+        q_ref.unsqueeze(-1).expand(m, 3),
+    )
 
 
 def _parallel_layer(
@@ -172,12 +176,15 @@ def test_parallel_combination_single_instance(record_property):
     torch.testing.assert_close(q[1], q2_ref, **CLOSE)
 
     c_par = C1 + C2
-    torch.testing.assert_close(
-        q.sum(), c_par * torch.sign(Dp) * Dp.abs() ** n, **CLOSE
-    )
+    torch.testing.assert_close(q.sum(), c_par * torch.sign(Dp) * Dp.abs() ** n, **CLOSE)
     torch.testing.assert_close(q[0] / q[1], C1 / C2, **CLOSE)
-    _record(record_property, "Parallel power laws, flows vs the closed form", "rel 1e-9",
-            q, torch.stack([q1_ref, q2_ref]))
+    _record(
+        record_property,
+        "Parallel power laws, flows vs the closed form",
+        "rel 1e-9",
+        q,
+        torch.stack([q1_ref, q2_ref]),
+    )
 
 
 def test_parallel_combination_batched(record_property):
@@ -207,8 +214,13 @@ def test_parallel_combination_batched(record_property):
         q.sum(dim=-1), (C1 + C2) * torch.sign(Dp) * Dp.abs() ** n_flat, **CLOSE
     )
     torch.testing.assert_close(q[:, 0] / q[:, 1], C1 / C2, **CLOSE)
-    _record(record_property, "Parallel power laws, 64 instances, flows vs the closed form",
-            "rel 1e-9", q, torch.stack([q1_ref, q2_ref], dim=-1))
+    _record(
+        record_property,
+        "Parallel power laws, 64 instances, flows vs the closed form",
+        "rel 1e-9",
+        q,
+        torch.stack([q1_ref, q2_ref], dim=-1),
+    )
 
 
 def _fan_driven_layer(
@@ -242,8 +254,13 @@ def test_fan_driven_zone_pressure_single_instance(record_property):
 
     residual = layer.residual(phi[..., layer.interior], phi_boundary, {}, None)
     torch.testing.assert_close(residual, torch.zeros_like(residual), **RESIDUAL)
-    _record(record_property, "Fan-driven zone, pressure vs the closed form", "rel 1e-9",
-            phi[net.node_index("zone")], p_ref)
+    _record(
+        record_property,
+        "Fan-driven zone, pressure vs the closed form",
+        "rel 1e-9",
+        phi[net.node_index("zone")],
+        p_ref,
+    )
 
 
 def test_fan_driven_zone_pressure_batched(record_property):
@@ -261,14 +278,17 @@ def test_fan_driven_zone_pressure_batched(record_property):
     n_flat = n.squeeze(-1)
     q_fan_flat = q_fan.squeeze(-1)
     p_ref = -((q_fan_flat / (C1 + C2)) ** (1.0 / n_flat))
-    torch.testing.assert_close(
-        phi[:, net.node_index("zone")], p_ref, **CLOSE
-    )
+    torch.testing.assert_close(phi[:, net.node_index("zone")], p_ref, **CLOSE)
 
     residual = layer.residual(phi[..., layer.interior], phi_boundary, {}, None)
     torch.testing.assert_close(residual, torch.zeros_like(residual), **RESIDUAL)
-    _record(record_property, "Fan-driven zone, 64 instances, pressure vs the closed form",
-            "rel 1e-9", phi[:, net.node_index("zone")], p_ref)
+    _record(
+        record_property,
+        "Fan-driven zone, 64 instances, pressure vs the closed form",
+        "rel 1e-9",
+        phi[:, net.node_index("zone")],
+        p_ref,
+    )
 
 
 def _fan_curve_layer(
@@ -333,8 +353,13 @@ def test_fan_curve_loop_single_instance(record_property):
         q[net.edge_index("airpath")[0]], torch.tensor(q_ref, dtype=DTYPE), **CLOSE
     )
     assert 0.0 < q_ref < q_max
-    _record(record_property, "Fan curve against a leak, flows vs brentq", "rel 1e-9",
-            q, torch.full((2,), q_ref, dtype=DTYPE))
+    _record(
+        record_property,
+        "Fan curve against a leak, flows vs brentq",
+        "rel 1e-9",
+        q,
+        torch.full((2,), q_ref, dtype=DTYPE),
+    )
 
 
 def test_fan_curve_loop_batched(record_property):
@@ -363,20 +388,28 @@ def test_fan_curve_loop_batched(record_property):
     q_ref = torch.empty(m, dtype=DTYPE)
     for i in range(m):
         q_ref[i] = _fan_curve_reference_q(
-            a0[i].item(), a1[i].item(), a2[i].item(), a3[i].item(),
-            q_max[i].item(), C[i].item(), n[i].item(),
+            a0[i].item(),
+            a1[i].item(),
+            a2[i].item(),
+            a3[i].item(),
+            q_max[i].item(),
+            C[i].item(),
+            n[i].item(),
         )
     fan_col = net.edge_index("fan")[0]
     leak_col = net.edge_index("airpath")[0]
     torch.testing.assert_close(q[:, fan_col], q_ref, **CLOSE)
     torch.testing.assert_close(q[:, leak_col], q_ref, **CLOSE)
-    _record(record_property, "Fan curve against a leak, 64 instances, flows vs brentq",
-            "rel 1e-9", q, q_ref.unsqueeze(-1).expand(m, 2))
+    _record(
+        record_property,
+        "Fan curve against a leak, 64 instances, flows vs brentq",
+        "rel 1e-9",
+        q,
+        q_ref.unsqueeze(-1).expand(m, 2),
+    )
 
 
-def _stack_layer(
-    C: torch.Tensor, n: torch.Tensor
-) -> tuple[Network, KirchhoffLayer]:
+def _stack_layer(C: torch.Tensor, n: torch.Tensor) -> tuple[Network, KirchhoffLayer]:
     """Three zones in a vertical stack: out_low -> z1 -> z2 -> z3 -> out_high."""
     net = Network(dtype=DTYPE)
     for name in ("out_low", "z1", "z2", "z3", "out_high"):
@@ -386,9 +419,7 @@ def _stack_layer(
     net.add_edge("z2", "z3", kind="airpath")
     net.add_edge("z3", "out_high", kind="airpath")
     element = PowerLaw(C, n, dp_transition=1e-6)
-    layer = KirchhoffLayer(
-        net, "stack", [element], boundary=["out_low", "out_high"]
-    )
+    layer = KirchhoffLayer(net, "stack", [element], boundary=["out_low", "out_high"])
     return net, layer
 
 
@@ -519,18 +550,13 @@ def test_stack_conservation_and_antisymmetry_batched(record_property):
         phi_z1_ref[i], phi_z2_ref[i], phi_z3_ref[i] = p1, p2, p3
         q_ref[i] = torch.tensor([q0, q1, q2, q3], dtype=DTYPE)
 
-    torch.testing.assert_close(
-        phi[:, net.node_index("z1")], phi_z1_ref, **CLOSE
-    )
-    torch.testing.assert_close(
-        phi[:, net.node_index("z2")], phi_z2_ref, **CLOSE
-    )
-    torch.testing.assert_close(
-        phi[:, net.node_index("z3")], phi_z3_ref, **CLOSE
-    )
+    torch.testing.assert_close(phi[:, net.node_index("z1")], phi_z1_ref, **CLOSE)
+    torch.testing.assert_close(phi[:, net.node_index("z2")], phi_z2_ref, **CLOSE)
+    torch.testing.assert_close(phi[:, net.node_index("z3")], phi_z3_ref, **CLOSE)
     torch.testing.assert_close(q, q_ref, **CLOSE)
-    _record(record_property, "Three-zone stack, 64 instances, flows vs fsolve", "rel 1e-9",
-            q, q_ref)
+    _record(
+        record_property, "Three-zone stack, 64 instances, flows vs fsolve", "rel 1e-9", q, q_ref
+    )
 
 
 def test_linear_init_reduces_newton_iterations_single_instance():

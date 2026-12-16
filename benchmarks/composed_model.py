@@ -112,7 +112,7 @@ def _build_topology(
     street_names = _random_tree_plus_extra("street_", street_nodes, street_nodes, "street")
     sewer_names = _random_tree_plus_extra("sewer_", sewer_nodes, sewer_nodes, "sewer")
 
-    building_extra = int(round(building_nodes * 1.14))
+    building_extra = round(building_nodes * 1.14)
     street_interfaces: dict[str, tuple[str, str]] = {}
     sewer_interfaces: dict[str, tuple[str, str]] = {}
     for i in range(n_buildings):
@@ -207,9 +207,7 @@ def build_composed(
 
     drivers: dict = {}
 
-    layer = KirchhoffLayer(
-        net, "composed", laws, boundary=boundary, linear_solver=linear_solver
-    )
+    layer = KirchhoffLayer(net, "composed", laws, boundary=boundary, linear_solver=linear_solver)
     dense_layer = KirchhoffLayer(
         net, "composed_dense", laws, boundary=boundary, linear_solver="direct"
     )
@@ -319,9 +317,7 @@ def _model_steps(
     dtype = model.net.dtype
     state = {
         "co2.x": x_co2,
-        "thermal.x": torch.full(
-            (model.ensemble, model.thermal.n_i), 293.15, dtype=dtype
-        ),
+        "thermal.x": torch.full((model.ensemble, model.thermal.n_i), 293.15, dtype=dtype),
     }
     drivers = {
         "composed.phi_boundary": model.phi_boundary,

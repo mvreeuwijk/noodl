@@ -69,8 +69,9 @@ def _safe_reciprocal(x: Tensor) -> Tensor:
     sign (`+` at an exact zero): finite forward value and finite gradient everywhere. Equal
     to `1 / x` bit for bit wherever `|x| >= _SAFE_RECIPROCAL`."""
     small = x.abs() < _SAFE_RECIPROCAL
-    signed = torch.where(x < 0, torch.full_like(x, -_SAFE_RECIPROCAL),
-                         torch.full_like(x, _SAFE_RECIPROCAL))
+    signed = torch.where(
+        x < 0, torch.full_like(x, -_SAFE_RECIPROCAL), torch.full_like(x, _SAFE_RECIPROCAL)
+    )
     return 1.0 / torch.where(small, signed, x)
 
 
@@ -79,8 +80,9 @@ def _safe_atan2(s: Tensor, c: Tensor) -> Tensor:
     the gradient is `0 / 0` -- replaced by the safe input `(0, 1)`: same forward value,
     zero gradient there instead of NaN."""
     origin = (s == 0) & (c == 0)
-    return torch.atan2(torch.where(origin, torch.zeros_like(s), s),
-                       torch.where(origin, torch.ones_like(c), c))
+    return torch.atan2(
+        torch.where(origin, torch.zeros_like(s), s), torch.where(origin, torch.ones_like(c), c)
+    )
 
 
 def sigma_theta_turbulence_intensity(sigma_v: Tensor, u_ref: Tensor) -> Tensor:
@@ -145,9 +147,7 @@ def direction_offsets(
     exact average. Used in no parity test.
     """
     if direction_averaging is None or sigma_theta is None:
-        raise TypeError(
-            "direction_offsets: direction_averaging and sigma_theta are both required"
-        )
+        raise TypeError("direction_offsets: direction_averaging and sigma_theta are both required")
     scheme = normalise("direction_averaging", direction_averaging, "direction_offsets")
     if scheme == "exact_gaussian":
         raise ValueError(
@@ -157,25 +157,24 @@ def direction_offsets(
     sigma_theta = torch.as_tensor(sigma_theta, dtype=torch.float64)
     if scheme == "none":
         shape = sigma_theta.shape + (1,)
-        return (torch.zeros(shape, dtype=torch.float64),
-                torch.ones(shape, dtype=torch.float64))
+        return (torch.zeros(shape, dtype=torch.float64), torch.ones(shape, dtype=torch.float64))
     if scheme == "rectangle_rule":
         counts = n_theta_rectangle_rule(sigma_theta)
         m = int(counts.max())
         if m <= 1:
             shape = sigma_theta.shape + (1,)
-            return (torch.zeros(shape, dtype=torch.float64),
-                    torch.ones(shape, dtype=torch.float64))
+            return (torch.zeros(shape, dtype=torch.float64), torch.ones(shape, dtype=torch.float64))
         k = torch.arange(m, dtype=torch.float64)
         n = counts.unsqueeze(-1).to(torch.float64)
         active = (k < n) & (n > 1)
-        step = torch.where(n > 1, 4.0 * sigma_theta.unsqueeze(-1) / (n - 1.0),
-                           torch.ones_like(n))
+        step = torch.where(n > 1, 4.0 * sigma_theta.unsqueeze(-1) / (n - 1.0), torch.ones_like(n))
         offsets = -2.0 * sigma_theta.unsqueeze(-1) + k * step
         sigma = sigma_theta.unsqueeze(-1)
         safe_sigma = torch.where(sigma > 0, sigma, torch.ones_like(sigma))
-        weights = step * torch.exp(-0.5 * (offsets / safe_sigma) ** 2) / (
-            safe_sigma * math.sqrt(2.0 * math.pi)
+        weights = (
+            step
+            * torch.exp(-0.5 * (offsets / safe_sigma) ** 2)
+            / (safe_sigma * math.sqrt(2.0 * math.pi))
         )
         single = (counts <= 1).unsqueeze(-1)
         first = (k == 0).expand_as(weights).to(weights.dtype)
@@ -244,13 +243,12 @@ def exact_gaussian_direction_samples(
                 f"outside it, e.g. {float(sigma[bad].flatten()[0])!r}"
             )
         switch = torch.cat([slot_angle + 0.5 * math.pi, slot_angle - 0.5 * math.pi], -1)
-        active = torch.cat([slot_active, slot_active], -1)            # (n_j, 2d)
+        active = torch.cat([slot_active, slot_active], -1)  # (n_j, 2d)
         # Offset of every switch from the mean, on the branch nearest it: [-pi, pi).
         rel = torch.remainder(switch - theta.unsqueeze(-1) + math.pi, TWO_PI) - math.pi
         window = EXACT_GAUSSIAN_WINDOW * sigma.unsqueeze(-1)
         kept = active & (rel.abs() < window)
-        rel, order = torch.sort(torch.where(kept, rel, torch.full_like(rel, math.inf)),
-                                dim=-1)
+        rel, order = torch.sort(torch.where(kept, rel, torch.full_like(rel, math.inf)), dim=-1)
         kept = torch.gather(kept.expand(order.shape), -1, order)
         m = int(kept.sum(-1).max())
         rel, kept = rel[..., :m], kept[..., :m]
@@ -262,7 +260,7 @@ def exact_gaussian_direction_samples(
         limit = torch.clamp(window, max=math.pi)
         clipped = torch.where(kept, rel, limit.expand(rel.shape))
         edges = torch.cat([-limit, clipped, limit], -1)
-        offsets = 0.5 * (edges[..., 1:] + edges[..., :-1])            # (..., n_j, m+1)
+        offsets = 0.5 * (edges[..., 1:] + edges[..., :-1])  # (..., n_j, m+1)
     # `rel` is `s - theta + 2 pi k` with `k` fixed: its value from above, its derivative
     # `-1` in `theta`, so the weights carry the gradient in the mean direction. Padded
     # entries hold a finite 0 and a safe spread, so their unselected branch of the
@@ -305,10 +303,12 @@ def node_closure(flux: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     imports = imbalance < 0
     safe_in = torch.where(sum_in > 0, sum_in, torch.ones_like(sum_in))
     safe_out = torch.where(sum_out > 0, sum_out, torch.ones_like(sum_out))
-    alpha_export = torch.where(exports & (sum_in > 0), imbalance / safe_in,
-                               torch.zeros_like(sum_in))
-    alpha_import = torch.where(imports & (sum_out > 0), -imbalance / safe_out,
-                               torch.zeros_like(sum_out))
+    alpha_export = torch.where(
+        exports & (sum_in > 0), imbalance / safe_in, torch.zeros_like(sum_in)
+    )
+    alpha_import = torch.where(
+        imports & (sum_out > 0), -imbalance / safe_out, torch.zeros_like(sum_out)
+    )
     to_atmosphere = alpha_export * p_in
     from_atmosphere = alpha_import * p_out
     return p_in - to_atmosphere, p_out - from_atmosphere, to_atmosphere, from_atmosphere
@@ -379,18 +379,14 @@ def order_slots(angle: Tensor, active: Tensor, *, descending: bool) -> Tensor:
     index = torch.arange(d, device=angle.device).expand_as(order)
     two_or_more = count >= 2
     if descending:
-        second = torch.gather(
-            ordered_angle, -1, torch.clamp(torch.ones_like(count), max=d - 1)
-        )
+        second = torch.gather(ordered_angle, -1, torch.clamp(torch.ones_like(count), max=d - 1))
         gap = ordered_angle[..., :1] - second
-        shifted = torch.where(index < count, (index + 1) % torch.clamp(count, min=1),
-                              index)
+        shifted = torch.where(index < count, (index + 1) % torch.clamp(count, min=1), index)
     else:
         last = torch.gather(ordered_angle, -1, torch.clamp(count - 1, min=0))
         prev = torch.gather(ordered_angle, -1, torch.clamp(count - 2, min=0))
         gap = last - prev
-        shifted = torch.where(index < count, (index - 1) % torch.clamp(count, min=1),
-                              index)
+        shifted = torch.where(index < count, (index - 1) % torch.clamp(count, min=1), index)
     rotate = (gap > math.pi) & two_or_more
     return torch.gather(order, -1, torch.where(rotate, shifted, index))
 
@@ -520,21 +516,34 @@ class StreetFlows:
         layer_name: str = "street",
     ) -> None:
         if meteo not in ("uniform", "per_street"):
-            raise ValueError(
-                f"StreetFlows: meteo must be 'uniform' or 'per_street', got {meteo!r}"
-            )
-        options = resolve(preset, dict(
-            canyon_wind=canyon_wind, roof_wind=roof_wind,
-            roof_exchange=roof_exchange, junction_routing=junction_routing,
-            direction_averaging=direction_averaging, direction_spread=direction_spread,
-            stability=stability, shape_constant=shape_constant, kappa=kappa,
-            canyon_wind_min=canyon_wind_min,
-            u_d_min=u_d_min, sigma_w_min=sigma_w_min, sigma_v_min=sigma_v_min,
-            sigma_w_height=sigma_w_height, h_canopy=h_canopy,
-        ), "StreetFlows")
+            raise ValueError(f"StreetFlows: meteo must be 'uniform' or 'per_street', got {meteo!r}")
+        options = resolve(
+            preset,
+            dict(
+                canyon_wind=canyon_wind,
+                roof_wind=roof_wind,
+                roof_exchange=roof_exchange,
+                junction_routing=junction_routing,
+                direction_averaging=direction_averaging,
+                direction_spread=direction_spread,
+                stability=stability,
+                shape_constant=shape_constant,
+                kappa=kappa,
+                canyon_wind_min=canyon_wind_min,
+                u_d_min=u_d_min,
+                sigma_w_min=sigma_w_min,
+                sigma_v_min=sigma_v_min,
+                sigma_w_height=sigma_w_height,
+                h_canopy=h_canopy,
+            ),
+            "StreetFlows",
+        )
         options.pop("chemistry")
-        if options["direction_averaging"] == "exact_gaussian" and sigma_theta is not None \
-                and not 0.0 <= float(sigma_theta) < MAX_SIGMA_THETA_EXACT:
+        if (
+            options["direction_averaging"] == "exact_gaussian"
+            and sigma_theta is not None
+            and not 0.0 <= float(sigma_theta) < MAX_SIGMA_THETA_EXACT
+        ):
             raise ValueError(
                 f"StreetFlows: direction_averaging='exact_gaussian' needs "
                 f"0 <= sigma_theta < pi/4 (the average runs over the real line of "
@@ -661,8 +670,7 @@ class StreetFlows:
             a, b, key = edges[col]
             data = net.graph.edges[a, b, key]
             route_flat.append(
-                int(data["junction"]) * d * d + int(data["slot_a"]) * d
-                + int(data["slot_b"])
+                int(data["junction"]) * d * d + int(data["slot_a"]) * d + int(data["slot_b"])
             )
         self.route_flat = torch.tensor(route_flat, dtype=torch.long)
         exchange_street: list[int] = []
@@ -701,8 +709,9 @@ class StreetFlows:
             )
         return value
 
-    def _boundary_layer(self, u_ref: Tensor | None, u_star: Tensor | None,
-                        h_abl: Tensor) -> BoundaryLayer:
+    def _boundary_layer(
+        self, u_ref: Tensor | None, u_star: Tensor | None, h_abl: Tensor
+    ) -> BoundaryLayer:
         """The boundary layer at whatever shape its inputs have: from `u_star` when the
         driver gives it, else from the log law on `U_ref`.
 
@@ -717,13 +726,19 @@ class StreetFlows:
                     "StreetFlows: neither 'U_ref' nor 'u_star' is among the drivers; one "
                     "of them sets the friction velocity"
                 )
-            return boundary_layer(self.h_mean, u_ref, h_abl, z_ref=self.z_ref,
-                                  kappa=self.kappa, pblh_floor=floor)
+            return boundary_layer(
+                self.h_mean, u_ref, h_abl, z_ref=self.z_ref, kappa=self.kappa, pblh_floor=floor
+            )
         if floor is not None:
             h_abl = torch.maximum(h_abl, torch.as_tensor(floor, dtype=torch.float64))
-        return BoundaryLayer(u_star=u_star, h_abl=h_abl,
-                             z_ref=torch.as_tensor(self.z_ref, dtype=torch.float64),
-                             d=self._d, z0=self._z0, kappa=self.kappa)
+        return BoundaryLayer(
+            u_star=u_star,
+            h_abl=h_abl,
+            z_ref=torch.as_tensor(self.z_ref, dtype=torch.float64),
+            d=self._d,
+            z0=self._z0,
+            kappa=self.kappa,
+        )
 
     def _stability(self, lmo: Tensor | None) -> str:
         """The turbulence form in force: `self.stability`, or `"neutral"` without `lmo`."""
@@ -756,28 +771,58 @@ class StreetFlows:
             # Macdonald roof wind).
             roof = {"u_star": bl_s.u_star}
             if self.roof_wind == "canopy_log_law":
-                roof = {"u_h": roof_wind(
-                    bl_s.u_star, g.height, g.width, roof_wind="canopy_log_law",
-                    kappa=self.kappa, h_mean=self.h_mean, w_mean=self.w_mean,
-                )}
+                roof = {
+                    "u_h": roof_wind(
+                        bl_s.u_star,
+                        g.height,
+                        g.width,
+                        roof_wind="canopy_log_law",
+                        kappa=self.kappa,
+                        h_mean=self.h_mean,
+                        w_mean=self.w_mean,
+                    )
+                }
             u_street = canyon_velocity(
-                g.width, g.height, phi, canyon_wind="bessel_profile", **roof,
-                z0_b=g.z0_b, kappa=self.kappa, canyon_wind_min=self.canyon_wind_min,
+                g.width,
+                g.height,
+                phi,
+                canyon_wind="bessel_profile",
+                **roof,
+                z0_b=g.z0_b,
+                kappa=self.kappa,
+                canyon_wind_min=self.canyon_wind_min,
                 shape_constant=self.shape_constant,
             )
         else:
             u_h = roof_wind(
-                bl_s.u_star, g.height, g.width, roof_wind=self.roof_wind, z0_s=self.z0_s,
-                kappa=self.kappa, h_mean=self.h_mean, w_mean=self.w_mean,
+                bl_s.u_star,
+                g.height,
+                g.width,
+                roof_wind=self.roof_wind,
+                z0_s=self.z0_s,
+                kappa=self.kappa,
+                h_mean=self.h_mean,
+                w_mean=self.w_mean,
                 shape_constant=self.shape_constant,
             )
             u_street = canyon_velocity(
-                g.width, g.height, phi, u_h=u_h, canyon_wind="exponential_profile",
-                z0_s=self.z0_s, canyon_wind_min=self.canyon_wind_min,
+                g.width,
+                g.height,
+                phi,
+                u_h=u_h,
+                canyon_wind="exponential_profile",
+                z0_s=self.z0_s,
+                canyon_wind_min=self.canyon_wind_min,
             )
         sigma_w = bl_s.sigma_w(self.sigma_w_z(), lmo=lmo, stability=self._stability(lmo))
-        u_d = exchange_velocity(sigma_w, g.height, g.width, roof_exchange=self.roof_exchange,
-                                u_d_min=self.u_d_min, sigma_w_min=self.sigma_w_min)
+        u_d = exchange_velocity(
+            sigma_w,
+            g.height,
+            g.width,
+            roof_exchange=self.roof_exchange,
+            u_d_min=self.u_d_min,
+            sigma_w_min=self.sigma_w_min,
+        )
         return bl_s, u_street, u_d
 
     def junction_mean(self, values: Tensor) -> Tensor:
@@ -799,7 +844,7 @@ class StreetFlows:
         the gradient is ever NaN; the forward value moves only where it would otherwise be
         infinite (to a finite magnitude of at least `1 / _SAFE_RECIPROCAL`, the same side of
         every stability threshold) or undefined."""
-        per_slot = values[..., self.slot_street]                     # (..., n_j, d)
+        per_slot = values[..., self.slot_street]  # (..., n_j, d)
         active = self.slot_active.to(values.dtype)
         count = active.sum(-1)
         if how == "circular":
@@ -807,8 +852,9 @@ class StreetFlows:
             c = (torch.cos(per_slot) * active).sum(-1)
             return torch.remainder(_safe_atan2(s, c), TWO_PI)
         if how == "reciprocal":
-            reciprocal = torch.where(self.slot_active, _safe_reciprocal(per_slot),
-                                     torch.zeros_like(per_slot))
+            reciprocal = torch.where(
+                self.slot_active, _safe_reciprocal(per_slot), torch.zeros_like(per_slot)
+            )
             return _safe_reciprocal(reciprocal.sum(-1) / count)
         return (per_slot * active).sum(-1) / count
 
@@ -854,9 +900,7 @@ class StreetFlows:
             if self.meteo == "uniform":
                 if out["U_ref"] is None:
                     raise KeyError("StreetFlows: 'U_ref' is missing")
-                out["u_star"] = self._boundary_layer(
-                    out["U_ref"], None, out["h_abl"]
-                ).u_star
+                out["u_star"] = self._boundary_layer(out["U_ref"], None, out["h_abl"]).u_star
             else:
                 bl_s, _, _ = self.velocities(drivers)
                 out["u_star"] = self._street_mean(bl_s.u_star, "arithmetic")
@@ -865,8 +909,9 @@ class StreetFlows:
     def _spread_from_turbulence(self) -> bool:
         """Whether the routing needs the turbulence-intensity spread (and so `u*` and
         `U_ref` at every junction)."""
-        return (self.direction_spread == "turbulence_intensity"
-                and self.direction_averaging != "none")
+        return (
+            self.direction_spread == "turbulence_intensity" and self.direction_averaging != "none"
+        )
 
     def _samples(self, drivers) -> tuple[Tensor, Tensor, Tensor]:
         """`(junction direction (..., n_j), offsets (..., n_j, m), weights (..., n_j, m))`."""
@@ -891,12 +936,15 @@ class StreetFlows:
                 )
             h_abl_j = j["h_abl"]
             if self.pblh_floor:
-                h_abl_j = torch.maximum(h_abl_j, torch.as_tensor(self.h_max,
-                                                                  dtype=torch.float64))
-            bl_j = BoundaryLayer(u_star=j["u_star"], h_abl=h_abl_j,
-                                 z_ref=torch.as_tensor(self.z_ref, dtype=torch.float64),
-                                 d=torch.zeros((), dtype=torch.float64),
-                                 z0=torch.ones((), dtype=torch.float64), kappa=self.kappa)
+                h_abl_j = torch.maximum(h_abl_j, torch.as_tensor(self.h_max, dtype=torch.float64))
+            bl_j = BoundaryLayer(
+                u_star=j["u_star"],
+                h_abl=h_abl_j,
+                z_ref=torch.as_tensor(self.z_ref, dtype=torch.float64),
+                d=torch.zeros((), dtype=torch.float64),
+                z0=torch.ones((), dtype=torch.float64),
+                kappa=self.kappa,
+            )
             sigma_v = bl_j.sigma_v(lmo=j["lmo"], stability=self._stability(j["lmo"]))
             if self.sigma_v_min > 0.0:
                 sigma_v = torch.clamp(sigma_v, min=self.sigma_v_min)
@@ -927,11 +975,13 @@ class StreetFlows:
             offsets, weights = direction_offsets("none", torch.zeros_like(theta_j))
             return theta_j, offsets, weights
         if self.direction_averaging == "exact_gaussian":
-            offsets, weights = exact_gaussian_direction_samples(theta_j, sigma, self.slot_angle,
-                                                        self.slot_active)
+            offsets, weights = exact_gaussian_direction_samples(
+                theta_j, sigma, self.slot_angle, self.slot_active
+            )
         else:
-            offsets, weights = direction_offsets(self.direction_averaging, sigma,
-                                                 n_theta=self.n_theta)
+            offsets, weights = direction_offsets(
+                self.direction_averaging, sigma, n_theta=self.n_theta
+            )
         return theta_j, offsets, weights
 
     @property
@@ -946,30 +996,54 @@ class StreetFlows:
                 if node not in junctions:
                     junctions.append(node)
         over = streets if self.meteo == "per_street" else None
-        needs = ("required unless u_star is given, and always for "
-                 "direction_spread='turbulence_intensity'" if self._spread_from_turbulence()
-                 else "required unless u_star is given")
+        needs = (
+            "required unless u_star is given, and always for "
+            "direction_spread='turbulence_intensity'"
+            if self._spread_from_turbulence()
+            else "required unless u_star is given"
+        )
         specs = {
-            "U_ref": dict(description=f"wind speed at z_ref = {self.z_ref:g} m ({needs})",
-                          unit="m/s", over=over, required=False),
-            "theta_w": dict(description="wind direction the wind blows TOWARD, "
-                                        "counter-clockwise from east", unit="rad", over=over),
+            "U_ref": dict(
+                description=f"wind speed at z_ref = {self.z_ref:g} m ({needs})",
+                unit="m/s",
+                over=over,
+                required=False,
+            ),
+            "theta_w": dict(
+                description="wind direction the wind blows TOWARD, counter-clockwise from east",
+                unit="rad",
+                over=over,
+            ),
             "h_abl": dict(description="atmospheric boundary-layer depth", unit="m", over=over),
-            "u_star": dict(description="friction velocity, replacing the log law from U_ref",
-                           unit="m/s", over=over, required=False),
-            "lmo": dict(description="Obukhov length (stability='monin_obukhov'; neutral "
-                                    "without it)", unit="m", over=over, required=False),
+            "u_star": dict(
+                description="friction velocity, replacing the log law from U_ref",
+                unit="m/s",
+                over=over,
+                required=False,
+            ),
+            "lmo": dict(
+                description="Obukhov length (stability='monin_obukhov'; neutral without it)",
+                unit="m",
+                over=over,
+                required=False,
+            ),
         }
         if self.meteo == "per_street":
             for key in ("theta_w", "U_ref", "u_star", "h_abl", "lmo"):
                 specs[f"{key}_junction"] = dict(
                     description=f"{key} at each junction, overriding the mean of the "
-                                f"streets meeting there", unit=specs[key]["unit"],
-                    over=junctions, required=False)
+                    f"streets meeting there",
+                    unit=specs[key]["unit"],
+                    over=junctions,
+                    required=False,
+                )
         if not self._spread_from_turbulence():
             specs["sigma_theta"] = dict(
-                description="wind-direction spread (direction_spread='driver')", unit="rad",
-                over=junctions if self.meteo == "per_street" else None, required=False)
+                description="wind-direction spread (direction_spread='driver')",
+                unit="rad",
+                over=junctions if self.meteo == "per_street" else None,
+                required=False,
+            )
         return specs
 
     def __call__(self, state, drivers) -> dict[str, Tensor]:
@@ -984,15 +1058,13 @@ class StreetFlows:
             # `cos(theta - street angle) < 0` is MUNICH's `pi/2 < dangle < 3 pi/2` test
             # (`:2871-2882`), with the STRICT inequality that makes a street exactly
             # perpendicular to the wind an OUTFLOW.
-            d_angle = theta_k[..., None] - self.slot_angle           # (..., m, n_j, d)
+            d_angle = theta_k[..., None] - self.slot_angle  # (..., m, n_j, d)
             is_in = (torch.cos(d_angle) < 0) & self.slot_active
             is_out = (~is_in) & self.slot_active
             # MUNICH's walk: inflows by DECREASING bearing, outflows by INCREASING
             # bearing (`:2907-2972`), on the bearing so the circle is cut where
             # MUNICH cuts it (see `_read_edges`).
-            order_in = order_slots(
-                self.slot_bearing.expand(is_in.shape), is_in, descending=True
-            )
+            order_in = order_slots(self.slot_bearing.expand(is_in.shape), is_in, descending=True)
             order_out = order_slots(
                 self.slot_bearing.expand(is_out.shape), is_out, descending=False
             )
@@ -1006,10 +1078,8 @@ class StreetFlows:
         flat_idx = order_in.unsqueeze(-1) * d + order_out.unsqueeze(-2)
         flat_idx = flat_idx.expand(f_ord.shape).reshape(*f_ord.shape[:-2], d * d)
         f_slot = torch.zeros(*f_ord.shape[:-2], d * d, dtype=f_ord.dtype)
-        f_slot = f_slot.scatter_add(
-            -1, flat_idx, f_ord.reshape(*f_ord.shape[:-2], d * d)
-        )
-        w = weights[..., None]                                       # (..., m, n_j, 1)
+        f_slot = f_slot.scatter_add(-1, flat_idx, f_ord.reshape(*f_ord.shape[:-2], d * d))
+        w = weights[..., None]  # (..., m, n_j, 1)
         f_slot = (f_slot * w).sum(-3).reshape(*f_slot.shape[:-3], n_j * d * d)
         to_atm = (to_atm * w).sum(-3).reshape(*to_atm.shape[:-3], n_j * d)
         from_atm = (from_atm * w).sum(-3).reshape(*from_atm.shape[:-3], n_j * d)

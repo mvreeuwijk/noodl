@@ -51,8 +51,13 @@ def test_matvec_matches_dense_transport_operator_forward_flow():
 
     src, tgt = net.endpoints("airpath")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
     )
     x = torch.tensor([12.0, -4.0], dtype=torch.float64)
     torch.testing.assert_close(op.matvec(x), M @ x, rtol=1e-9, atol=1e-12)
@@ -69,8 +74,12 @@ def test_matvec_matches_dense_transport_operator_reversed_and_mixed_sign_flow():
         M, _ = layer.operator(q)
         src, tgt = net.endpoints("airpath")
         op = AdvectionOperator(
-            src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-            capacity=cap, n_interior=layer.n_i,
+            src,
+            tgt,
+            flow=layer.carrier.to(q.dtype) * q,
+            transmission=layer.transmission,
+            capacity=cap,
+            n_interior=layer.n_i,
             interior_of_node=_interior_of_node(net, ["ambient"]),
         )
         x = torch.tensor([7.0, 3.0], dtype=torch.float64)
@@ -87,16 +96,26 @@ def test_matvec_batched_matches_looped():
     src, tgt = net.endpoints("airpath")
     interior_of_node = _interior_of_node(net, ["ambient"])
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=interior_of_node,
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=interior_of_node,
     )
     x = torch.rand(n, 1, dtype=torch.float64)
     out = op.matvec(x)
     ref = []
     for i in range(n):
         op_i = AdvectionOperator(
-            src, tgt, flow=layer.carrier.to(q.dtype) * q[i], transmission=layer.transmission,
-            capacity=cap, n_interior=layer.n_i, interior_of_node=interior_of_node,
+            src,
+            tgt,
+            flow=layer.carrier.to(q.dtype) * q[i],
+            transmission=layer.transmission,
+            capacity=cap,
+            n_interior=layer.n_i,
+            interior_of_node=interior_of_node,
         )
         ref.append(op_i.matvec(x[i]))
     torch.testing.assert_close(out, torch.stack(ref), rtol=1e-10, atol=1e-12)
@@ -112,8 +131,13 @@ def test_rmatvec_is_the_true_transpose_of_matvec():
     for q_sign in (1.0, -1.0):
         q = q_sign * torch.tensor([0.3, 0.2, 0.25], dtype=torch.float64)
         op = AdvectionOperator(
-            src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-            capacity=cap, n_interior=layer.n_i, interior_of_node=interior_of_node,
+            src,
+            tgt,
+            flow=layer.carrier.to(q.dtype) * q,
+            transmission=layer.transmission,
+            capacity=cap,
+            n_interior=layer.n_i,
+            interior_of_node=interior_of_node,
         )
         x = torch.randn(2, dtype=torch.float64)
         y = torch.randn(2, dtype=torch.float64)
@@ -130,8 +154,13 @@ def test_rmatvec_matches_dense_transpose():
     M, _ = layer.operator(q)
     src, tgt = net.endpoints("airpath")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
     )
     y = torch.tensor([5.0, -2.0], dtype=torch.float64)
     torch.testing.assert_close(op.rmatvec(y), M.transpose(-1, -2) @ y, rtol=1e-9, atol=1e-12)
@@ -145,8 +174,12 @@ def test_matvec_with_conduction_matches_dense():
     net.add_edge("T1", "Tb", kind="conduction")
     net.add_edge("T2", "T1", kind="conduction")
     layer = TransportLayer(
-        net, "heat", capacity=torch.tensor([1000.0, 500.0], dtype=torch.float64),
-        flow_kind="conduction", boundary=["Tb"], conduction_kind="conduction",
+        net,
+        "heat",
+        capacity=torch.tensor([1000.0, 500.0], dtype=torch.float64),
+        flow_kind="conduction",
+        boundary=["Tb"],
+        conduction_kind="conduction",
         conductance=torch.tensor([5.0, 3.0], dtype=torch.float64),
     )
     q = torch.zeros(2, dtype=torch.float64)
@@ -156,8 +189,13 @@ def test_matvec_with_conduction_matches_dense():
     src, tgt = net.endpoints("conduction")  # flow_kind == conduction_kind here
     interior_of_node = _interior_of_node(net, ["Tb"])
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=layer.capacity, n_interior=layer.n_i, interior_of_node=interior_of_node,
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=layer.capacity,
+        n_interior=layer.n_i,
+        interior_of_node=interior_of_node,
         conduction=(csrc, ctgt, torch.tensor([5.0, 3.0], dtype=torch.float64)),
     )
     x = torch.tensor([20.0, -6.0], dtype=torch.float64)
@@ -178,17 +216,29 @@ def test_matvec_with_kinetics_and_removal_matches_dense_three_species():
     kinetics[2, 1] = l2
     removal = torch.tensor([0.0, 0.0, 0.005], dtype=torch.float64)
     layer = TransportLayer(
-        net, "chain", capacity=cap, flow_kind="airpath", boundary=["ambient"], n_species=3,
-        kinetics=kinetics, removal=removal,
+        net,
+        "chain",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=3,
+        kinetics=kinetics,
+        removal=removal,
     )
     q = torch.tensor([0.4, 0.4], dtype=torch.float64)
     M, _ = layer.operator(q)
 
     src, tgt = net.endpoints("airpath")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
-        kinetics=layer.kinetics, removal=layer.removal,
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
+        kinetics=layer.kinetics,
+        removal=layer.removal,
     )
     x = torch.tensor([1.0, 0.3, 0.1], dtype=torch.float64)  # (n_i*K,), species-major
     torch.testing.assert_close(op.matvec(x), M @ x, rtol=1e-9, atol=1e-12)
@@ -206,8 +256,13 @@ def test_boundary_forcing_matches_dense_N_block():
 
     src, tgt = net.endpoints("airpath")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
     )
     x_b = torch.tensor([420.0], dtype=torch.float64)
     torch.testing.assert_close(op.boundary_forcing(x_b), (N @ x_b), rtol=1e-9, atol=1e-12)
@@ -220,8 +275,13 @@ def test_diagonal_matches_torch_diagonal_of_assemble():
     q = torch.tensor([0.3, -0.2, 0.25], dtype=torch.float64)
     src, tgt = net.endpoints("airpath")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
     )
     torch.testing.assert_close(
         op.diagonal(), torch.diagonal(op.assemble(), dim1=-2, dim2=-1), rtol=1e-9, atol=1e-12
@@ -236,8 +296,13 @@ def test_diagonal_matches_dense_M_diagonal():
     M, _ = layer.operator(q)
     src, tgt = net.endpoints("airpath")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
     )
     torch.testing.assert_close(
         op.diagonal(), torch.diagonal(M, dim1=-2, dim2=-1), rtol=1e-9, atol=1e-12
@@ -252,8 +317,13 @@ def test_assemble_matches_dense_transport_operator():
     M, _ = layer.operator(q)
     src, tgt = net.endpoints("airpath")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
     )
     torch.testing.assert_close(op.assemble(), M, rtol=1e-9, atol=1e-12)
 
@@ -265,8 +335,13 @@ def test_symmetric_is_false_and_spd_certificate_is_none():
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     src, tgt = net.endpoints("airpath")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
     )
     assert op.symmetric is False
     assert op.spd_certificate() is None
@@ -301,9 +376,16 @@ def test_diagonal_and_assemble_match_dense_with_kinetics_removal_and_conduction(
     removal = torch.tensor([0.0, 0.0, 0.005], dtype=torch.float64)
     conductance = torch.tensor([[2.0], [3.0]], dtype=torch.float64)  # (2, b_c=1), batched
     layer = TransportLayer(
-        net, "chain", capacity=cap, flow_kind="airpath", boundary=["ambient"], n_species=3,
-        kinetics=kinetics, removal=removal,
-        conduction_kind="conduction", conductance=conductance,
+        net,
+        "chain",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=3,
+        kinetics=kinetics,
+        removal=removal,
+        conduction_kind="conduction",
+        conductance=conductance,
     )
     q = torch.tensor([[0.4, -0.3], [-0.2, 0.5]], dtype=torch.float64)  # (2, b_flow), mixed sign
     M, _ = layer.operator(q)
@@ -311,9 +393,15 @@ def test_diagonal_and_assemble_match_dense_with_kinetics_removal_and_conduction(
     src, tgt = net.endpoints("airpath")
     csrc, ctgt = net.endpoints("conduction")
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(q.dtype) * q, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
-        kinetics=layer.kinetics, removal=layer.removal,
+        src,
+        tgt,
+        flow=layer.carrier.to(q.dtype) * q,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
+        kinetics=layer.kinetics,
+        removal=layer.removal,
         conduction=(csrc, ctgt, conductance),
     )
     torch.testing.assert_close(op.assemble(), M, rtol=1e-9, atol=1e-12)
@@ -335,8 +423,13 @@ def test_gradcheck_matvec_wrt_flow_transmission_capacity_x():
 
     def f(flow, transmission, capacity, x):
         op = AdvectionOperator(
-            src, tgt, flow=flow, transmission=transmission, capacity=capacity,
-            n_interior=n_i, interior_of_node=interior_of_node,
+            src,
+            tgt,
+            flow=flow,
+            transmission=transmission,
+            capacity=capacity,
+            n_interior=n_i,
+            interior_of_node=interior_of_node,
         )
         return op.matvec(x)
 
@@ -356,8 +449,13 @@ def test_gradcheck_rmatvec_wrt_flow_and_y():
 
     def f(flow, y):
         op = AdvectionOperator(
-            src, tgt, flow=flow, transmission=transmission0, capacity=capacity0,
-            n_interior=n_i, interior_of_node=interior_of_node,
+            src,
+            tgt,
+            flow=flow,
+            transmission=transmission0,
+            capacity=capacity0,
+            n_interior=n_i,
+            interior_of_node=interior_of_node,
         )
         return op.rmatvec(y)
 
@@ -377,8 +475,13 @@ def test_matvec_broadcasts_an_unbatched_state_against_a_batched_flow():
     base = torch.tensor([0.3, -0.2, 0.25], dtype=torch.float64)
     flow = base * torch.linspace(0.5, 1.5, 5, dtype=torch.float64).unsqueeze(-1)  # (5, 3)
     op = AdvectionOperator(
-        src, tgt, flow=layer.carrier.to(flow.dtype) * flow, transmission=layer.transmission,
-        capacity=cap, n_interior=layer.n_i, interior_of_node=_interior_of_node(net, ["ambient"]),
+        src,
+        tgt,
+        flow=layer.carrier.to(flow.dtype) * flow,
+        transmission=layer.transmission,
+        capacity=cap,
+        n_interior=layer.n_i,
+        interior_of_node=_interior_of_node(net, ["ambient"]),
     )
     x = torch.tensor([12.0, -4.0], dtype=torch.float64)
     y = op.matvec(x)
@@ -388,9 +491,7 @@ def test_matvec_broadcasts_an_unbatched_state_against_a_batched_flow():
     xb = torch.tensor([420.0], dtype=torch.float64)
     yb = op.boundary_forcing(xb)
     assert yb.shape == (5, 2)
-    torch.testing.assert_close(
-        yb, op.boundary_forcing(xb.expand(5, 1)), rtol=1e-12, atol=1e-14
-    )
+    torch.testing.assert_close(yb, op.boundary_forcing(xb.expand(5, 1)), rtol=1e-12, atol=1e-14)
 
     yt = op.rmatvec(x)
     assert yt.shape == (5, 2)

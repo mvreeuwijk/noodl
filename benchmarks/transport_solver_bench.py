@@ -43,7 +43,7 @@ from pathlib import Path
 
 import torch
 
-import noodl  # noqa: F401  (printed below; also proves PYTHONPATH resolved the right one)
+import noodl
 from benchmarks.composed_model import ComposedModel, _step_state, build_composed
 from benchmarks.coupling_street_building import build_city
 from benchmarks.measure import time_call
@@ -106,9 +106,7 @@ def _forward_once(model: ComposedModel, inputs) -> tuple[float, dict | None]:
     q_slice, x0, x_boundary, zero_sources = inputs
     diag: dict = {}
     elapsed, _ = time_call(
-        lambda: model.transport.step(
-            x0, q_slice, zero_sources, x_boundary, dt=DT, diagnostics=diag
-        )
+        lambda: model.transport.step(x0, q_slice, zero_sources, x_boundary, dt=DT, diagnostics=diag)
     )
     return elapsed, diag.get("linear")
 
@@ -140,7 +138,7 @@ def bench_composed_ensemble(ensemble: int, rounds: int) -> list[dict]:
             _forward_once(model, inputs)  # warm every construction-time cache
             _forward_once(model, inputs)
             _backward_once(model, inputs)
-        except Exception as exc:  # noqa: BLE001 - recorded, not fatal to the whole run
+        except Exception as exc:
             print(f"  {solver}: FAILED during warm-up: {exc!r}", flush=True)
             rows[solver] = {
                 "ensemble": ensemble,
@@ -161,7 +159,7 @@ def bench_composed_ensemble(ensemble: int, rounds: int) -> list[dict]:
             model.transport.linear_solver = solver
             try:
                 elapsed, linear = _forward_once(model, inputs)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 rows[solver]["error"] = f"{type(exc).__name__}: {exc}"
                 live.remove(solver)
                 continue
@@ -175,7 +173,7 @@ def bench_composed_ensemble(ensemble: int, rounds: int) -> list[dict]:
             model.transport.linear_solver = solver
             try:
                 elapsed, linear = _backward_once(model, inputs)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 rows[solver]["error"] = f"{type(exc).__name__}: {exc}"
                 live.remove(solver)
                 continue
@@ -208,12 +206,14 @@ def bench_composed_ensemble(ensemble: int, rounds: int) -> list[dict]:
                 entry["error"] = row["error"]
             out.append(entry)
     if not solvers or "sparse_direct" not in solvers:
-        out.append({
-            "ensemble": ensemble,
-            "solver": "sparse_direct",
-            "not_applicable": True,
-            "reason": note,
-        })
+        out.append(
+            {
+                "ensemble": ensemble,
+                "solver": "sparse_direct",
+                "not_applicable": True,
+                "reason": note,
+            }
+        )
     return out
 
 
@@ -239,7 +239,7 @@ def bench_coupling(rounds: int) -> list[dict]:
         try:
             city.step(state0, drivers, dt=3600.0, diagnostics={})  # warm every cache
             city.step(state0, drivers, dt=3600.0, diagnostics={})
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             print(f"  {solver}: FAILED during warm-up: {exc!r}", flush=True)
             rows[solver] = {"solver": solver, "error": f"{type(exc).__name__}: {exc}"}
             continue
@@ -256,7 +256,7 @@ def bench_coupling(rounds: int) -> list[dict]:
 
             try:
                 elapsed, _ = time_call(_one_hour)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 rows[solver]["error"] = f"{type(exc).__name__}: {exc}"
                 live.remove(solver)
                 continue
@@ -286,7 +286,9 @@ def _git_commit() -> str | None:
     try:
         out = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         return out.stdout.strip()
     except (OSError, subprocess.CalledProcessError):
@@ -317,10 +319,7 @@ def _fmt_ms(entry: dict) -> str:
         return "n/a"
     if "median_s" not in entry:
         return "-"
-    return (
-        f"{entry['median_s'] * 1e3:.1f} "
-        f"[{entry['min_s'] * 1e3:.1f}, {entry['max_s'] * 1e3:.1f}]"
-    )
+    return f"{entry['median_s'] * 1e3:.1f} [{entry['min_s'] * 1e3:.1f}, {entry['max_s'] * 1e3:.1f}]"
 
 
 def print_table(composed_rows: list[dict], coupling_rows: list[dict]) -> None:
@@ -347,7 +346,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"noodl.__file__ = {noodl.__file__}")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--quick", action="store_true",
+        "--quick",
+        action="store_true",
         help="1 round, ensemble=1 only, coupling 1 round -- for shaking the script out",
     )
     parser.add_argument("--rounds", type=int, default=None, help="override composed rounds")

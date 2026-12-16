@@ -96,6 +96,7 @@ def _noodl_worker(path: str, window: float) -> dict:
         if net.hydrology is not None:
             # SWMM's copy ends at the window, and cuts its last runoff step there
             from noodl.apps.sewer.inp_hydrology import swmm_total_duration
+
             h = net.hydrology
             cut = swmm_total_duration(h.start, h.start + datetime.timedelta(seconds=window))
             model.inflow_schedule = model.inflow_schedule.with_duration(cut)
@@ -109,8 +110,9 @@ def _noodl_worker(path: str, window: float) -> dict:
     t1 = time.perf_counter()
     try:
         if net.routing == "dynamic_wave":
-            _, hist = simulate_dynamic_wave(model, state, drivers, duration=window,
-                                            record=("water.phi", "water.q"))
+            _, hist = simulate_dynamic_wave(
+                model, state, drivers, duration=window, record=("water.phi", "water.q")
+            )
             hyd = model.dynamic_wave
             junctions = list(hyd.junction_names)
             nodes = junctions + list(hyd.outfall_names)
@@ -119,20 +121,27 @@ def _noodl_worker(path: str, window: float) -> dict:
             out["depths"] = {n: float(y[j]) for j, n in enumerate(nodes)}
             names = list(model.net.nodes)
             out["flows"] = {
-                n: [float(hist["water.q"][-1, i]), names[int(hyd.edge_u[i])],
-                    names[int(hyd.edge_v[i])]]
-                for i, n in enumerate(model.link_names)}
+                n: [
+                    float(hist["water.q"][-1, i]),
+                    names[int(hyd.edge_u[i])],
+                    names[int(hyd.edge_v[i])],
+                ]
+                for i, n in enumerate(model.link_names)
+            }
             out["steps"] = int(hist["water.q"].shape[0])
             out["nonconverged_steps"] = int((~hist["converged"]).sum())
         else:
-            if net.inflows is not None:        # the schedule at the end of the window
-                drivers = dict(drivers, inflow=model.inflow_schedule.driver(
-                    list(model.net.nodes))(window))
+            if net.inflows is not None:  # the schedule at the end of the window
+                drivers = dict(
+                    drivers, inflow=model.inflow_schedule.driver(list(model.net.nodes))(window)
+                )
             resolved = model._apply_closures(state, drivers)
-            out["flows"] = {p.name: [float(resolved["sewer.q"][i]), p.u, p.v]
-                            for i, p in enumerate(net.pipes)}
-            out["link_depths"] = {p.name: float(resolved["sewer.h"][i])
-                                  for i, p in enumerate(net.pipes)}
+            out["flows"] = {
+                p.name: [float(resolved["sewer.q"][i]), p.u, p.v] for i, p in enumerate(net.pipes)
+            }
+            out["link_depths"] = {
+                p.name: float(resolved["sewer.h"][i]) for i, p in enumerate(net.pipes)
+            }
     except Exception as err:
         out.update(status="sim_error", reason=normalise_reason(f"{type(err).__name__}: {err}"))
         return out
@@ -157,8 +166,11 @@ def _swmm_worker(path: str, qf: float, lf: float) -> dict:
             out["conn"] = conn
             out["error"] = float(sim.flow_routing_error)
         rpt = Path(path).with_suffix(".rpt")
-        found = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)",
-                          rpt.read_text(errors="replace")) if rpt.exists() else None
+        found = (
+            re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text(errors="replace"))
+            if rpt.exists()
+            else None
+        )
         out["nonconverging_pct"] = float(found.group(1)) if found else None
     except Exception as err:
         out.update(status="swmm_error", reason=normalise_reason(f"{type(err).__name__}: {err}"))
@@ -177,13 +189,14 @@ def _run_worker(args: list[str], timeout: float) -> dict:
     ``timeout`` / ``crash`` status."""
     cmd = [sys.executable, "-I", str(Path(__file__).resolve()), *args]
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                              cwd=tempfile.gettempdir())
+        done = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, cwd=tempfile.gettempdir()
+        )
     except subprocess.TimeoutExpired:
         return {"status": "timeout", "reason": f"more than {timeout:g} s"}
     for line in reversed(done.stdout.splitlines()):
         if line.startswith(MARK):
-            return json.loads(line[len(MARK):])
+            return json.loads(line[len(MARK) :])
     tail = (done.stderr or done.stdout).strip().splitlines()[-1:] or [""]
     return {"status": "crash", "reason": normalise_reason(f"exit {done.returncode}: {tail[0]}")}
 
@@ -232,8 +245,9 @@ def absolutise_files(lines: list[str], base: Path | None) -> list[str]:
 TIGHT_OPTIONS = {"HEAD_TOLERANCE": "1e-12", "MAX_TRIALS": "500"}
 
 
-def cut_to_window(text: str, window: float, base: Path | None = None,
-                  options: dict | None = None) -> tuple[str, str]:
+def cut_to_window(
+    text: str, window: float, base: Path | None = None, options: dict | None = None
+) -> tuple[str, str]:
     """`(text, flow_units)` of an `.inp` whose START/END (and REPORT_START) are set so the
     run lasts `window` s from the file's own start; `base`, the original file's folder, makes
     the time series ``FILE`` paths absolute; `options` sets further [OPTIONS] (keyword ->
@@ -253,16 +267,21 @@ def cut_to_window(text: str, window: float, base: Path | None = None,
                 found[f[0].upper()] = (i, f[1])
     if options_at is None:
         raise ValueError("no [OPTIONS] section")
-    start = (_parse_date(found["START_DATE"][1]) if "START_DATE" in found
-             else datetime.date(2004, 1, 1))
+    start = (
+        _parse_date(found["START_DATE"][1]) if "START_DATE" in found else datetime.date(2004, 1, 1)
+    )
     clock = _parse_time(found["START_TIME"][1]) if "START_TIME" in found else datetime.timedelta()
     begin = datetime.datetime.combine(start, datetime.time()) + clock
     end = begin + datetime.timedelta(seconds=window)
-    values = {"START_DATE": begin.strftime("%m/%d/%Y"), "START_TIME": begin.strftime("%H:%M:%S"),
-              "REPORT_START_DATE": begin.strftime("%m/%d/%Y"),
-              "REPORT_START_TIME": begin.strftime("%H:%M:%S"),
-              "END_DATE": end.strftime("%m/%d/%Y"), "END_TIME": end.strftime("%H:%M:%S"),
-              **(options or {})}
+    values = {
+        "START_DATE": begin.strftime("%m/%d/%Y"),
+        "START_TIME": begin.strftime("%H:%M:%S"),
+        "REPORT_START_DATE": begin.strftime("%m/%d/%Y"),
+        "REPORT_START_TIME": begin.strftime("%H:%M:%S"),
+        "END_DATE": end.strftime("%m/%d/%Y"),
+        "END_TIME": end.strftime("%H:%M:%S"),
+        **(options or {}),
+    }
     for key, value in values.items():
         if key in found:
             lines[found[key][0]] = f"{key} {value}"
@@ -273,40 +292,47 @@ def cut_to_window(text: str, window: float, base: Path | None = None,
     return "\n".join(lines) + "\n", found.get("FLOW_UNITS", (0, "CFS"))[1].upper()
 
 
-def run_file(path: Path, root: Path, window: float, timeout: float,
-             tight: bool = False) -> dict:
+def run_file(path: Path, root: Path, window: float, timeout: float, tight: bool = False) -> dict:
     """One corpus file: the noodl worker, then (when noodl ran) the SWMM worker and the
     comparison. With `tight` both run on a copy with `TIGHT_OPTIONS`."""
     with tempfile.TemporaryDirectory(prefix="swmm_corpus_") as tmp:
         return _run_file(path, root, window, timeout, tight, Path(tmp))
 
 
-def _run_file(path: Path, root: Path, window: float, timeout: float, tight: bool,
-              tmp: Path) -> dict:
+def _run_file(
+    path: Path, root: Path, window: float, timeout: float, tight: bool, tmp: Path
+) -> dict:
     """`run_file` in the temporary folder `tmp`."""
     row: dict = {"file": str(path.relative_to(root)), "tight": tight}
     path = path.resolve()
     source = path
     if tight:
         try:
-            text, _ = cut_to_window(path.read_text(errors="replace"), window, path.parent,
-                                    TIGHT_OPTIONS)
+            text, _ = cut_to_window(
+                path.read_text(errors="replace"), window, path.parent, TIGHT_OPTIONS
+            )
             source = tmp / "noodl.inp"
             source.write_text(text)
         except Exception:
-            pass        # noodl reads the file as it is; SWMM's stage reports the cut failing
+            pass  # noodl reads the file as it is; SWMM's stage reports the cut failing
     noodl = _run_worker(["--noodl", str(source), str(window)], timeout)
     row.update({k: v for k, v in noodl.items() if k not in ("depths", "flows", "link_depths")})
     if noodl.get("status") != "ran":
-        row["category"] = (f"refused:{noodl['reason']}" if noodl["status"] == "refused"
-                           else noodl["status"] if noodl["status"] != "timeout"
-                           else "timeout:noodl")
+        row["category"] = (
+            f"refused:{noodl['reason']}"
+            if noodl["status"] == "refused"
+            else noodl["status"]
+            if noodl["status"] != "timeout"
+            else "timeout:noodl"
+        )
         return row
     sys.path.insert(0, str(SRC))
     from noodl.apps.sewer.inp import unit_factors
+
     try:
-        text, units = cut_to_window(path.read_text(errors="replace"), window, path.parent,
-                                    TIGHT_OPTIONS if tight else None)
+        text, units = cut_to_window(
+            path.read_text(errors="replace"), window, path.parent, TIGHT_OPTIONS if tight else None
+        )
         lf, qf = unit_factors(units)
     except Exception as err:
         row.update(category="swmm_error", reason=normalise_reason(err))
@@ -315,8 +341,10 @@ def _run_file(path: Path, root: Path, window: float, timeout: float, tight: bool
     copy.write_text(text)
     swmm = _run_worker(["--swmm", str(copy), repr(qf), repr(lf)], timeout)
     if swmm.get("status") != "ran":
-        row.update(category=("timeout:swmm" if swmm["status"] == "timeout"
-                             else "swmm_error"), reason=swmm.get("reason", ""))
+        row.update(
+            category=("timeout:swmm" if swmm["status"] == "timeout" else "swmm_error"),
+            reason=swmm.get("reason", ""),
+        )
         return row
     row["swmm_s"] = swmm["swmm_s"]
     row["swmm_continuity_error"] = swmm["error"]
@@ -335,14 +363,24 @@ def _run_file(path: Path, root: Path, window: float, timeout: float, tight: bool
         sign = 1.0 if swmm["conn"].get(name, [u, v]) == [u, v] else -1.0
         flow_diff = max(flow_diff, abs(q - sign * swmm["flows"][name]))
         flow_ref = max(flow_ref, abs(swmm["flows"][name]))
-    row.update(category="ok", max_depth_diff_m=depth_diff, max_flow_diff_m3s=flow_diff,
-               max_swmm_flow_m3s=flow_ref)
+    row.update(
+        category="ok",
+        max_depth_diff_m=depth_diff,
+        max_flow_diff_m3s=flow_diff,
+        max_swmm_flow_m3s=flow_ref,
+    )
     return row
 
 
 #: The bins (m) of `depth_histogram`.
-DEPTH_BINS = ((1e-3, "<1 mm"), (1e-2, "1-10 mm"), (5e-2, "1-5 cm"), (0.2, "5-20 cm"),
-              (1.0, "0.2-1 m"), (float("inf"), ">1 m"))
+DEPTH_BINS = (
+    (1e-3, "<1 mm"),
+    (1e-2, "1-10 mm"),
+    (5e-2, "1-5 cm"),
+    (0.2, "5-20 cm"),
+    (1.0, "0.2-1 m"),
+    (float("inf"), ">1 m"),
+)
 
 
 def depth_histogram(rows: list[dict]) -> dict[str, int]:
@@ -359,17 +397,21 @@ def summarise(rows: list[dict]) -> str:
     """The printed summary: status counts, the top refusal reasons and the agreement and
     timing of the runs that completed."""
     counts = collections.Counter(
-        "refused" if r["category"].startswith("refused:") else r["category"] for r in rows)
-    reasons = collections.Counter(r["category"][len("refused:"):] for r in rows
-                                  if r["category"].startswith("refused:"))
+        "refused" if r["category"].startswith("refused:") else r["category"] for r in rows
+    )
+    reasons = collections.Counter(
+        r["category"][len("refused:") :] for r in rows if r["category"].startswith("refused:")
+    )
     lines = [f"{len(rows)} files"]
     lines += [f"  {k:14s} {v:6d}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])]
     lines.append("top refusal reasons:")
     lines += [f"  {n:6d}  {reason}" for reason, n in reasons.most_common(15)]
     ok = [r for r in rows if r["category"] == "ok"]
     if ok:
-        lines.append("max depth difference (files): " + ", ".join(
-            f"{label} {n}" for label, n in depth_histogram(ok).items()))
+        lines.append(
+            "max depth difference (files): "
+            + ", ".join(f"{label} {n}" for label, n in depth_histogram(ok).items())
+        )
         lines.append(f"ok files ({len(ok)}):")
         for r in sorted(ok, key=lambda r: r["file"]):
             lines.append(
@@ -378,8 +420,12 @@ def summarise(rows: list[dict]) -> str:
                 f"{r['max_swmm_flow_m3s']:.3g}), noodl {r['sim_s']:.2f} s, "
                 f"SWMM {r['swmm_s']:.3f} s, steps not converging: SWMM "
                 f"{r.get('swmm_nonconverging_pct')} %, noodl {r.get('nonconverged_steps')}"
-                + (" [quasi-steady vs SWMM's transient]" if r["routing"] == "kinematic_wave"
-                   else ""))
+                + (
+                    " [quasi-steady vs SWMM's transient]"
+                    if r["routing"] == "kinematic_wave"
+                    else ""
+                )
+            )
     return "\n".join(lines)
 
 
@@ -400,24 +446,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", type=Path, default=Path("swmm_corpus.json"))
     ap.add_argument("--limit", type=int, default=0, help="only the first N files")
     ap.add_argument("--pattern", default="*.inp", help="file glob")
-    ap.add_argument("--tight", action="store_true",
-                    help="both engines at HEAD_TOLERANCE 1e-12, MAX_TRIALS 500")
+    ap.add_argument(
+        "--tight", action="store_true", help="both engines at HEAD_TOLERANCE 1e-12, MAX_TRIALS 500"
+    )
     args = ap.parse_args(argv)
-    files = sorted(p for p in args.corpus.rglob(args.pattern) if p.is_file()
-                   and p.suffix.lower() == ".inp")
+    files = sorted(
+        p for p in args.corpus.rglob(args.pattern) if p.is_file() and p.suffix.lower() == ".inp"
+    )
     if args.limit:
-        files = files[:args.limit]
+        files = files[: args.limit]
     rows: list[dict] = []
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        futures = [pool.submit(run_file, p, args.corpus, args.window, args.timeout,
-                               args.tight)
-                   for p in files]
+        futures = [
+            pool.submit(run_file, p, args.corpus, args.window, args.timeout, args.tight)
+            for p in files
+        ]
         for i, fut in enumerate(futures, 1):
             rows.append(fut.result())
             if i % 100 == 0:
                 print(f"  {i}/{len(files)}", file=sys.stderr, flush=True)
-    args.json.write_text(json.dumps({"window_s": args.window, "tight": args.tight,
-                                     "files": rows}, indent=1))
+    args.json.write_text(
+        json.dumps({"window_s": args.window, "tight": args.tight, "files": rows}, indent=1)
+    )
     print(summarise(rows))
     return 0
 

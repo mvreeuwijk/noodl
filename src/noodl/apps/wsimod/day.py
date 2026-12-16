@@ -94,7 +94,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from noodl.apps.wsimod.node import Node
     from noodl.contracts import StepContext
 
-__all__ = ["DayRecord", "SECONDS_PER_DAY", "STATE_KEYS", "WsimodDay"]
+__all__ = ["SECONDS_PER_DAY", "STATE_KEYS", "DayRecord", "WsimodDay"]
 
 F64 = torch.float64
 SECONDS_PER_DAY = 86400.0

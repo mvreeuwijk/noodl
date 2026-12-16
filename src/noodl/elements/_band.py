@@ -26,8 +26,7 @@ def power_law_band_coeffs(C: Tensor, m: Tensor, dp_turbulent: float) -> tuple:
     return a, b, c, d, C * dp_turbulent**m
 
 
-def power_law_band(C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float,
-                  coeffs: tuple) -> Tensor:
+def power_law_band(C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float, coeffs: tuple) -> Tensor:
     """Volume flow of the sharp-or-band law, with the coefficients
     `power_law_band_coeffs(C, m, dp_turbulent)` given."""
     a, b, c, d, C_dpt = coeffs
@@ -40,8 +39,9 @@ def power_law_band(C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float,
     return torch.where(mask, inner, sharp)
 
 
-def power_law_band_slope(C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float,
-                        coeffs: tuple, grad: Tensor) -> Tensor:
+def power_law_band_slope(
+    C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float, coeffs: tuple, grad: Tensor
+) -> Tensor:
     """`grad * dpower_law_band/d dp`, by the chain rule in the order of operations reverse-
     mode autograd applies to `power_law_band` (`grad` the flow's own adjoint), so that it
     equals `torch.autograd.grad` of it bit for bit (checked in the tests) at a fraction of the
@@ -67,8 +67,11 @@ def power_law_band_slope(C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float,
     if sharp:
         g_sh = torch.where(mask, torch.zeros_like(grad), grad)
         dp_safe = torch.where(mask, torch.full_like(dp, dp_turbulent), dp.abs())
-        g_safe = torch.where(m == 0.0, torch.zeros((), dtype=dp.dtype, device=dp.device),
-                             g_sh * (C * torch.sign(dp)) * (m * dp_safe.pow(m - 1)))
+        g_safe = torch.where(
+            m == 0.0,
+            torch.zeros((), dtype=dp.dtype, device=dp.device),
+            g_sh * (C * torch.sign(dp)) * (m * dp_safe.pow(m - 1)),
+        )
         g_sharp = torch.where(mask, torch.zeros_like(g_safe), g_safe) * dp.sgn()
         out = g_sharp if out is None else out + g_sharp
     return torch.zeros_like(dp) if out is None else out

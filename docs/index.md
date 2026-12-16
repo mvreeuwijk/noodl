@@ -32,16 +32,16 @@ An EPANET file, read, batched over three demands and differentiated:
 import torch
 from noodl.apps.water import read_epanet_inp, build_model, water_steady, initial_drivers
 
-net = read_epanet_inp("twoloop_si.inp")                  # an EPANET file
+net = read_epanet_inp("twoloop_si.inp")  # an EPANET file
 model, state, _ = build_model(net)
 water = model.refs.water
 
 # three demands at junction J4, solved in one call (m3/s)
 demand = torch.tensor([0.005, 0.010, 0.015], dtype=torch.float64, requires_grad=True)
 final = water_steady(model, state, initial_drivers(model, demand={"J4": demand}))
-head = water.head.named(final[water.head])["J6"]         # head at J6 (m), one per variant
+head = water.head.named(final[water.head])["J6"]  # head at J6 (m), one per variant
 
-head.sum().backward()                                    # exact gradient, one extra linear solve
+head.sum().backward()  # exact gradient, one extra linear solve
 print("head at J6 (m):", [round(h, 3) for h in head.tolist()])
 print("d head / d demand:", [round(g, 1) for g in demand.grad.tolist()])
 ```

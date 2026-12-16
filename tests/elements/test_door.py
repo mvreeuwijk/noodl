@@ -623,7 +623,11 @@ def test_switching_values_mark_the_pressure_and_buoyancy_band_edges():
     sw = door.switching(dp, drv)
     x, kT, mft = door._buoyancy(drv)
     w = float((mft / kT) ** 2)
-    torch.testing.assert_close(sw, torch.tensor(
-        [(0.003 - 0.01) / 0.01, (0.003 + 0.01) / 0.01, (float(x) - w) / w, (float(x) + w) / w],
-        dtype=F64))
+    torch.testing.assert_close(
+        sw,
+        torch.tensor(
+            [(0.003 - 0.01) / 0.01, (0.003 + 0.01) / 0.01, (float(x) - w) / w, (float(x) + w) / w],
+            dtype=F64,
+        ),
+    )
     assert float(x) == pytest.approx(CON_TP * (293.15 - 293.16), rel=1e-12)

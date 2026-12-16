@@ -20,24 +20,29 @@ model, state, _ = build_model(net, pblh_floor=False)
 street = model.refs.street
 
 n = 24
-angle = torch.arange(n, dtype=torch.float64) * (2 * math.pi / n)    # blowing toward, rad
-drivers = initial_drivers(model, values={
-    street.boundary_concentration: {"atmosphere": 0.0},             # clean air aloft
-    street.sources: {"11": 1.0e-3},                                  # kg/s in street 11
-    "U_ref": torch.full((n,), 3.0, dtype=torch.float64),             # wind speed, m/s
-    "theta_w": angle,
-    "h_abl": torch.full((n,), 1000.0, dtype=torch.float64),          # boundary layer, m
-})
+angle = torch.arange(n, dtype=torch.float64) * (2 * math.pi / n)  # blowing toward, rad
+drivers = initial_drivers(
+    model,
+    values={
+        street.boundary_concentration: {"atmosphere": 0.0},  # clean air aloft
+        street.sources: {"11": 1.0e-3},  # kg/s in street 11
+        "U_ref": torch.full((n,), 3.0, dtype=torch.float64),  # wind speed, m/s
+        "theta_w": angle,
+        "h_abl": torch.full((n,), 1000.0, dtype=torch.float64),  # boundary layer, m
+    },
+)
 state = {key: value.expand(n, *value.shape).clone() for key, value in state.items()}
 
 solved = model.steady(state, drivers)
-ug = solved[street.concentration] * 1e9                              # ug/m3, shape (24, 12)
+ug = solved[street.concentration] * 1e9  # ug/m3, shape (24, 12)
 
 reached = (ug > 1.0).sum(dim=-1)
 for degrees in (0, 45, 90, 180):
     i = degrees // 15
-    print(f"wind toward {degrees:3d} deg: street 11 {float(ug[i, 10]):7.1f} ug/m3, "
-          f"{int(reached[i])} streets above 1 ug/m3")
+    print(
+        f"wind toward {degrees:3d} deg: street 11 {float(ug[i, 10]):7.1f} ug/m3, "
+        f"{int(reached[i])} streets above 1 ug/m3"
+    )
 ```
 
 ```text

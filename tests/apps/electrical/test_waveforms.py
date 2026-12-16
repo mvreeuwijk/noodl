@@ -18,11 +18,11 @@ def test_step_switches_on_at_start_time():
     w = Step(start_time=1.0)
     assert w.time_dependent
     assert w.unit(0.999) == 0.0
-    assert w.unit(1.0) == 1.0          # MSL: `if time < startTime then 0 else height`
+    assert w.unit(1.0) == 1.0  # MSL: `if time < startTime then 0 else height`
     assert w.unit(5.0) == 1.0
     assert w.breakpoints(0.0, 2.0) == [1.0]
-    assert w.breakpoints(0.0, 1.0) == [1.0]     # (t0, t1] includes t1
-    assert w.breakpoints(1.0, 2.0) == []        # ... and excludes t0
+    assert w.breakpoints(0.0, 1.0) == [1.0]  # (t0, t1] includes t1
+    assert w.breakpoints(1.0, 2.0) == []  # ... and excludes t0
 
 
 def test_ramp_rises_linearly_over_its_duration():
@@ -47,8 +47,7 @@ def test_sine_is_zero_before_start_then_shifted():
     assert w.unit(0.005) == 0.0
     assert w.unit(0.01) == pytest.approx(math.sin(0.3), abs=1e-15)
     t = 0.0137
-    assert w.unit(t) == pytest.approx(math.sin(2 * math.pi * 50.0 * (t - 0.01) + 0.3),
-                                      abs=1e-15)
+    assert w.unit(t) == pytest.approx(math.sin(2 * math.pi * 50.0 * (t - 0.01) + 0.3), abs=1e-15)
     assert w.breakpoints(0.0, 1.0) == [0.01]
     assert w.breakpoints(0.01, 1.0) == []
 
@@ -56,9 +55,9 @@ def test_sine_is_zero_before_start_then_shifted():
 def test_pulse_on_for_width_percent_of_each_period():
     w = Pulse(25.0, 2.0, start_time=1.0)
     assert w.unit(0.5) == 0.0
-    assert w.unit(1.0) == 1.0           # rising edge belongs to the pulse
+    assert w.unit(1.0) == 1.0  # rising edge belongs to the pulse
     assert w.unit(1.49) == 1.0
-    assert w.unit(1.5) == 0.0           # falling edge: `time < T_start + T_width`
+    assert w.unit(1.5) == 0.0  # falling edge: `time < T_start + T_width`
     assert w.unit(2.9) == 0.0
     assert w.unit(3.0) == 1.0
     assert w.unit(3.2) == 1.0
@@ -101,13 +100,16 @@ def test_signal_is_read_from_drivers():
         w.unit(0.0)
 
 
-@pytest.mark.parametrize("make, match", [
-    (lambda: Ramp(-1.0), "duration"),
-    (lambda: Sine(-1.0), "frequency"),
-    (lambda: Pulse(0.0, 1.0), "width"),
-    (lambda: Pulse(120.0, 1.0), "width"),
-    (lambda: Pulse(50.0, 0.0), "period"),
-])
+@pytest.mark.parametrize(
+    "make, match",
+    [
+        (lambda: Ramp(-1.0), "duration"),
+        (lambda: Sine(-1.0), "frequency"),
+        (lambda: Pulse(0.0, 1.0), "width"),
+        (lambda: Pulse(120.0, 1.0), "width"),
+        (lambda: Pulse(50.0, 0.0), "period"),
+    ],
+)
 def test_invalid_parameters_are_refused(make, match):
     with pytest.raises(ValueError, match=match):
         make()

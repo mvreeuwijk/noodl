@@ -30,8 +30,15 @@ DT = torch.float64
 U_REF, THETA_W, H_ABL, BACKGROUND = 2.0, 0.25 * math.pi, 1200.0, 1.0e-4
 
 
-def _drivers(model, emission=(1.0, 2.0, 3.0), *, u_ref=U_REF, theta_w=THETA_W,
-             h_abl=H_ABL, background=BACKGROUND):
+def _drivers(
+    model,
+    emission=(1.0, 2.0, 3.0),
+    *,
+    u_ref=U_REF,
+    theta_w=THETA_W,
+    h_abl=H_ABL,
+    background=BACKGROUND,
+):
     net = model.net
     sources = torch.zeros(net.n, dtype=DT)
     for name, value in zip(("r1", "r2", "r3"), emission, strict=True):
@@ -80,9 +87,7 @@ def test_the_steady_state_has_a_zero_nodal_balance_at_every_street():
     solved = model.steady(state, drivers)
     residual = model.residuals(solved, drivers)["street"]
     layer = model.transport["street"]
-    scale = float(
-        (drivers["street.sources"][layer.interior_idx] / layer.capacity).abs().max()
-    )
+    scale = float((drivers["street.sources"][layer.interior_idx] / layer.capacity).abs().max())
     # The residual is dC/dt; the natural scale is the emission's own contribution to it,
     # so this is a RELATIVE statement. Measured ratio: 2.1e-16.
     assert float(residual.abs().max()) <= 1e-10 * scale
@@ -116,12 +121,13 @@ def test_the_balance_closes_with_a_zero_background_too():
     solved = model.steady(state, drivers)
     torch.testing.assert_close(
         _atmosphere_balance(model, solved, drivers),
-        drivers["street.sources"].sum(), rtol=1e-12, atol=0,
+        drivers["street.sources"].sum(),
+        rtol=1e-12,
+        atol=0,
     )
 
 
-def _hand_reference(sn, *, emission, background, u_ref=U_REF, theta_w=THETA_W,
-                    h_abl=H_ABL):
+def _hand_reference(sn, *, emission, background, u_ref=U_REF, theta_w=THETA_W, h_abl=H_ABL):
     """The eliminated network written out by hand, as a dense linear system.
 
     Nothing here touches `routing.py`: the junction algebra -- classify by the sign of the
@@ -134,10 +140,21 @@ def _hand_reference(sn, *, emission, background, u_ref=U_REF, theta_w=THETA_W,
     height = torch.tensor([s.height for s in streets], dtype=DT)
     length = torch.tensor([s.length for s in streets], dtype=DT)
     azimuth = torch.tensor(sn.azimuth, dtype=DT)
-    layer = boundary_layer(height.mean(), torch.tensor(u_ref, dtype=DT),
-                           torch.tensor(h_abl, dtype=DT), z_ref=30.0, kappa=KAPPA_040)
-    u = canyon_velocity(width, height, torch.tensor(theta_w, dtype=DT) - azimuth,
-                        u_star=layer.u_star, canyon_wind="bessel_profile", kappa=KAPPA_040)
+    layer = boundary_layer(
+        height.mean(),
+        torch.tensor(u_ref, dtype=DT),
+        torch.tensor(h_abl, dtype=DT),
+        z_ref=30.0,
+        kappa=KAPPA_040,
+    )
+    u = canyon_velocity(
+        width,
+        height,
+        torch.tensor(theta_w, dtype=DT) - azimuth,
+        u_star=layer.u_star,
+        canyon_wind="bessel_profile",
+        kappa=KAPPA_040,
+    )
     # The sirane preset evaluates the exchange's sigma_w at the canopy height H_R.
     sigma_w = 1.3 * layer.u_star * (1.0 - 0.8 * H_CANOPY / layer.h_abl) * torch.ones_like(height)
     u_d = exchange_velocity(sigma_w, height, width, roof_exchange="turbulent_velocity")
@@ -183,8 +200,7 @@ def test_junction_elimination_equals_the_hand_written_dense_system():
     model, state, _ = build_model(sn, junction_routing="perfect_mixing", pblh_floor=False)
     emission = (1.0, 2.0, 3.0)
     solved = model.steady(state, _drivers(model, emission))
-    hand = _hand_reference(sn, emission=torch.tensor(emission, dtype=DT),
-                           background=BACKGROUND)
+    hand = _hand_reference(sn, emission=torch.tensor(emission, dtype=DT), background=BACKGROUND)
     torch.testing.assert_close(solved["street.x"], hand, rtol=1e-12, atol=0)
 
 
@@ -215,15 +231,26 @@ def test_the_exchange_edge_pair_is_exactly_the_conduction_term():
         if as_flow:
             net.add_edge("atmosphere", "s0", kind="exchange")
             net.add_edge("atmosphere", "s1", kind="exchange")
-            layer = TransportLayer(net, "street", capacity=capacity,
-                                   flow_kind=("route", "vent", "exchange"),
-                                   boundary=["atmosphere"], scheme="backward_euler")
+            layer = TransportLayer(
+                net,
+                "street",
+                capacity=capacity,
+                flow_kind=("route", "vent", "exchange"),
+                boundary=["atmosphere"],
+                scheme="backward_euler",
+            )
             q = torch.cat([route_and_vent, conductance, conductance])
         else:
-            layer = TransportLayer(net, "street", capacity=capacity,
-                                   flow_kind=("route", "vent"), boundary=["atmosphere"],
-                                   conduction_kind="exchange", conductance=conductance,
-                                   scheme="backward_euler")
+            layer = TransportLayer(
+                net,
+                "street",
+                capacity=capacity,
+                flow_kind=("route", "vent"),
+                boundary=["atmosphere"],
+                conduction_kind="exchange",
+                conductance=conductance,
+                scheme="backward_euler",
+            )
             q = route_and_vent
         sources = torch.zeros(net.n, dtype=DT)
         sources[net.node_index("s0")] = 1.0e-3
@@ -237,7 +264,10 @@ def test_gaussian_averaging_collapses_to_a_single_sample_at_zero_spread():
     reference = plain.steady(state, _drivers(plain))["street.x"]
     for spread in (0.0, 1.0e-9):
         model, state_g, _ = build_model(
-            sn, direction_averaging="gauss_hermite", n_theta=5, sigma_theta=spread,
+            sn,
+            direction_averaging="gauss_hermite",
+            n_theta=5,
+            sigma_theta=spread,
             pblh_floor=False,
         )
         got = model.steady(state_g, _drivers(model))["street.x"]
@@ -251,8 +281,9 @@ def test_gaussian_averaging_collapses_to_a_single_sample_at_zero_spread():
 def test_every_street_s_own_flux_is_fully_accounted_for_at_the_junction_it_enters():
     """Routing rows sum to one: the flux a street delivers to a junction leaves again,
     either into the other streets or through that junction's roof."""
-    model, state, _ = build_model(from_test_network(), junction_routing="non_crossing_streamlines",
-                                         pblh_floor=False)
+    model, state, _ = build_model(
+        from_test_network(), junction_routing="non_crossing_streamlines", pblh_floor=False
+    )
     drivers = _drivers(model)
     resolved = model._apply_closures(state, drivers)
     q = model._kind_flows("street", state, resolved)
@@ -260,7 +291,7 @@ def test_every_street_s_own_flux_is_fully_accounted_for_at_the_junction_it_enter
     net = model.net
     layer = model.transport["street"]
     edges = net.edges
-    delivered = {name: 0.0 for name in ("r1", "r2", "r3")}
+    delivered = dict.fromkeys(("r1", "r2", "r3"), 0.0)
     offset = 0
     for kind in layer.flow_kinds:
         columns = net.edge_index(kind).tolist()
@@ -292,9 +323,7 @@ def test_gradients_match_central_differences_through_the_whole_model():
         drivers = _drivers(model)
         leaf = drivers[key].clone().requires_grad_(True)
         drivers[key] = leaf
-        (grad,) = torch.autograd.grad(
-            model.steady(state, drivers)["street.x"].sum(), leaf
-        )
+        (grad,) = torch.autograd.grad(model.steady(state, drivers)["street.x"].sum(), leaf)
         step = 1e-6 * float(leaf.detach().abs().max())
         plus, minus = _drivers(model), _drivers(model)
         plus[key] = plus[key] + step
@@ -316,8 +345,7 @@ def test_gradients_match_central_differences_through_the_whole_model():
     plus["street.sources"][row] += step
     minus["street.sources"][row] -= step
     central = (
-        model.steady(state, plus)["street.x"].sum()
-        - model.steady(state, minus)["street.x"].sum()
+        model.steady(state, plus)["street.x"].sum() - model.steady(state, minus)["street.x"].sum()
     ) / (2.0 * step)
     assert abs(float(grad[row]) / float(central) - 1.0) < 1e-6
 
@@ -330,9 +358,11 @@ def test_a_two_street_dead_end_pair_conserves_mass_in_both_wind_directions():
     reference for that is `test_junction_elimination_equals_the_hand_written_dense_system`.
     """
     sn = StreetNetwork(
-        streets=[Street("r1", "a", "b", 100.0, 20.0, 20.0),
-                 Street("r2", "b", "c", 120.0, 20.0, 20.0),
-                 Street("r3", "b", "d", 140.0, 20.0, 20.0)],
+        streets=[
+            Street("r1", "a", "b", 100.0, 20.0, 20.0),
+            Street("r2", "b", "c", 120.0, 20.0, 20.0),
+            Street("r3", "b", "d", 140.0, 20.0, 20.0),
+        ],
         x={"a": 0.0, "b": 100.0, "c": 220.0, "d": 100.0},
         y={"a": 0.0, "b": 0.0, "c": 0.0, "d": 140.0},
     )
@@ -342,6 +372,8 @@ def test_a_two_street_dead_end_pair_conserves_mass_in_both_wind_directions():
         solved = model.steady(state, drivers)
         torch.testing.assert_close(
             _atmosphere_balance(model, solved, drivers),
-            drivers["street.sources"].sum(), rtol=1e-12, atol=0,
+            drivers["street.sources"].sum(),
+            rtol=1e-12,
+            atol=0,
         )
         assert bool((solved["street.x"] >= 0).all())

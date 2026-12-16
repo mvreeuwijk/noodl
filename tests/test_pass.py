@@ -21,14 +21,24 @@ def _build(**model_kw):
     net.add_edge("ambient", "z1", kind="airpath", z_path=0.0)
     net.add_edge("z1", "z2", kind="airpath", z_path=0.0)
     net.add_edge("z2", "ambient", kind="airpath", z_path=0.0)
-    air = KirchhoffLayer(net, "air", [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64),
-                                               0.65)],
-                         boundary=["ambient"])
+    air = KirchhoffLayer(
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
+        boundary=["ambient"],
+    )
     layers = [air]
     for name in ("species", "tracer"):
-        layers.append(TransportLayer(
-            net, name, capacity=torch.tensor([50.0, 80.0], dtype=F64), flow_kind="airpath",
-            boundary=["ambient"], scheme="backward_euler"))
+        layers.append(
+            TransportLayer(
+                net,
+                name,
+                capacity=torch.tensor([50.0, 80.0], dtype=F64),
+                flow_kind="airpath",
+                boundary=["ambient"],
+                scheme="backward_euler",
+            )
+        )
     model = Model(net, layers, **model_kw)
     drivers = {
         "air.phi_boundary": torch.zeros(1, dtype=F64),
@@ -37,8 +47,10 @@ def _build(**model_kw):
         "species.sources": torch.tensor([0.0, 2e-6, 0.0], dtype=F64),
         "tracer.x_boundary": torch.tensor([2e-3], dtype=F64),
     }
-    state = {"species.x": torch.tensor([1e-4, 2e-4], dtype=F64),
-             "tracer.x": torch.zeros(2, dtype=F64)}
+    state = {
+        "species.x": torch.tensor([1e-4, 2e-4], dtype=F64),
+        "tracer.x": torch.zeros(2, dtype=F64),
+    }
     return model, state, drivers
 
 
@@ -63,11 +75,17 @@ def test_run_pass_is_model_pass():
 def test_produced_lists_the_recomputed_keys_in_write_order():
     model, state, drivers = _build(closures=[_Clock()])
     produced = ["stale"]
-    new, _, _ = run_pass(model, {**state, "clock.t": torch.tensor(1.0, dtype=F64)},
-                         drivers, 2.0, {}, produced=produced)
+    new, _, _ = run_pass(
+        model,
+        {**state, "clock.t": torch.tensor(1.0, dtype=F64)},
+        drivers,
+        2.0,
+        {},
+        produced=produced,
+    )
     assert produced == ["air.phi", "air.q", "species.x", "tracer.x", "clock.t"]
     assert new["clock.t"].item() == 3.0
-    assert list(new)[:2] == ["species.x", "tracer.x"]      # the fed keys first, in order
+    assert list(new)[:2] == ["species.x", "tracer.x"]  # the fed keys first, in order
 
 
 def test_closure_state_is_read_from_the_step_start():
@@ -94,7 +112,7 @@ def test_reactions_sit_on_the_side_of_the_step_reaction_order_names(order):
     else:
         want = layer.step(decay.apply(x0, 10.0, drv), q, sources, xb, 10.0)
     assert torch.equal(new["species.x"], want)
-    assert torch.equal(new["tracer.x"], plain["tracer.x"])      # no reaction there
+    assert torch.equal(new["tracer.x"], plain["tracer.x"])  # no reaction there
 
 
 def test_a_capacity_driver_is_swept_linearly_across_the_substeps():
@@ -114,10 +132,14 @@ def test_a_capacity_driver_is_swept_linearly_across_the_substeps():
     layer = model.transport["species"]
     q = model._kind_flows("species", new, drv)
     args = (drivers["species.sources"], drivers["species.x_boundary"], 5.0)
-    x = layer.step(state["species.x"], q, *args, capacity=cap_old + 0.5 * (cap_new - cap_old),
-                   capacity_prev=cap_old)
-    x = layer.step(x, q, *args, capacity=cap_new,
-                   capacity_prev=cap_old + 0.5 * (cap_new - cap_old))
+    x = layer.step(
+        state["species.x"],
+        q,
+        *args,
+        capacity=cap_old + 0.5 * (cap_new - cap_old),
+        capacity_prev=cap_old,
+    )
+    x = layer.step(x, q, *args, capacity=cap_new, capacity_prev=cap_old + 0.5 * (cap_new - cap_old))
     assert torch.equal(new["species.x"], x)
     with pytest.raises(KeyError, match=r"step-start state must carry 'species\.capacity'"):
         run_pass(model, state, drivers, 10.0, {})

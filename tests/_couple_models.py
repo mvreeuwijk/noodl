@@ -20,8 +20,13 @@ def tiny_building_model():
     net.add_node("z0")
     net.add_edge("z0", "ambient", kind="airpath")
     layer = TransportLayer(
-        net, "species", capacity=torch.tensor([5.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], quantity="mass_fraction", unit="kg/kg",
+        net,
+        "species",
+        capacity=torch.tensor([5.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        quantity="mass_fraction",
+        unit="kg/kg",
     )
 
     def closure(state, drivers):

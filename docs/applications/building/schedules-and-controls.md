@@ -21,7 +21,7 @@ office = DaySchedule([0.0, 8 * 3600.0, 18 * 3600.0, 86400.0], [0.0, 1.0, 0.0, 0.
 closed = DaySchedule([0.0, 86400.0], [0.0, 0.0])
 # day type 1 Sunday, 2-6 weekdays, 7 Saturday, 8-12 holidays
 week = WeekSchedule([office, closed], day_types=[2, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2])
-calendar = Calendar(start_day=1, start_day_type=2)        # 1 January is a Monday
+calendar = Calendar(start_day=1, start_day_type=2)  # 1 January is a Monday
 times = (8 * 3600.0, 9 * 3600.0, 6 * 86400 + 9 * 3600.0)
 print([week.value(t, calendar).item() for t in times])
 ```
@@ -57,14 +57,23 @@ value at the step's end. The histories have one row per output time either way.
 ```python
 import torch
 from noodl.apps.building_physics import (
-    Input, TimeSeries, project_to_model, read_prj, simulate,
+    Input,
+    TimeSeries,
+    project_to_model,
+    read_prj,
+    simulate,
 )
 
 project = read_prj("valThreeZonesWthCtm-UseApi.prj")
 model, state, drivers = project_to_model(project)
 cold_snap = TimeSeries([0.0, 1800.0, 3600.0], [293.15, 273.15, 273.15])
-out = simulate(model, state, drivers, torch.arange(13, dtype=torch.float64) * 300.0,
-               inputs=[Input(cold_snap, "T", at="ambient")])
+out = simulate(
+    model,
+    state,
+    drivers,
+    torch.arange(13, dtype=torch.float64) * 300.0,
+    inputs=[Input(cold_snap, "T", at="ambient")],
+)
 print(out["air.q"].shape, out["species.x"].shape)
 ```
 
@@ -94,7 +103,9 @@ from noodl.apps.building_physics import simulate_project
 project = read_prj("scheduled_three_zone.prj")
 out = simulate_project(project)
 fan = out["path_flow"][:, 4]
-print(out["time"].shape, f"fan at 07:55 {fan[95].item():.6f} kg/s, at 08:05 {fan[97].item():.6f} kg/s")
+print(
+    out["time"].shape, f"fan at 07:55 {fan[95].item():.6f} kg/s, at 08:05 {fan[97].item():.6f} kg/s"
+)
 ```
 
 ```text
@@ -221,8 +232,16 @@ controller on the room's CO2 above 1.2 g/kg sets the fan's multiplier:
 ```python
 import torch
 from noodl.apps.building_physics import (
-    Actuator, ControlNetwork, IncrementalPI, Sensor, Zone, add_zone, build_model,
-    node_mass_fraction, orifice_law_from_edges, simulate,
+    Actuator,
+    ControlNetwork,
+    IncrementalPI,
+    Sensor,
+    Zone,
+    add_zone,
+    build_model,
+    node_mass_fraction,
+    orifice_law_from_edges,
+    simulate,
 )
 from noodl.elements import FixedFlow, Scaled
 from noodl.heads import Stack
@@ -237,14 +256,24 @@ net.add_edge("room", "ambient", kind="fan")
 fan = Scaled(FixedFlow(torch.tensor([0.1], dtype=F64), kind="fan"), "flow_multiplier.fan")
 
 network = ControlNetwork(
-    [Sensor(node_mass_fraction("room", "CO2"),     # CO2 above 1.2 g/kg, in g/kg
-            offset=1.2e-3, scale=1e3),
-     IncrementalPI(0, kp=2.0, ki=2e-3)],           # the fan multiplier, 0..1
-    [Actuator(1, "flow_multiplier.fan")])
+    [
+        Sensor(
+            node_mass_fraction("room", "CO2"),  # CO2 above 1.2 g/kg, in g/kg
+            offset=1.2e-3,
+            scale=1e3,
+        ),
+        IncrementalPI(0, kp=2.0, ki=2e-3),
+    ],  # the fan multiplier, 0..1
+    [Actuator(1, "flow_multiplier.fan")],
+)
 model, state, drivers = build_model(
-    net, air_laws=[orifice_law_from_edges(net, "airpath"), fan],
-    heads=[Stack.from_network(net, "airpath")], species=("CO2",),
-    controls=network, return_inputs=True)
+    net,
+    air_laws=[orifice_law_from_edges(net, "airpath"), fan],
+    heads=[Stack.from_network(net, "airpath")],
+    species=("CO2",),
+    controls=network,
+    return_inputs=True,
+)
 state["species.x"] = torch.tensor([6e-4], dtype=F64)
 drivers["species.x_boundary"] = torch.tensor([6e-4], dtype=F64)  # outdoor CO2, kg/kg
 drivers["species.sources"] = torch.tensor([0.0, 4e-5], dtype=F64)  # kg/s in the room
@@ -252,10 +281,12 @@ drivers["species.sources"] = torch.tensor([0.0, 4e-5], dtype=F64)  # kg/s in the
 times = torch.arange(13, dtype=F64) * 300.0
 out = simulate(model, state, drivers, times)
 q_fan = out["air.q"][:, model.kirchhoff["air"].kind_slice("fan")][:, 0]
-signal = out["controls.outputs"][:, 1]                            # the PI's output
+signal = out["controls.outputs"][:, 1]  # the PI's output
 for k in range(len(times)):
-    print(f"{times[k] / 60:4.0f} min  CO2 {out['species.x'][k, 0] * 1e3:.4f} g/kg  "
-          f"PI {signal[k]:.4f}  fan {q_fan[k]:.4f} kg/s")
+    print(
+        f"{times[k] / 60:4.0f} min  CO2 {out['species.x'][k, 0] * 1e3:.4f} g/kg  "
+        f"PI {signal[k]:.4f}  fan {q_fan[k]:.4f} kg/s"
+    )
 ```
 
 ```text
@@ -300,7 +331,7 @@ from noodl.apps.building_physics import read_prj, simulate_project
 project = read_prj("dcv_three_zone.prj")
 print([name for name, _ in project.control_plan.outputs])
 out = simulate_project(project)
-for k in (96, 108, 120, 144, 216, 240):                 # 300 s steps from midnight
+for k in (96, 108, 120, 144, 216, 240):  # 300 s steps from midnight
     co2, pi, fan, excess = out["control"][k].tolist()
     print(f"{k * 5 // 60:02d}:00  CO2 {co2:6.1f} ppm  PI {pi:.3f}  fan {fan:.3f}")
 ```
@@ -348,7 +379,9 @@ print(names.controls)
 heat = out["controls.outputs"][:, names.controls["gain"]]  # the heat into the room, W
 room = out["T"][:, names.nodes["roo"]]
 for k in range(3):
-    print(f"{float(names.times[k]):4.1f} s  room {float(room[k]):.4f} K  heat {float(heat[k]):6.1f} W")
+    print(
+        f"{float(names.times[k]):4.1f} s  room {float(room[k]):.4f} K  heat {float(heat[k]):6.1f} W"
+    )
 ```
 
 ```text

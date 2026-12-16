@@ -209,24 +209,36 @@ class ControlledSource:
     output: str
 
 
-_ONE_PORT = (Resistor, Conductor, Capacitor, Inductor, VoltageSource, CurrentSource, Diode,
-             Switch)
+_ONE_PORT = (Resistor, Conductor, Capacitor, Inductor, VoltageSource, CurrentSource, Diode, Switch)
 _TWO_PORT = (IdealTransformer, Transformer, ControlledSource)
 _DEVICES = _ONE_PORT + _TWO_PORT
 
 #: The scalar parameters of each device type (checked at `Circuit` construction).
 _SCALARS = {
-    Resistor: ("R", "alpha", "T_ref"), Conductor: ("G",), Capacitor: ("C", "v0"),
-    Inductor: ("L", "i0"), VoltageSource: ("V", "offset"), CurrentSource: ("I", "offset"),
-    Diode: ("Ids", "Vt", "Maxexp", "R"), Switch: ("Ron", "Goff"), IdealTransformer: ("n",),
-    Transformer: ("L1", "L2", "M"), ControlledSource: ("gain",),
+    Resistor: ("R", "alpha", "T_ref"),
+    Conductor: ("G",),
+    Capacitor: ("C", "v0"),
+    Inductor: ("L", "i0"),
+    VoltageSource: ("V", "offset"),
+    CurrentSource: ("I", "offset"),
+    Diode: ("Ids", "Vt", "Maxexp", "R"),
+    Switch: ("Ron", "Goff"),
+    IdealTransformer: ("n",),
+    Transformer: ("L1", "L2", "M"),
+    ControlledSource: ("gain",),
 }
 
 #: The law kind of each device type: the default kind of its constitutive law.
 _KINDS = {
-    Resistor: "resistor", Conductor: "conduction", Capacitor: "capacitor",
-    Inductor: "inductor", VoltageSource: "voltage_source", CurrentSource: "current_source",
-    Diode: "diode", Switch: "switch", IdealTransformer: "ideal_transformer",
+    Resistor: "resistor",
+    Conductor: "conduction",
+    Capacitor: "capacitor",
+    Inductor: "inductor",
+    VoltageSource: "voltage_source",
+    CurrentSource: "current_source",
+    Diode: "diode",
+    Switch: "switch",
+    IdealTransformer: "ideal_transformer",
     Transformer: "transformer",
 }
 
@@ -270,8 +282,12 @@ def _is_scalar(value) -> bool:
         return False
     if isinstance(value, numbers.Real):
         return True
-    return (isinstance(value, Tensor) and value.dim() == 0 and not value.is_complex()
-            and not value.requires_grad)
+    return (
+        isinstance(value, Tensor)
+        and value.dim() == 0
+        and not value.is_complex()
+        and not value.requires_grad
+    )
 
 
 # ----------------------------------------------------------------------------- circuit
@@ -324,8 +340,11 @@ class Circuit:
         ground_root = uf.find(self.ground)
         floating = [v for v in nodes if uf.find(v) != ground_root]
         if floating:
-            names = [d.name for d in self.devices
-                     if any(v in floating for pair in _ports(d) for v in pair)]
+            names = [
+                d.name
+                for d in self.devices
+                if any(v in floating for pair in _ports(d) for v in pair)
+            ]
             raise ValueError(
                 f"Circuit: nodes {floating} (devices {names}) have no path to ground "
                 f"{self.ground!r}, so their voltages are undetermined; connect them to ground "
@@ -339,13 +358,15 @@ def _check_device(d) -> None:
     for pin in _pin_names(d):
         node = getattr(d, pin)
         if not isinstance(node, str) or not node:
-            raise TypeError(f"{where}: pin {pin} must be a node name (a non-empty str), got "
-                            f"{node!r}")
+            raise TypeError(
+                f"{where}: pin {pin} must be a node name (a non-empty str), got {node!r}"
+            )
     pins = _pin_names(d)
     for k, (u, v) in enumerate(_ports(d)):
         if u == v:
-            raise ValueError(f"{where}: pins {pins[2 * k]} and {pins[2 * k + 1]} are both on "
-                             f"node {u!r}")
+            raise ValueError(
+                f"{where}: pins {pins[2 * k]} and {pins[2 * k + 1]} are both on node {u!r}"
+            )
     for name in _SCALARS[type(d)]:
         if not _is_scalar(getattr(d, name)):
             raise ValueError(
@@ -361,21 +382,26 @@ def _check_device(d) -> None:
         )
     if isinstance(d, Switch) and not (
         isinstance(d.control, str)
-        or (isinstance(d.control, tuple) and len(d.control) == 2
-            and isinstance(d.control[0], str) and isinstance(d.control[1], int))
+        or (
+            isinstance(d.control, tuple)
+            and len(d.control) == 2
+            and isinstance(d.control[0], str)
+            and isinstance(d.control[1], int)
+        )
     ):
-        raise TypeError(f"{where}: control {d.control!r} must be a driver key or a "
-                        f"(key, index) pair")
+        raise TypeError(
+            f"{where}: control {d.control!r} must be a driver key or a (key, index) pair"
+        )
     if isinstance(d, ControlledSource):
         for mode in ("control", "output"):
             if getattr(d, mode) not in _SENSED:
-                raise ValueError(f"{where}: {mode}={getattr(d, mode)!r}; expected one of "
-                                 f"{_SENSED}")
+                raise ValueError(f"{where}: {mode}={getattr(d, mode)!r}; expected one of {_SENSED}")
     if isinstance(d, Transformer) and not (
         isinstance(d.i0, (tuple, list)) and len(d.i0) == 2 and all(map(_is_scalar, d.i0))
     ):
-        raise ValueError(f"{where}: i0 must be a pair of scalar initial currents (i1, i2), "
-                         f"got {d.i0!r}")
+        raise ValueError(
+            f"{where}: i0 must be a pair of scalar initial currents (i1, i2), got {d.i0!r}"
+        )
 
 
 # ----------------------------------------------------------------------------- builder
@@ -388,42 +414,72 @@ def _law(kind: str, devices: list, temperature: str | None, learnable: bool) -> 
     """The constitutive law carrying every device of one kind, parameters in device order."""
     first = devices[0]
     if isinstance(first, Resistor):
-        return Resistance(_values(devices, "R"), alpha=_values(devices, "alpha"),
-                          T_ref=_values(devices, "T_ref"), temperature=temperature,
-                          learnable=learnable)
+        return Resistance(
+            _values(devices, "R"),
+            alpha=_values(devices, "alpha"),
+            T_ref=_values(devices, "T_ref"),
+            temperature=temperature,
+            learnable=learnable,
+        )
     if isinstance(first, Conductor):
         return Conductance(_values(devices, "G"), learnable=learnable)
     if isinstance(first, Capacitor):
-        return Capacitance(_values(devices, "C"), v0=_values(devices, "v0"),
-                           learnable=learnable)
+        return Capacitance(_values(devices, "C"), v0=_values(devices, "v0"), learnable=learnable)
     if isinstance(first, Inductor):
-        return Inductance(_values(devices, "L"), i0=_values(devices, "i0"),
-                          learnable=learnable)
+        return Inductance(_values(devices, "L"), i0=_values(devices, "i0"), learnable=learnable)
     if isinstance(first, VoltageSource):
-        return PrescribedVoltage(_values(devices, "V"), offset=_values(devices, "offset"),
-                                 waveforms=[d.waveform for d in devices], learnable=learnable)
+        return PrescribedVoltage(
+            _values(devices, "V"),
+            offset=_values(devices, "offset"),
+            waveforms=[d.waveform for d in devices],
+            learnable=learnable,
+        )
     if isinstance(first, CurrentSource):
-        return PrescribedCurrent(_values(devices, "I"), offset=_values(devices, "offset"),
-                                 waveforms=[d.waveform for d in devices], learnable=learnable)
+        return PrescribedCurrent(
+            _values(devices, "I"),
+            offset=_values(devices, "offset"),
+            waveforms=[d.waveform for d in devices],
+            learnable=learnable,
+        )
     if isinstance(first, Diode):
-        return JunctionDiode(_values(devices, "Ids"), _values(devices, "Vt"),
-                             _values(devices, "Maxexp"), _values(devices, "R"))
+        return JunctionDiode(
+            _values(devices, "Ids"),
+            _values(devices, "Vt"),
+            _values(devices, "Maxexp"),
+            _values(devices, "R"),
+        )
     if isinstance(first, Switch):
-        return SwitchedConductance([d.control for d in devices], Ron=_values(devices, "Ron"),
-                                   Goff=_values(devices, "Goff"))
+        return SwitchedConductance(
+            [d.control for d in devices], Ron=_values(devices, "Ron"), Goff=_values(devices, "Goff")
+        )
     if isinstance(first, IdealTransformer):
         return TransformerRatio(_values(devices, "n"), learnable=learnable)
     if isinstance(first, Transformer):
-        i0 = torch.stack([torch.stack([torch.as_tensor(v, dtype=F64) for v in d.i0])
-                          for d in devices])
-        return MutualInductance(_values(devices, "L1"), _values(devices, "L2"),
-                                _values(devices, "M"), i0=i0, learnable=learnable)
-    return DependentSource(_values(devices, "gain"), control=first.control,
-                           output=first.output, kind=kind, learnable=learnable)
+        i0 = torch.stack(
+            [torch.stack([torch.as_tensor(v, dtype=F64) for v in d.i0]) for d in devices]
+        )
+        return MutualInductance(
+            _values(devices, "L1"),
+            _values(devices, "L2"),
+            _values(devices, "M"),
+            i0=i0,
+            learnable=learnable,
+        )
+    return DependentSource(
+        _values(devices, "gain"),
+        control=first.control,
+        output=first.output,
+        kind=kind,
+        learnable=learnable,
+    )
 
 
 def build_model(
-    circuit: Circuit, *, phasor: bool = False, frequency=None, temperature: str | None = None,
+    circuit: Circuit,
+    *,
+    phasor: bool = False,
+    frequency=None,
+    temperature: str | None = None,
     learnable: bool = False,
 ) -> tuple[Model, State, Drivers]:
     """Assemble the circuit model and return `(model, state, drivers)`.
@@ -462,8 +518,7 @@ def build_model(
     if phasor and frequency is None:
         raise ValueError("build_model: a phasor model needs frequency= (Hz)")
     if not phasor and frequency is not None:
-        raise ValueError("build_model: frequency= is only used by a phasor model; pass "
-                         "phasor=True")
+        raise ValueError("build_model: frequency= is only used by a phasor model; pass phasor=True")
     net = Network(dtype=F64)
     for node in circuit.nodes:
         net.add_node(node)
@@ -482,12 +537,27 @@ def build_model(
     storage = []
     if grounded:
         caps = [d for d, _, _ in grounded]
-        storage = [LinearStorage(
-            [net.nodes.index(node) for _, node, _ in grounded], _values(caps, "C"),
-            initial=torch.stack([torch.as_tensor(d.v0 * sign, dtype=F64)
-                                 for d, _, sign in grounded]), learnable=learnable)]
-    layer = KirchhoffLayer(net, LAYER, laws, boundary=[circuit.ground], phasor=phasor,
-                           quantity="voltage", unit="V", flow_unit="A", storage=storage)
+        storage = [
+            LinearStorage(
+                [net.nodes.index(node) for _, node, _ in grounded],
+                _values(caps, "C"),
+                initial=torch.stack(
+                    [torch.as_tensor(d.v0 * sign, dtype=F64) for d, _, sign in grounded]
+                ),
+                learnable=learnable,
+            )
+        ]
+    layer = KirchhoffLayer(
+        net,
+        LAYER,
+        laws,
+        boundary=[circuit.ground],
+        phasor=phasor,
+        quantity="voltage",
+        unit="V",
+        flow_unit="A",
+        storage=storage,
+    )
     model = Model(net, [layer])
     index: dict[str, tuple[str, slice]] = {}
     for kind, devices in groups.items():
@@ -499,7 +569,8 @@ def build_model(
     model.circuit_index = index
     model.circuit_storage = {
         d.name: (k, net.nodes.index(d.p), net.nodes.index(d.n), sign)
-        for k, (d, _, sign) in enumerate(grounded)}
+        for k, (d, _, sign) in enumerate(grounded)
+    }
     dtype = torch.complex128 if phasor else F64
     drivers: Drivers = {f"{LAYER}.phi_boundary": torch.zeros(1, dtype=dtype)}
     if phasor:
@@ -509,7 +580,18 @@ def build_model(
 
 
 __all__ = [
-    "LAYER", "Capacitor", "Circuit", "Conductor", "ControlledSource", "CurrentSource",
-    "Diode", "IdealTransformer", "Inductor", "Resistor", "Switch", "Transformer",
-    "VoltageSource", "build_model",
+    "LAYER",
+    "Capacitor",
+    "Circuit",
+    "Conductor",
+    "ControlledSource",
+    "CurrentSource",
+    "Diode",
+    "IdealTransformer",
+    "Inductor",
+    "Resistor",
+    "Switch",
+    "Transformer",
+    "VoltageSource",
+    "build_model",
 ]

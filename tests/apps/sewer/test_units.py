@@ -23,10 +23,21 @@ DATA = Path(__file__).resolve().parents[2] / "data" / "sewer"
 UNITS = ("CFS", "GPM", "MGD", "CMS", "LPS", "MLD")
 
 # column indices (0-based fields) of each quantity kind, per section
-_LENGTH = {"JUNCTIONS": (1, 2, 3, 4), "OUTFALLS": (1,), "CONDUITS": (3, 5, 6),
-           "ORIFICES": (4,), "WEIRS": (4,), "OUTLETS": (3,)}
-_STORAGE_SHAPE_LENGTHS = {"CYLINDRICAL": (5, 6), "CONICAL": (5, 6), "PYRAMIDAL": (5, 6),
-                          "PARABOLOID": (5, 6, 7), "PARABOLIC": (5, 6, 7)}
+_LENGTH = {
+    "JUNCTIONS": (1, 2, 3, 4),
+    "OUTFALLS": (1,),
+    "CONDUITS": (3, 5, 6),
+    "ORIFICES": (4,),
+    "WEIRS": (4,),
+    "OUTLETS": (3,),
+}
+_STORAGE_SHAPE_LENGTHS = {
+    "CYLINDRICAL": (5, 6),
+    "CONICAL": (5, 6),
+    "PYRAMIDAL": (5, 6),
+    "PARABOLOID": (5, 6, 7),
+    "PARABOLIC": (5, 6, 7),
+}
 
 
 def _fmt(x: float) -> str:
@@ -72,13 +83,13 @@ def twin(text: str, units: str) -> str:
             elif section == "OUTFALLS" and len(f) > 3 and up[2] == "FIXED":
                 length(f, lf, 3)
             elif section == "WEIRS":
-                if lf != 1.0:               # Cd: m^0.5/s -> ft^0.5/s (SWMM's M3perFT3 path)
+                if lf != 1.0:  # Cd: m^0.5/s -> ft^0.5/s (SWMM's M3perFT3 path)
                     f[5] = _fmt(float(f[5]) * lf**2.5 / M3_PER_FT3)
                     if len(f) > 8 and f[8] != "*":
                         f[8] = _fmt(float(f[8]) * lf**2.5 / M3_PER_FT3)
             elif section == "OUTLETS" and up[4].startswith("FUNCTIONAL"):
                 b = float(f[6])
-                f[5] = _fmt(float(f[5]) * lf**b / qf)               # q = a h^b
+                f[5] = _fmt(float(f[5]) * lf**b / qf)  # q = a h^b
         elif section == "XSECTIONS":
             length(f, lf, 2)
             if up[1] != "CIRCULAR":
@@ -112,7 +123,7 @@ def twin(text: str, units: str) -> str:
                 elif kind == "RATING":
                     length(f, lf, i)
                     f[i + 1] = _fmt(float(f[i + 1]) / qf)
-                else:                                                # TIDAL: hours, stage
+                else:  # TIDAL: hours, stage
                     length(f, lf, i + 1)
         elif section == "INFLOWS" and up[1] == "FLOW":
             f[6] = _fmt(float(f[6]) / qf)
@@ -124,11 +135,10 @@ def _close(a, b, rel=1e-12, abs_=1e-14) -> bool:
     """Equal up to round-off, through dataclasses, tuples and floats."""
     if dataclasses.is_dataclass(a):
         return type(a) is type(b) and all(
-            _close(getattr(a, f.name), getattr(b, f.name), rel, abs_)
-            for f in dataclasses.fields(a))
+            _close(getattr(a, f.name), getattr(b, f.name), rel, abs_) for f in dataclasses.fields(a)
+        )
     if isinstance(a, tuple | list):
-        return (len(a) == len(b)
-                and all(_close(x, y, rel, abs_) for x, y in zip(a, b, strict=True)))
+        return len(a) == len(b) and all(_close(x, y, rel, abs_) for x, y in zip(a, b, strict=True))
     if isinstance(a, float):
         return math.isclose(a, b, rel_tol=rel, abs_tol=abs_)
     return a == b
@@ -150,8 +160,11 @@ def test_unit_factors_are_swmms():
 
 
 def test_unknown_flow_units_are_refused_with_the_line(tmp_path):
-    text = (DATA / "tree_steady.inp").read_text().replace(
-        "FLOW_UNITS           CMS", "FLOW_UNITS           MGAL")
+    text = (
+        (DATA / "tree_steady.inp")
+        .read_text()
+        .replace("FLOW_UNITS           CMS", "FLOW_UNITS           MGAL")
+    )
     path = tmp_path / "bad.inp"
     path.write_text(text)
     with pytest.raises(ValueError, match=r"line \d+: FLOW_UNITS must be one of"):
@@ -170,28 +183,36 @@ def test_absent_flow_units_is_swmms_default_cfs(tmp_path):
 
 def test_a_us_file_is_read_in_si(tmp_path):
     """A US-units file with hand-checked numbers: ft lengths and elevations, cfs flows."""
-    text = (DATA / "tree_steady.inp").read_text().replace(
-        "FLOW_UNITS           CMS", "FLOW_UNITS           CFS")
+    text = (
+        (DATA / "tree_steady.inp")
+        .read_text()
+        .replace("FLOW_UNITS           CMS", "FLOW_UNITS           CFS")
+    )
     path = tmp_path / "us.inp"
     path.write_text(text)
     net, _, _ = read_swmm_inp(path)
     cms, _, _ = read_swmm_inp(DATA / "tree_steady.inp")
     j1 = next(m for m in net.manholes if m.name == "J1")
-    assert j1.invert == pytest.approx(12.0 * 0.3048, rel=1e-15)        # ft -> m
-    assert j1.inflow == pytest.approx(0.05 * 0.02832, rel=1e-15)         # cfs -> m3/s
+    assert j1.invert == pytest.approx(12.0 * 0.3048, rel=1e-15)  # ft -> m
+    assert j1.inflow == pytest.approx(0.05 * 0.02832, rel=1e-15)  # cfs -> m3/s
     c1, c1_cms = net.pipes[0], cms.pipes[0]
     assert c1.length == pytest.approx(200.0 * 0.3048, rel=1e-15)
     assert c1.diameter == pytest.approx(c1_cms.diameter * 0.3048, rel=1e-15)
-    assert c1.n == c1_cms.n                              # Manning n: as is
+    assert c1.n == c1_cms.n  # Manning n: as is
 
 
 def test_functional_outlet_and_weir_coefficients_convert_with_the_length_system(tmp_path):
     """``q = a h^b`` becomes ``a flow / length^b``; a weir's ``Cd`` (ft^0.5/s in a US file)
     becomes SWMM's SI one by ``M3perFT3 / ft^2.5`` and is untouched in an SI file whatever its
     flow unit."""
-    base = (DATA / "structures_dynwave.inp").read_text().replace(
-        "TABULAR/DEPTH   Rate1                       NO",
-        "FUNCTIONAL/HEAD 0.5              1.5        NO")
+    base = (
+        (DATA / "structures_dynwave.inp")
+        .read_text()
+        .replace(
+            "TABULAR/DEPTH   Rate1                       NO",
+            "FUNCTIONAL/HEAD 0.5              1.5        NO",
+        )
+    )
     for units in ("CFS", "GPM", "LPS"):
         path = tmp_path / f"{units}.inp"
         path.write_text(twin(base, units))
@@ -204,14 +225,21 @@ def test_functional_outlet_and_weir_coefficients_convert_with_the_length_system(
     path.write_text(us)
     net, _, _ = read_swmm_inp(path)
     assert net.outlets[0].rating[1] == pytest.approx(0.5 * 0.02832 / ft**1.5, rel=1e-13)
-    assert net.weirs[0].discharge_coefficient == pytest.approx(1.84 * 0.028317 / ft**2.5,
-                                                               rel=1e-13)
-    assert net.orifices[0].discharge_coefficient == 0.65                 # dimensionless
+    assert net.weirs[0].discharge_coefficient == pytest.approx(1.84 * 0.028317 / ft**2.5, rel=1e-13)
+    assert net.orifices[0].discharge_coefficient == 0.65  # dimensionless
 
 
-FIXTURES = ["tree_steady.inp", "tree_kinwave.inp", "tree_dynwave.inp", "options_dynwave.inp",
-            "backwater_dynwave.inp", "storage_dynwave.inp", "structures_dynwave.inp",
-            "tidal_dynwave.inp", "flooding_outfall_dynwave.inp"]
+FIXTURES = [
+    "tree_steady.inp",
+    "tree_kinwave.inp",
+    "tree_dynwave.inp",
+    "options_dynwave.inp",
+    "backwater_dynwave.inp",
+    "storage_dynwave.inp",
+    "structures_dynwave.inp",
+    "tidal_dynwave.inp",
+    "flooding_outfall_dynwave.inp",
+]
 
 
 @pytest.mark.parametrize("units", [u for u in UNITS if u != "CMS"])
@@ -231,8 +259,12 @@ def test_unit_twins_read_the_same_network(tmp_path, name, units):
 
 def test_storage_shape_twins_read_the_same_network(tmp_path):
     base = (DATA / "storage_dynwave.inp").read_text()
-    for shape, params in (("CYLINDRICAL", "4 2 0"), ("CONICAL", "4 2 0.5"),
-                          ("PARABOLIC", "4 2 3"), ("PYRAMIDAL", "4 2 0.5")):
+    for shape, params in (
+        ("CYLINDRICAL", "4 2 0"),
+        ("CONICAL", "4 2 0.5"),
+        ("PARABOLIC", "4 2 3"),
+        ("PYRAMIDAL", "4 2 0.5"),
+    ):
         text = base.replace("FUNCTIONAL 20         1.5        5", f"{shape} {params}")
         assert text != base
         path = tmp_path / f"{shape}.inp"
@@ -261,8 +293,9 @@ def _swmm_final(tmp_path, text, units):
     connections."""
     lf, qf = unit_factors(units)
     path = tmp_path / "model.inp"
-    path.write_text(re.sub(r"(?m)^END_TIME .*$", f"END_TIME             00:0{WINDOW_S // 60}:00",
-                           text))
+    path.write_text(
+        re.sub(r"(?m)^END_TIME .*$", f"END_TIME             00:0{WINDOW_S // 60}:00", text)
+    )
     with pyswmm.Simulation(str(path), str(tmp_path / "m.rpt"), str(tmp_path / "m.out")) as sim:
         conn = {k.linkid: tuple(k.connections) for k in pyswmm.Links(sim)}
         for _ in sim:
@@ -272,20 +305,33 @@ def _swmm_final(tmp_path, text, units):
     return depths, flows, conn
 
 
-_FUNCTIONAL_OUTLET = ("TABULAR/DEPTH   Rate1                       NO",
-                      "FUNCTIONAL/HEAD 0.5              1.5        NO")
+_FUNCTIONAL_OUTLET = (
+    "TABULAR/DEPTH   Rate1                       NO",
+    "FUNCTIONAL/HEAD 0.5              1.5        NO",
+)
 _SHAPE = "FUNCTIONAL 20         1.5        5"
 _CASES = [
-    ("structures_dynwave.inp", "CFS", ()), ("tidal_dynwave.inp", "LPS", ()),
-    *[pytest.param(*case, marks=pytest.mark.slow) for case in (
-        ("structures_dynwave.inp", "MLD", ()),
-        ("structures_dynwave.inp", "GPM", (_FUNCTIONAL_OUTLET,)),
-        ("structures_dynwave.inp", "LPS", (_FUNCTIONAL_OUTLET,)),
-        ("storage_dynwave.inp", "CFS", ()),
-        ("tree_dynwave.inp", "GPM", ()), ("tree_dynwave.inp", "MGD", ()),
-        *[("storage_dynwave.inp", "CFS", ((_SHAPE, f"{shape} {params}"),))
-          for shape, params in (("CYLINDRICAL", "4 2 0"), ("PARABOLIC", "4 2 3"),
-                                ("PYRAMIDAL", "4 2 0.5"))])],
+    ("structures_dynwave.inp", "CFS", ()),
+    ("tidal_dynwave.inp", "LPS", ()),
+    *[
+        pytest.param(*case, marks=pytest.mark.slow)
+        for case in (
+            ("structures_dynwave.inp", "MLD", ()),
+            ("structures_dynwave.inp", "GPM", (_FUNCTIONAL_OUTLET,)),
+            ("structures_dynwave.inp", "LPS", (_FUNCTIONAL_OUTLET,)),
+            ("storage_dynwave.inp", "CFS", ()),
+            ("tree_dynwave.inp", "GPM", ()),
+            ("tree_dynwave.inp", "MGD", ()),
+            *[
+                ("storage_dynwave.inp", "CFS", ((_SHAPE, f"{shape} {params}"),))
+                for shape, params in (
+                    ("CYLINDRICAL", "4 2 0"),
+                    ("PARABOLIC", "4 2 3"),
+                    ("PYRAMIDAL", "4 2 0.5"),
+                )
+            ],
+        )
+    ],
 ]
 
 
@@ -304,8 +350,9 @@ def test_noodl_matches_swmm_on_the_converted_file(tmp_path, name, units, edits):
     depths, flows, conn = _swmm_final(tmp_path, text, units)
     net, _, _ = read_swmm_inp(path)
     model, state, drivers = build_model(net, iterate_tol=1e-13, iterate_max=2000)
-    _, hist = simulate_dynamic_wave(model, state, drivers, duration=float(WINDOW_S),
-                                    record=("water.phi", "water.q"))
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, duration=float(WINDOW_S), record=("water.phi", "water.q")
+    )
     hyd = model.dynamic_wave
     nodes = list(hyd.junction_names) + list(hyd.outfall_names)
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])

@@ -37,7 +37,7 @@ def read_transects(lines, path, *, us: bool) -> dict[str, Transect]:
     transects SWMM rejects (`xsect_spec.transect_tables`: fewer than two stations, no depth, no
     main-channel n, left bank right of the right bank)."""
     ucf = 1.0 if us else LCF
-    n_left = n_right = n_channel = 0.0           # transect.c:81-83 (static, persistent)
+    n_left = n_right = n_channel = 0.0  # transect.c:81-83 (static, persistent)
     out: dict[str, Transect] = {}
     current: dict | None = None
 
@@ -47,16 +47,24 @@ def read_transects(lines, path, *, us: bool) -> dict[str, Transect]:
         if current is None:
             return
         t = Transect(
-            current["name"], tuple(s * LCF for s in current["stations"]),
-            tuple(e * LCF for e in current["elev"]), current["left"] * LCF,
-            current["right"] * LCF, n_left, n_right, n_channel, current["lfactor"])
+            current["name"],
+            tuple(s * LCF for s in current["stations"]),
+            tuple(e * LCF for e in current["elev"]),
+            current["left"] * LCF,
+            current["right"] * LCF,
+            n_left,
+            n_right,
+            n_channel,
+            current["lfactor"],
+        )
         from noodl.apps.sewer.xsect_spec import transect_tables
+
         try:
             transect_tables(t)
         except ValueError as exc:
             raise ValueError(f"{path}: line {current['line']}: {exc}") from None
         out[t.name] = t
-        n_channel = n_channel * math.sqrt(current["lfactor"])        # transect.c:230
+        n_channel = n_channel * math.sqrt(current["lfactor"])  # transect.c:230
 
     for line in lines:
         key = line.fields[0].upper()
@@ -66,8 +74,9 @@ def read_transects(lines, path, *, us: bool) -> dict[str, Transect]:
             require_fields(line, 4, "an NC line", path)
             n = [as_float(line, i, "a Manning n", path) for i in (1, 2, 3)]
             if any(v < 0.0 for v in n):
-                raise ValueError(f"{path}: line {line.number}: a transect Manning n must not "
-                                 f"be negative")
+                raise ValueError(
+                    f"{path}: line {line.number}: a transect Manning n must not be negative"
+                )
             if n[0] > 0.0:
                 n_left = n[0]
             if n[1] > 0.0:
@@ -83,40 +92,60 @@ def read_transects(lines, path, *, us: bool) -> dict[str, Transect]:
             require_fields(line, 10, "an X1 line", path)
             name = line.fields[1]
             x = [as_float(line, i, "an X1 field", path) for i in range(2, 10)]
-            lfactor = x[5] or 1.0                                  # x[7] in transect.c
-            xfactor = x[6] or 1.0                                  # x[8]
+            lfactor = x[5] or 1.0  # x[7] in transect.c
+            xfactor = x[6] or 1.0  # x[8]
             current = {
-                "name": name, "line": line.number, "stations": [], "elev": [],
-                "left": (x[1] / ucf) * xfactor,                    # transect.c:345, 351
+                "name": name,
+                "line": line.number,
+                "stations": [],
+                "elev": [],
+                "left": (x[1] / ucf) * xfactor,  # transect.c:345, 351
                 "right": (x[2] / ucf) * xfactor,
-                "lfactor": lfactor, "xfactor": xfactor, "yfactor": x[7] / ucf,
+                "lfactor": lfactor,
+                "xfactor": xfactor,
+                "yfactor": x[7] / ucf,
             }
         elif key == "GR":
             if current is None:
-                raise ValueError(f"{path}: line {line.number}: a GR line before any X1 line "
-                                 f"(SWMM's ERR_TRANSECT_UNKNOWN)")
+                raise ValueError(
+                    f"{path}: line {line.number}: a GR line before any X1 line "
+                    f"(SWMM's ERR_TRANSECT_UNKNOWN)"
+                )
             if (len(line.fields) - 1) % 2:
-                raise ValueError(f"{path}: line {line.number}: a GR line needs "
-                                 f"elevation-station pairs")
+                raise ValueError(
+                    f"{path}: line {line.number}: a GR line needs elevation-station pairs"
+                )
             for i in range(1, len(line.fields), 2):
                 y = as_float(line, i, "a station elevation", path)
                 xs = as_float(line, i + 1, "a station", path)
-                station = xs * current["xfactor"] / ucf             # transect.c:374
+                station = xs * current["xfactor"] / ucf  # transect.c:374
                 if current["stations"] and station < current["stations"][-1]:
-                    raise ValueError(f"{path}: line {line.number}: transect "
-                                     f"{current['name']!r} stations must not decrease (SWMM's "
-                                     f"ERR_TRANSECT_SEQUENCE)")
+                    raise ValueError(
+                        f"{path}: line {line.number}: transect "
+                        f"{current['name']!r} stations must not decrease (SWMM's "
+                        f"ERR_TRANSECT_SEQUENCE)"
+                    )
                 current["stations"].append(station)
-                current["elev"].append((y + current["yfactor"]) / ucf)    # transect.c:377
+                current["elev"].append((y + current["yfactor"]) / ucf)  # transect.c:377
         else:
-            raise ValueError(f"{path}: line {line.number}: [TRANSECTS] keyword "
-                             f"{line.fields[0]!r} is not NC, X1 or GR")
+            raise ValueError(
+                f"{path}: line {line.number}: [TRANSECTS] keyword "
+                f"{line.fields[0]!r} is not NC, X1 or GR"
+            )
     finish()
     return out
 
 
-def read_xsect(line, path, *, lf: float, us: bool, transects: dict[str, Transect],
-               shape_curves: dict[str, tuple], force_main_darcy: bool) -> Xsect:
+def read_xsect(
+    line,
+    path,
+    *,
+    lf: float,
+    us: bool,
+    transects: dict[str, Transect],
+    shape_curves: dict[str, tuple],
+    force_main_darcy: bool,
+) -> Xsect:
     """A conduit's `Xsect` from its `[XSECTIONS]` line (`link_readXsectParams`): the shape
     keyword and Geom1..Geom4 (lengths converted by `lf` m per length unit; see
     `xsect_spec.LENGTH_FIELDS`), the transect of an IRREGULAR section, the SHAPE curve
@@ -126,26 +155,35 @@ def read_xsect(line, path, *, lf: float, us: bool, transects: dict[str, Transect
     know, one this package does not model and the data SWMM rejects."""
     name, word = line.fields[0], line.fields[1].upper()
     if word not in KINDS:
-        raise ValueError(f"{path}: line {line.number}: link {name!r} has the unknown "
-                         f"cross-section shape {line.fields[1]!r}")
+        raise ValueError(
+            f"{path}: line {line.number}: link {name!r} has the unknown "
+            f"cross-section shape {line.fields[1]!r}"
+        )
     if word in UNMODELLED_KINDS:
-        raise ValueError(f"{path}: line {line.number}: link {name!r}: cross section {word}: "
-                         f"{UNMODELLED_KINDS[word]}")
+        raise ValueError(
+            f"{path}: line {line.number}: link {name!r}: cross section {word}: "
+            f"{UNMODELLED_KINDS[word]}"
+        )
     if word == "IRREGULAR":
         if line.fields[2] not in transects:
-            raise ValueError(f"{path}: line {line.number}: link {name!r} names the transect "
-                             f"{line.fields[2]!r}, which [TRANSECTS] does not define")
+            raise ValueError(
+                f"{path}: line {line.number}: link {name!r} names the transect "
+                f"{line.fields[2]!r}, which [TRANSECTS] does not define"
+            )
         return Xsect("IRREGULAR", transect=transects[line.fields[2]])
     require_fields(line, 6, "a cross-section", path)
     if word == "CUSTOM":
         height = as_float(line, 2, "the CUSTOM section's maximum depth", path)
         if not height > 0.0:
-            raise ValueError(f"{path}: line {line.number}: link {name!r} CUSTOM depth must be "
-                             f"positive")
+            raise ValueError(
+                f"{path}: line {line.number}: link {name!r} CUSTOM depth must be positive"
+            )
         curve = line.fields[3]
         if curve not in shape_curves:
-            raise ValueError(f"{path}: line {line.number}: link {name!r} names the SHAPE curve "
-                             f"{curve!r}, which [CURVES] does not define")
+            raise ValueError(
+                f"{path}: line {line.number}: link {name!r} names the SHAPE curve "
+                f"{curve!r}, which [CURVES] does not define"
+            )
         pts = tuple(zip(*shape_curves[curve], strict=True))
         try:
             custom_tables(pts)
@@ -154,19 +192,21 @@ def read_xsect(line, path, *, lf: float, us: bool, transects: dict[str, Transect
         return Xsect("CUSTOM", (height * lf,), curve=pts)
     p = [as_float(line, i, f"Geom{i - 1}", path) for i in range(2, 6)]
     if word in ("HORIZ_ELLIPSE", "VERT_ELLIPSE", "ARCH") and p[1] == 0.0:
-        p[2] = p[0]                                  # xsect.c:553, 581, 609: Geom1 is the code
+        p[2] = p[0]  # xsect.c:553, 581, 609: Geom1 is the code
     geom = list(p)
     for i in LENGTH_FIELDS.get(word, ()):
         geom[i] = p[i] * lf
     if word == "FORCE_MAIN" and force_main_darcy:
-        geom[1] = p[1] * _ROUGHNESS_M["US" if us else "SI"]      # link.c:1034
+        geom[1] = p[1] * _ROUGHNESS_M["US" if us else "SI"]  # link.c:1034
     x = Xsect(word, tuple(geom))
     try:
         x.params()
     except ValueError as exc:
         raise ValueError(f"{path}: line {line.number}: link {name!r}: {exc}") from None
     if word == "FORCE_MAIN" and not geom[1] > 0.0:
-        raise ValueError(f"{path}: line {line.number}: link {name!r} FORCE_MAIN needs a "
-                         f"positive roughness (the Hazen-Williams C or the Darcy-Weisbach "
-                         f"height; SWMM's ERR_XSECT)")
+        raise ValueError(
+            f"{path}: line {line.number}: link {name!r} FORCE_MAIN needs a "
+            f"positive roughness (the Hazen-Williams C or the Darcy-Weisbach "
+            f"height; SWMM's ERR_XSECT)"
+        )
     return x

@@ -19,7 +19,8 @@ from pathlib import Path
 
 from noodl.apps.electrical.power import build_power_flow, read_matpower, solve_power_flow
 
-Path("four_bus.m").write_text("""function mpc = four_bus
+Path("four_bus.m").write_text(
+    """function mpc = four_bus
 %FOUR_BUS  A 132 kV triangle feeding a 33 kV bus through a tap-changing transformer.
 mpc.version = '2';
 mpc.baseMVA = 100;
@@ -47,7 +48,9 @@ mpc.gencost = [
 	2	0	0	3	0.01	20	0;
 	2	0	0	3	0.02	25	0;
 ];
-""", encoding="utf-8")
+""",
+    encoding="utf-8",
+)
 
 net = read_matpower("four_bus.m")
 print(net.name, len(net.buses), len(net.branches), net.notes["ignored_fields"])

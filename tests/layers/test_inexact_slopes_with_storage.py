@@ -69,15 +69,21 @@ def _layer(path: str, aided: bool, law_exact: bool = False, storage_exact: bool 
         load.exact_slope = law_exact
     if path == "classic":
         net = _net([("g", "a", "r"), ("a", "b", "load"), ("b", "g", "r2")])
-        laws = [PowerLaw(_t([0.5]), _t(0.65), kind="r", dp_transition=1e-6), load,
-                PowerLaw(_t([0.4]), _t(0.55), kind="r2", dp_transition=1e-6)]
+        laws = [
+            PowerLaw(_t([0.5]), _t(0.65), kind="r", dp_transition=1e-6),
+            load,
+            PowerLaw(_t([0.4]), _t(0.55), kind="r2", dp_transition=1e-6),
+        ]
         storage = st_cls([1, 2], _t([0.06, 0.03]), learnable=True)
     else:
         from tests._circuit_laws import Source
 
         net = _net([("a", "g", "source"), ("a", "b", "r"), ("b", "g", "load")])
-        laws = [Source(_t([1.0])), PowerLaw(_t([0.5]), _t(0.65), kind="r",
-                                            dp_transition=1e-6), load]
+        laws = [
+            Source(_t([1.0])),
+            PowerLaw(_t([0.5]), _t(0.65), kind="r", dp_transition=1e-6),
+            load,
+        ]
         storage = st_cls([2], _t([0.03]), learnable=True)
     if aided:
         storage.exact_slope = storage_exact
@@ -92,7 +98,7 @@ SOURCES = [0.0, 0.2, -0.1]
 def _step(layer, phi_prev, flow_prev, law_C, st_C, sources, scheme):
     """One differentiable step; `law_C`/`st_C` are the parameters (perturbed in place by
     gradcheck), passed only so gradcheck sees them as inputs."""
-    q_prev = torch.zeros(3, dtype=F64)    # every network here has three edges
+    q_prev = torch.zeros(3, dtype=F64)  # every network here has three edges
     kw = dict(dt=DT, scheme=scheme, history=(phi_prev, q_prev))
     if scheme == "trapezoidal":
         kw["storage_flow"] = flow_prev
@@ -103,8 +109,13 @@ def _step(layer, phi_prev, flow_prev, law_C, st_C, sources, scheme):
 
 def _inputs(layer, load, storage):
     n_st = len(storage.nodes)
-    return (_t([0.0, 0.4, -0.2], grad=True), _t([0.05] * n_st, grad=True), load.C,
-            storage.C, _t(SOURCES, grad=True))
+    return (
+        _t([0.0, 0.4, -0.2], grad=True),
+        _t([0.05] * n_st, grad=True),
+        load.C,
+        storage.C,
+        _t(SOURCES, grad=True),
+    )
 
 
 @pytest.mark.parametrize("scheme", ["backward_euler", "trapezoidal"])
@@ -127,8 +138,7 @@ def test_inexact_law_and_storage_slopes_keep_the_gradients_exact(path, scheme):
     # the same gradients as the exact twin, and correct ones
     for i in range(out.shape[-1]):
         g = torch.autograd.grad(out[i], inputs, allow_unused=True, retain_graph=True)
-        g_ref = torch.autograd.grad(ref[i], twin_inputs, allow_unused=True,
-                                    retain_graph=True)
+        g_ref = torch.autograd.grad(ref[i], twin_inputs, allow_unused=True, retain_graph=True)
         for a, b in zip(g, g_ref, strict=True):
             if a is None or b is None:
                 assert a is None or not a.any()
@@ -143,15 +153,16 @@ def test_inexact_law_and_storage_slopes_keep_the_gradients_exact(path, scheme):
 def test_a_newton_aid_declared_exact_corrupts_the_gradient(path, which):
     """The control: each aid declared exact hands the adjoint its wrong slope, so the
     gradients leave the exact twin's (the test above would fail without the gates)."""
-    layer, load, storage = _layer(path, aided=True, law_exact=(which == "law"),
-                                  storage_exact=(which == "storage"))
+    layer, load, storage = _layer(
+        path, aided=True, law_exact=(which == "law"), storage_exact=(which == "storage")
+    )
     twin, twin_load, twin_storage = _layer(path, aided=False)
     inputs = _inputs(layer, load, storage)
     twin_inputs = (*inputs[:2], twin_load.C, twin_storage.C, inputs[4])
     out = _step(layer, *inputs, scheme="backward_euler")
     ref = _step(twin, *twin_inputs, scheme="backward_euler")
     torch.testing.assert_close(out, ref, rtol=0, atol=1e-12)
-    g = torch.autograd.grad(out[1], inputs[3])[0]       # interior potential at b, storage C
+    g = torch.autograd.grad(out[1], inputs[3])[0]  # interior potential at b, storage C
     g_ref = torch.autograd.grad(ref[1], twin_inputs[3])[0]
     with pytest.raises(AssertionError):
         torch.testing.assert_close(g, g_ref, rtol=1e-6, atol=1e-10)
@@ -171,8 +182,15 @@ def test_a_storage_step_nothing_differentiable_reaches_is_the_primal_step(scheme
     out = {}
     for differentiable in (True, False):
         diag: dict = {}
-        phi, q = layer.solve(_t([0.0]), {}, _t(SOURCES), differentiable=differentiable,
-                             diagnostics=diag, **kw, **TIGHT)
+        phi, q = layer.solve(
+            _t([0.0]),
+            {},
+            _t(SOURCES),
+            differentiable=differentiable,
+            diagnostics=diag,
+            **kw,
+            **TIGHT,
+        )
         out[differentiable] = phi, q, layer.storage_flows(phi, {}, **kw), diag
     for a, b in zip(out[True][:3], out[False][:3], strict=True):
         assert torch.equal(a, b)

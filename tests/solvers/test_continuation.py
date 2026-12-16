@@ -22,8 +22,9 @@ def _cubic_jacobian(x):
 
 def test_plain_undamped_newton_cycles_from_the_start():
     x0 = torch.tensor([1.0], dtype=F64)
-    result = newton(_cubic, _cubic_jacobian, x0, omega=1.0, switch_ratio=0.0, max_iter=50,
-                    on_failure="return")
+    result = newton(
+        _cubic, _cubic_jacobian, x0, omega=1.0, switch_ratio=0.0, max_iter=50, on_failure="return"
+    )
     assert not bool(result.converged)
     assert float(result.x) in (0.0, 1.0)
 
@@ -34,8 +35,16 @@ def test_newton_from_the_storage_ramp_converges_where_plain_newton_cycles():
     start = storage_ramp(_cubic, _cubic_jacobian, x0, omega=1.0, diagnostics=report)
     assert not start.requires_grad
     assert report["newton_iterations"] > 0
-    result = newton(_cubic, _cubic_jacobian, start, omega=1.0, switch_ratio=0.0,
-                    max_iter=50, atol=1e-13, rtol=0.0)
+    result = newton(
+        _cubic,
+        _cubic_jacobian,
+        start,
+        omega=1.0,
+        switch_ratio=0.0,
+        max_iter=50,
+        atol=1e-13,
+        rtol=0.0,
+    )
     assert bool(result.converged)
     root = float(result.x)
     assert abs(root**3 - 2.0 * root + 2.0) < 1e-12
@@ -58,8 +67,7 @@ def test_signed_rows_get_a_signed_storage_and_the_others_the_absolute_diagonal()
 
     x0 = torch.tensor([0.0, 0.0], dtype=F64)
     signed = torch.tensor([False, True])
-    out = storage_ramp(residual, jacobian, x0, signed=signed, scales=(1.0,), omega=1.0,
-                       max_iter=1)
+    out = storage_ramp(residual, jacobian, x0, signed=signed, scales=(1.0,), omega=1.0, max_iter=1)
     torch.testing.assert_close(out, torch.tensor([1.0 / 4.0, -1.0 / 6.0], dtype=F64))
 
 
@@ -68,8 +76,9 @@ def _laplacian(slopes):
     src = torch.tensor([0, 1])
     tgt = torch.tensor([1, 2])
     interior_of_node = torch.tensor([-1, 0, 1])
-    return GraphLaplacianOperator(src, tgt, slopes, 2, interior_of_node,
-                                  boundary_mask=torch.tensor([True, False, False]))
+    return GraphLaplacianOperator(
+        src, tgt, slopes, 2, interior_of_node, boundary_mask=torch.tensor([True, False, False])
+    )
 
 
 def test_a_shifted_laplacian_keeps_its_spd_certificate():
@@ -83,7 +92,7 @@ def test_a_shifted_laplacian_keeps_its_spd_certificate():
 
 def test_a_shift_on_a_shifted_laplacian_adds_to_its_shift_and_keeps_the_certificate():
     base = _laplacian(torch.tensor([1.0, 2.0], dtype=F64))
-    op = ShiftedOperator(base, torch.tensor([0.1, 0.0], dtype=F64))   # a withdrawal's slope
+    op = ShiftedOperator(base, torch.tensor([0.1, 0.0], dtype=F64))  # a withdrawal's slope
     g = torch.tensor([0.5, 0.25], dtype=F64)
     shifted = shift_diagonal(op, g)
     assert shifted.base is base
@@ -92,8 +101,12 @@ def test_a_shift_on_a_shifted_laplacian_adds_to_its_shift_and_keeps_the_certific
 
 
 def test_a_shifted_sparse_operator_adds_diagonal_entries():
-    op = SparseOperator(torch.tensor([0, 1, 1]), torch.tensor([1, 0, 1]),
-                        torch.tensor([[2.0, -1.0, 3.0], [1.0, 1.0, 1.0]], dtype=F64), 2)
+    op = SparseOperator(
+        torch.tensor([0, 1, 1]),
+        torch.tensor([1, 0, 1]),
+        torch.tensor([[2.0, -1.0, 3.0], [1.0, 1.0, 1.0]], dtype=F64),
+        2,
+    )
     g = torch.tensor([0.5, 0.0], dtype=F64)
     shifted = shift_diagonal(op, g)
     assert isinstance(shifted, SparseOperator)

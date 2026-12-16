@@ -36,7 +36,8 @@ def _drivers(model, species, b=None, *, c=None):
     d = {
         "street.x_boundary": boundary.expand(*shape, 1, k).clone(),
         "street.sources": sources.expand(*shape, n, k).clone(),
-        "U_ref": u, "theta_w": th,
+        "U_ref": u,
+        "theta_w": th,
         "h_abl": torch.full(shape, 800.0, dtype=DT),
         "J_NO2": torch.full(shape, 5e-3, dtype=DT),
         "temperature": torch.full(shape, 298.0, dtype=DT),
@@ -56,8 +57,10 @@ def test_batched_forcing_steady_equals_stack_of_single_runs(b):
     out = model.steady(state, d)["street.x"]
     assert out.shape == (b, 3)
     for i in range(b):
-        di = {k: (v[i] if v.dim() > (1 if "x_boundary" in k or "sources" in k else 0) else v)
-              for k, v in d.items()}
+        di = {
+            k: (v[i] if v.dim() > (1 if "x_boundary" in k or "sources" in k else 0) else v)
+            for k, v in d.items()
+        }
         single = model.steady(state, di)["street.x"]
         torch.testing.assert_close(out[i], single, rtol=1e-9, atol=1e-15)
 
@@ -66,30 +69,34 @@ def test_batched_forcing_steady_equals_stack_of_single_runs(b):
 def test_species_order_permutes_the_chemistry_result(perm):
     """Photostationary chemistry finds its columns by species name: any order of
     ('no', 'no2', 'o3') gives the same fields, column-permuted."""
+
     def run(species):
         reaction = photostationary_for_streets(species, preset="munich")
-        model, state, _ = build_model(from_test_network(), species=species,
-                                      chemistry=reaction, **OPTS)
+        model, state, _ = build_model(
+            from_test_network(), species=species, chemistry=reaction, **OPTS
+        )
         d = _drivers(model, species)
         return street_steady(model, state, d, reaction=reaction, tol=1e-18, max_iter=200)
 
     ref = run(NO_O3)["street.x"]
     species = tuple(NO_O3[i] for i in perm)
-    torch.testing.assert_close(run(species)["street.x"], ref[..., list(perm)],
-                               rtol=1e-9, atol=1e-18)
+    torch.testing.assert_close(
+        run(species)["street.x"], ref[..., list(perm)], rtol=1e-9, atol=1e-18
+    )
 
 
 def test_a_passive_tracer_beside_the_chemistry_is_transport_only():
     """The extra species' column equals a transport-only run of that species alone."""
     species = (*NO_O3, "tracer")
     reaction = photostationary_for_streets(species, preset="munich")
-    model, state, _ = build_model(from_test_network(), species=species, chemistry=reaction,
-                                  **OPTS)
-    mixed = street_steady(model, state, _drivers(model, species), reaction=reaction,
-                          tol=1e-18, max_iter=200)["street.x"][..., 3]
+    model, state, _ = build_model(from_test_network(), species=species, chemistry=reaction, **OPTS)
+    mixed = street_steady(
+        model, state, _drivers(model, species), reaction=reaction, tol=1e-18, max_iter=200
+    )["street.x"][..., 3]
     alone_model, alone_state, _ = build_model(from_test_network(), species=("tracer",), **OPTS)
-    alone = alone_model.steady(alone_state, _single_species_unbatched(
-        _drivers(alone_model, ("tracer",))))["street.x"]
+    alone = alone_model.steady(
+        alone_state, _single_species_unbatched(_drivers(alone_model, ("tracer",)))
+    )["street.x"]
     torch.testing.assert_close(mixed, alone, rtol=1e-9, atol=1e-18)
 
 
@@ -116,8 +123,7 @@ def test_steady_gradient_matches_central_differences():
     def loss(emission, u):
         src = d["street.sources"].clone()
         src[i] = emission
-        return model.steady(state, dict(d, **{"street.sources": src, "U_ref": u}))[
-            "street.x"].sum()
+        return model.steady(state, dict(d, **{"street.sources": src, "U_ref": u}))["street.x"].sum()
 
     e = d["street.sources"][i].clone().requires_grad_(True)
     u = d["U_ref"].clone().requires_grad_(True)

@@ -18,7 +18,7 @@ from noodl.components import OuterRef
 from noodl.elements import AirDuct, DuctTerminal
 from noodl.heads import DuctStack, Stack, Wind
 
-DEFAULT_ROUGHNESS = 9e-5       # m, CONTAM's default duct roughness
+DEFAULT_ROUGHNESS = 9e-5  # m, CONTAM's default duct roughness
 DEFAULT_TERMINAL_LOSS = 0.125  # CONTAM's default terminal loss coefficient
 
 
@@ -60,8 +60,9 @@ class DuctNetwork:
     one zone whose terminals take the wind.
     """
 
-    def __init__(self, *, kind: str = "duct", terminal_kind: str = "duct_terminal",
-                 ambient: str = "ambient") -> None:
+    def __init__(
+        self, *, kind: str = "duct", terminal_kind: str = "duct_terminal", ambient: str = "ambient"
+    ) -> None:
         self.kind, self.terminal_kind, self.ambient = kind, terminal_kind, ambient
         self._junctions: dict[str, dict] = {}
         self._segments: list[_Segment] = []
@@ -75,12 +76,23 @@ class DuctNetwork:
 
     def _known(self, name, what: str) -> None:
         if name not in self._junctions:
-            raise KeyError(f"DuctNetwork: {what} names junction {name!r}, which was not "
-                           f"declared with junction()")
+            raise KeyError(
+                f"DuctNetwork: {what} names junction {name!r}, which was not "
+                f"declared with junction()"
+            )
 
-    def segment(self, a: str, b: str, *, length: float, diameter: float,
-                roughness: float = DEFAULT_ROUGHNESS, loss: float = 0.0,
-                area: float | None = None, name: str | None = None) -> None:
+    def segment(
+        self,
+        a: str,
+        b: str,
+        *,
+        length: float,
+        diameter: float,
+        roughness: float = DEFAULT_ROUGHNESS,
+        loss: float = 0.0,
+        area: float | None = None,
+        name: str | None = None,
+    ) -> None:
         """A duct segment from junction `a` to `b` (positive flow a -> b): `length`,
         hydraulic `diameter` and `roughness` in m, `loss` the sum of its dynamic loss
         coefficients, `area` (m2) the circle of the diameter when not given."""
@@ -89,26 +101,40 @@ class DuctNetwork:
         self._known(b, "a segment")
         if a == b:
             raise ValueError(f"{where}: a segment cannot join junction {a!r} to itself")
-        for label, value in (("length", length), ("diameter", diameter),
-                             ("roughness", roughness)) + ((("area", area),) if area is not None
-                                                          else ()):
+        for label, value in (
+            ("length", length),
+            ("diameter", diameter),
+            ("roughness", roughness),
+        ) + ((("area", area),) if area is not None else ()):
             if not value > 0:
                 raise ValueError(f"{where}: {label} must be positive, got {value!r}")
         if not loss >= 0:
             raise ValueError(f"{where}: loss must be non-negative, got {loss!r}")
         if not roughness < 3.7 * diameter:
-            raise ValueError(f"{where}: roughness must be below 3.7 diameters (the Colebrook "
-                             f"equation has no solution beyond), got roughness {roughness!r} "
-                             f"and diameter {diameter!r}")
+            raise ValueError(
+                f"{where}: roughness must be below 3.7 diameters (the Colebrook "
+                f"equation has no solution beyond), got roughness {roughness!r} "
+                f"and diameter {diameter!r}"
+            )
         A = math.pi * diameter * diameter / 4.0 if area is None else float(area)
-        self._segments.append(_Segment(a, b, float(length), float(diameter),
-                                       float(roughness), float(loss), A, name))
+        self._segments.append(
+            _Segment(a, b, float(length), float(diameter), float(roughness), float(loss), A, name)
+        )
 
-    def terminal(self, junction: str, zone, *, area: float,
-                 loss: float = DEFAULT_TERMINAL_LOSS, name: str | None = None,
-                 Ch: float | None = None, azimuth: float | None = None,
-                 profile: int | None = None, Cp: float | None = None,
-                 facade: str | None = None) -> None:
+    def terminal(
+        self,
+        junction: str,
+        zone,
+        *,
+        area: float,
+        loss: float = DEFAULT_TERMINAL_LOSS,
+        name: str | None = None,
+        Ch: float | None = None,
+        azimuth: float | None = None,
+        profile: int | None = None,
+        Cp: float | None = None,
+        facade: str | None = None,
+    ) -> None:
         """A terminal from `junction` into `zone` (positive flow out of the duct): a zone's
         node name, or `outer("ambient")` inside a component. `area` (m2) is the duct's area
         at the terminal, `loss` (positive) its loss coefficient. A terminal in the ambient
@@ -123,35 +149,47 @@ class DuctNetwork:
         if not area > 0:
             raise ValueError(f"{where}: area must be positive, got {area!r}")
         if not loss > 0:
-            raise ValueError(f"{where}: loss must be positive (with no loss nothing limits "
-                             f"the flow), got {loss!r}")
+            raise ValueError(
+                f"{where}: loss must be positive (with no loss nothing limits "
+                f"the flow), got {loss!r}"
+            )
         if profile is not None and not (float(profile) == int(profile) and profile >= 1):
-            raise ValueError(f"{where}: profile must be a wind profile number from 1, got "
-                             f"{profile!r}; for no profile leave it out")
-        stray = [k for k, v in dict(Ch=Ch, azimuth=azimuth, facade=facade).items()
-                 if v is not None]
+            raise ValueError(
+                f"{where}: profile must be a wind profile number from 1, got "
+                f"{profile!r}; for no profile leave it out"
+            )
+        stray = [k for k, v in dict(Ch=Ch, azimuth=azimuth, facade=facade).items() if v is not None]
         if profile is None and Cp is None and stray:
-            raise ValueError(f"{where}: {', '.join(stray)} given without a profile or a "
-                             f"Cp, so no wind would act; give the terminal's profile or "
-                             f"its constant pressure coefficient Cp")
+            raise ValueError(
+                f"{where}: {', '.join(stray)} given without a profile or a "
+                f"Cp, so no wind would act; give the terminal's profile or "
+                f"its constant pressure coefficient Cp"
+            )
         if profile is None and Cp is not None and float(Cp) == 0.0 and stray:
-            raise ValueError(f"{where}: {', '.join(stray)} given with Cp = 0, so no wind "
-                             f"would act; give a nonzero Cp or the terminal's profile")
+            raise ValueError(
+                f"{where}: {', '.join(stray)} given with Cp = 0, so no wind "
+                f"would act; give a nonzero Cp or the terminal's profile"
+            )
         if profile is not None and Cp is not None:
-            raise ValueError(f"{where}: both a profile and a Cp given; the profile would "
-                             f"replace the constant Cp, so give one of them")
+            raise ValueError(
+                f"{where}: both a profile and a Cp given; the profile would "
+                f"replace the constant Cp, so give one of them"
+            )
         into = zone.name if isinstance(zone, OuterRef) else zone
         if (profile is not None or Cp is not None) and into != self.ambient:
-            raise ValueError(f"{where}: wind on a terminal into {into!r}, which is not the "
-                             f"ambient {self.ambient!r}; the wind acts only on a terminal "
-                             f"into the ambient")
-        wind: dict = {k: float(v) for k, v in
-                      dict(Ch=Ch, azimuth=azimuth, profile=profile, Cp=Cp).items()
-                      if v is not None}
+            raise ValueError(
+                f"{where}: wind on a terminal into {into!r}, which is not the "
+                f"ambient {self.ambient!r}; the wind acts only on a terminal "
+                f"into the ambient"
+            )
+        wind: dict = {
+            k: float(v)
+            for k, v in dict(Ch=Ch, azimuth=azimuth, profile=profile, Cp=Cp).items()
+            if v is not None
+        }
         if facade is not None:
             wind["facade"] = facade
-        self._terminals.append(_Terminal(junction, zone, float(area), float(loss), name,
-                                         wind))
+        self._terminals.append(_Terminal(junction, zone, float(area), float(loss), name, wind))
 
     def volumes(self) -> dict[str, float]:
         """Each junction's volume (m3): half of every attached segment's length x area."""
@@ -170,19 +208,42 @@ class DuctNetwork:
             target.add_node(name, volume=volumes[name], heat_capacity=0.0, **attrs)
         for s in self._segments:
             named = {"name": s.name} if s.name else {}
-            target.add_edge(s.a, s.b, kind=self.kind, length=s.length, diameter=s.diameter,
-                            roughness=s.roughness, loss=s.loss, area=s.area, **named)
+            target.add_edge(
+                s.a,
+                s.b,
+                kind=self.kind,
+                length=s.length,
+                diameter=s.diameter,
+                roughness=s.roughness,
+                loss=s.loss,
+                area=s.area,
+                **named,
+            )
         for t in self._terminals:
             named = {"name": t.name} if t.name else {}
-            target.add_edge(t.junction, t.zone, kind=self.terminal_kind, area=t.area,
-                            loss=t.loss, z_path=self._junctions[t.junction]["z_ref"],
-                            **t.wind, **named)
+            target.add_edge(
+                t.junction,
+                t.zone,
+                kind=self.terminal_kind,
+                area=t.area,
+                loss=t.loss,
+                z_path=self._junctions[t.junction]["z_ref"],
+                **t.wind,
+                **named,
+            )
 
 
-def duct_laws_from_edges(net, *, kind: str = "duct", terminal_kind: str = "duct_terminal",
-                         temperature_key: str | None = None,
-                         opening_key: str | None = None, g: float = 9.80665,
-                         ambient="ambient", profiles: Sequence = ()):
+def duct_laws_from_edges(
+    net,
+    *,
+    kind: str = "duct",
+    terminal_kind: str = "duct_terminal",
+    temperature_key: str | None = None,
+    opening_key: str | None = None,
+    g: float = 9.80665,
+    ambient="ambient",
+    profiles: Sequence = (),
+):
     """The laws and head terms of the duct edges `DuctNetwork.add_to` made: an `AirDuct`
     and a `DuctStack` for the segments, a `DuctTerminal`, a `Stack` (at the junction's
     height) and, when a terminal has a wind profile or a nonzero `Cp`, a `Wind` for the
@@ -195,21 +256,37 @@ def duct_laws_from_edges(net, *, kind: str = "duct", terminal_kind: str = "duct_
     kinds = set(net.edge_kinds())
     if kind in kinds:
         src, tgt = net.endpoints(kind)
-        laws.append(AirDuct(net.edge_attr("length", kind), net.edge_attr("diameter", kind),
-                            net.edge_attr("roughness", kind), net.edge_attr("loss", kind),
-                            area=net.edge_attr("area", kind), src=src, tgt=tgt,
-                            temperature_key=temperature_key, kind=kind))
+        laws.append(
+            AirDuct(
+                net.edge_attr("length", kind),
+                net.edge_attr("diameter", kind),
+                net.edge_attr("roughness", kind),
+                net.edge_attr("loss", kind),
+                area=net.edge_attr("area", kind),
+                src=src,
+                tgt=tgt,
+                temperature_key=temperature_key,
+                kind=kind,
+            )
+        )
         heads.append(DuctStack.from_network(net, kind, g=g))
     if terminal_kind in kinds:
         src, tgt = net.endpoints(terminal_kind)
-        laws.append(DuctTerminal(net.edge_attr("area", terminal_kind),
-                                 net.edge_attr("loss", terminal_kind), src=src, tgt=tgt,
-                                 temperature_key=temperature_key, opening_key=opening_key,
-                                 kind=terminal_kind))
+        laws.append(
+            DuctTerminal(
+                net.edge_attr("area", terminal_kind),
+                net.edge_attr("loss", terminal_kind),
+                src=src,
+                tgt=tgt,
+                temperature_key=temperature_key,
+                opening_key=opening_key,
+                kind=terminal_kind,
+            )
+        )
         heads.append(Stack.from_network(net, terminal_kind, g=g))
-        windy = ((net.edge_attr("profile", terminal_kind, default=0.0) > 0)
-                 | (net.edge_attr("Cp", terminal_kind, default=0.0) != 0))
+        windy = (net.edge_attr("profile", terminal_kind, default=0.0) > 0) | (
+            net.edge_attr("Cp", terminal_kind, default=0.0) != 0
+        )
         if bool(windy.any()):
-            heads.append(Wind.from_network(net, terminal_kind, ambient=ambient,
-                                            profiles=profiles))
+            heads.append(Wind.from_network(net, terminal_kind, ambient=ambient, profiles=profiles))
     return laws, heads

@@ -49,8 +49,7 @@ class Mixed(ImplicitLaw):
         super().__init__(kind)
 
     def residual(self, dp, q, drivers=None, ctx=None):
-        return (q * q.abs() + 0.3 * dp**3 + 0.02 * ctx.phi_from * ctx.phi_to
-                - 0.01 * ctx.phi_to**2)
+        return q * q.abs() + 0.3 * dp**3 + 0.02 * ctx.phi_from * ctx.phi_to - 0.01 * ctx.phi_to**2
 
 
 def _layer(law, *, drain=False):
@@ -67,8 +66,12 @@ def _layer(law, *, drain=False):
     if drain:
         net.add_edge("J2", "R2", kind="pipe")
         conductance.append(0.003)
-    layer = KirchhoffLayer(net, "water", [Conductance(torch.tensor(conductance), kind="pipe"),
-                                          law], boundary=["R", "R2"] if drain else ["R"])
+    layer = KirchhoffLayer(
+        net,
+        "water",
+        [Conductance(torch.tensor(conductance), kind="pipe"), law],
+        boundary=["R", "R2"] if drain else ["R"],
+    )
     sources = torch.zeros(net.n)
     sources[net.nodes.index("J3")] = -DEMAND
     return net, layer, torch.tensor([50.0, 30.0] if drain else [50.0]), sources
@@ -101,8 +104,7 @@ def test_gradient_of_the_held_head():
     the drain to R2 makes the law's flow ``DEMAND + 0.003 (s - 30)`` and so J1's head
     ``50 - flow / 0.002``: d(J1)/ds = -1.5, against central differences."""
     setting = torch.tensor(40.0)
-    net, layer, phi_b, sources = _layer(HeldDownstreamHead(setting, learnable=True),
-                                        drain=True)
+    net, layer, phi_b, sources = _layer(HeldDownstreamHead(setting, learnable=True), drain=True)
     law = layer._laws[1]
     j1, j3 = net.nodes.index("J1"), net.nodes.index("J3")
     phi, _ = layer.solve(phi_b, {}, sources)

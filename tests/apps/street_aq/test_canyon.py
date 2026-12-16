@@ -61,11 +61,14 @@ def _scipy_canyon_velocity(width, height, roughness, phi, u_star):
     alpha = math.log(di / roughness)
     beta = math.exp(c / math.sqrt(2.0) * (1.0 - height / di))
     u_h = u_star * math.sqrt(
-        math.pi / (math.sqrt(2.0) * KAPPA_040**2 * c)
-        * (yv(0, c) - jv(0, c) * yv(1, c) / jv(1, c))
+        math.pi / (math.sqrt(2.0) * KAPPA_040**2 * c) * (yv(0, c) - jv(0, c) * yv(1, c) / jv(1, c))
     )
     return (
-        u_h * math.cos(phi) * di**2 / width / height
+        u_h
+        * math.cos(phi)
+        * di**2
+        / width
+        / height
         * (
             2.0 * math.sqrt(2.0) / c * (1.0 - beta) * (1.0 - c**2 / 3.0 + c**4 / 45.0)
             + beta * (2.0 * alpha - 3.0) / alpha
@@ -80,8 +83,10 @@ def test_bessel_wrappers_match_scipy_over_the_solve_range():
     x = torch.linspace(0.05, 3.5, 200, dtype=DT)
     xs = x.numpy()
     for wrapped, reference in (
-        (bessel_j0, jv(0, xs)), (bessel_j1, jv(1, xs)),
-        (bessel_y0, yv(0, xs)), (bessel_y1, yv(1, xs)),
+        (bessel_j0, jv(0, xs)),
+        (bessel_j1, jv(1, xs)),
+        (bessel_y0, yv(0, xs)),
+        (bessel_y1, yv(1, xs)),
     ):
         # All four cross zero inside this range, where a relative comparison says nothing;
         # the absolute tolerance carries those points. The measured worst absolute
@@ -113,7 +118,9 @@ def test_soulhac_shape_matches_brentq():
     torch.testing.assert_close(got, want, rtol=1e-12, atol=0)
     torch.testing.assert_close(
         bessel_shape_residual(got, torch.tensor(ratios, dtype=DT)),
-        torch.zeros(len(ratios), dtype=DT), rtol=0, atol=1e-14,
+        torch.zeros(len(ratios), dtype=DT),
+        rtol=0,
+        atol=1e-14,
     )
 
 
@@ -144,9 +151,13 @@ def test_soulhac_canyon_velocity_matches_the_scipy_reference(w_over_h, angle_deg
     width = w_over_h * height
     phi = math.radians(angle_deg)
     got = canyon_velocity(
-        torch.tensor([width], dtype=DT), torch.tensor([height], dtype=DT),
-        torch.tensor([phi], dtype=DT), u_star=torch.tensor([u_star], dtype=DT),
-        canyon_wind="bessel_profile", z0_b=Z0_B_DEFAULT, kappa=KAPPA_040,
+        torch.tensor([width], dtype=DT),
+        torch.tensor([height], dtype=DT),
+        torch.tensor([phi], dtype=DT),
+        u_star=torch.tensor([u_star], dtype=DT),
+        canyon_wind="bessel_profile",
+        z0_b=Z0_B_DEFAULT,
+        kappa=KAPPA_040,
     )
     want = _scipy_canyon_velocity(width, height, Z0_B_DEFAULT, phi, u_star)
     # atol covers the 90-degree column, where cos(phi) is 1e-17 and a relative
@@ -162,28 +173,55 @@ def test_canyon_velocity_is_batched_over_streets_and_forcing_steps():
     out = canyon_velocity(width, height, phi, u_star=u_star, canyon_wind="bessel_profile")
     assert out.shape == (2, 3)
     # u_star enters linearly, so doubling it doubles the velocity exactly.
-    torch.testing.assert_close(out[1], 2.0 * canyon_velocity(
-        width, height, phi[1], u_star=torch.tensor([0.3], dtype=DT), canyon_wind="bessel_profile"
-    ), rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        out[1],
+        2.0
+        * canyon_velocity(
+            width,
+            height,
+            phi[1],
+            u_star=torch.tensor([0.3], dtype=DT),
+            canyon_wind="bessel_profile",
+        ),
+        rtol=1e-12,
+        atol=0,
+    )
 
 
 def test_canyon_velocity_sign_follows_the_axis_and_the_floor_keeps_it():
     width = torch.tensor([20.0], dtype=DT)
     height = torch.tensor([20.0], dtype=DT)
     u_star = torch.tensor([0.4], dtype=DT)
-    forward = canyon_velocity(width, height, torch.tensor([0.0], dtype=DT),
-                              u_star=u_star, canyon_wind="bessel_profile")
-    backward = canyon_velocity(width, height, torch.tensor([math.pi], dtype=DT),
-                               u_star=u_star, canyon_wind="bessel_profile")
+    forward = canyon_velocity(
+        width, height, torch.tensor([0.0], dtype=DT), u_star=u_star, canyon_wind="bessel_profile"
+    )
+    backward = canyon_velocity(
+        width,
+        height,
+        torch.tensor([math.pi], dtype=DT),
+        u_star=u_star,
+        canyon_wind="bessel_profile",
+    )
     assert float(forward) > 0.0 and float(backward) < 0.0
     torch.testing.assert_close(forward, -backward, rtol=1e-12, atol=0)
     # Exactly perpendicular: cos(phi) is +0.0 at pi/2 in float64 only to 6e-17, so the
     # floored speed keeps the POSITIVE sign -- MUNICH's `>` test at dangle == pi/2.
-    floored = canyon_velocity(width, height, torch.tensor([0.5 * math.pi], dtype=DT),
-                              u_star=u_star, canyon_wind="bessel_profile", canyon_wind_min=0.1)
+    floored = canyon_velocity(
+        width,
+        height,
+        torch.tensor([0.5 * math.pi], dtype=DT),
+        u_star=u_star,
+        canyon_wind="bessel_profile",
+        canyon_wind_min=0.1,
+    )
     torch.testing.assert_close(floored, torch.tensor([0.1], dtype=DT), rtol=1e-12, atol=0)
-    unfloored = canyon_velocity(width, height, torch.tensor([0.5 * math.pi], dtype=DT),
-                                u_star=u_star, canyon_wind="bessel_profile")
+    unfloored = canyon_velocity(
+        width,
+        height,
+        torch.tensor([0.5 * math.pi], dtype=DT),
+        u_star=u_star,
+        canyon_wind="bessel_profile",
+    )
     assert abs(float(unfloored)) < 1e-15
 
 
@@ -191,11 +229,14 @@ def test_exponential_canyon_velocity_is_kim_2022_equation_b14():
     # K22 Eq. (B14), p. 7388; ATM `ComputeExpUstreet`, MeteorologyStreet.cxx:257-263.
     u_h = torch.tensor([5.0], dtype=DT)
     got = canyon_velocity(
-        torch.tensor([7.5], dtype=DT), torch.tensor([6.9], dtype=DT),
-        torch.tensor([0.0], dtype=DT), u_h=u_h, canyon_wind="exponential_profile", z0_s=0.01,
+        torch.tensor([7.5], dtype=DT),
+        torch.tensor([6.9], dtype=DT),
+        torch.tensor([0.0], dtype=DT),
+        u_h=u_h,
+        canyon_wind="exponential_profile",
+        z0_s=0.01,
     )
-    torch.testing.assert_close(got, torch.tensor([4.003210417532266], dtype=DT),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(got, torch.tensor([4.003210417532266], dtype=DT), rtol=1e-12, atol=0)
 
 
 def test_exchange_velocity_sirane_and_schulte_agree_at_unit_aspect_ratio():
@@ -216,94 +257,123 @@ def test_the_sigma_w_floor_is_the_exchange_velocity_floor_bit_for_bit():
     for form in ("turbulent_velocity", "aspect_ratio_scaled"):
         floored = exchange_velocity(sigma_w, h, w, roof_exchange=form, sigma_w_min=0.3)
         u_d_min = float(exchange_velocity(torch.tensor([0.3], dtype=DT), h, w, roof_exchange=form))
-        assert torch.equal(floored,
-                           exchange_velocity(sigma_w, h, w, roof_exchange=form, u_d_min=u_d_min))
+        assert torch.equal(
+            floored, exchange_velocity(sigma_w, h, w, roof_exchange=form, u_d_min=u_d_min)
+        )
     with pytest.raises(ValueError, match=r"exchange_velocity.*negative"):
         exchange_velocity(torch.tensor([-0.01], dtype=DT), h, w, sigma_w_min=0.3)
 
 
 def test_exchange_velocity_refuses_a_negative_sigma_w():
     with pytest.raises(ValueError, match=r"exchange_velocity.*negative.*pblh_floor"):
-        exchange_velocity(torch.tensor([-0.01], dtype=DT), torch.tensor([20.0], dtype=DT),
-                          torch.tensor([10.0], dtype=DT), roof_exchange="turbulent_velocity")
+        exchange_velocity(
+            torch.tensor([-0.01], dtype=DT),
+            torch.tensor([20.0], dtype=DT),
+            torch.tensor([10.0], dtype=DT),
+            roof_exchange="turbulent_velocity",
+        )
 
 
 def test_boundary_layer_matches_the_neutral_form_and_floors_the_abl_when_asked():
-    bl = boundary_layer(torch.tensor(23.3333333333333333, dtype=DT),
-                        torch.tensor([2.0], dtype=DT), torch.tensor([1200.0], dtype=DT),
-                        z_ref=30.0, kappa=KAPPA_040)
+    bl = boundary_layer(
+        torch.tensor(23.3333333333333333, dtype=DT),
+        torch.tensor([2.0], dtype=DT),
+        torch.tensor([1200.0], dtype=DT),
+        z_ref=30.0,
+        kappa=KAPPA_040,
+    )
     d = 2.0 * 23.3333333333333333 / 3.0
     z0 = 23.3333333333333333 / 10.0
     want = 0.4 * 2.0 / math.log((30.0 - d) / z0)
     torch.testing.assert_close(bl.u_star, torch.tensor([want], dtype=DT), rtol=1e-13, atol=0)
-    floored = boundary_layer(torch.tensor(8.0, dtype=DT), torch.tensor([2.0], dtype=DT),
-                             torch.tensor([12.4939704112137], dtype=DT), z_ref=30.0,
-                             pblh_floor=22.5)
-    torch.testing.assert_close(floored.h_abl, torch.tensor([22.5], dtype=DT),
-                               rtol=1e-14, atol=0)
+    floored = boundary_layer(
+        torch.tensor(8.0, dtype=DT),
+        torch.tensor([2.0], dtype=DT),
+        torch.tensor([12.4939704112137], dtype=DT),
+        z_ref=30.0,
+        pblh_floor=22.5,
+    )
+    torch.testing.assert_close(floored.h_abl, torch.tensor([22.5], dtype=DT), rtol=1e-14, atol=0)
 
 
 def test_boundary_layer_refuses_a_reference_height_inside_the_canopy():
     with pytest.raises(ValueError, match=r"boundary_layer.*z_ref.*displacement"):
-        boundary_layer(torch.tensor(15.0, dtype=DT), torch.tensor([2.0], dtype=DT),
-                       torch.tensor([1200.0], dtype=DT), z_ref=10.0)
+        boundary_layer(
+            torch.tensor(15.0, dtype=DT),
+            torch.tensor([2.0], dtype=DT),
+            torch.tensor([1200.0], dtype=DT),
+            z_ref=10.0,
+        )
 
 
 def test_sigma_w_neutral_form_and_the_three_munich_branches():
-    bl = BoundaryLayer(u_star=torch.tensor([0.3], dtype=DT),
-                       h_abl=torch.tensor([500.0], dtype=DT),
-                       z_ref=torch.tensor([30.0], dtype=DT),
-                       d=torch.tensor([4.6], dtype=DT), z0=torch.tensor([0.69], dtype=DT),
-                       kappa=KAPPA_041)
+    bl = BoundaryLayer(
+        u_star=torch.tensor([0.3], dtype=DT),
+        h_abl=torch.tensor([500.0], dtype=DT),
+        z_ref=torch.tensor([30.0], dtype=DT),
+        d=torch.tensor([4.6], dtype=DT),
+        z0=torch.tensor([0.69], dtype=DT),
+        kappa=KAPPA_041,
+    )
     z = torch.tensor([6.9], dtype=DT)
-    torch.testing.assert_close(bl.sigma_w(z), torch.tensor([0.3856944], dtype=DT),
-                               rtol=1e-13, atol=0)
+    torch.testing.assert_close(
+        bl.sigma_w(z), torch.tensor([0.3856944], dtype=DT), rtol=1e-13, atol=0
+    )
     neutral = bl.sigma_w(z, lmo=torch.tensor([1e6], dtype=DT), stability="monin_obukhov")
-    torch.testing.assert_close(neutral, torch.tensor([0.3856944], dtype=DT),
-                               rtol=1e-13, atol=0)
+    torch.testing.assert_close(neutral, torch.tensor([0.3856944], dtype=DT), rtol=1e-13, atol=0)
     stable = bl.sigma_w(z, lmo=torch.tensor([100.0], dtype=DT), stability="monin_obukhov")
-    torch.testing.assert_close(stable, torch.tensor([0.38798000423523393], dtype=DT),
-                               rtol=1e-13, atol=0)
+    torch.testing.assert_close(
+        stable, torch.tensor([0.38798000423523393], dtype=DT), rtol=1e-13, atol=0
+    )
     unstable = bl.sigma_w(z, lmo=torch.tensor([-50.0], dtype=DT), stability="monin_obukhov")
-    torch.testing.assert_close(unstable, torch.tensor([0.4731731377067678], dtype=DT),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        unstable, torch.tensor([0.4731731377067678], dtype=DT), rtol=1e-12, atol=0
+    )
     with pytest.raises(ValueError, match=r"sigma_w.*stability='monin_obukhov'.*lmo"):
         bl.sigma_w(z, stability="monin_obukhov")
 
 
 def test_sigma_v_neutral_is_exactly_1_point_2_u_star():
-    bl = BoundaryLayer(u_star=torch.tensor([0.3], dtype=DT),
-                       h_abl=torch.tensor([500.0], dtype=DT),
-                       z_ref=torch.tensor([30.0], dtype=DT),
-                       d=torch.tensor([4.6], dtype=DT), z0=torch.tensor([0.69], dtype=DT),
-                       kappa=KAPPA_041)
-    torch.testing.assert_close(bl.sigma_v(), torch.tensor([0.36], dtype=DT),
-                               rtol=1e-13, atol=0)
+    bl = BoundaryLayer(
+        u_star=torch.tensor([0.3], dtype=DT),
+        h_abl=torch.tensor([500.0], dtype=DT),
+        z_ref=torch.tensor([30.0], dtype=DT),
+        d=torch.tensor([4.6], dtype=DT),
+        z0=torch.tensor([0.69], dtype=DT),
+        kappa=KAPPA_041,
+    )
+    torch.testing.assert_close(bl.sigma_v(), torch.tensor([0.36], dtype=DT), rtol=1e-13, atol=0)
 
 
 def test_macdonald_and_bessel_roof_wind_reproduce_the_published_geometry():
     h = torch.tensor([6.9], dtype=DT)
     w = torch.tensor([7.5], dtype=DT)
     d_c, z0c = canopy_displacement_roughness(h, w)
-    torch.testing.assert_close(d_c, torch.tensor([4.617352498423888], dtype=DT),
-                               rtol=1e-12, atol=0)
-    torch.testing.assert_close(z0c, torch.tensor([0.6614635677623194], dtype=DT),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(d_c, torch.tensor([4.617352498423888], dtype=DT), rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        z0c, torch.tensor([0.6614635677623194], dtype=DT), rtol=1e-12, atol=0
+    )
     u_star = torch.tensor([0.3], dtype=DT)
     macdonald = roof_wind(u_star, h, w, roof_wind="canopy_log_law", h_mean=h, w_mean=w)
-    torch.testing.assert_close(macdonald, torch.tensor([0.9063192631810709], dtype=DT),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        macdonald, torch.tensor([0.9063192631810709], dtype=DT), rtol=1e-12, atol=0
+    )
     sirane = roof_wind(u_star, h, w, roof_wind="bessel_canyon_mean", z0_s=0.01, kappa=KAPPA_041)
     # u_H / u* = (u_M/u*) * f_mean = 8.611791 * 0.880654 at the continuous root.
-    torch.testing.assert_close(sirane / u_star, torch.tensor([8.611791 * 0.880654],
-                                                             dtype=DT), rtol=2e-6, atol=0)
+    torch.testing.assert_close(
+        sirane / u_star, torch.tensor([8.611791 * 0.880654], dtype=DT), rtol=2e-6, atol=0
+    )
 
 
 def test_unknown_form_names_the_offender():
     args = (torch.tensor([10.0], dtype=DT), torch.tensor([20.0], dtype=DT))
     with pytest.raises(ValueError, match=r"canyon_velocity.*'bessel_profile'.*'lemonsu'"):
-        canyon_velocity(*args, torch.tensor([0.0], dtype=DT),
-                        u_star=torch.tensor([0.4], dtype=DT), canyon_wind="lemonsu")
+        canyon_velocity(
+            *args,
+            torch.tensor([0.0], dtype=DT),
+            u_star=torch.tensor([0.4], dtype=DT),
+            canyon_wind="lemonsu",
+        )
     with pytest.raises(ValueError, match=r"exchange_velocity.*'turbulent_velocity'.*'wang'"):
         exchange_velocity(torch.tensor([0.3], dtype=DT), *args, roof_exchange="wang")
     with pytest.raises(ValueError, match=r"roof_wind.*'bessel_canyon_mean'.*'wang'"):
@@ -333,14 +403,19 @@ def test_the_munich_sigmas_are_finite_and_differentiable_at_a_calm_step():
     neutral^2` EXACTLY zero, where `sqrt` has infinite slope and hands back a NaN gradient
     through both `sigma_w` and `sigma_v`. The guarded form returns 0 with a finite slope."""
     u_star = torch.zeros(1, dtype=DT, requires_grad=True)
-    bl = BoundaryLayer(u_star=u_star, h_abl=torch.tensor([500.0], dtype=DT),
-                       z_ref=torch.tensor([30.0], dtype=DT),
-                       d=torch.tensor([4.6], dtype=DT), z0=torch.tensor([0.69], dtype=DT),
-                       kappa=KAPPA_041)
+    bl = BoundaryLayer(
+        u_star=u_star,
+        h_abl=torch.tensor([500.0], dtype=DT),
+        z_ref=torch.tensor([30.0], dtype=DT),
+        d=torch.tensor([4.6], dtype=DT),
+        z0=torch.tensor([0.69], dtype=DT),
+        kappa=KAPPA_041,
+    )
     lmo = torch.tensor([-50.0], dtype=DT)
-    for value in (bl.sigma_w(torch.tensor([6.9], dtype=DT), lmo=lmo,
-                             stability="monin_obukhov"),
-                  bl.sigma_v(lmo=lmo, stability="monin_obukhov")):
+    for value in (
+        bl.sigma_w(torch.tensor([6.9], dtype=DT), lmo=lmo, stability="monin_obukhov"),
+        bl.sigma_v(lmo=lmo, stability="monin_obukhov"),
+    ):
         assert torch.isfinite(value).all() and float(value.detach()) == 0.0
         (grad,) = torch.autograd.grad(value.sum(), u_star, retain_graph=True)
         assert torch.isfinite(grad).all()
@@ -354,21 +429,25 @@ def test_sigma_v_neutral_form_and_the_three_munich_branches():
     At u* = 0.3, PBLH = 500, kappa = 0.41: mean(z_j) = 0.5 so the neutral mean is
     0.6 (1 - 0.4) = 0.36 exactly; at L = +100 (< PBLH, so stable) the mean is 0.481463889;
     at L = -50, w* = 0.87001479 and the mean is 0.609998279."""
-    bl = BoundaryLayer(u_star=torch.tensor([0.3], dtype=DT),
-                       h_abl=torch.tensor([500.0], dtype=DT),
-                       z_ref=torch.tensor([30.0], dtype=DT),
-                       d=torch.tensor([4.6], dtype=DT), z0=torch.tensor([0.69], dtype=DT),
-                       kappa=KAPPA_041)
+    bl = BoundaryLayer(
+        u_star=torch.tensor([0.3], dtype=DT),
+        h_abl=torch.tensor([500.0], dtype=DT),
+        z_ref=torch.tensor([30.0], dtype=DT),
+        d=torch.tensor([4.6], dtype=DT),
+        z0=torch.tensor([0.69], dtype=DT),
+        kappa=KAPPA_041,
+    )
     neutral = bl.sigma_v(lmo=torch.tensor([1e6], dtype=DT), stability="monin_obukhov")
-    torch.testing.assert_close(neutral, torch.tensor([0.36], dtype=DT),
-                               rtol=1e-13, atol=0)
+    torch.testing.assert_close(neutral, torch.tensor([0.36], dtype=DT), rtol=1e-13, atol=0)
     torch.testing.assert_close(neutral, bl.sigma_v(), rtol=1e-14, atol=0)
     stable = bl.sigma_v(lmo=torch.tensor([100.0], dtype=DT), stability="monin_obukhov")
-    torch.testing.assert_close(stable, torch.tensor([0.4814638890964201], dtype=DT),
-                               rtol=1e-13, atol=0)
+    torch.testing.assert_close(
+        stable, torch.tensor([0.4814638890964201], dtype=DT), rtol=1e-13, atol=0
+    )
     unstable = bl.sigma_v(lmo=torch.tensor([-50.0], dtype=DT), stability="monin_obukhov")
-    torch.testing.assert_close(unstable, torch.tensor([0.6099982787520067], dtype=DT),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        unstable, torch.tensor([0.6099982787520067], dtype=DT), rtol=1e-12, atol=0
+    )
     with pytest.raises(ValueError, match=r"sigma_v.*'neutral', 'monin_obukhov'.*'stable'"):
         bl.sigma_v(stability="stable")
     with pytest.raises(ValueError, match=r"sigma_v.*stability='monin_obukhov'.*lmo"):
@@ -383,10 +462,10 @@ def test_soulhac_canyon_velocity_refuses_a_roughness_at_or_above_the_half_width(
     phi = torch.tensor([0.0], dtype=DT)
     height = torch.tensor([10.0], dtype=DT)
     with pytest.raises(ValueError, match=r"canyon_velocity.*z0_b.*min\(W/2, H\).*0\.15"):
-        canyon_velocity(torch.tensor([0.3], dtype=DT), height, phi, u_star=u_star,
-                        z0_b=0.15)
-    just_below = canyon_velocity(torch.tensor([0.32], dtype=DT), height, phi,
-                                 u_star=u_star, z0_b=0.15)
+        canyon_velocity(torch.tensor([0.3], dtype=DT), height, phi, u_star=u_star, z0_b=0.15)
+    just_below = canyon_velocity(
+        torch.tensor([0.32], dtype=DT), height, phi, u_star=u_star, z0_b=0.15
+    )
     assert torch.isfinite(just_below).all()
 
 
@@ -398,10 +477,18 @@ def test_the_bessel_profile_on_its_own_roof_wind_is_the_profile_from_u_star(shap
     H = torch.tensor([20.0, 15.0, 12.0], dtype=DT)
     phi = torch.tensor([0.3, 1.0, 0.0], dtype=DT)
     u_star = torch.tensor(0.35, dtype=DT)
-    u_h = roof_wind(u_star, H, W, roof_wind="bessel_canyon_mean", z0_s=0.01,
-                    kappa=KAPPA_041, shape_constant=shape_constant)
-    common = dict(canyon_wind="bessel_profile", z0_b=0.01, kappa=KAPPA_041,
-                  shape_constant=shape_constant)
+    u_h = roof_wind(
+        u_star,
+        H,
+        W,
+        roof_wind="bessel_canyon_mean",
+        z0_s=0.01,
+        kappa=KAPPA_041,
+        shape_constant=shape_constant,
+    )
+    common = dict(
+        canyon_wind="bessel_profile", z0_b=0.01, kappa=KAPPA_041, shape_constant=shape_constant
+    )
     from_u_star = canyon_velocity(W, H, phi, u_star=u_star, **common)
     from_u_h = canyon_velocity(W, H, phi, u_h=u_h, **common)
     assert torch.allclose(from_u_h, from_u_star, rtol=1e-13, atol=0.0)

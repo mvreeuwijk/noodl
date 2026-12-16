@@ -28,8 +28,9 @@ def _munich_c(ratio: float) -> float:
     for _ in range(100):
         c += 0.01
         list_c.append(c)
-        temp.append(abs(2.0 / c * math.exp(math.pi / 2.0 * y1(c) / j1(c)
-                                           - EULER_GAMMA_TRUNCATED) - ratio))
+        temp.append(
+            abs(2.0 / c * math.exp(math.pi / 2.0 * y1(c) / j1(c) - EULER_GAMMA_TRUNCATED) - ratio)
+        )
     index, best = 0, temp[0]
     for i in range(1, 100):
         if best > temp[i]:
@@ -78,6 +79,5 @@ def test_the_munich_preset_takes_the_grid_and_the_roof_wind_moves_by_under_2_per
     assert munich.closures[0].shape_constant == "grid_search"
     u_star, h, w = torch.tensor(0.3, dtype=DT), torch.tensor(7.5, dtype=DT), 15.0
     exact = roof_wind(u_star, h, torch.tensor(w, dtype=DT), kappa=0.41)
-    grid = roof_wind(u_star, h, torch.tensor(w, dtype=DT), kappa=0.41,
-                     shape_constant="grid_search")
+    grid = roof_wind(u_star, h, torch.tensor(w, dtype=DT), kappa=0.41, shape_constant="grid_search")
     assert 1e-3 < abs(float(grid / exact) - 1.0) < 2e-2

@@ -31,8 +31,9 @@ def test_model_refs_show_canonical_boundary_nodes():
     air = KirchhoffLayer(net, "air", [el], boundary=["ambient"])
     th = thermal_layer(net, fixed_temperature=["door.a"])
     heads = EdgeHeads(air, [Stack.from_network(net, "airpath")])
-    model = Model(net, {"air": air, "thermal": th},
-                  closures=[IdealGasDensity(th, ambient_index=0), heads])
+    model = Model(
+        net, {"air": air, "thermal": th}, closures=[IdealGasDensity(th, ambient_index=0), heads]
+    )
     assert model.refs.thermal.boundary_nodes == ["ambient", "A.air"]
 
 

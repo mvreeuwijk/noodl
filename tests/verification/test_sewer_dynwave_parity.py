@@ -90,11 +90,13 @@ def _swmm(tmp_path, name):
         conn = {link.linkid: link.connections for link in pyswmm.Links(sim)}
         for _ in sim:
             nodes = list(pyswmm.Nodes(sim))
-            rows.append((
-                {link.linkid: link.flow for link in pyswmm.Links(sim)},
-                {node.nodeid: node.depth for node in nodes},
-                {node.nodeid: node.flooding for node in nodes},
-            ))
+            rows.append(
+                (
+                    {link.linkid: link.flow for link in pyswmm.Links(sim)},
+                    {node.nodeid: node.depth for node in nodes},
+                    {node.nodeid: node.flooding for node in nodes},
+                )
+            )
         engine = str(sim.engine_version)
     text = rpt.read_text()
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", text)
@@ -110,9 +112,10 @@ def _run_noodl(name, steps, split=None, **solve_kwargs):
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     record = ("water.phi", "water.q", "sewer.overflow")
     parts, at_split = [], None
-    for n in ([steps] if split is None else [split, steps - split]):
-        state, hist = simulate_dynamic_wave(model, state, drivers, steps=n, record=record,
-                                            **solve_kwargs)
+    for n in [steps] if split is None else [split, steps - split]:
+        state, hist = simulate_dynamic_wave(
+            model, state, drivers, steps=n, record=record, **solve_kwargs
+        )
         parts.append(hist)
         at_split = state if at_split is None else at_split
     hist = {key: torch.cat([h[key] for h in parts]) for key in record}
@@ -135,8 +138,10 @@ def _differences(name, rows, conn, steps, run=None, **solve_kwargs):
     invert = hyd.node_invert[idx]
     # every link: the pipes, then the orifices, weirs and outlets (never reversed)
     names = list(model.net.nodes)
-    ends = {name: (names[int(u)], names[int(v)]) for name, u, v in
-            zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)}
+    ends = {
+        name: (names[int(u)], names[int(v)])
+        for name, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)
+    }
     sign = {name: (1.0 if tuple(conn[name]) == pair else -1.0) for name, pair in ends.items()}
 
     def excess(noodl, swmm):
@@ -195,10 +200,10 @@ def _converged_swmm(tmp_path, name, surcharged=False):
                 reached |= fill >= 1.0
                 assert surcharged is not False or fill < 1.0, (
                     f"{name}: SWMM surcharges conduit {p.name} at {node} at step {k + 1} "
-                    f"(end depth {fill:.3f} of its diameter); reduce the fixture's inflows")
+                    f"(end depth {fill:.3f} of its diameter); reduce the fixture's inflows"
+                )
     if surcharged is not None:
-        assert reached == surcharged, (
-            f"{name}: surcharge expected={surcharged}, reached={reached}")
+        assert reached == surcharged, f"{name}: surcharge expected={surcharged}, reached={reached}"
     return rows, conn
 
 
@@ -270,15 +275,13 @@ def test_extran_surcharge_matches_swmm_through_two_crossings(tmp_path):
     tests/apps/sewer/test_dynwave.py::test_crown_crossing_converges_or_is_named), so all
     steps are compared at the free-surface targets."""
     rows, conn = _converged_swmm(tmp_path, EXTRAN_NAME, surcharged=True)
-    _assert_parity(_worst_errors(EXTRAN_NAME, rows, conn, EXTRAN_FAST_STEPS,
-                                 atol=EXTRAN_ATOL))
+    _assert_parity(_worst_errors(EXTRAN_NAME, rows, conn, EXTRAN_FAST_STEPS, atol=EXTRAN_ATOL))
 
 
 @pytest.mark.slow
 def test_extran_surcharge_matches_swmm_at_every_step(tmp_path):
     rows, conn = _converged_swmm(tmp_path, EXTRAN_NAME, surcharged=True)
-    _assert_parity(_worst_errors(EXTRAN_NAME, rows, conn, len(rows),
-                                 atol=EXTRAN_ATOL))
+    _assert_parity(_worst_errors(EXTRAN_NAME, rows, conn, len(rows), atol=EXTRAN_ATOL))
 
 
 #: The ramp-down: the tree's inflows held 120 steps (10 min), ramped to nothing over 12
@@ -299,9 +302,11 @@ def _swmm_scripted(tmp_path, name, factors, steps):
     text = (DATA / name).read_text()
     text = re.sub(r"\[INFLOWS\].*?\n\n", "[INFLOWS]\n\n", text, flags=re.S)
     secs = steps * int(net.dynamic_wave.routing_step)
-    text = re.sub(r"END_TIME\s+\S+",
-                  f"END_TIME             {secs // 3600:02d}:{secs % 3600 // 60:02d}:"
-                  f"{secs % 60:02d}", text)
+    text = re.sub(
+        r"END_TIME\s+\S+",
+        f"END_TIME             {secs // 3600:02d}:{secs % 3600 // 60:02d}:{secs % 60:02d}",
+        text,
+    )
     inp = tmp_path / f"scripted_{steps}.inp"
     inp.write_text(text)
     rpt = inp.with_suffix(".rpt")
@@ -316,8 +321,12 @@ def _swmm_scripted(tmp_path, name, factors, steps):
                 nodes[junction].generated_inflow(factors[k] * q)
             if next(iterator, None) is None:
                 break
-            rows.append(({link.linkid: link.flow for link in links},
-                         {n: node.depth for n, node in nodes.items()}))
+            rows.append(
+                (
+                    {link.linkid: link.flow for link in links},
+                    {n: node.depth for n, node in nodes.items()},
+                )
+            )
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text())
     return rows, conn, (float(m.group(1)) if m else None)
 
@@ -346,16 +355,17 @@ def test_ramp_down_matches_swmm_until_swmm_stops_converging(tmp_path):
     _, _, until = _swmm_scripted(tmp_path, "tree_dynwave.inp", RAMP_FACTORS, before)
     assert until == 0.0, f"SWMM did not converge on every step up to {before} ({until} %)"
     _, _, through = _swmm_scripted(tmp_path, "tree_dynwave.inp", RAMP_FACTORS, before + 1)
-    assert through > 0.0                       # step 145 is SWMM's first failure
+    assert through > 0.0  # step 145 is SWMM's first failure
     rows, conn, _ = _swmm_scripted(tmp_path, "tree_dynwave.inp", RAMP_FACTORS, steps)
-    assert len(rows) == steps - 1              # the last step yields no row (module docstring)
+    assert len(rows) == steps - 1  # the last step yields no row (module docstring)
 
     net, _, _ = read_swmm_inp(DATA / "tree_dynwave.inp")
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     inflow = torch.stack([f * drivers["inflow"] for f in RAMP_FACTORS]).unsqueeze(1)
     diags: list = []
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=steps, inflow=inflow,
-                                    diagnostics=diags)
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=steps, inflow=inflow, diagnostics=diags
+    )
     assert all(bool(d["converged"]) for d in diags)
     hyd = model.dynamic_wave
     nodes = [m.name for m in net.manholes] + list(hyd.outfall_names)
@@ -455,8 +465,10 @@ POND_TIE_NAME = "ponding_surcharge_dynwave.inp"
 #: SWMM's ``Node.flooding`` of a ponding junction is the rate its ponded volume grows
 #: (`dynwave.c:787-792`), positive while it ends above its full depth and its net inflow is
 #: above the FUDGE flow.
-POND_FLOODED_STEPS = {POND_NAME: {"J2": list(range(21, 360))},
-                      POND_TIE_NAME: {"J2": list(range(21, 28))}}
+POND_FLOODED_STEPS = {
+    POND_NAME: {"J2": list(range(21, 360))},
+    POND_TIE_NAME: {"J2": list(range(21, 28))},
+}
 #: The first step (1-based) of the tie in `POND_TIE_NAME`, see its test.
 POND_TIE_STEP = 270
 #: J3's full depth (MaxDepth) in `POND_TIE_NAME` (m), at which noodl holds it on the tie step.
@@ -503,8 +515,9 @@ def test_a_ponded_junction_drains_back_through_its_full_depth_as_swmm(tmp_path):
     net, _, _ = read_swmm_inp(DATA / POND_NAME)
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     inflow = torch.stack([f * drivers["inflow"] for f in POND_RAMP]).unsqueeze(1)
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=steps, inflow=inflow,
-                                    atol=EXTRAN_ATOL)
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=steps, inflow=inflow, atol=EXTRAN_ATOL
+    )
     hyd = model.dynamic_wave
     nodes = [m.name for m in net.manholes] + list(hyd.outfall_names)
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
@@ -539,6 +552,7 @@ def test_ponding_after_a_surcharged_junction_matches_swmm_up_to_its_tie(tmp_path
     node = model.junction_idx[j3]
     depth = hist["water.phi"][POND_TIE_STEP - 1, node] - hyd.node_invert[node]
     assert abs(depth.item() - POND_TIE_FULL_DEPTH) <= 1e-12, depth.item()
+
 
 OUTFALL_FLOOD_NAME = "flooding_outfall_dynwave.inp"
 #: The step (1-based) at which J4 floods in SWMM, and the last step at which SWMM's
@@ -582,10 +596,9 @@ def test_flooding_into_an_outfall_conduit_matches_swmm_where_swmm_converged(tmp_
     rows, conn = _converged_swmm(tmp_path, OUTFALL_FLOOD_NAME, surcharged=True)
     flooded = _flooded_steps(rows)
     assert flooded["J4"][0] == J4_FLOOD_ONSET and set(flooded) == {"J2", "J4"}
-    run = _run_noodl(OUTFALL_FLOOD_NAME, len(rows), split=J4_FLOOD_ONSET - 1,
-                     atol=EXTRAN_ATOL)
+    run = _run_noodl(OUTFALL_FLOOD_NAME, len(rows), split=J4_FLOOD_ONSET - 1, atol=EXTRAN_ATOL)
     diffs = _differences(OUTFALL_FLOOD_NAME, rows, conn, len(rows), run=run)
-    window = range(J4_FLOOD_ONSET - 1, J4_FLOOD_SETTLED)                   # 0-based rows
+    window = range(J4_FLOOD_ONSET - 1, J4_FLOOD_SETTLED)  # 0-based rows
 
     def excluded(k, key):
         return k in window and key in C5_QUANTITIES
@@ -608,12 +621,20 @@ def test_flooding_into_an_outfall_conduit_matches_swmm_where_swmm_converged(tmp_
         needs SWMM's single trial map, which the pass applies only at a fixed point)."""
         phi = hist["water.phi"][k].clone()
         phi[hyd.outfall_idx] = hyd._outfall_heads(q)
-        terms = hyd._terms({"water.phi": phi, "water.q": q,
-                            "sewer.pipe_flow": start["sewer.pipe_flow"],
-                            "sewer.mid_area": start["sewer.mid_area"]}, model.routing_step)
-        flow = torch.where(terms.limited, torch.minimum(terms.momentum_flow,
-                                                        terms.normal_flow),
-                           terms.momentum_flow)
+        terms = hyd._terms(
+            {
+                "water.phi": phi,
+                "water.q": q,
+                "sewer.pipe_flow": start["sewer.pipe_flow"],
+                "sewer.mid_area": start["sewer.mid_area"],
+            },
+            model.routing_step,
+        )
+        flow = torch.where(
+            terms.limited,
+            torch.minimum(terms.momentum_flow, terms.normal_flow),
+            terms.momentum_flow,
+        )
         return flow[c5].item() * QCF
 
     q_noodl = hist["water.q"][k].clone()
@@ -636,9 +657,10 @@ J1_RAMP = ((0.0, 0.025), (600.0, 0.025), (660.0, 0.06), (3600.0, 0.06))
 
 
 def _j1_ramp(t):
-    t += 0.001    # SWMM's date for a step is its start plus 1 ms (swmm5.c:1551)
-    (t0, q0), (t1, q1) = next((a, b) for a, b in zip(J1_RAMP, J1_RAMP[1:], strict=False)
-                              if a[0] <= t <= b[0])
+    t += 0.001  # SWMM's date for a step is its start plus 1 ms (swmm5.c:1551)
+    (t0, q0), (t1, q1) = next(
+        (a, b) for a, b in zip(J1_RAMP, J1_RAMP[1:], strict=False) if a[0] <= t <= b[0]
+    )
     return q0 + (q1 - q0) * (t - t0) / (t1 - t0)
 
 
@@ -655,19 +677,22 @@ def _ramp_inflow(net, hyd):
         q = base.clone()
         q[j1] = _j1_ramp(t)
         return q
+
     return inflow
 
 
 def _ramp_inp(tmp_path):
     """The variable-step tree with J1's inflow from a [TIMESERIES] (`J1_RAMP`)."""
     text = (DATA / VARIABLE_NAME).read_text()
-    text = text.replace('J1               FLOW             ""               FLOW     1.0   '
-                        '   1.0      0.025',
-                        'J1               FLOW             J1ramp           FLOW     1.0   '
-                        '   1.0      0')
+    text = text.replace(
+        'J1               FLOW             ""               FLOW     1.0      1.0      0.025',
+        "J1               FLOW             J1ramp           FLOW     1.0      1.0      0",
+    )
     assert "J1ramp" in text
-    points = "".join(f"J1ramp           {int(t) // 3600}:{int(t) % 3600 // 60:02d}:"
-                     f"{int(t) % 60:02d} {q}\n" for t, q in J1_RAMP)
+    points = "".join(
+        f"J1ramp           {int(t) // 3600}:{int(t) % 3600 // 60:02d}:{int(t) % 60:02d} {q}\n"
+        for t, q in J1_RAMP
+    )
     text = text.replace("[REPORT]", f"[TIMESERIES]\n{points}\n[REPORT]")
     path = tmp_path / "tree_variable_ramp.inp"
     path.write_text(text)
@@ -688,11 +713,13 @@ def _swmm_timed(inp):
         while (elapsed := sim._model.swmm_step()) > 0:
             times.append(round(elapsed * 86400.0 * 1000.0))
             nodes = list(pyswmm.Nodes(sim))
-            rows.append((
-                {link.linkid: link.flow for link in pyswmm.Links(sim)},
-                {node.nodeid: node.depth for node in nodes},
-                {node.nodeid: node.flooding for node in nodes},
-            ))
+            rows.append(
+                (
+                    {link.linkid: link.flow for link in pyswmm.Links(sim)},
+                    {node.nodeid: node.depth for node in nodes},
+                    {node.nodeid: node.flooding for node in nodes},
+                )
+            )
         engine = str(sim.engine_version)
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text())
     return rows, times, conn, engine, (float(m.group(1)) if m else None)
@@ -708,8 +735,7 @@ def _variable_run(inp, steps_limit=None, inflow=None):
     if inflow is not None:
         inflow = inflow(net, model.dynamic_wave)
     kwargs = {"steps": steps_limit} if steps_limit else {"duration": 1800.0}
-    _, hist = simulate_dynamic_wave(model, state, drivers, record=record, inflow=inflow,
-                                    **kwargs)
+    _, hist = simulate_dynamic_wave(model, state, drivers, record=record, inflow=inflow, **kwargs)
     return net, model, hist, None
 
 
@@ -727,15 +753,19 @@ def test_variable_step_sequence_and_state_match_swmm_over_the_first_steps(tmp_pa
     _, _, hist, _ = run
     assert [round(x) for x in (hist["t"] * 1000.0).tolist()] == times[:5]
     assert [b - a for a, b in zip([0, *times[:5]], times[:5], strict=False)] == (
-        VARIABLE_FIRST_STEPS_MS)
+        VARIABLE_FIRST_STEPS_MS
+    )
     _assert_parity(_worst(_differences(VARIABLE_NAME, rows, conn, 5, run=run)))
 
 
 def test_routing_step_above_the_wet_step_is_lowered_as_swmm_does(tmp_path):
     """`ROUTING_STEP 120` with `WET_STEP 00:01:00`: SWMM runs at 60 s (project.c:246-250) and
     so does the reader, so the first five steps equal the 60 s fixture's, to the ms."""
-    text = (DATA / VARIABLE_NAME).read_text().replace("ROUTING_STEP         60",
-                                                      "ROUTING_STEP         120")
+    text = (
+        (DATA / VARIABLE_NAME)
+        .read_text()
+        .replace("ROUTING_STEP         60", "ROUTING_STEP         120")
+    )
     assert "ROUTING_STEP         120" in text
     inp = tmp_path / "wet_clip.inp"
     inp.write_text(text)
@@ -745,7 +775,8 @@ def test_routing_step_above_the_wet_step_is_lowered_as_swmm_does(tmp_path):
     _, _, hist, _ = _variable_run(inp, steps_limit=len(times))
     assert [round(x) for x in (hist["t"] * 1000.0).tolist()] == times
     assert [b - a for a, b in zip([0, *times[:5]], times[:5], strict=False)] == (
-        VARIABLE_FIRST_STEPS_MS)
+        VARIABLE_FIRST_STEPS_MS
+    )
 
 
 @pytest.mark.slow
@@ -761,7 +792,7 @@ def test_variable_step_parity_at_every_step(tmp_path):
     run = _variable_run(inp)
     _, _, hist, _ = run
     ends = [round(x) for x in (hist["t"] * 1000.0).tolist()]
-    assert ends[:len(times)] == times and ends[-1] == 1_800_000
+    assert ends[: len(times)] == times and ends[-1] == 1_800_000
     assert len(ends) == len(times) + 1
     _assert_parity(_worst(_differences(VARIABLE_NAME, rows, conn, len(rows), run=run)))
 
@@ -781,9 +812,8 @@ def test_time_varying_inflow_matches_swmm_with_a_timeseries(tmp_path):
     run = _variable_run(DATA / VARIABLE_NAME, inflow=_ramp_inflow)
     _, _, hist, _ = run
     ends = [round(x) for x in (hist["t"] * 1000.0).tolist()]
-    assert ends[:len(times)] == times
-    assert any(t != 60000 for t in
-               [b - a for a, b in zip(times[20:], times[21:], strict=False)])
+    assert ends[: len(times)] == times
+    assert any(t != 60000 for t in [b - a for a, b in zip(times[20:], times[21:], strict=False)])
     _assert_parity(_worst(_differences(VARIABLE_NAME, rows, conn, len(rows), run=run)))
 
 
@@ -798,8 +828,14 @@ def _options_evidence(rows):
     """What SWMM's own rows say about the options fixture, so that a match is not trivial:
     the options must act in the reference. Returns the 1-based steps at which each option
     acts (empty lists are asserted against by the callers)."""
-    acts = {"max_flow": [], "outfall_gate": [], "conduit_gate": [], "init_flow": [],
-            "init_depth": [], "reversed_gate": []}
+    acts = {
+        "max_flow": [],
+        "outfall_gate": [],
+        "conduit_gate": [],
+        "init_flow": [],
+        "init_depth": [],
+        "reversed_gate": [],
+    }
     for k, (flows, depths, _) in enumerate(rows):
         step = k + 1
         if abs(abs(flows["C1"]) - 0.012) < 1e-9:
@@ -817,9 +853,9 @@ def _options_evidence(rows):
             acts["reversed_gate"].append(step)
     flows, depths, _ = rows[0]
     if flows["C3"] > 0.0:
-        acts["init_flow"].append(1)             # C3 starts from its InitFlow, not rest
+        acts["init_flow"].append(1)  # C3 starts from its InitFlow, not rest
     if depths["J1"] > 0.2:
-        acts["init_depth"].append(1)            # J1 starts at 0.25 m
+        acts["init_depth"].append(1)  # J1 starts at 0.25 m
     return acts
 
 
@@ -851,13 +887,17 @@ def test_options_match_swmm_at_every_step(tmp_path):
 
 def _ablated(net, option):
     """The options network with one option switched off."""
+
     def pipe(name, **kw):
-        return dataclasses.replace(net, pipes=tuple(
-            dataclasses.replace(p, **kw) if p.name == name else p for p in net.pipes))
+        return dataclasses.replace(
+            net,
+            pipes=tuple(dataclasses.replace(p, **kw) if p.name == name else p for p in net.pipes),
+        )
 
     if option == "init_depth":
-        return dataclasses.replace(net, manholes=tuple(
-            dataclasses.replace(m, initial_depth=0.0) for m in net.manholes))
+        return dataclasses.replace(
+            net, manholes=tuple(dataclasses.replace(m, initial_depth=0.0) for m in net.manholes)
+        )
     if option == "init_flow":
         return pipe("C3", initial_flow=0.0)
     if option == "max_flow":
@@ -865,8 +905,9 @@ def _ablated(net, option):
     if option == "conduit_gate":
         return pipe("C4", flap_gate=False)
     if option == "outfall_gate":
-        return dataclasses.replace(net, outfalls=tuple(
-            dataclasses.replace(o, flap_gate=False) for o in net.outfalls))
+        return dataclasses.replace(
+            net, outfalls=tuple(dataclasses.replace(o, flap_gate=False) for o in net.outfalls)
+        )
     if option == "c6_init_flow":
         return pipe("C6", initial_flow=0.0)
     if option == "outlet_offset":
@@ -874,8 +915,9 @@ def _ablated(net, option):
     if option == "barrels":
         return pipe("C3", barrels=1)
     if option == "lengthening":
-        return dataclasses.replace(net, dynamic_wave=dataclasses.replace(
-            net.dynamic_wave, lengthening_step=0.0))
+        return dataclasses.replace(
+            net, dynamic_wave=dataclasses.replace(net.dynamic_wave, lengthening_step=0.0)
+        )
     raise ValueError(option)
 
 
@@ -898,14 +940,22 @@ def test_each_option_changes_the_options_fixture_beyond_the_targets(tmp_path):
     net, _, _ = read_swmm_inp(DATA / OPTIONS_NAME)
     record = ("water.phi", "water.q", "sewer.overflow")
     missed = {}
-    for option in ("init_depth", "init_flow", "max_flow", "conduit_gate", "outfall_gate",
-                   "barrels", "lengthening", "c6_init_flow", "outlet_offset"):
-        model, state, drivers = build_model(_ablated(net, option), iterate_tol=ITERATE_TOL,
-                                            iterate_max=ITERATE_MAX)
-        _, hist = simulate_dynamic_wave(model, state, drivers, steps=ABLATION_STEPS,
-                                        record=record)
-        diffs = _differences(OPTIONS_NAME, rows, conn, ABLATION_STEPS,
-                             run=(net, model, hist, None))
+    for option in (
+        "init_depth",
+        "init_flow",
+        "max_flow",
+        "conduit_gate",
+        "outfall_gate",
+        "barrels",
+        "lengthening",
+        "c6_init_flow",
+        "outlet_offset",
+    ):
+        model, state, drivers = build_model(
+            _ablated(net, option), iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX
+        )
+        _, hist = simulate_dynamic_wave(model, state, drivers, steps=ABLATION_STEPS, record=record)
+        diffs = _differences(OPTIONS_NAME, rows, conn, ABLATION_STEPS, run=(net, model, hist, None))
         worst_depth, worst_flow, _ = _worst(diffs)
         if not (worst_depth > 100 * TOL_DEPTH or worst_flow > 1e-5):
             missed[option] = (worst_depth, worst_flow)
@@ -916,8 +966,10 @@ def _options_variable_inp(tmp_path):
     """The options fixture under SWMM's variable step: ROUTING_STEP 30 s, VARIABLE_STEP 0.75
     (the Courant step uses C3's per-barrel flow and volume and C2's modLength / length)."""
     text = (DATA / OPTIONS_NAME).read_text()
-    for old, new in (("ROUTING_STEP         5", "ROUTING_STEP         30"),
-                     ("VARIABLE_STEP        0", "VARIABLE_STEP        0.75")):
+    for old, new in (
+        ("ROUTING_STEP         5", "ROUTING_STEP         30"),
+        ("VARIABLE_STEP        0", "VARIABLE_STEP        0.75"),
+    ):
         assert text.count(old) == 1
         text = text.replace(old, new)
     path = tmp_path / "options_variable.inp"
@@ -937,7 +989,7 @@ def test_options_variable_step_sequence_matches_swmm(tmp_path):
     _, _, hist, _ = run
     ends = [round(x) for x in (hist["t"] * 1000.0).tolist()]
     assert ends == times[:n]
-    assert len(set(b - a for a, b in zip(times[:n], times[1:n], strict=False))) > 2
+    assert len({b - a for a, b in zip(times[:n], times[1:n], strict=False)}) > 2
     _assert_parity(_worst(_differences(OPTIONS_NAME, rows, conn, n, run=run)))
 
 
@@ -949,7 +1001,7 @@ def test_options_variable_step_matches_swmm_at_every_step(tmp_path):
     run = _variable_run(inp)
     _, _, hist, _ = run
     ends = [round(x) for x in (hist["t"] * 1000.0).tolist()]
-    assert ends[:len(times)] == times and ends[-1] == 1_800_000
+    assert ends[: len(times)] == times and ends[-1] == 1_800_000
     _assert_parity(_worst(_differences(OPTIONS_NAME, rows, conn, len(rows), run=run)))
 
 
@@ -959,23 +1011,28 @@ def test_options_variable_step_matches_swmm_at_every_step(tmp_path):
 #: switch; tests/apps/sewer/test_dynwave.py::DROP_VARIANTS holds the same edits with the
 #: steps noodl's own run holds): the fixture line and its replacement.
 DROP_VARIANTS = {
-    "c3_offset_0.03": ("C3               J3               J4               200        0.013"
-                       "      0          0  ",
-                       "C3               J3               J4               200        0.013"
-                       "      0          0.03"),
-    "c3_offset_0.1": ("C3               J3               J4               200        0.013"
-                      "      0          0  ",
-                      "C3               J3               J4               200        0.013"
-                      "      0          0.1"),
-    "c6_gate_off": ("C6               0          0          0          YES        0",
-                    "C6               0          0          0          NO         0"),
+    "c3_offset_0.03": (
+        "C3               J3               J4               200        0.013      0          0  ",
+        "C3               J3               J4               200        0.013      0          0.03",
+    ),
+    "c3_offset_0.1": (
+        "C3               J3               J4               200        0.013      0          0  ",
+        "C3               J3               J4               200        0.013      0          0.1",
+    ),
+    "c6_gate_off": (
+        "C6               0          0          0          YES        0",
+        "C6               0          0          0          NO         0",
+    ),
 }
 #: SWMM 5.2.4's non-converging steps (1-based) over the 359 steps of its own run of each
 #: variant (HEAD_TOLERANCE 1e-12 m, 500 trials), each a step on which a junction's storage
 #: equation has no fixed point. Step 167 of the 0.03 m variant lies in SWMM's own history:
 #: noodl's run differs from it after step 60 and does not reach that threshold there.
-DROP_SWMM_FAILS = {"c3_offset_0.03": [60, 62, 167], "c3_offset_0.1": [107],
-                   "c6_gate_off": [106, 129]}
+DROP_SWMM_FAILS = {
+    "c3_offset_0.03": [60, 62, 167],
+    "c3_offset_0.1": [107],
+    "c6_gate_off": [106, 129],
+}
 #: The scale of SWMM's own oscillation on its non-converging steps of these variants (m,
 #: m3/s): its trials cycle between the two sides of the threshold and its last trial is
 #: wherever they stopped (on step 167 of the 0.03 m variant, emulating dynwave.c's trials
@@ -1003,9 +1060,13 @@ def _swmm_rows(inp):
         conn = {link.linkid: link.connections for link in pyswmm.Links(sim)}
         for _ in sim:
             nodes = list(pyswmm.Nodes(sim))
-            rows.append(({link.linkid: link.flow for link in pyswmm.Links(sim)},
-                         {node.nodeid: node.depth for node in nodes},
-                         {node.nodeid: node.flooding for node in nodes}))
+            rows.append(
+                (
+                    {link.linkid: link.flow for link in pyswmm.Links(sim)},
+                    {node.nodeid: node.depth for node in nodes},
+                    {node.nodeid: node.flooding for node in nodes},
+                )
+            )
         engine = str(sim.engine_version)
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text())
     return rows, conn, engine, (float(m.group(1)) if m else None)
@@ -1020,14 +1081,17 @@ def _swmm_not_converged_within(inp, n):
     counts = []
     for extra in (1, 2, 3):
         secs = 5 * n + extra
-        text = re.sub(r"END_TIME\s+\S+", f"END_TIME             {secs // 3600:02d}:"
-                      f"{secs % 3600 // 60:02d}:{secs % 60:02d}", inp.read_text())
+        text = re.sub(
+            r"END_TIME\s+\S+",
+            f"END_TIME             {secs // 3600:02d}:{secs % 3600 // 60:02d}:{secs % 60:02d}",
+            inp.read_text(),
+        )
         cut = inp.with_name(f"{inp.stem}_cut_{n}_{extra}.inp")
         cut.write_text(text)
         rows, _, _, percent = _swmm_rows(cut)
         rpt = cut.with_suffix(".rpt").read_text()
         shortest = float(re.search(r"Minimum Time Step\s*:\s*([0-9.]+)", rpt).group(1))
-        if len(rows) == n and shortest < 5.0:          # n full steps, then the tail
+        if len(rows) == n and shortest < 5.0:  # n full steps, then the tail
             counts.append(round(percent * (n + 1) / 100.0))
     assert counts, f"no END_TIME gave {n} full steps"
     return min(counts)
@@ -1073,41 +1137,55 @@ def _restart_differences(inp, rows, conn, steps):
     model, _, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     hyd = model.dynamic_wave
     nodes = list(model.net.nodes)
-    sign = torch.tensor([1.0 if tuple(conn[p.name]) == (p.u, p.v) else -1.0
-                         for p in net.pipes], dtype=torch.float64)
+    sign = torch.tensor(
+        [1.0 if tuple(conn[p.name]) == (p.u, p.v) else -1.0 for p in net.pipes], dtype=torch.float64
+    )
 
-    def heads_flows(k):                          # SWMM after step k (1-based)
+    def heads_flows(k):  # SWMM after step k (1-based)
         flows, depths, _ = rows[k - 1]
         phi = hyd.node_invert + torch.tensor([depths[n] for n in nodes], dtype=torch.float64)
         q = sign * torch.tensor([flows[p.name] for p in net.pipes], dtype=torch.float64)
         return phi, q
 
     starts = [heads_flows(k - 1) for k in steps]
-    start = {"water.phi": torch.stack([s[0] for s in starts]),
-             "water.q": torch.stack([s[1] for s in starts])}
+    start = {
+        "water.phi": torch.stack([s[0] for s in starts]),
+        "water.q": torch.stack([s[1] for s in starts]),
+    }
     # `carried` reads the step-start flow and area only for the momentum terms it discards
     start["sewer.pipe_flow"] = start["water.q"]
     start["sewer.mid_area"] = torch.ones_like(start["water.q"])
     start.update(hyd.carried(start, drivers))
     diags: list = []
-    out, _ = simulate_dynamic_wave(model, start, drivers, steps=1,
-                                   inflow=drivers["inflow"].expand(len(steps), -1),
-                                   diagnostics=diags)
+    out, _ = simulate_dynamic_wave(
+        model,
+        start,
+        drivers,
+        steps=1,
+        inflow=drivers["inflow"].expand(len(steps), -1),
+        diagnostics=diags,
+    )
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
     # the drop-end switch's drivers of a pass fed each instance's result (`_held`)
-    drv = hyd({"water.phi": out["water.phi"], "water.q": out["water.q"]}
-              | {key: start[key] for key in hyd.state_keys},
-              dict(drivers, inflow=drivers["inflow"].expand(len(steps), -1)),
-              StepContext(dt=hyd.options.routing_step))
+    drv = hyd(
+        {"water.phi": out["water.phi"], "water.q": out["water.q"]}
+        | {key: start[key] for key in hyd.state_keys},
+        dict(drivers, inflow=drivers["inflow"].expand(len(steps), -1)),
+        StepContext(dt=hyd.options.routing_step),
+    )
     result, held = {}, {}
     for b, k in enumerate(steps):
         phi, q = heads_flows(k)
         depth = (out["water.phi"][b] - phi)[idx].abs().max().item()
-        excess = ((out["water.q"][b] - q).abs()
-                  - (TOL_FLOW_REL * q.abs() + TOL_FLOW_ABS)).max().item()
+        excess = (
+            ((out["water.q"][b] - q).abs() - (TOL_FLOW_REL * q.abs() + TOL_FLOW_ABS)).max().item()
+        )
         result[k] = (depth, excess)
-        held[k] = _held(hyd, out["water.phi"][b][model.junction_idx],
-                        {key: value[b] if value.dim() > 1 else value for key, value in drv.items()})
+        held[k] = _held(
+            hyd,
+            out["water.phi"][b][model.junction_idx],
+            {key: value[b] if value.dim() > 1 else value for key, value in drv.items()},
+        )
     return bool(diags[0]["converged"].all()), result, held
 
 
@@ -1121,9 +1199,11 @@ def _held(hyd, heads, drv):
     lo = rate2 * drv["water.area_below"] * rise - drv["water.net_inflow_start"]
     hi = rate2 * drv["water.area_above"] * rise - drv["water.net_inflow_start"]
     n = drv["water.net_inflow_last"]
-    return {name: (heads[j] - h_star[j]).item()
-            for j, name in enumerate(hyd.junction_names)
-            if bool(torch.isfinite(h_star[j])) and lo[j] < n[j] < hi[j]}
+    return {
+        name: (heads[j] - h_star[j]).item()
+        for j, name in enumerate(hyd.junction_names)
+        if bool(torch.isfinite(h_star[j])) and lo[j] < n[j] < hi[j]
+    }
 
 
 def _check_restarts(result, fails):
@@ -1187,13 +1267,13 @@ def test_drop_switch_matches_swmm_wherever_swmm_converges(tmp_path, name):
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     record = ("water.phi", "water.q", "sewer.overflow")
     diags: list = []
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=len(rows), record=record,
-                                    diagnostics=diags)
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=len(rows), record=record, diagnostics=diags
+    )
     assert all(bool(d["converged"]) for d in diags)
     diffs = _differences(name, rows, conn, fails[0] - 1, run=(net, model, hist, None))
     _assert_parity(_worst(diffs))
-    converged, result, held = _restart_differences(inp, rows, conn,
-                                                   list(range(2, len(rows) + 1)))
+    converged, result, held = _restart_differences(inp, rows, conn, list(range(2, len(rows) + 1)))
     assert converged
     _check_restarts(result, fails)
     # started from SWMM's state, noodl holds a junction on its threshold exactly on
@@ -1223,17 +1303,22 @@ def test_drop_switch_matches_swmm_wherever_swmm_converges(tmp_path, name):
 STORAGE_VARIANTS = {
     "free_surface": ("storage_dynwave.inp", []),
     "extran": ("storage_extran_dynwave.inp", []),
-    "slot": ("storage_extran_dynwave.inp",
-             [("SURCHARGE_METHOD     EXTRAN", "SURCHARGE_METHOD     SLOT")]),
-    "extran_high": ("storage_extran_dynwave.inp",
-                    [("J4               9.0      0.3        0",
-                      "J4               9.0      0.55       0")]),
+    "slot": (
+        "storage_extran_dynwave.inp",
+        [("SURCHARGE_METHOD     EXTRAN", "SURCHARGE_METHOD     SLOT")],
+    ),
+    "extran_high": (
+        "storage_extran_dynwave.inp",
+        [("J4               9.0      0.3        0", "J4               9.0      0.55       0")],
+    ),
 }
 #: J4's full depth (m) and full volume (m3, curve Small: area 1 + 2 y up to 0.5 m, then
 #: 2 + 2 (y - 0.5)) per surcharging variant
-STORAGE_J4_FULL = {"extran": (0.45, 0.5 * (1.0 + 1.9) * 0.45),
-                   "slot": (0.45, 0.5 * (1.0 + 1.9) * 0.45),
-                   "extran_high": (0.55, 0.75 + 0.5 * (2.0 + 2.1) * 0.05)}
+STORAGE_J4_FULL = {
+    "extran": (0.45, 0.5 * (1.0 + 1.9) * 0.45),
+    "slot": (0.45, 0.5 * (1.0 + 1.9) * 0.45),
+    "extran_high": (0.55, 0.75 + 0.5 * (2.0 + 2.1) * 0.05),
+}
 #: The fast comparison: the free-surface fixture from its dry start through the filling of
 #: all three units and the first flow out of the outfall conduit.
 STORAGE_FAST_STEPS = 40
@@ -1260,9 +1345,13 @@ def _swmm_storage(inp, steps=None):
         conn = {link.linkid: link.connections for link in pyswmm.Links(sim)}
         for _ in sim:
             nodes = list(pyswmm.Nodes(sim))
-            rows.append(({link.linkid: link.flow for link in pyswmm.Links(sim)},
-                         {node.nodeid: node.depth for node in nodes},
-                         {node.nodeid: node.flooding for node in nodes}))
+            rows.append(
+                (
+                    {link.linkid: link.flow for link in pyswmm.Links(sim)},
+                    {node.nodeid: node.depth for node in nodes},
+                    {node.nodeid: node.flooding for node in nodes},
+                )
+            )
             volumes.append({node.nodeid: node.volume for node in nodes})
         assert str(sim.engine_version) == "5.2.4"
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text())
@@ -1283,8 +1372,7 @@ def _storage_parity(tmp_path, variant, steps=None):
     # the surcharged and flooded variants need the tight head solve of the EXTRAN runs
     # (EXTRAN_ATOL); the free-surface one keeps the default, as the other free-surface runs
     solve = {} if variant == "free_surface" else {"atol": EXTRAN_ATOL}
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=len(rows), record=record,
-                                    **solve)
+    _, hist = simulate_dynamic_wave(model, state, drivers, steps=len(rows), record=record, **solve)
     worst = _worst(_differences(None, rows, conn, len(rows), run=(net, model, hist, None)))
     hyd = model.dynamic_wave
     units = [j for j, m in enumerate(net.manholes) if m.storage is not None]
@@ -1294,8 +1382,10 @@ def _storage_parity(tmp_path, variant, steps=None):
         area = hyd.storage_curves.area(depth)
         for j in units:
             name = hyd.junction_names[j]
-            excess = (abs(hist["sewer.storage_volume"][k, j].item() - vol[name])
-                      - TOL_DEPTH * area[j].item())
+            excess = (
+                abs(hist["sewer.storage_volume"][k, j].item() - vol[name])
+                - TOL_DEPTH * area[j].item()
+            )
             worst_volume = max(worst_volume, excess)
     return worst, worst_volume, rows, volumes
 
@@ -1304,11 +1394,10 @@ def test_storage_units_match_swmm_while_they_fill(tmp_path):
     """FUNCTIONAL, TABULAR and CONICAL storage units (`storage_dynwave.inp`) from the dry
     start: depths, flows and the units' volumes against SWMM at the free-surface targets
     over the first `STORAGE_FAST_STEPS` steps (3e-10 m measured)."""
-    worst, worst_volume, rows, _ = _storage_parity(tmp_path, "free_surface",
-                                                   STORAGE_FAST_STEPS)
+    worst, worst_volume, rows, _ = _storage_parity(tmp_path, "free_surface", STORAGE_FAST_STEPS)
     _assert_parity(worst)
     assert worst_volume <= 0.0
-    assert min(rows[-1][1][n] for n in ("J3", "J4", "J5")) > 0.02     # every unit is wet
+    assert min(rows[-1][1][n] for n in ("J3", "J4", "J5")) > 0.02  # every unit is wet
 
 
 @pytest.mark.slow
@@ -1360,8 +1449,10 @@ def test_storage_units_match_swmm_at_every_step(tmp_path, variant):
 STRUCTURE_VARIANTS = {
     "free": [],
     "submerged": [
-        ("Out1             8.0        FREE                        NO",
-         "Out1             8.0        FIXED      9.75             NO"),
+        (
+            "Out1             8.0        FREE                        NO",
+            "Out1             8.0        FIXED      9.75             NO",
+        ),
         ("C5               CIRCULAR     0.60", "C5               CIRCULAR     0.45"),
     ],
     "outlet_through_crest": [
@@ -1398,8 +1489,9 @@ def _structure_parity(tmp_path, variant, steps=None):
     rows = rows[:steps]
     net, _, _ = read_swmm_inp(inp)
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=len(rows),
-                                    record=("water.phi", "water.q", "sewer.overflow"))
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=len(rows), record=("water.phi", "water.q", "sewer.overflow")
+    )
     worst = _worst(_differences(None, rows, conn, len(rows), run=(net, model, hist, None)))
     return worst, rows
 
@@ -1411,7 +1503,7 @@ def test_regulators_match_swmm_while_they_open(tmp_path):
     worst, rows = _structure_parity(tmp_path, "free", STRUCTURE_FAST_STEPS)
     _assert_parity(worst)
     flows = rows[-1][0]
-    assert min(flows["OR1"], flows["W1"], flows["W2"], flows["OL1"]) > 0.0   # all flowing
+    assert min(flows["OR1"], flows["W1"], flows["W2"], flows["OL1"]) > 0.0  # all flowing
 
 
 @pytest.mark.slow
@@ -1429,8 +1521,9 @@ def test_regulators_match_swmm_at_every_step(tmp_path, variant):
     j3 = [STRUCTURE_J3_INVERT[variant] + r[1]["J3"] for r in rows]
     assert 11.0 + final[1]["J2"] > 11.3
     # OR1's outlet J3 stays below its 11.1 m crest, or fills through it while OR1 flows
-    crossed = any(a < 11.1 <= b and r[0]["OR1"] > 0.0
-                  for a, b, r in zip(j3, j3[1:], rows[1:], strict=False))
+    crossed = any(
+        a < 11.1 <= b and r[0]["OR1"] > 0.0 for a, b, r in zip(j3, j3[1:], rows[1:], strict=False)
+    )
     assert crossed == (variant == "outlet_through_crest")
     assert (j3[-1] < 11.1) == (variant != "outlet_through_crest")
     reversed_ = sum(r[0]["W1"] < 0.0 for r in rows)
@@ -1444,8 +1537,15 @@ TIDAL_NAME = "tidal_dynwave.inp"
 #: The fixture's TIDAL curve (hour, stage elevation m), and the same stage as a SWMM
 #: [TIMESERIES] ((h:mm:ss, m): the time is the elapsed run time on the start date, so the
 #: two are one function of the elapsed time over the 30 min) and as the callable noodl takes.
-TIDE_POINTS = ((0.0, 8.05), (0.1, 8.20), (0.2, 8.38), (0.3, 8.38), (0.5, 8.15),
-               (1.0, 8.15), (2.0, 8.05))
+TIDE_POINTS = (
+    (0.0, 8.05),
+    (0.1, 8.20),
+    (0.2, 8.38),
+    (0.3, 8.38),
+    (0.5, 8.15),
+    (1.0, 8.15),
+    (2.0, 8.05),
+)
 #: The fast comparison: the first 6 min, the stage rising from 8.05 m (below the outfall
 #: conduit's critical elevation while it is dry) through the first kink at 6 min.
 TIDAL_FAST_STEPS = 72
@@ -1469,7 +1569,9 @@ def _timeseries_inp(tmp_path, source=TIDAL_NAME):
     a, b = text.index("[CURVES]"), text.index("[REPORT]")
     points = "".join(
         f"Tide1            {int(h * 3600) // 3600}:{int(h * 3600) % 3600 // 60:02d}:"
-        f"{int(round(h * 3600)) % 60:02d} {y}\n" for h, y in TIDE_POINTS)
+        f"{round(h * 3600) % 60:02d} {y}\n"
+        for h, y in TIDE_POINTS
+    )
     text = text[:a] + f"[TIMESERIES]\n{points}\n" + text[b:]
     old = "Outfall          8.0        TIDAL      Tide1            NO"
     assert old in text
@@ -1497,11 +1599,13 @@ def _tide_run(inp, steps_limit=None, outfall_stage=None):
     """noodl on `inp` as `_variable_run` (the reader's network, 1800 s), with the TIMESERIES
     outfalls' stage functions `outfall_stage` if any."""
     net, _, _ = read_swmm_inp(inp)
-    model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX,
-                                        outfall_stage=outfall_stage)
+    model, state, drivers = build_model(
+        net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX, outfall_stage=outfall_stage
+    )
     kwargs = {"steps": steps_limit} if steps_limit else {"duration": 1800.0}
-    _, hist = simulate_dynamic_wave(model, state, drivers, record=(
-        "water.phi", "water.q", "sewer.overflow"), **kwargs)
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, record=("water.phi", "water.q", "sewer.overflow"), **kwargs
+    )
     return net, model, hist, None
 
 
@@ -1532,9 +1636,10 @@ def test_a_tidal_outfall_matches_swmm_while_the_tide_rises(tmp_path, kind):
     worst, rows, (_, model, hist, _) = _tide_parity(tmp_path, kind, TIDAL_FAST_STEPS)
     _assert_parity(worst)
     out = model.dynamic_wave.outfall_idx
-    stage = torch.tensor([_tide_seconds(5.0 * (k + 1)) for k in range(TIDAL_FAST_STEPS)],
-                         dtype=torch.float64)
-    assert abs(rows[0][1]["Outfall"] - (_tide_seconds(5.0) - 8.0)) < 1e-9     # SWMM: step end
+    stage = torch.tensor(
+        [_tide_seconds(5.0 * (k + 1)) for k in range(TIDAL_FAST_STEPS)], dtype=torch.float64
+    )
+    assert abs(rows[0][1]["Outfall"] - (_tide_seconds(5.0) - 8.0)) < 1e-9  # SWMM: step end
     assert abs(rows[0][1]["Outfall"] - (_tide_seconds(0.0) - 8.0)) > 1e-3
     # the outfall head is the stage while the stage is above the critical elevation
     assert (hist["water.phi"][:, out].flatten() - stage).abs().max() < 1e-9
@@ -1565,8 +1670,8 @@ def test_a_tidal_outfall_matches_swmm_under_the_variable_step(tmp_path):
     run = _tide_run(inp)
     _, _, hist, _ = run
     ends = [round(x) for x in (hist["t"] * 1000.0).tolist()]
-    assert ends[:len(times)] == times
-    assert len({b - a for a, b in zip(times, times[1:], strict=False)}) > 2   # steps vary
+    assert ends[: len(times)] == times
+    assert len({b - a for a, b in zip(times, times[1:], strict=False)}) > 2  # steps vary
     _assert_parity(_worst(_differences(None, rows, conn, len(rows), run=run)))
 
 
@@ -1578,7 +1683,8 @@ _TRACER = (
     "[POLLUTANTS]\n"
     ";;Name  Units  Crain  Cgw  Crdii  Kdecay  SnowOnly  Co-Pollutant  Co-Frac  Cdwf  Cinit\n"
     "Tracer  MG/L   0.0    0.0  0.0    0.0     NO        *             0.0      0.0   0.0\n\n"
-    "[JUNCTIONS]")
+    "[JUNCTIONS]"
+)
 #: Concentration target for the steady tracer: relative. At steady state both codes mix a
 #: conservative tracer by the flows alone (SWMM: a junction is a zero-volume node mixing its
 #: inflows, qualrout.c:221-249, and a conduit at steady volume passes its upstream node's
@@ -1593,8 +1699,11 @@ def _tracer_inp(tmp_path, name, end, loads, series=""):
     entering at the junctions of `loads` ({junction: (time series name or '""', baseline
     mg/L)}) and the `[TIMESERIES]` text `series`."""
     text = (DATA / name).read_text()
-    for old, new in (("END_TIME             00:30:00", f"END_TIME             {end}"),
-                     ("[JUNCTIONS]", _TRACER), ("[REPORT]", series + "[REPORT]")):
+    for old, new in (
+        ("END_TIME             00:30:00", f"END_TIME             {end}"),
+        ("[JUNCTIONS]", _TRACER),
+        ("[REPORT]", series + "[REPORT]"),
+    ):
         assert text.count(old) == 1, old
         text = text.replace(old, new)
     lines = text.splitlines()
@@ -1602,7 +1711,8 @@ def _tracer_inp(tmp_path, name, end, loads, series=""):
     end_of_section = next(i for i in range(at, len(lines)) if not lines[i].strip())
     lines[end_of_section:end_of_section] = [
         f"{node}  Tracer  {ts}  CONCENTRATION  1.0  1.0  {base}"
-        for node, (ts, base) in loads.items()]
+        for node, (ts, base) in loads.items()
+    ]
     inp = tmp_path / f"{Path(name).stem}_tracer.inp"
     inp.write_text("".join(line + "\n" for line in lines))
     return inp
@@ -1613,15 +1723,19 @@ def _swmm_tracer(inp):
     the link flows (m3/s, file orientation) and volumes (m3); and the report's percentage of
     steps not converging."""
     rows = []
-    with pyswmm.Simulation(str(inp), str(inp.with_suffix(".rpt")),
-                           str(inp.with_suffix(".out"))) as sim:
+    with pyswmm.Simulation(
+        str(inp), str(inp.with_suffix(".rpt")), str(inp.with_suffix(".out"))
+    ) as sim:
         for _ in sim:
             links, nodes = list(pyswmm.Links(sim)), list(pyswmm.Nodes(sim))
-            rows.append({
-                "link": {lk.linkid: lk.pollut_quality["Tracer"] * 1e-3 for lk in links},
-                "node": {nd.nodeid: nd.pollut_quality["Tracer"] * 1e-3 for nd in nodes},
-                "flow": {lk.linkid: lk.flow for lk in links},
-                "volume": {lk.linkid: lk.volume for lk in links}})
+            rows.append(
+                {
+                    "link": {lk.linkid: lk.pollut_quality["Tracer"] * 1e-3 for lk in links},
+                    "node": {nd.nodeid: nd.pollut_quality["Tracer"] * 1e-3 for nd in nodes},
+                    "flow": {lk.linkid: lk.flow for lk in links},
+                    "volume": {lk.linkid: lk.volume for lk in links},
+                }
+            )
         assert str(sim.engine_version) == "5.2.4"
     text = inp.with_suffix(".rpt").read_text()
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", text)
@@ -1635,8 +1749,9 @@ def _noodl_tracer(name, loads):
     the model and, per step, the link concentrations (each link's upwind junction's, by the
     sign of its flow; 0 from an outfall), the flows and the transport capacities."""
     net, _, _ = read_swmm_inp(DATA / name)
-    model, state, drivers = build_model(net, quality=True, species=("tracer",),
-                                        iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
+    model, state, drivers = build_model(
+        net, quality=True, species=("tracer",), iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX
+    )
     hyd = model.dynamic_wave
     rows = []
     for k in range(loads["steps"]):
@@ -1652,11 +1767,15 @@ def _noodl_tracer(name, loads):
         full[model.junction_idx] = state["water_quality.x"]
         q = state["water.q"]
         up = torch.where(q >= 0, full[hyd.edge_u], full[hyd.edge_v])
-        rows.append({"link": dict(zip(model.link_names, up.tolist(), strict=True)),
-                     "flow": dict(zip(model.link_names, q.tolist(), strict=True)),
-                     "capacity": dict(zip(hyd.junction_names,
-                                          state["water_quality.capacity"].tolist(),
-                                          strict=True))})
+        rows.append(
+            {
+                "link": dict(zip(model.link_names, up.tolist(), strict=True)),
+                "flow": dict(zip(model.link_names, q.tolist(), strict=True)),
+                "capacity": dict(
+                    zip(hyd.junction_names, state["water_quality.capacity"].tolist(), strict=True)
+                ),
+            }
+        )
     return model, rows
 
 
@@ -1674,11 +1793,13 @@ def _steady_tracer_error(model, mine, theirs):
 #: The tree's tracer: J1's lateral inflow carries none for an hour, while the hydraulics
 #: settle (to 1e-9 relative), then its concentration ramps to 100 mg/L over ten minutes and
 #: holds to the end at 3 h.
-_TREE_TRACER_SERIES = ("[TIMESERIES]\n"
-                       "TRC  01/01/2026 00:00 0.0\n"
-                       "TRC  01/01/2026 01:00 0.0\n"
-                       "TRC  01/01/2026 01:10 100.0\n"
-                       "TRC  01/01/2026 03:00 100.0\n\n")
+_TREE_TRACER_SERIES = (
+    "[TIMESERIES]\n"
+    "TRC  01/01/2026 00:00 0.0\n"
+    "TRC  01/01/2026 01:00 0.0\n"
+    "TRC  01/01/2026 01:10 100.0\n"
+    "TRC  01/01/2026 03:00 100.0\n\n"
+)
 
 
 @pytest.fixture(scope="module")
@@ -1686,13 +1807,19 @@ def tree_tracer(tmp_path_factory):
     """The tree with the ramped tracer at J1, run in SWMM and in noodl (noodl driven, step by
     step, by SWMM's own J1 node concentration: J1 has only its lateral inflow, so that is
     the inflow concentration SWMM applied over the step, sampled at its start plus 1 ms)."""
-    inp = _tracer_inp(tmp_path_factory.mktemp("tree_tracer"), "tree_dynwave.inp",
-                      "03:00:00", {"J1": ("TRC", 0.0)}, _TREE_TRACER_SERIES)
+    inp = _tracer_inp(
+        tmp_path_factory.mktemp("tree_tracer"),
+        "tree_dynwave.inp",
+        "03:00:00",
+        {"J1": ("TRC", 0.0)},
+        _TREE_TRACER_SERIES,
+    )
     swmm, not_converging = _swmm_tracer(inp)
     assert not_converging == 0.0
     j1 = [row["node"]["J1"] for row in swmm]
-    model, mine = _noodl_tracer("tree_dynwave.inp",
-                                {"steps": len(swmm), "at": {"J1": lambda k: j1[k]}})
+    model, mine = _noodl_tracer(
+        "tree_dynwave.inp", {"steps": len(swmm), "at": {"J1": lambda k: j1[k]}}
+    )
     return model, swmm, mine
 
 
@@ -1706,12 +1833,16 @@ def _swmm_quality_recursion(model, swmm, dt):
     `getMixedQual`, :146-174). Returns the link concentrations per step."""
     net = model.dynamic_wave
     names = list(model.link_names)
-    ends = {name: (model.net.nodes[int(u)], model.net.nodes[int(v)])
-            for name, u, v in zip(names, net.edge_u, net.edge_v, strict=True)}
-    lateral = {n: float(model.driver_template["inflow"][model.net.nodes.index(n)])
-               for n in net.junction_names}
+    ends = {
+        name: (model.net.nodes[int(u)], model.net.nodes[int(v)])
+        for name, u, v in zip(names, net.edge_u, net.edge_v, strict=True)
+    }
+    lateral = {
+        n: float(model.driver_template["inflow"][model.net.nodes.index(n)])
+        for n in net.junction_names
+    }
     c = dict.fromkeys(names, 0.0)
-    v_old = {name: 0.0 for name in names}
+    v_old = dict.fromkeys(names, 0.0)
     out = []
     for k, row in enumerate(swmm):
         q, v_new = row["flow"], row["volume"]
@@ -1721,7 +1852,8 @@ def _swmm_quality_recursion(model, swmm, dt):
         for n in net.junction_names:
             inflow = lateral[n] + sum(abs(q[name]) for name in names if ends[name][1] == n)
             load = (row["node"]["J1"] * lateral[n] if n == "J1" else 0.0) + sum(
-                abs(q[name]) * c[name] for name in names if ends[name][1] == n)
+                abs(q[name]) * c[name] for name in names if ends[name][1] == n
+            )
             node[n] = load / inflow if inflow > 0.0 else 0.0
         new = {}
         for name in names:
@@ -1768,11 +1900,13 @@ def test_tracer_on_the_tree_in_transit_follows_each_codes_scheme(tree_tracer):
     """
     model, swmm, mine = tree_tracer
     dt = model.routing_step
-    plateau = 0.1                                           # kg/m3, the 100 mg/L plateau
+    plateau = 0.1  # kg/m3, the 100 mg/L plateau
     ported = _swmm_quality_recursion(model, swmm, dt)
-    worst_port = max(abs(p[name] - row["link"][name]) for p, row in zip(ported, swmm,
-                                                                        strict=True)
-                     for name in model.link_names)
+    worst_port = max(
+        abs(p[name] - row["link"][name])
+        for p, row in zip(ported, swmm, strict=True)
+        for name in model.link_names
+    )
     assert worst_port < 1e-12 * plateau, worst_port
 
     names = list(model.link_names)
@@ -1780,21 +1914,25 @@ def test_tracer_on_the_tree_in_transit_follows_each_codes_scheme(tree_tracer):
     q = {name: abs(last["flow"][name]) for name in names}
     cap = mine[-1]["capacity"]
     # each conduit's chain from J1, as (conduit, the junction that feeds it)
-    chains = {"C1": [("C1", "J1")], "C3": [("C1", "J1"), ("C3", "J3")],
-              "C5": [("C1", "J1"), ("C3", "J3"), ("C5", "J4")]}
-    du = max(abs(swmm[k]["node"]["J1"] - swmm[k - 1]["node"]["J1"])
-             for k in range(1, len(swmm)))
+    chains = {
+        "C1": [("C1", "J1")],
+        "C3": [("C1", "J1"), ("C3", "J3")],
+        "C5": [("C1", "J1"), ("C3", "J3"), ("C5", "J4")],
+    }
+    du = max(abs(swmm[k]["node"]["J1"] - swmm[k - 1]["node"]["J1"]) for k in range(1, len(swmm)))
     for name, chain in chains.items():
         gain = q["C1"] / q[name]
         t_swmm = sum(last["volume"][c] / q[c] for c, _ in chain) + dt * (len(chain) - 1)
         t_noodl = sum(cap[j] / q[c] for c, j in chain)
-        area = dt * sum(row["link"][name] - m["link"][name]
-                        for row, m in zip(swmm, mine, strict=True))
+        area = dt * sum(
+            row["link"][name] - m["link"][name] for row, m in zip(swmm, mine, strict=True)
+        )
         expected = gain * plateau * (t_noodl - t_swmm)
         assert area == pytest.approx(expected, rel=1e-6), (name, area, expected)
         bound = du * gain * (t_noodl + t_swmm) / dt
-        worst = max(abs(row["link"][name] - m["link"][name])
-                    for row, m in zip(swmm, mine, strict=True))
+        worst = max(
+            abs(row["link"][name] - m["link"][name]) for row, m in zip(swmm, mine, strict=True)
+        )
         assert worst <= bound, (name, worst, bound)
 
 
@@ -1806,12 +1944,14 @@ def test_tracer_on_the_loop_matches_swmm_at_steady_state(tmp_path):
     `TOL_TRACER` relative of SWMM. (The loop's hydraulics settle slowly, its outfall head
     contracting by ~0.92 per pass near t = 500 s: at 2 h both codes are still 1e-6 from
     steady state.)"""
-    inp = _tracer_inp(tmp_path, "loop_dynwave.inp", "03:30:00",
-                      {"J1": ('""', 100.0), "J3": ('""', 40.0)})
+    inp = _tracer_inp(
+        tmp_path, "loop_dynwave.inp", "03:30:00", {"J1": ('""', 100.0), "J3": ('""', 40.0)}
+    )
     swmm, not_converging = _swmm_tracer(inp)
     assert not_converging == 0.0
-    model, mine = _noodl_tracer("loop_dynwave.inp", {"steps": len(swmm),
-                                      "at": {"J1": lambda k: 0.1, "J3": lambda k: 0.04}})
+    model, mine = _noodl_tracer(
+        "loop_dynwave.inp", {"steps": len(swmm), "at": {"J1": lambda k: 0.1, "J3": lambda k: 0.04}}
+    )
     assert mine[-1]["flow"]["Cd"] < 0.0
     worst = _steady_tracer_error(model, mine[-1]["link"], swmm[-1]["link"])
     assert worst < TOL_TRACER, worst
@@ -1842,8 +1982,7 @@ def _first_unconverged_row(tmp_path, name, rows):
     """The first row (0-based) at which SWMM's run of `name` did not converge: its
     MAX_TRIALS 500 and 499 runs agree exactly up to there (a step that converges within 499
     trials is the same computation in both)."""
-    text = (DATA / name).read_text().replace("MAX_TRIALS           500",
-                                             "MAX_TRIALS           499")
+    text = (DATA / name).read_text().replace("MAX_TRIALS           500", "MAX_TRIALS           499")
     fewer = tmp_path / "fewer.inp"
     fewer.write_text(text)
     other, _, _, _ = _swmm_rows(fewer)
@@ -1859,6 +1998,6 @@ def test_drop_into_a_dry_chain_runs_and_matches_swmm_until_swmm_stops_converging
     rows, conn, engine, not_converging = _swmm(tmp_path, ROBUST_DROP)
     assert engine == "5.2.4"
     first = _first_unconverged_row(tmp_path, ROBUST_DROP, rows)
-    assert 13 < first < len(rows), first          # past the step that used to fail
+    assert 13 < first < len(rows), first  # past the step that used to fail
     run = _run_noodl(ROBUST_DROP, first)
     _assert_parity(_worst(_differences(ROBUST_DROP, rows, conn, first, run=run)))

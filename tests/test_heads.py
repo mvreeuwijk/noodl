@@ -39,8 +39,10 @@ def _net():
 
 
 def _laws():
-    return [PowerLaw(torch.tensor([0.01, 0.012, 0.02, 0.01]), 0.65, kind="airpath"),
-            PowerLaw(torch.tensor([0.015]), 0.5, kind="duct")]
+    return [
+        PowerLaw(torch.tensor([0.01, 0.012, 0.02, 0.01]), 0.65, kind="airpath"),
+        PowerLaw(torch.tensor([0.015]), 0.5, kind="duct"),
+    ]
 
 
 def _air(net):
@@ -66,17 +68,17 @@ def test_dp_adds_the_head_driver_to_every_edge():
     head = EdgeHeads(layer, terms).head(drivers)
     assert head.shape == (5,)
     phi = torch.tensor([0.0, 4.0, -2.0])
-    assert torch.equal(layer.dp(phi, {**drivers, "air.edge_head": head}),
-                       layer._difference(phi) + head)
-    assert torch.equal(layer.dp(phi, drivers), layer._difference(phi))   # absent means zero
+    assert torch.equal(
+        layer.dp(phi, {**drivers, "air.edge_head": head}), layer._difference(phi) + head
+    )
+    assert torch.equal(layer.dp(phi, drivers), layer._difference(phi))  # absent means zero
 
 
 def test_two_terms_on_one_kind_add_up():
     net = _net()
     terms = [Stack.from_network(net, "airpath"), DriverHead("airpath", "gust")]
     layer = _air(net)
-    drivers = {"rho": torch.tensor([1.2, 1.15, 1.1]),
-               "gust": torch.tensor([1.0, -2.0, 0.5, 3.0])}
+    drivers = {"rho": torch.tensor([1.2, 1.15, 1.1]), "gust": torch.tensor([1.0, -2.0, 0.5, 3.0])}
     head = EdgeHeads(layer, terms).head(drivers)
     expected = terms[0](drivers) + drivers["gust"]
     torch.testing.assert_close(head[:4], expected, rtol=1e-14, atol=0)
@@ -91,8 +93,15 @@ def _rc():
     for u, v, k in (("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "cap")):
         net.add_edge(u, v, kind=k)
     return KirchhoffLayer(
-        net, "e", [Source(torch.tensor([1.0])), Conductance(torch.tensor([2.0]), kind="r"),
-                   Cap(torch.tensor([1.0]))], boundary=["gnd"])
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0])),
+            Conductance(torch.tensor([2.0]), kind="r"),
+            Cap(torch.tensor([1.0])),
+        ],
+        boundary=["gnd"],
+    )
 
 
 @pytest.mark.parametrize("scheme", ["backward_euler", "trapezoidal"])
@@ -111,11 +120,21 @@ def test_a_head_on_a_dynamic_edge_is_refused_by_name():
     layer = _rc()
     hist = (torch.zeros(3), torch.zeros(3))
     with pytest.raises(ValueError, match=r"'e'.*'e.edge_head'.*not zero.*cap"):
-        layer.solve(PHI_B, {"e.edge_head": torch.tensor([0.0, 0.0, 0.3])}, dt=0.1, history=hist,
-                    differentiable=False)
+        layer.solve(
+            PHI_B,
+            {"e.edge_head": torch.tensor([0.0, 0.0, 0.3])},
+            dt=0.1,
+            history=hist,
+            differentiable=False,
+        )
     # a zero entry on the dynamic edge is fine
-    layer.solve(PHI_B, {"e.edge_head": torch.tensor([0.0, 0.3, 0.0])}, dt=0.1, history=hist,
-                differentiable=False)
+    layer.solve(
+        PHI_B,
+        {"e.edge_head": torch.tensor([0.0, 0.3, 0.0])},
+        dt=0.1,
+        history=hist,
+        differentiable=False,
+    )
 
 
 def test_gradcheck_through_a_closure_only_parameter():
@@ -123,12 +142,13 @@ def test_gradcheck_through_a_closure_only_parameter():
     layer = KirchhoffLayer(net, "air", _laws(), boundary=["ambient"])
     heads = EdgeHeads(layer, [DriverHead("airpath", "h"), DriverHead("duct", "d")])
     base = torch.tensor([2.0, -1.0, 3.0, 1.5])
-    k = torch.tensor([1.0, 0.5], dtype=F64, requires_grad=True)   # reaches dp only via head
+    k = torch.tensor([1.0, 0.5], dtype=F64, requires_grad=True)  # reaches dp only via head
 
     def f(k_):
         head = heads.head({"h": k_[0] * base, "d": k_[1:2] * 4.0})
-        phi, q = layer.solve(PHI_B, {"air.edge_head": head}, differentiable=True,
-                             atol=1e-12, rtol=1e-12)
+        phi, q = layer.solve(
+            PHI_B, {"air.edge_head": head}, differentiable=True, atol=1e-12, rtol=1e-12
+        )
         return torch.cat([phi[1:], q])
 
     assert torch.autograd.gradcheck(f, (k,), eps=1e-6, atol=1e-5)
@@ -166,13 +186,21 @@ def test_a_term_on_a_dynamic_kind_is_refused():
 def test_inputs_are_the_union_of_the_terms_keys_or_unknown():
     net = _net()
     layer = _air(net)
-    heads = EdgeHeads(layer, [Stack.from_network(net, "airpath", rho_key="rho"),
-                              DriverHead("duct", "duct_head")])
+    heads = EdgeHeads(
+        layer, [Stack.from_network(net, "airpath", rho_key="rho"), DriverHead("duct", "duct_head")]
+    )
     assert heads.inputs == ("duct_head", "rho") and heads.outputs == ("air.edge_head",)
     duct = DuctStack("duct", src=[2], tgt=[0], z_ref=[0.0, 0.0, 3.0], rho_key="rho_d")
     assert duct.inputs == ("rho_d",)
-    wind = Wind("airpath", sign=[1.0], envelope=[1.0], azimuth=[0.0], ch=[1.0],
-                cp_const=[0.5], profile_index=[0])
+    wind = Wind(
+        "airpath",
+        sign=[1.0],
+        envelope=[1.0],
+        azimuth=[0.0],
+        ch=[1.0],
+        cp_const=[0.5],
+        profile_index=[0],
+    )
     assert wind.inputs == ("rho_amb", "V_met")
 
     class Bare:
@@ -194,15 +222,19 @@ class Density:
 
 def _model():
     net = _net()
-    layer = KirchhoffLayer(net, "air", _laws(), boundary=["ambient"],
-                           quantity="pressure", unit="Pa")
+    layer = KirchhoffLayer(
+        net, "air", _laws(), boundary=["ambient"], quantity="pressure", unit="Pa"
+    )
     closures = [Density(), EdgeHeads(layer, _terms(net))]
     return Model(net, {"air": layer}, closures=closures), closures
 
 
 def test_model_with_a_head_closure_steps_with_the_head_in_the_pass():
-    drivers = {"air.phi_boundary": PHI_B, "T": torch.tensor([268.0, 294.0, 296.0]),
-               "duct_head": torch.tensor([3.0])}
+    drivers = {
+        "air.phi_boundary": PHI_B,
+        "T": torch.tensor([268.0, 294.0, 296.0]),
+        "duct_head": torch.tensor([3.0]),
+    }
     model, _ = _model()
     state = {}
     for _ in range(3):
@@ -224,14 +256,14 @@ def test_gradcheck_through_a_state_dependent_stack_head_classic():
     feeds it): the gradient reaches the temperature through the head."""
     net = _net()
     layer = KirchhoffLayer(net, "air", _laws(), boundary=["ambient"])
-    heads = EdgeHeads(layer, [Stack.from_network(net, "airpath"),
-                              DriverHead("duct", "duct_head")])
+    heads = EdgeHeads(layer, [Stack.from_network(net, "airpath"), DriverHead("duct", "duct_head")])
     T = torch.tensor([268.0, 294.0, 296.0], requires_grad=True)
 
     def f(T_):
         head = heads.head({"rho": 101325.0 / (287.05 * T_), "duct_head": torch.tensor([3.0])})
-        phi, q = layer.solve(PHI_B, {"air.edge_head": head}, differentiable=True,
-                             atol=1e-12, rtol=1e-12)
+        phi, q = layer.solve(
+            PHI_B, {"air.edge_head": head}, differentiable=True, atol=1e-12, rtol=1e-12
+        )
         return torch.cat([phi[1:], q])
 
     assert torch.autograd.gradcheck(f, (T,), eps=1e-5, atol=1e-5, rtol=1e-4)
@@ -239,15 +271,22 @@ def test_gradcheck_through_a_state_dependent_stack_head_classic():
 
 def test_gradcheck_through_a_state_dependent_stack_head_mna():
     layer = _rc()
-    heads = EdgeHeads(layer, [Stack("r", src=[1], tgt=[2], z_path=[0.5],
-                                    z_ref=[0.0, 0.0, 3.0])])
+    heads = EdgeHeads(layer, [Stack("r", src=[1], tgt=[2], z_path=[0.5], z_ref=[0.0, 0.0, 3.0])])
     T = torch.tensor([0.9, 1.1, 1.3], requires_grad=True)
     hist = (torch.zeros(3), torch.zeros(3))
 
     def f(T_):
         head = heads.head({"rho": 1.0 / T_})
-        phi, q = layer.solve(PHI_B, {"e.edge_head": head}, dt=0.1, scheme="backward_euler",
-                             history=hist, differentiable=True, atol=1e-12, rtol=1e-12)
+        phi, q = layer.solve(
+            PHI_B,
+            {"e.edge_head": head},
+            dt=0.1,
+            scheme="backward_euler",
+            history=hist,
+            differentiable=True,
+            atol=1e-12,
+            rtol=1e-12,
+        )
         return torch.cat([phi[1:], q])
 
     assert torch.autograd.gradcheck(f, (T,), eps=1e-6, atol=1e-5, rtol=1e-4)

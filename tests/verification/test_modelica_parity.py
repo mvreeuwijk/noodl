@@ -64,11 +64,24 @@ DATA = ROOT / "tests" / "data" / "modelica"
 RECORD = DATA / "parity-algebraic.json"
 
 RTOL, ATOL = 1e-6, 1e-9  # never loosened
-ALGEBRAIC = ("OneWayFlow", "DoorOpenClosed", "OpenDoorPressure", "OpenDoorTemperature",
-             "Orifice", "PowerLaw", "Outside_Cp",
-             "FanOrifice", "FanRamp", "FanAdverse", "ShortConnections", "FanShortParallel")
-VOLUME_CLASSES = ("Buildings.Fluid.MixingVolumes.MixingVolume",
-                  "Buildings.Fluid.Delays.DelayFirstOrder")
+ALGEBRAIC = (
+    "OneWayFlow",
+    "DoorOpenClosed",
+    "OpenDoorPressure",
+    "OpenDoorTemperature",
+    "Orifice",
+    "PowerLaw",
+    "Outside_Cp",
+    "FanOrifice",
+    "FanRamp",
+    "FanAdverse",
+    "ShortConnections",
+    "FanShortParallel",
+)
+VOLUME_CLASSES = (
+    "Buildings.Fluid.MixingVolumes.MixingVolume",
+    "Buildings.Fluid.Delays.DelayFirstOrder",
+)
 
 
 # Reference rows OpenModelica wrote off the output grid, per model: they are not compared.
@@ -85,8 +98,7 @@ SUPPLEMENT = {"ChimneyShaftNoVolume": ("ChimneyShaftNoVolume.tol1e-12.csv", 2)}
 
 def _read_csv(model: str, name: str, off_grid: int) -> tuple[list[str], np.ndarray]:
     """A reference CSV's header and rows, without the `off_grid` rows off the output grid."""
-    lines = [ln for ln in (DATA / name).read_text().splitlines()
-             if ln and not ln.startswith("#")]
+    lines = [ln for ln in (DATA / name).read_text().splitlines() if ln and not ln.startswith("#")]
     head = [h.strip('"') for h in lines[0].split(",")]
     data = np.array([[float(x) for x in ln.split(",")] for ln in lines[1:]])
     if off_grid:
@@ -136,8 +148,9 @@ def _record(model: str, stats: dict, record: Path = RECORD) -> None:
             doc = {}
         doc[model] = stats
         # LF on every platform, as the record is committed (a Windows text write gives CRLF).
-        record.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8",
-                          newline="\n")
+        record.write_text(
+            json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+        )
     finally:
         os.close(fd)
         os.remove(lock)
@@ -155,8 +168,9 @@ def _weather_column(names, h: str, n: int) -> np.ndarray | None:
     return names.weather[h][:n].numpy()
 
 
-def _noodl_columns(model: str, head: list[str], data: np.ndarray,
-                   run: dict | None = None) -> dict[str, np.ndarray]:
+def _noodl_columns(
+    model: str, head: list[str], data: np.ndarray, run: dict | None = None
+) -> dict[str, np.ndarray]:
     """noodl's value of every CSV column; `run`, when given, receives the `simulate` history
     (`"out"`) and the reader's `"names"` for the mechanism checks."""
     net, state, drivers, names = read_modelica(DATA / f"{model}.json", return_names=True)
@@ -184,8 +198,13 @@ def _noodl_columns(model: str, head: list[str], data: np.ndarray,
             continue
         # A two-way element's mAB_flow/mBA_flow are its m1_flow/m2_flow (MBL
         # `PartialFourPortInterface`: `mAB_flow = port_a1.m_flow`, `mBA_flow = port_a2.m_flow`).
-        key = {"m_flow": inst, "m1_flow": f"{inst}.port_a1", "m2_flow": f"{inst}.port_a2",
-               "mAB_flow": f"{inst}.port_a1", "mBA_flow": f"{inst}.port_a2"}.get(var)
+        key = {
+            "m_flow": inst,
+            "m1_flow": f"{inst}.port_a1",
+            "m2_flow": f"{inst}.port_a2",
+            "mAB_flow": f"{inst}.port_a1",
+            "mBA_flow": f"{inst}.port_a2",
+        }.get(var)
         assert key in names.edges, f"{model}: CSV column {h!r} maps to no noodl variable"
         cols[h] = sum(s * q[:, c] for c, s in names.edges[key])
     return cols
@@ -220,16 +239,21 @@ def test_parity_on_the_algebraic_models(model):
         tol = RTOL * np.abs(omc) + ATOL
         nonzero = np.abs(omc) > ATOL
         rel = float((err[nonzero] / np.abs(omc[nonzero])).max()) if nonzero.any() else 0.0
-        stats[h] = {"max_rel": rel, "max_abs": float(err.max()),
-                    "max_err_over_tol": float((err / tol).max()), "rows": int(omc.size)}
+        stats[h] = {
+            "max_rel": rel,
+            "max_abs": float(err.max()),
+            "max_err_over_tol": float((err / tol).max()),
+            "rows": int(omc.size),
+        }
         unit = " kg/s" if h.endswith("_flow") else ""
-        print(f"{model} {h}: max rel {rel:.3e}, max abs {err.max():.3e}{unit} "
-              f"({omc.size} rows)")
+        print(f"{model} {h}: max rel {rel:.3e}, max abs {err.max():.3e}{unit} ({omc.size} rows)")
         bad = np.nonzero(err > tol)[0]
         if bad.size:
             k = int(bad[0])
-            failures.append(f"{h}: {bad.size} rows, first t = {data[k, 0]!r}: noodl "
-                            f"{got[k]!r} vs omc {omc[k]!r}")
+            failures.append(
+                f"{h}: {bad.size} rows, first t = {data[k, 0]!r}: noodl "
+                f"{got[k]!r} vs omc {omc[k]!r}"
+            )
     _record(model, stats)
     assert not failures, f"{model} outside |d| <= 1e-6 |omc| + 1e-9:\n" + "\n".join(failures)
 
@@ -262,8 +286,16 @@ def test_one_way_flow_against_the_embedded_contam_table():
     head, data = _csv("OneWayFlow")
     cols = _noodl_columns("OneWayFlow", head, data)
     # TestData's column order (OneWayFlow.mo, m_flow_data / "Headers" comment).
-    order = ["ela", "ori", "pow_1dat", "pow_2dat", "pow_m_flow", "pow_V_flow",
-             "tabDat_m_flow", "tabDat_V_flow"]
+    order = [
+        "ela",
+        "ori",
+        "pow_1dat",
+        "pow_2dat",
+        "pow_m_flow",
+        "pow_V_flow",
+        "tabDat_m_flow",
+        "tabDat_V_flow",
+    ]
     t = data[:, 0]
     max_abs, max_rel, within, total, worst = 0.0, 0.0, 0, 0, ""
     for row in table:
@@ -279,10 +311,20 @@ def test_one_way_flow_against_the_embedded_contam_table():
             if contam != 0.0 and d / abs(contam) > max_rel:
                 max_rel, worst = d / abs(contam), f"{name} at dp = {dp:g} Pa"
             max_abs = max(max_abs, d)
-    print(f"OneWayFlow vs CONTAM: max |noodl - contam| {max_abs:.3e} kg/s, max relative "
-          f"{max_rel:.3e} ({worst}); {within}/{total} entries within the table's last digit")
-    _record("OneWayFlow:CONTAM", {"max_abs": max_abs, "max_rel": max_rel, "worst": worst,
-                                  "within_last_digit": within, "entries": total})
+    print(
+        f"OneWayFlow vs CONTAM: max |noodl - contam| {max_abs:.3e} kg/s, max relative "
+        f"{max_rel:.3e} ({worst}); {within}/{total} entries within the table's last digit"
+    )
+    _record(
+        "OneWayFlow:CONTAM",
+        {
+            "max_abs": max_abs,
+            "max_rel": max_rel,
+            "worst": worst,
+            "within_last_digit": within,
+            "entries": total,
+        },
+    )
     assert total == 13 * 8
 
 
@@ -300,7 +342,7 @@ DEFERRED = {
     # treating the flows' change within a step implicitly, is the follow-up. Its weather and
     # wind pressure are compared (WEATHER).
     "PressurizationData": "unresolved calm-onset freeze (T 2.9e-3, Xi 3.4e-2 at (1, 2) "
-                          "substeps over every row)",
+    "substeps over every row)",
     # The same room between two trickle vents, held at 293.15 K by a P controller (k gain =
     # 15000 W/K on 75 kJ/K: a 5 s loop) against 600 s output intervals. The room tracks the
     # controller's quasi-steady balance against the outside air's heat, `q cp (T_out - T)`,
@@ -313,7 +355,7 @@ DEFERRED = {
     # the run at 1 substep stops at 959400-960000 s (day 11), its airflow solve at a
     # 0.142 kg/s residual (not diagnosed).
     "TrickleVent": "the controlled room misses its 5 s lag behind the flows within a step "
-                   "(con.y 1.1e-2 relative over the first 7200 s, at (1, 2) and (2, 4))",
+    "(con.y 1.1e-2 relative over the first 7200 s, at (1, 2) and (2, 4))",
 }
 
 
@@ -327,8 +369,6 @@ def test_deferred_models_import():
         assert columns and columns <= set(names.weather), (model, columns)
 
 
-
-
 # ------------------------------------------------------- weather and wind pressure
 # The weather a model's Outside boundaries read and their wind pressure are algebraic in time
 # (`assemble.weather_columns`): every row of OpenModelica's `<reader>.weaBus.<output>` and
@@ -338,16 +378,21 @@ def test_deferred_models_import():
 # WEATHER_ONLY are MBL's Fluid.Sources examples, boundaries with no flow element (which
 # `read_modelica` refuses).
 WEATHER_RTOL = 1e-12
-WEATHER_ONLY = ("Outside_CpData", "Outside_CpData_Angles", "Outside_CpData_Directions",
-                "Outside_CpLowRise")
+WEATHER_ONLY = (
+    "Outside_CpData",
+    "Outside_CpData_Angles",
+    "Outside_CpData_Directions",
+    "Outside_CpLowRise",
+)
 WEATHER = (*WEATHER_ONLY, "Outside_Cp", "PressurizationData", "TrickleVent")
 
 
 @pytest.mark.parametrize("model", WEATHER)
 def test_weather_and_wind_pressure_parity(model):
     head, data = _csv(model)
-    got = weather_columns(load(DATA / f"{model}.json"),
-                          torch.tensor(data[:, 0], dtype=torch.float64))
+    got = weather_columns(
+        load(DATA / f"{model}.json"), torch.tensor(data[:, 0], dtype=torch.float64)
+    )
     columns = [h for h in head[1:] if ".weaBus." in h or h.endswith(".pWin")]
     assert columns, f"{model}: no weather or wind-pressure column"
     if model in WEATHER_ONLY:
@@ -365,11 +410,12 @@ def test_weather_and_wind_pressure_parity(model):
         bad = np.nonzero(err > tol)[0]
         if bad.size:
             k = int(bad[0])
-            failures.append(f"{h}: {bad.size} rows, first t = {data[k, 0]!r}: noodl "
-                            f"{val[k]!r} vs omc {omc[k]!r}")
+            failures.append(
+                f"{h}: {bad.size} rows, first t = {data[k, 0]!r}: noodl "
+                f"{val[k]!r} vs omc {omc[k]!r}"
+            )
     _record(f"{model}:weather", stats)
-    assert not failures, (f"{model} outside |d| <= {WEATHER_RTOL:g} |omc|:\n"
-                          + "\n".join(failures))
+    assert not failures, f"{model} outside |d| <= {WEATHER_RTOL:g} |omc|:\n" + "\n".join(failures)
 
 
 # ===================================================================== dynamic models
@@ -389,8 +435,12 @@ def _kind(column: str) -> str:
     return "flow" if var.endswith("_flow") else var.split("[")[0]
 
 
-def _dynamic_stats(head: list[str], data: np.ndarray, cols: dict[str, np.ndarray],
-                   resolution: dict[str, float] | None = None) -> dict[str, dict]:
+def _dynamic_stats(
+    head: list[str],
+    data: np.ndarray,
+    cols: dict[str, np.ndarray],
+    resolution: dict[str, float] | None = None,
+) -> dict[str, dict]:
     """Per column: the worst relative and absolute error over every row after the first
     (t = StartTime, MBL's `p_start` initialisation, reported separately), the time of the
     worst relative error, the t = StartTime row's errors, and the worst relative error beyond
@@ -406,32 +456,62 @@ def _dynamic_stats(head: list[str], data: np.ndarray, cols: dict[str, np.ndarray
         den = np.maximum(np.abs(omc), floor)
         rel = np.divide(err, den, out=np.zeros_like(err), where=den > 0)
         res = (resolution or {}).get(_kind(h), 0.0)
-        beyond = np.divide(np.maximum(err - res, 0.0), den, out=np.zeros_like(err),
-                           where=den > 0)
+        beyond = np.divide(np.maximum(err - res, 0.0), den, out=np.zeros_like(err), where=den > 0)
         k = int(np.argmax(rel[1:])) + 1
         kb = int(np.argmax(beyond[1:])) + 1
-        stats[h] = {"kind": _kind(h), "max_rel": float(rel[1:].max()),
-                    "max_abs": float(err[1:].max()), "t_max_rel": float(data[k, 0]),
-                    "floor": floor, "t0_rel": float(rel[0]), "t0_abs": float(err[0]),
-                    "rows": int(omc.size - 1), "resolution": res,
-                    "max_rel_beyond_resolution": float(beyond[1:].max()),
-                    "t_max_rel_beyond_resolution": float(data[kb, 0])}
+        stats[h] = {
+            "kind": _kind(h),
+            "max_rel": float(rel[1:].max()),
+            "max_abs": float(err[1:].max()),
+            "t_max_rel": float(data[k, 0]),
+            "floor": floor,
+            "t0_rel": float(rel[0]),
+            "t0_abs": float(err[0]),
+            "rows": int(omc.size - 1),
+            "resolution": res,
+            "max_rel_beyond_resolution": float(beyond[1:].max()),
+            "t_max_rel_beyond_resolution": float(data[kb, 0]),
+        }
     return stats
 
 
-DYNAMIC = ("OpenDoorBuoyancyDynamic", "OpenDoorBuoyancyPressureDynamic", "ThreeRoomsContam",
-           "ThreeRoomsContamDiscretizedDoor", "CO2TransportStep", "ClosedDoors",
-           "NaturalVentilation", "OneOpenDoor", "OneRoom", "ReverseBuoyancy",
-           "ReverseBuoyancy3Zones", "ZonalFlow", "OneEffectiveAirLeakageArea",
-           "ChimneyShaftWithVolume", "ChimneyShaftNoVolume",
-           "FanVolumes", "FanRampVolumes", "FanLosslessVolumes")
+DYNAMIC = (
+    "OpenDoorBuoyancyDynamic",
+    "OpenDoorBuoyancyPressureDynamic",
+    "ThreeRoomsContam",
+    "ThreeRoomsContamDiscretizedDoor",
+    "CO2TransportStep",
+    "ClosedDoors",
+    "NaturalVentilation",
+    "OneOpenDoor",
+    "OneRoom",
+    "ReverseBuoyancy",
+    "ReverseBuoyancy3Zones",
+    "ZonalFlow",
+    "OneEffectiveAirLeakageArea",
+    "ChimneyShaftWithVolume",
+    "ChimneyShaftNoVolume",
+    "FanVolumes",
+    "FanRampVolumes",
+    "FanLosslessVolumes",
+)
 # The models whose dynamics MBL's volume mass storage dominates (a closed heated building, a
 # start far from the airflow's balance, a source into sealed volumes): besides parity, each
 # asserts that noodl reproduces the storage mechanism (`_check_storage_mechanism`).
-STORAGE_DOMINATED = ("ClosedDoors", "OneOpenDoor", "ReverseBuoyancy",
-                     "OneEffectiveAirLeakageArea")
-UNITS = {"flow": "kg/s", "T": "K", "p": "Pa", "Xi": "kg/kg", "C": "kg/kg", "pWin": "Pa",
-         "TDryBul": "K", "pAtm": "Pa", "relHum": "1", "winSpe": "m/s", "y": "-"}
+STORAGE_DOMINATED = ("ClosedDoors", "OneOpenDoor", "ReverseBuoyancy", "OneEffectiveAirLeakageArea")
+UNITS = {
+    "flow": "kg/s",
+    "T": "K",
+    "p": "Pa",
+    "Xi": "kg/kg",
+    "C": "kg/kg",
+    "pWin": "Pa",
+    "TDryBul": "K",
+    "pAtm": "Pa",
+    "relHum": "1",
+    "winSpe": "m/s",
+    "y": "-",
+}
 
 
 def test_every_fixture_is_parity_checked_or_deferred():
@@ -479,25 +559,31 @@ PARITY_RTOL = 1e-6
 # where the reference moved by 2.2e-8 kg/s.
 REFERENCE_RESOLUTION: dict[str, dict[str, float]] = {
     "ClosedDoors": {"T": 1.2e-09, "Xi": 2.2e-14, "flow": 1.3e-11, "p": 1.5e-07},
-    "CO2TransportStep": {"C": 6.0e-14, "T": 1.5e-12, "Xi": 5.3e-14, "flow": 3.3e-08,
-                         "p": 1.3e-09},
+    "CO2TransportStep": {"C": 6.0e-14, "T": 1.5e-12, "Xi": 5.3e-14, "flow": 3.3e-08, "p": 1.3e-09},
     "NaturalVentilation": {"T": 2.8e-10, "Xi": 1.2e-15, "flow": 4.9e-09, "p": 1.1e-08},
-    "OneEffectiveAirLeakageArea": {"T": 3.4e-09, "Xi": 8.8e-15, "flow": 3.1e-11,
-                                   "p": 9.6e-08},
+    "OneEffectiveAirLeakageArea": {"T": 3.4e-09, "Xi": 8.8e-15, "flow": 3.1e-11, "p": 9.6e-08},
     "OneOpenDoor": {"T": 1.6e-08, "flow": 4.5e-08, "p": 3.6e-06},
     "OneRoom": {"T": 1.9e-12, "Xi": 1.8e-18, "flow": 1.9e-13, "p": 1.5e-11},
     "OpenDoorBuoyancyDynamic": {"T": 1.1e-08, "Xi": 1.5e-16, "flow": 1.5e-08, "p": 1.4e-09},
-    "OpenDoorBuoyancyPressureDynamic": {"T": 7.1e-09, "Xi": 8.3e-15, "flow": 2.9e-09,
-                                        "p": 1.9e-10},
+    "OpenDoorBuoyancyPressureDynamic": {"T": 7.1e-09, "Xi": 8.3e-15, "flow": 2.9e-09, "p": 1.9e-10},
     "ReverseBuoyancy": {"T": 2.8e-10, "Xi": 1.5e-14, "flow": 2.2e-08, "p": 8.6e-09},
     "ReverseBuoyancy3Zones": {"T": 1.2e-09, "Xi": 5.1e-16, "flow": 1.8e-08, "p": 4.3e-09},
-    "ThreeRoomsContam": {"C": 0.0, "T": 2.3e-13, "Xi": 3.5e-14, "flow": 4.7e-09,
-                         "p": 1.4e-10},
-    "ThreeRoomsContamDiscretizedDoor": {"C": 0.0, "T": 2.3e-13, "Xi": 1.1e-13,
-                                        "flow": 2.9e-10, "p": 1.2e-10},
+    "ThreeRoomsContam": {"C": 0.0, "T": 2.3e-13, "Xi": 3.5e-14, "flow": 4.7e-09, "p": 1.4e-10},
+    "ThreeRoomsContamDiscretizedDoor": {
+        "C": 0.0,
+        "T": 2.3e-13,
+        "Xi": 1.1e-13,
+        "flow": 2.9e-10,
+        "p": 1.2e-10,
+    },
     "ZonalFlow": {"T": 3.2e-10, "Xi": 1.6e-13, "flow": 0.0, "p": 0.0},
-    "ChimneyShaftWithVolume": {"T": 1.4e-09, "Xi": 3.3e-14, "flow": 6.8e-10, "p": 8.6e-08,
-                               "y": 1.2e-09},
+    "ChimneyShaftWithVolume": {
+        "T": 1.4e-09,
+        "Xi": 3.3e-14,
+        "flow": 6.8e-10,
+        "p": 8.6e-08,
+        "y": 1.2e-09,
+    },
     # The fan models (`NoodlFanShort`): no allowance; the full runs agree with the references
     # to 2.5e-7 at (1, 2) substeps, 5.4e-8 at (2, 4), with no resolution allowance at all.
     "FanVolumes": {"T": 0.0, "Xi": 0.0, "flow": 0.0, "p": 0.0},
@@ -518,18 +604,27 @@ REFERENCE_RESOLUTION: dict[str, dict[str, float]] = {
 # ChimneyShaftNoVolume likewise: con.y 8.2e-6 and 1.3e-7 relative at 604.8 s beyond the
 # resolution, its bottom orifice 3.4e-6 and 2.4e-7 at 2412 s, after the extraction stops
 # (the extrapolation's own correction at (1, 2) 2.1e-5 and 6.9e-6: not asymptotic).
-PARITY_SUBSTEPS: dict[str, tuple[int, int]] = {"ClosedDoors": (2, 4),
-                                               "ReverseBuoyancy": (2, 4),
-                                               "ChimneyShaftWithVolume": (2, 4),
-                                               "ChimneyShaftNoVolume": (2, 4)}
+PARITY_SUBSTEPS: dict[str, tuple[int, int]] = {
+    "ClosedDoors": (2, 4),
+    "ReverseBuoyancy": (2, 4),
+    "ChimneyShaftWithVolume": (2, 4),
+    "ChimneyShaftNoVolume": (2, 4),
+}
 # Bounds above PARITY_RTOL (beyond the resolution), each with its demonstrated cause: none.
 PARITY_STORAGE: dict[str, dict[str, float]] = {}
 # The default run compares the first rows of the cheap dynamic models (`-m slow` compares
 # every row of every model): where the start releases an imbalance, its first output
 # intervals, most of whose cost is the graded start (`run.GRADING_WINDOW`); where it is in
 # balance, a stretch past its smooth start.
-PARITY_ROWS = {"OneEffectiveAirLeakageArea": 8, "OneOpenDoor": 4, "OneRoom": 21, "ZonalFlow": 11,
-               "FanVolumes": 21, "FanRampVolumes": 21, "FanLosslessVolumes": 21}
+PARITY_ROWS = {
+    "OneEffectiveAirLeakageArea": 8,
+    "OneOpenDoor": 4,
+    "OneRoom": 21,
+    "ZonalFlow": 11,
+    "FanVolumes": 21,
+    "FanRampVolumes": 21,
+    "FanLosslessVolumes": 21,
+}
 
 
 def _columns_of(out: dict, names, head: list[str]) -> dict[str, np.ndarray]:
@@ -545,11 +640,19 @@ def _columns_of(out: dict, names, head: list[str]) -> dict[str, np.ndarray]:
             continue
         if inst in names.nodes and (var in _NODE_VARS or var.startswith("C[")):
             i = names.nodes[inst]
-            cols[h] = (out["C"][:, i, int(var[2:-1]) - 1].numpy() if var.startswith("C[")
-                       else out[_NODE_VARS[var]][:, i].numpy())
+            cols[h] = (
+                out["C"][:, i, int(var[2:-1]) - 1].numpy()
+                if var.startswith("C[")
+                else out[_NODE_VARS[var]][:, i].numpy()
+            )
             continue
-        key = {"m_flow": inst, "m1_flow": f"{inst}.port_a1", "m2_flow": f"{inst}.port_a2",
-               "mAB_flow": f"{inst}.port_a1", "mBA_flow": f"{inst}.port_a2"}.get(var)
+        key = {
+            "m_flow": inst,
+            "m1_flow": f"{inst}.port_a1",
+            "m2_flow": f"{inst}.port_a2",
+            "mAB_flow": f"{inst}.port_a1",
+            "mBA_flow": f"{inst}.port_a2",
+        }.get(var)
         assert key in names.edges, f"CSV column {h!r} maps to no noodl variable"
         cols[h] = sum(s * q[:, c] for c, s in names.edges[key])
     return cols
@@ -562,9 +665,11 @@ def _worst(stats: dict[str, dict]) -> dict[str, dict]:
         if s["max_rel"] > w["max_rel"]:
             w.update(max_rel=s["max_rel"], column=h, t=s["t_max_rel"], max_abs=s["max_abs"])
         if s.get("max_rel_beyond_resolution", s["max_rel"]) > w["beyond"]:
-            w.update(beyond=s.get("max_rel_beyond_resolution", s["max_rel"]),
-                     beyond_column=h,
-                     beyond_t=s.get("t_max_rel_beyond_resolution", s["t_max_rel"]))
+            w.update(
+                beyond=s.get("max_rel_beyond_resolution", s["max_rel"]),
+                beyond_column=h,
+                beyond_t=s.get("t_max_rel_beyond_resolution", s["t_max_rel"]),
+            )
         w["t0_rel"] = max(w.get("t0_rel", 0.0), s["t0_rel"])
     return worst
 
@@ -575,11 +680,13 @@ def _run(model: str, rows: int | None, r: int):
     _, data = _csv(model)
     data = data if rows is None else data[:rows]
     start = time.perf_counter()
-    net, state, drivers, names = read_modelica(DATA / f"{model}.json", return_names=True,
-                                               substeps=r)
+    net, state, drivers, names = read_modelica(
+        DATA / f"{model}.json", return_names=True, substeps=r
+    )
     # The output-grid times of the reference rows (`_csv`) and of its supplement.
-    times = torch.tensor(np.sort(np.concatenate([data[:, 0], _supplement(model, data)[:, 0]])),
-                         dtype=torch.float64)
+    times = torch.tensor(
+        np.sort(np.concatenate([data[:, 0], _supplement(model, data)[:, 0]])), dtype=torch.float64
+    )
     gap = (times.unsqueeze(1) - names.times.unsqueeze(0)).abs().min(dim=1).values
     assert bool((gap <= 1e-9 * max(1.0, float(names.times[-1]))).all())
     times = names.times[(times.unsqueeze(1) - names.times.unsqueeze(0)).abs().argmin(dim=1)]
@@ -595,8 +702,9 @@ def _reference_tolerance(model: str) -> float:
     raise AssertionError(f"{model}.csv has no '# tolerance:' header line")
 
 
-def _check_parity(model: str, rows: int | None,
-                  substeps: tuple[int, int] | None = None) -> list[str]:
+def _check_parity(
+    model: str, rows: int | None, substeps: tuple[int, int] | None = None
+) -> list[str]:
     """Run `model` over its first `rows` rows (every row: `None`, recorded) at `substeps`
     (default PARITY_SUBSTEPS) and return the failures against its tolerance (none: parity).
     """
@@ -633,42 +741,63 @@ def _check_parity(model: str, rows: int | None,
             err = np.abs(best_sup[h] - extra[:, j])
             rel = err / np.maximum(np.abs(extra[:, j]), floors[h])
             k = int(np.argmax(rel))
-            print(f"{model} {h} (supplement, {extra.shape[0]} rows): max rel {rel[k]:.3e} at "
-                  f"t = {extra[k, 0]:g}")
+            print(
+                f"{model} {h} (supplement, {extra.shape[0]} rows): max rel {rel[k]:.3e} at "
+                f"t = {extra[k, 0]:g}"
+            )
             if not rel[k] <= PARITY_RTOL:
-                sup_fail.append(f"{h} (supplement): max rel {rel[k]:.3e} at t = "
-                                f"{extra[k, 0]:g} > {PARITY_RTOL:.1e}")
-            supplement[h] = {"max_rel": float(rel[k]), "t_max_rel": float(extra[k, 0]),
-                             "rows": int(extra.shape[0])}
-    own = _dynamic_stats(head, np.column_stack([data[:, 0]] + [best[h] for h in head[1:]]),
-                         cols[1])
+                sup_fail.append(
+                    f"{h} (supplement): max rel {rel[k]:.3e} at t = "
+                    f"{extra[k, 0]:g} > {PARITY_RTOL:.1e}"
+                )
+            supplement[h] = {
+                "max_rel": float(rel[k]),
+                "t_max_rel": float(extra[k, 0]),
+                "rows": int(extra.shape[0]),
+            }
+    own = _dynamic_stats(head, np.column_stack([data[:, 0]] + [best[h] for h in head[1:]]), cols[1])
     worst, own_worst = _worst(stats), _worst(own)
     for kind, w in worst.items():
-        print(f"{model} {kind}: max rel {w['max_rel']:.3e} ({w['column']} at t = {w['t']:g}), "
-              f"max abs {w['max_abs']:.3e} {UNITS[kind]}; beyond the reference's resolution "
-              f"{w['beyond']:.3e}; t0 row {w['t0_rel']:.1e}; own error "
-              f"{own_worst[kind]['max_rel']:.3e}")
+        print(
+            f"{model} {kind}: max rel {w['max_rel']:.3e} ({w['column']} at t = {w['t']:g}), "
+            f"max abs {w['max_abs']:.3e} {UNITS[kind]}; beyond the reference's resolution "
+            f"{w['beyond']:.3e}; t0 row {w['t0_rel']:.1e}; own error "
+            f"{own_worst[kind]['max_rel']:.3e}"
+        )
     print(f"{model}: {data.shape[0]} rows at {substeps} substeps in {seconds:.1f} s")
     mechanism = None
     if model in STORAGE_DOMINATED:
         mechanism = _check_storage_mechanism(
-            model, head, data, {"names": names, "out": extrapolate(runs[0], runs[1])})
+            model, head, data, {"names": names, "out": extrapolate(runs[0], runs[1])}
+        )
     if rows is None:
-        _record(model, {"group": "storage" if model in STORAGE_DOMINATED else "parity",
-                        "columns": stats, "worst": worst, "own_error": own_worst,
-                        "rtol": PARITY_RTOL, "storage_bounds": PARITY_STORAGE.get(model, {}),
-                        "floor_frac": FLOOR_FRAC, "mechanism": mechanism,
-                        "reference_resolution": REFERENCE_RESOLUTION[model],
-                        "substeps": list(substeps),
-                        "reference_tolerance": _reference_tolerance(model),
-                        "seconds": seconds,
-                        **({"supplement": supplement} if supplement else {})},
-                RECORD_DYNAMIC)
+        _record(
+            model,
+            {
+                "group": "storage" if model in STORAGE_DOMINATED else "parity",
+                "columns": stats,
+                "worst": worst,
+                "own_error": own_worst,
+                "rtol": PARITY_RTOL,
+                "storage_bounds": PARITY_STORAGE.get(model, {}),
+                "floor_frac": FLOOR_FRAC,
+                "mechanism": mechanism,
+                "reference_resolution": REFERENCE_RESOLUTION[model],
+                "substeps": list(substeps),
+                "reference_tolerance": _reference_tolerance(model),
+                "seconds": seconds,
+                **({"supplement": supplement} if supplement else {}),
+            },
+            RECORD_DYNAMIC,
+        )
     bound = {kind: PARITY_STORAGE.get(model, {}).get(kind, PARITY_RTOL) for kind in worst}
-    failures = [f"{kind}: max rel beyond the reference's resolution {w['beyond']:.3e} "
-                f"({w['beyond_column']} at t = {w['beyond_t']:g}; max rel {w['max_rel']:.3e}) > "
-                f"{bound[kind]:.1e}" for kind, w in worst.items()
-                if not w["beyond"] <= bound[kind]] + sup_fail
+    failures = [
+        f"{kind}: max rel beyond the reference's resolution {w['beyond']:.3e} "
+        f"({w['beyond_column']} at t = {w['beyond_t']:g}; max rel {w['max_rel']:.3e}) > "
+        f"{bound[kind]:.1e}"
+        for kind, w in worst.items()
+        if not w["beyond"] <= bound[kind]
+    ] + sup_fail
     return [f"{model} outside its tolerance:", *failures] if failures else []
 
 
@@ -706,25 +835,26 @@ def test_time_integration_error_falls_with_the_order_of_the_scheme(scheme, order
     first = 3  # the first row past the smooth start
     errors = []
     for r in (1, 2):
-        net, state, drivers, names = read_modelica(DATA / f"{model}.json", return_names=True,
-                                                   substeps=r)
+        net, state, drivers, names = read_modelica(
+            DATA / f"{model}.json", return_names=True, substeps=r
+        )
         out = simulate(net, state, drivers, names.times[:rows], scheme=scheme)
         cols = _columns_of(out, names, head)
         errors.append(float(np.abs(cols[column] - data[:, head.index(column)])[first:].max()))
     ratio = errors[0] / errors[1]
-    print(f"{model} {column}, {scheme}: error {errors[0]:.3e} K at 1 substep, {errors[1]:.3e} "
-          f"K at 2; ratio {ratio:.3f} (2**{order} = {2 ** order})")
-    assert abs(ratio / 2 ** order - 1.0) <= 0.1, ratio
+    print(
+        f"{model} {column}, {scheme}: error {errors[0]:.3e} K at 1 substep, {errors[1]:.3e} "
+        f"K at 2; ratio {ratio:.3f} (2**{order} = {2**order})"
+    )
+    assert abs(ratio / 2**order - 1.0) <= 0.1, ratio
 
 
 # ------------------------------------------------------- storage-dominated: the mechanism
 def _volumes(doc: dict) -> dict[str, dict]:
-    return {c["name"]: c["parameters"] for c in doc["components"]
-            if c["class"] in VOLUME_CLASSES}
+    return {c["name"]: c["parameters"] for c in doc["components"] if c["class"] in VOLUME_CLASSES}
 
 
-def _check_storage_mechanism(model: str, head: list[str], data: np.ndarray,
-                             run: dict) -> dict:
+def _check_storage_mechanism(model: str, head: list[str], data: np.ndarray, run: dict) -> dict:
     """Assert that noodl reproduces the storage mechanism of a storage-dominated model and
     return its numbers for the record."""
     doc = json.loads((DATA / f"{model}.json").read_text())
@@ -747,27 +877,34 @@ def _check_injected_mass(doc: dict, head: list[str], data: np.ndarray, run: dict
     t = data[:, 0]
     a, d, h = ramp["startTime"], ramp["duration"], ramp["height"]
     tau = np.clip(t - a, 0.0, d)
-    injected = h * tau ** 2 / (2 * d) + h * np.maximum(t - a - d, 0.0)   # int of the ramp
+    injected = h * tau**2 / (2 * d) + h * np.maximum(t - a - d, 0.0)  # int of the ramp
     vols = _volumes(doc)
     names, out = run["names"], run["out"]
     p_n = out["p"].numpy()
     stored = {
-        "mbl": sum(v["V"] * 1.2 / 101325.0
-                   * (data[:, head.index(f"{z}.p")] - data[0, head.index(f"{z}.p")])
-                   for z, v in vols.items()),
-        "noodl": sum(v["V"] * 1.2 / 101325.0 * (p_n[:, names.nodes[z]] - p_n[0, names.nodes[z]])
-                     for z, v in vols.items()),
+        "mbl": sum(
+            v["V"]
+            * 1.2
+            / 101325.0
+            * (data[:, head.index(f"{z}.p")] - data[0, head.index(f"{z}.p")])
+            for z, v in vols.items()
+        ),
+        "noodl": sum(
+            v["V"] * 1.2 / 101325.0 * (p_n[:, names.nodes[z]] - p_n[0, names.nodes[z]])
+            for z, v in vols.items()
+        ),
     }
     scale = max(float(injected[-1]), 1.0)  # kg (none injected in the default rows)
     off = {k: float(np.abs(v - injected).max() / scale) for k, v in stored.items()}
-    print(f"mechanism: stored vs injected mass off by {off['noodl']:.2e} (noodl), "
-          f"{off['mbl']:.2e} (MBL) of the {injected[-1]:.1f} kg injected")
+    print(
+        f"mechanism: stored vs injected mass off by {off['noodl']:.2e} (noodl), "
+        f"{off['mbl']:.2e} (MBL) of the {injected[-1]:.1f} kg injected"
+    )
     assert off["noodl"] <= 1e-6 and off["mbl"] <= 1e-6
     return {"stored_vs_injected": off, "injected_kg": float(injected[-1])}
 
 
-def _check_closed_heated_rooms(doc: dict, head: list[str], data: np.ndarray,
-                               run: dict) -> dict:
+def _check_closed_heated_rooms(doc: dict, head: list[str], data: np.ndarray, run: dict) -> dict:
     """ClosedDoors, OneOpenDoor: rooms of an ideal gas (PerfectGas, SimpleAir) with no
     boundary, heated by `Q = k A sin(2 pi f t)` (a `Sine` through a `Gain`).
 
@@ -783,8 +920,10 @@ def _check_closed_heated_rooms(doc: dict, head: list[str], data: np.ndarray,
     from noodl.elements import medium as mbl_medium
 
     med = mbl_medium(doc["medium"]["class"])
-    sine, gain = (next(s for s in doc["signals"] if s["class"].endswith(c))
-                  for c in ("Sources.Sine", "Math.Gain"))
+    sine, gain = (
+        next(s for s in doc["signals"] if s["class"].endswith(c))
+        for c in ("Sources.Sine", "Math.Gain")
+    )
     assert sine["drives"] == f"{gain['name']}.u"
     ps = sine["parameters"]
     assert ps.get("phase", 0.0) == 0.0 and ps.get("offset", 0.0) == 0.0
@@ -803,30 +942,42 @@ def _check_closed_heated_rooms(doc: dict, head: list[str], data: np.ndarray,
     p_n, T_n = out["p"].numpy(), out["T"].numpy()
     predicted = R / cv * int_q
     sum_vdp = {
-        "mbl": sum(v["V"] * (data[:, head.index(f"{z}.p")] - data[0, head.index(f"{z}.p")])
-                   for z, v in vols.items()),
-        "noodl": sum(v["V"] * (p_n[:, names.nodes[z]] - p_n[0, names.nodes[z]])
-                     for z, v in vols.items()),
+        "mbl": sum(
+            v["V"] * (data[:, head.index(f"{z}.p")] - data[0, head.index(f"{z}.p")])
+            for z, v in vols.items()
+        ),
+        "noodl": sum(
+            v["V"] * (p_n[:, names.nodes[z]] - p_n[0, names.nodes[z]]) for z, v in vols.items()
+        ),
     }
-    balance = {key: float(np.abs(v - predicted).max() / np.abs(predicted).max())
-               for key, v in sum_vdp.items()}
+    balance = {
+        key: float(np.abs(v - predicted).max() / np.abs(predicted).max())
+        for key, v in sum_vdp.items()
+    }
     k = int(np.argmax(np.abs(int_q)))
-    rise_mbl = sum(v["V"] * (data[k, head.index(f"{z}.T")] - data[0, head.index(f"{z}.T")])
-                   for z, v in vols.items())
-    rise_noodl = sum(v["V"] * (T_n[k, names.nodes[z]] - T_n[0, names.nodes[z]])
-                     for z, v in vols.items())
+    rise_mbl = sum(
+        v["V"] * (data[k, head.index(f"{z}.T")] - data[0, head.index(f"{z}.T")])
+        for z, v in vols.items()
+    )
+    rise_noodl = sum(
+        v["V"] * (T_n[k, names.nodes[z]] - T_n[0, names.nodes[z]]) for z, v in vols.items()
+    )
     ratio = float(rise_mbl / rise_noodl)
-    print(f"mechanism: sum V dp vs (R/cv) int Q off by {balance['noodl']:.2e} of the peak "
-          f"(MBL {balance['mbl']:.2e}); temperature-rise ratio MBL/noodl {ratio:.7f} "
-          f"(cp/cv {cp / cv:.5f})")
+    print(
+        f"mechanism: sum V dp vs (R/cv) int Q off by {balance['noodl']:.2e} of the peak "
+        f"(MBL {balance['mbl']:.2e}); temperature-rise ratio MBL/noodl {ratio:.7f} "
+        f"(cp/cv {cp / cv:.5f})"
+    )
     assert balance["noodl"] <= 1e-3 and balance["mbl"] <= 1e-3
     assert abs(ratio - 1.0) <= 1e-4
-    return {"sum_V_dp_vs_R_over_cv_int_Q": balance, "rise_ratio_mbl_over_noodl": ratio,
-            "cp_over_cv": cp / cv}
+    return {
+        "sum_V_dp_vs_R_over_cv_int_Q": balance,
+        "rise_ratio_mbl_over_noodl": ratio,
+        "cp_over_cv": cp / cv,
+    }
 
 
-def _check_initial_imbalance(doc: dict, head: list[str], data: np.ndarray,
-                             run: dict) -> dict:
+def _check_initial_imbalance(doc: dict, head: list[str], data: np.ndarray, run: dict) -> dict:
     """ReverseBuoyancy: every zone starts at `p_start` = 101325 Pa against the outside
     boundary at 100000 Pa, in MBL (`FixedInitial`, `initialize_p`) and in noodl, whose
     t = StartTime row must hold the same pressures to 1e-9 Pa. Releasing the excess through
@@ -835,8 +986,7 @@ def _check_initial_imbalance(doc: dict, head: list[str], data: np.ndarray,
     `u = h - pStp/dStp`; `ConservationEquation.mo` `der(Xi) = mbXi_flow/m`), 0.830 K in MBL
     and none in the quasi-steady route, which started balanced. Asserted: noodl's cooling
     within 1e-4 of MBL's (measured 4e-6: 0.83010 K both)."""
-    (bou,) = [c["parameters"] for c in doc["components"]
-              if c["class"].endswith("Boundary_pT")]
+    (bou,) = [c["parameters"] for c in doc["components"] if c["class"].endswith("Boundary_pT")]
     vols = _volumes(doc)
     names, out = run["names"], run["out"]
     p_n, T_n = out["p"].numpy(), out["T"].numpy()
@@ -852,10 +1002,14 @@ def _check_initial_imbalance(doc: dict, head: list[str], data: np.ndarray,
         cool_mbl += m * (data[0, head.index(f"{z}.T")] - data[k, head.index(f"{z}.T")])
         cool_noodl += m * (T_n[0, names.nodes[z]] - T_n[k, names.nodes[z]])
     cool_mbl, cool_noodl = float(cool_mbl / mass), float(cool_noodl / mass)
-    print(f"mechanism: mass-weighted cooling by t = {data[k, 0]:g} s: MBL {cool_mbl:.4f} K, "
-          f"noodl {cool_noodl:.4f} K")
+    print(
+        f"mechanism: mass-weighted cooling by t = {data[k, 0]:g} s: MBL {cool_mbl:.4f} K, "
+        f"noodl {cool_noodl:.4f} K"
+    )
     assert abs(cool_noodl / cool_mbl - 1.0) <= 1e-4
-    return {"t0_p_equals_p_start": True, "cooling_mbl_K": cool_mbl,
-            "cooling_noodl_K": cool_noodl, "t": float(data[k, 0])}
-
-
+    return {
+        "t0_p_equals_p_start": True,
+        "cooling_mbl_K": cool_mbl,
+        "cooling_noodl_K": cool_noodl,
+        "t": float(data[k, 0]),
+    }

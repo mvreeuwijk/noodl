@@ -16,8 +16,12 @@ from noodl.apps.sewer.dynwave import simulate_dynamic_wave
 F64 = torch.float64
 DATA = Path(__file__).resolve().parents[2] / "data" / "sewer"
 LOADS = {"bod": 0.3, "sulfide": 0.01, "tracer": 0.1}
-ORDERS = [("bod", "sulfide", "tracer"), ("tracer", "sulfide", "bod"), ("sulfide", "bod", "tracer"),
-          ("bod", "tracer", "sulfide")]
+ORDERS = [
+    ("bod", "sulfide", "tracer"),
+    ("tracer", "sulfide", "bod"),
+    ("sulfide", "bod", "tracer"),
+    ("bod", "tracer", "sulfide"),
+]
 
 
 def _dynamic_tree(tmp_path):
@@ -82,20 +86,27 @@ def test_dynamic_wave_uniform_conservative_tracer_stays_uniform(tmp_path):
     """Initial, lateral and boundary concentration all c: the tracer stays c everywhere,
     next to a reacting species."""
     c = 0.37
-    model, state, drivers = build_model(_dynamic_tree(tmp_path), quality=True,
-                                        species=("bod", "tracer"))
+    model, state, drivers = build_model(
+        _dynamic_tree(tmp_path), quality=True, species=("bod", "tracer")
+    )
     n = model.net.n
-    drivers = dict(drivers, tracer_in=torch.full((n,), c, dtype=F64),
-                   bod_in=torch.full((n,), 0.3, dtype=F64),
-                   **{"water_quality.x_boundary": torch.tensor([[0.3, c]], dtype=F64)})
+    drivers = dict(
+        drivers,
+        tracer_in=torch.full((n,), c, dtype=F64),
+        bod_in=torch.full((n,), 0.3, dtype=F64),
+        **{"water_quality.x_boundary": torch.tensor([[0.3, c]], dtype=F64)},
+    )
     x0 = state["water_quality.x"].clone()
     x0[:, 1] = c
     state = dict(state, **{"water_quality.x": x0})
     for _ in range(8):
         state, _ = simulate_dynamic_wave(model, state, drivers, steps=1)
-    torch.testing.assert_close(state["water_quality.x"][:, 1],
-                               torch.full_like(state["water_quality.x"][:, 1], c),
-                               rtol=1e-8, atol=0.0)
+    torch.testing.assert_close(
+        state["water_quality.x"][:, 1],
+        torch.full_like(state["water_quality.x"][:, 1], c),
+        rtol=1e-8,
+        atol=0.0,
+    )
 
 
 def test_kinematic_uniform_tracer_fed_laterally_stays_uniform():
@@ -105,18 +116,23 @@ def test_kinematic_uniform_tracer_fed_laterally_stays_uniform():
     state = _kinematic(("tracer",), {"tracer": c}, steps=0)[1]
     for _ in range(6):
         state = model.step(state, drivers, 60.0)
-    torch.testing.assert_close(state["water_quality.x"], torch.full((5,), c, dtype=F64),
-                               rtol=1e-8, atol=0.0)
+    torch.testing.assert_close(
+        state["water_quality.x"], torch.full((5,), c, dtype=F64), rtol=1e-8, atol=0.0
+    )
 
 
 @pytest.mark.parametrize("b", [1, 5, 6])  # 5 manholes, 6 nodes
 def test_kinematic_batched_inflow_equals_stack_of_single_runs(b):
-    model, state, drivers = build_model(tree_steady(), air=False, quality=True,
-                                        species=("bod", "tracer"))
+    model, state, drivers = build_model(
+        tree_steady(), air=False, quality=True, species=("bod", "tracer")
+    )
     n = model.net.n
     scale = torch.linspace(0.4, 1.0, b, dtype=F64)
-    d = dict(drivers, inflow=drivers["inflow"] * scale[:, None],
-             tracer_in=scale[:, None] * torch.ones(n, dtype=F64))
+    d = dict(
+        drivers,
+        inflow=drivers["inflow"] * scale[:, None],
+        tracer_in=scale[:, None] * torch.ones(n, dtype=F64),
+    )
     state.update(model.initial_capacities(state, d))
     out = model.step(state, d, 60.0)["water_quality.x"]
     assert out.shape == (b, 5, 2)
@@ -124,5 +140,6 @@ def test_kinematic_batched_inflow_equals_stack_of_single_runs(b):
         di = dict(d, inflow=d["inflow"][i], tracer_in=d["tracer_in"][i])
         s_i = dict(state)
         s_i.update(model.initial_capacities(state, di))
-        torch.testing.assert_close(out[i], model.step(s_i, di, 60.0)["water_quality.x"],
-                                   rtol=1e-9, atol=1e-14)
+        torch.testing.assert_close(
+            out[i], model.step(s_i, di, 60.0)["water_quality.x"], rtol=1e-9, atol=1e-14
+        )

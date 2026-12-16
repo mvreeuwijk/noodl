@@ -130,36 +130,44 @@ FORMAT = "noodl-modelica/1"
 
 # Class groups this script needs to choose compared variables. They must equal the reader's
 # (`noodl.apps.building_physics.modelica.schema`); the contract test checks that.
-VOLUMES = frozenset({
-    "Buildings.Fluid.MixingVolumes.MixingVolume",
-    "Buildings.Fluid.Delays.DelayFirstOrder",
-})
+VOLUMES = frozenset(
+    {
+        "Buildings.Fluid.MixingVolumes.MixingVolume",
+        "Buildings.Fluid.Delays.DelayFirstOrder",
+    }
+)
 MOVERS = frozenset({"Buildings.Fluid.Movers.FlowControlled_dp"})
-ONE_WAY = frozenset({
-    "Buildings.Airflow.Multizone.Orifice",
-    "Buildings.Airflow.Multizone.EffectiveAirLeakageArea",
-    "Buildings.Airflow.Multizone.Point_m_flow",
-    "Buildings.Airflow.Multizone.Points_m_flow",
-    "Buildings.Airflow.Multizone.Coefficient_V_flow",
-    "Buildings.Airflow.Multizone.Coefficient_m_flow",
-    "Buildings.Airflow.Multizone.Table_V_flow",
-    "Buildings.Airflow.Multizone.Table_m_flow",
-})
-FOUR_PORT = frozenset({
-    "Buildings.Airflow.Multizone.DoorOpen",
-    "Buildings.Airflow.Multizone.DoorOperable",
-    "Buildings.Airflow.Multizone.DoorDiscretizedOpen",
-    "Buildings.Airflow.Multizone.DoorDiscretizedOperable",
-    "Buildings.Airflow.Multizone.ZonalFlow_ACS",
-    "Buildings.Airflow.Multizone.ZonalFlow_m_flow",
-})
+ONE_WAY = frozenset(
+    {
+        "Buildings.Airflow.Multizone.Orifice",
+        "Buildings.Airflow.Multizone.EffectiveAirLeakageArea",
+        "Buildings.Airflow.Multizone.Point_m_flow",
+        "Buildings.Airflow.Multizone.Points_m_flow",
+        "Buildings.Airflow.Multizone.Coefficient_V_flow",
+        "Buildings.Airflow.Multizone.Coefficient_m_flow",
+        "Buildings.Airflow.Multizone.Table_V_flow",
+        "Buildings.Airflow.Multizone.Table_m_flow",
+    }
+)
+FOUR_PORT = frozenset(
+    {
+        "Buildings.Airflow.Multizone.DoorOpen",
+        "Buildings.Airflow.Multizone.DoorOperable",
+        "Buildings.Airflow.Multizone.DoorDiscretizedOpen",
+        "Buildings.Airflow.Multizone.DoorDiscretizedOperable",
+        "Buildings.Airflow.Multizone.ZonalFlow_ACS",
+        "Buildings.Airflow.Multizone.ZonalFlow_m_flow",
+    }
+)
 # Wind-pressure boundaries and the weather reader (the reader's `schema.OUTSIDE_WIND` and
 # `schema.WEATHER_READERS`; the contract test checks that).
-WIND_BOUNDARIES = frozenset({
-    "Buildings.Fluid.Sources.Outside_Cp",
-    "Buildings.Fluid.Sources.Outside_CpLowRise",
-    "Buildings.Fluid.Sources.Outside_CpData",
-})
+WIND_BOUNDARIES = frozenset(
+    {
+        "Buildings.Fluid.Sources.Outside_Cp",
+        "Buildings.Fluid.Sources.Outside_CpLowRise",
+        "Buildings.Fluid.Sources.Outside_CpData",
+    }
+)
 WEATHER_READERS = frozenset({"Buildings.BoundaryConditions.WeatherData.ReaderTMY3"})
 # Feedback controllers (their output `y` is compared) and dynamic columns (their volume's
 # state is compared): the reader's `schema.CONTROLLERS` and `schema.DYNAMIC_COLUMNS`.
@@ -252,7 +260,8 @@ def parameters_of(type_: dict) -> tuple[dict, list[str]]:
 
 def _variables_of(type_: dict) -> set[str]:
     return {
-        el["name"] for el, _ in _walk_elements(type_)
+        el["name"]
+        for el, _ in _walk_elements(type_)
         if el.get("$kind") == "component"
         and (el.get("prefixes") or {}).get("variability") not in ("parameter", "constant")
     }
@@ -265,8 +274,9 @@ def _outputs_of(type_: dict) -> set[str]:
             continue
         tn = _type_name(el.get("type"))
         direction = (el.get("prefixes") or {}).get("direction")
-        if direction == "output" or (tn.startswith("Modelica.Blocks.Interfaces.")
-                                     and tn.endswith("Output")):
+        if direction == "output" or (
+            tn.startswith("Modelica.Blocks.Interfaces.") and tn.endswith("Output")
+        ):
             out.add(el["name"])
     return out
 
@@ -278,8 +288,10 @@ def _cref_text(cref: dict) -> str:
         subs = p.get("subscripts")
         if subs:
             if not all(isinstance(s, int) for s in subs):
-                raise ExportError(f"connection subscript {subs!r} in {cref!r} is not a literal "
-                                  f"integer (for-loop connections are not supported)")
+                raise ExportError(
+                    f"connection subscript {subs!r} in {cref!r} is not a literal "
+                    f"integer (for-loop connections are not supported)"
+                )
             text += "[" + ",".join(str(s) for s in subs) + "]"
         parts.append(text)
     return ".".join(parts)
@@ -301,9 +313,14 @@ def _model_components(instance: dict) -> list[dict]:
     return comps
 
 
-def wires_output_into_signal(src: str, dst: str, *, component_outputs: dict[str, set[str]],
-                             signal_names: set[str],
-                             block_outputs: dict[str, set[str]]) -> bool:
+def wires_output_into_signal(
+    src: str,
+    dst: str,
+    *,
+    component_outputs: dict[str, set[str]],
+    signal_names: set[str],
+    block_outputs: dict[str, set[str]],
+) -> bool:
     """`src` is an OUTPUT connector of a component that is not a signal (a temperature
     sensor's `T`) and `dst` an input of a signal block: the connection is kept, so that the
     reader wires the sensor into the block (`graph.build` accepts only a temperature
@@ -312,12 +329,24 @@ def wires_output_into_signal(src: str, dst: str, *, component_outputs: dict[str,
     d_inst, _, d_rest = dst.partition(".")
     s_port = re.sub(r"\[.*\]$", "", s_rest.split(".")[0])
     d_port = re.sub(r"\[.*\]$", "", d_rest.split(".")[0])
-    return (s_inst not in signal_names and s_port in component_outputs.get(s_inst, set())
-            and d_inst in signal_names and d_port not in block_outputs.get(d_inst, set()))
+    return (
+        s_inst not in signal_names
+        and s_port in component_outputs.get(s_inst, set())
+        and d_inst in signal_names
+        and d_port not in block_outputs.get(d_inst, set())
+    )
 
 
-def build_document(instance: dict, *, model: str, medium: dict, experiment: dict,
-                   mbl_commit: str, openmodelica: str, extra: dict | None = None) -> dict:
+def build_document(
+    instance: dict,
+    *,
+    model: str,
+    medium: dict,
+    experiment: dict,
+    mbl_commit: str,
+    openmodelica: str,
+    extra: dict | None = None,
+) -> dict:
     """The `noodl-modelica/1` document for one `getModelInstance` tree."""
     comps = _model_components(instance)
     by_name = {c["name"]: c for c in comps}
@@ -344,7 +373,7 @@ def build_document(instance: dict, *, model: str, medium: dict, experiment: dict
 
     observer = {n: cls_of[n].startswith(OBSERVER_PREFIXES) for n in by_name}
     # A block is a signal when it reaches a non-block, non-observer component input.
-    signal: dict[str, bool] = {n: False for n in outputs}
+    signal: dict[str, bool] = dict.fromkeys(outputs, False)
     changed = True
     while changed:
         changed = False
@@ -379,8 +408,7 @@ def build_document(instance: dict, *, model: str, medium: dict, experiment: dict
         components.append(entry)
 
     signal_names = {s["name"] for s in signals}
-    component_outputs = {n: _outputs_of(c["type"]) for n, c in by_name.items()
-                         if not is_block[n]}
+    component_outputs = {n: _outputs_of(c["type"]) for n, c in by_name.items() if not is_block[n]}
 
     def reads_bus(bus_end: str, other: str) -> bool:
         """`bus_end` is a component's weather-bus variable and `other` an INPUT of a signal
@@ -388,16 +416,32 @@ def build_document(instance: dict, *, model: str, medium: dict, experiment: dict
         OUTPUT driving a bus variable is carried by its `drives`)."""
         parts = bus_end.split(".")
         inst, port = port_base(other)
-        return (len(parts) > 2 and parts[1] == "weaBus" and parts[0] not in signal_names
-                and inst in signal_names and port not in outputs.get(inst, set()))
+        return (
+            len(parts) > 2
+            and parts[1] == "weaBus"
+            and parts[0] not in signal_names
+            and inst in signal_names
+            and port not in outputs.get(inst, set())
+        )
 
     def feeds_signal(src: str, dst: str) -> bool:
-        return wires_output_into_signal(src, dst, component_outputs=component_outputs,
-                                        signal_names=signal_names, block_outputs=outputs)
+        return wires_output_into_signal(
+            src,
+            dst,
+            component_outputs=component_outputs,
+            signal_names=signal_names,
+            block_outputs=outputs,
+        )
 
-    kept = [[a, b] for a, b in connections
-            if (port_base(a)[0] not in signal_names and port_base(b)[0] not in signal_names)
-            or reads_bus(a, b) or reads_bus(b, a) or feeds_signal(a, b) or feeds_signal(b, a)]
+    kept = [
+        [a, b]
+        for a, b in connections
+        if (port_base(a)[0] not in signal_names and port_base(b)[0] not in signal_names)
+        or reads_bus(a, b)
+        or reads_bus(b, a)
+        or feeds_signal(a, b)
+        or feeds_signal(b, a)
+    ]
     unknown = sorted({port_base(r)[0] for pair in kept for r in pair} - set(by_name))
     if unknown:
         raise ExportError(f"connections reference instances that are not components: {unknown}")
@@ -456,7 +500,8 @@ _NOT_REAL = ("Integer", "Boolean", "String")
 def _real_parameter_names(type_: dict) -> set[str]:
     """Public parameters of a class whose declared type is Real (or a Real-derived type)."""
     return {
-        el["name"] for el, _ in _walk_elements(type_)
+        el["name"]
+        for el, _ in _walk_elements(type_)
         if el.get("$kind") == "component"
         and (el.get("prefixes") or {}).get("variability") == "parameter"
         and _type_name(el.get("type")) not in _NOT_REAL
@@ -529,7 +574,7 @@ def relative_library_paths(obj, mbl: str | Path):
     """
     root = str(mbl).rstrip("/") + "/"
     if isinstance(obj, str):
-        return "modelica://" + obj[len(root):] if obj.startswith(root) else obj
+        return "modelica://" + obj[len(root) :] if obj.startswith(root) else obj
     if isinstance(obj, list):
         return [relative_library_paths(v, mbl) for v in obj]
     if isinstance(obj, dict):
@@ -549,11 +594,15 @@ def attach_weather_files(doc: dict, out: Path) -> list[Path]:
             continue
         src = entry["parameters"].get("filNam")
         if not isinstance(src, str):
-            raise ExportError(f"{entry['name']}: weather file name filNam was not evaluated "
-                              f"(it must evaluate to an existing file; got {src!r})")
+            raise ExportError(
+                f"{entry['name']}: weather file name filNam was not evaluated "
+                f"(it must evaluate to an existing file; got {src!r})"
+            )
         if not Path(src).is_file():
-            raise ExportError(f"{entry['name']}: weather file {src!r} not found (filNam must "
-                              f"evaluate to an existing file)")
+            raise ExportError(
+                f"{entry['name']}: weather file {src!r} not found (filNam must "
+                f"evaluate to an existing file)"
+            )
         path = Path(src)
         name = path.name
         if name in copied and copied[name].resolve() != path.resolve():
@@ -562,8 +611,9 @@ def attach_weather_files(doc: dict, out: Path) -> list[Path]:
         if name not in copied:
             shutil.copyfile(path, dest)
             copied[name] = path
-        entry["files"] = {"filNam": {"path": name,
-                                     "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()}}
+        entry["files"] = {
+            "filNam": {"path": name, "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()}
+        }
     return [Path(out) / n for n in copied]
 
 
@@ -571,8 +621,7 @@ def write_json(doc: dict, path: str | Path) -> None:
     Path(path).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
-def write_csv(out: str | Path, header: dict, columns: list[str],
-              series: list[list[float]]) -> int:
+def write_csv(out: str | Path, header: dict, columns: list[str], series: list[list[float]]) -> int:
     """Write the reference CSV: `# key: value` header lines, then `time` and `columns`.
 
     `series[0]` is time and `series[k]` the values of `columns[k - 1]`, one entry per output
@@ -612,8 +661,9 @@ def _mos_str(s: str) -> str:
 def _run_omc(script: str, workdir: Path, name: str, timeout: float = 3600) -> str:
     path = workdir / name
     path.write_text(script)
-    proc = subprocess.run(["omc", name], cwd=workdir, capture_output=True, text=True,
-                          timeout=timeout)
+    proc = subprocess.run(
+        ["omc", name], cwd=workdir, capture_output=True, text=True, timeout=timeout
+    )
     out = proc.stdout + proc.stderr
     if proc.returncode != 0 or "@@FAIL" in out:
         raise ExportError(f"omc {name} failed (exit {proc.returncode}):\n{out[-4000:]}")
@@ -630,7 +680,9 @@ def _load_libs(mbl: Path) -> str:
         f"""if not loadFile({_mos_str(Path(p).resolve().as_posix())}) then
   print("@@FAIL loadFile(extra): " + getErrorString() + "\\n"); exit(1);
 end if;
-""" for p in EXTRA_PACKAGES)
+"""
+        for p in EXTRA_PACKAGES
+    )
     return f"""echo(false);
 if not loadModel(Modelica, {{{_mos_str(MSL_VERSION)}}}) then
   print("@@FAIL loadModel(Modelica): " + getErrorString() + "\\n"); exit(1);
@@ -662,23 +714,27 @@ def _echoed(out: str, key: str) -> str:
 
 
 def _echo_block(key: str, statement: str) -> str:
-    return (f'print("@@{key}=");\necho(true);\n{statement};\necho(false);\n'
-            f'print("@@END{key}\\n");\n')
+    return f'print("@@{key}=");\necho(true);\n{statement};\necho(false);\nprint("@@END{key}\\n");\n'
 
 
 def introspect(model: str, mbl: Path, workdir: Path) -> tuple[dict, dict, str]:
     """`(instance tree, experiment, MSL version)` for `model`."""
-    script = _load_libs(mbl) + f"""
+    script = (
+        _load_libs(mbl)
+        + f"""
 s := getModelInstance({model});
 if s == "" then print("@@FAIL getModelInstance: " + getErrorString() + "\\n"); exit(1); end if;
 writeFile("instance.json", s);
-""" + _echo_block("simopts", f"getSimulationOptions({model})") + f"""
+"""
+        + _echo_block("simopts", f"getSimulationOptions({model})")
+        + f"""
 names := getAnnotationNamedModifiers({model}, "experiment");
 print("@@annotation=");
 for nm in names loop print(nm + " "); end for;
 print("\\n");
 print("@@msl=" + getVersion(Modelica) + "\\n");
 """
+    )
     out = _run_omc(script, workdir, "introspect.mos")
     instance = json.loads((workdir / "instance.json").read_text())
     # getSimulationOptions -> (startTime, stopTime, tolerance, numberOfIntervals, interval).
@@ -686,11 +742,18 @@ print("@@msl=" + getVersion(Modelica) + "\\n");
     if len(fields) != 5:
         raise ExportError(f"unexpected getSimulationOptions output:\n{out[-2000:]}")
     t0, t1, tol, n_intervals, dt = fields
-    experiment = {"StartTime": float(t0), "StopTime": float(t1), "Interval": float(dt),
-                  "Tolerance": float(tol)}
+    experiment = {
+        "StartTime": float(t0),
+        "StopTime": float(t1),
+        "Interval": float(dt),
+        "Tolerance": float(tol),
+    }
     declared = _marker(out, "annotation").split()
-    return instance, {"values": experiment, "numberOfIntervals": int(n_intervals),
-                      "declared": declared}, _marker(out, "msl")
+    return (
+        instance,
+        {"values": experiment, "numberOfIntervals": int(n_intervals), "declared": declared},
+        _marker(out, "msl"),
+    )
 
 
 def medium_reference(instance: dict) -> str:
@@ -752,7 +815,7 @@ def probe_medium(instance: dict, mbl: Path, workdir: Path, medium_ref: str) -> d
   print("@@medium_base=" + typeNameString(bases[1]) + "\\n");
   print("@@medium_base_short=" + String(isShortDefinition(bases[1])) + "\\n");
 """
-        script += 'end if;\n'
+        script += "end if;\n"
     script += f"""
 if not loadString({_mos_str(probe)}) then
   print("@@FAIL probe: " + getErrorString() + "\\n"); exit(1);
@@ -762,13 +825,17 @@ getErrorString();
 """
     out = _run_omc(script, workdir, "medium.mos")
     if "@@medium_base=" not in out:
-        raise ExportError(f"medium {medium_ref!r} is not a short class definition in "
-                          f"{model_classes(instance)}")
+        raise ExportError(
+            f"medium {medium_ref!r} is not a short class definition in {model_classes(instance)}"
+        )
     base = _marker(out, "medium_base")
     if "@@medium_base_short=true" in out:
         raise ExportError(f"medium {full_ref} is an alias of an alias ({base}); not supported")
-    return {"class": base, "ref": full_ref,
-            "instance": json.loads((workdir / "medium.json").read_text())}
+    return {
+        "class": base,
+        "ref": full_ref,
+        "instance": json.loads((workdir / "medium.json").read_text()),
+    }
 
 
 def _probe_sim_model(probe_info: dict) -> str:
@@ -786,8 +853,15 @@ def _probe_sim_model(probe_info: dict) -> str:
     return "\n".join(lines)
 
 
-def simulate(model: str, mbl: Path, workdir: Path, experiment: dict, probe_info: dict,
-             run_model: bool, tolerance: float | None = None) -> tuple[list[str] | None, str]:
+def simulate(
+    model: str,
+    mbl: Path,
+    workdir: Path,
+    experiment: dict,
+    probe_info: dict,
+    run_model: bool,
+    tolerance: float | None = None,
+) -> tuple[list[str] | None, str]:
     """Simulate the medium's Real-constants probe and (if `run_model`) the model.
 
     Returns `(result variable names, or None if the model was not simulated, omc output)`.
@@ -796,19 +870,31 @@ def simulate(model: str, mbl: Path, workdir: Path, experiment: dict, probe_info:
     `-emit_protected` (the MBL validation models declare their components `protected`, e.g.
     `OneWayFlow`) and `-noEventEmit` (output rows on the grid only).
     """
-    script = _load_libs(mbl) + f"""
+    script = (
+        _load_libs(mbl)
+        + f"""
 if not loadString({_mos_str(_probe_sim_model(probe_info))}) then
   print("@@FAIL probe: " + getErrorString() + "\\n"); exit(1);
 end if;
-""" + _echo_block("probe_sim", 'simulate(NoodlMediumReals, stopTime=1, numberOfIntervals=1, '
-                  'outputFormat="mat", fileNamePrefix="noodl_probe")')
+"""
+        + _echo_block(
+            "probe_sim",
+            "simulate(NoodlMediumReals, stopTime=1, numberOfIntervals=1, "
+            'outputFormat="mat", fileNamePrefix="noodl_probe")',
+        )
+    )
     if run_model:
         v = experiment["values"]
-        script += _echo_block("model_sim", f"""simulate({model}, startTime={v["StartTime"]!r},
+        script += (
+            _echo_block(
+                "model_sim",
+                f"""simulate({model}, startTime={v["StartTime"]!r},
   stopTime={v["StopTime"]!r}, numberOfIntervals={experiment["numberOfIntervals"]},
   tolerance={tolerance if tolerance is not None else v["Tolerance"]!r}, method="dassl",
   outputFormat="mat",
-  fileNamePrefix="noodl_export", simflags="-noEventEmit -emit_protected")""") + """
+  fileNamePrefix="noodl_export", simflags="-noEventEmit -emit_protected")""",
+            )
+            + """
 getErrorString();
 names := readSimulationResultVars("noodl_export_res.mat", readParameters=true,
   openmodelicaStyle=true);
@@ -816,6 +902,7 @@ print("@@VARS=\\n");
 for nm in names loop print(nm + "\\n"); end for;
 print("@@ENDVARS\\n");
 """
+        )
     out = _run_omc(script, workdir, "simulate.mos")
     if not (workdir / "noodl_probe_res.mat").is_file():
         raise ExportError(f"medium probe simulation failed:\n{_echoed(out, 'probe_sim')}")
@@ -826,8 +913,9 @@ print("@@ENDVARS\\n");
     return names, out
 
 
-def read_results(workdir: Path, probe_names: list[str], series: list[str] | None,
-                 params: list[str]) -> tuple[dict, list | None, dict]:
+def read_results(
+    workdir: Path, probe_names: list[str], series: list[str] | None, params: list[str]
+) -> tuple[dict, list | None, dict]:
     """Read full-precision numbers back from the .mat results (one omc run, no libraries).
 
     Returns `(probe values, series matrix or None, parameter values)`; `val(p, t0)` reads
@@ -838,8 +926,12 @@ def read_results(workdir: Path, probe_names: list[str], series: list[str] | None
         script += _echo_block(f"probe{i}", f'val({name}, 0.0, "noodl_probe_res.mat")')
     if series is not None:
         script += 'n := readSimulationResultSize("noodl_export_res.mat");\n'
-        script += _echo_block("series", 'readSimulationResult("noodl_export_res.mat", {'
-                              + ", ".join(["time", *series]) + "}, n)")
+        script += _echo_block(
+            "series",
+            'readSimulationResult("noodl_export_res.mat", {'
+            + ", ".join(["time", *series])
+            + "}, n)",
+        )
         for i, name in enumerate(params):
             script += _echo_block(f"param{i}", f'val({name}, 0.0, "noodl_export_res.mat")')
     script += 'print("@@errors=" + getErrorString() + "\\n");\n'
@@ -887,17 +979,25 @@ def _probe_real_names(probe_info: dict) -> list[str]:
 
 
 def _omc_version() -> str:
-    return subprocess.run(["omc", "--version"], capture_output=True, text=True,
-                          check=True).stdout.strip()
+    return subprocess.run(
+        ["omc", "--version"], capture_output=True, text=True, check=True
+    ).stdout.strip()
 
 
 def _mbl_commit(mbl: Path) -> str:
-    return subprocess.run(["git", "-C", str(mbl), "rev-parse", "HEAD"], capture_output=True,
-                          text=True, check=True).stdout.strip()
+    return subprocess.run(
+        ["git", "-C", str(mbl), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
 
 
-def export(model: str, out: Path, mbl: Path, run_simulation: bool = True,
-           keep: Path | None = None, tolerance: float | None = None) -> dict:
+def export(
+    model: str,
+    out: Path,
+    mbl: Path,
+    run_simulation: bool = True,
+    keep: Path | None = None,
+    tolerance: float | None = None,
+) -> dict:
     """Export `model`; returns a summary (paths, timings, CSV rows, precision notes)."""
     t_start = time.perf_counter()
     commit = _mbl_commit(mbl)
@@ -913,23 +1013,31 @@ def export(model: str, out: Path, mbl: Path, run_simulation: bool = True,
         t_intro = time.perf_counter()
         probe_info = probe_medium(instance, mbl, workdir, medium_reference(instance))
         t_probe = time.perf_counter()
-        result_names, sim_out = simulate(model, mbl, workdir, experiment, probe_info,
-                                         run_simulation, tolerance)
+        result_names, sim_out = simulate(
+            model, mbl, workdir, experiment, probe_info, run_simulation, tolerance
+        )
         t_sim = time.perf_counter()
         # A provisional document (instance-API values) fixes the compared variables and the
         # Real parameters to re-read; nXi/nC come from the probe tree.
         provisional = medium_from_probe(probe_info, _ProvisionalReals(probe_info))
-        extra = {"modelica_standard_library": msl,
-                 "experiment_declared": experiment["declared"]}
-        kwargs = dict(model=model, experiment=experiment["values"], mbl_commit=commit,
-                      openmodelica=omc, extra=extra)
+        extra = {"modelica_standard_library": msl, "experiment_declared": experiment["declared"]}
+        kwargs = dict(
+            model=model,
+            experiment=experiment["values"],
+            mbl_commit=commit,
+            openmodelica=omc,
+            extra=extra,
+        )
         doc = build_document(instance, medium=provisional, **kwargs)
         variables = compared_variables(instance, doc)
         refs = exact_value_refs(instance, doc)
         simulated = result_names is not None
         if run_simulation and not simulated:
-            print(f"warning: simulation of {model} failed; JSON only, Reals approximate\n"
-                  f"{_echoed(sim_out, 'model_sim')[-3000:]}", file=sys.stderr)
+            print(
+                f"warning: simulation of {model} failed; JSON only, Reals approximate\n"
+                f"{_echoed(sim_out, 'model_sim')[-3000:]}",
+                file=sys.stderr,
+            )
         available = set(result_names or [])
         if simulated:
             absent = [v for v in variables if v not in available]
@@ -937,21 +1045,27 @@ def export(model: str, out: Path, mbl: Path, run_simulation: bool = True,
                 raise ExportError(f"compared variables missing from the result: {absent}")
         params = [r for r in refs if r in available]
         probe_vals, matrix, values = read_results(
-            workdir, _probe_real_names(probe_info), variables if simulated else None, params)
+            workdir, _probe_real_names(probe_info), variables if simulated else None, params
+        )
         doc["medium"] = medium_from_probe(probe_info, probe_vals)
         missing = apply_exact_values(doc, refs, values)
         doc["parameter_precision"] = (
-            "Reals from the simulation result (full double precision)" if not missing else
-            f"Reals from the simulation result except {len(missing)} value(s) absent from it; "
-            f"those keep the instance API's six significant digits (see 'approximate')")
+            "Reals from the simulation result (full double precision)"
+            if not missing
+            else f"Reals from the simulation result except {len(missing)} value(s) absent from it; "
+            f"those keep the instance API's six significant digits (see 'approximate')"
+        )
         summary["weather_files"] = [str(p) for p in attach_weather_files(doc, out)]
         for root in {mbl.as_posix(), mbl.resolve().as_posix()}:
             doc = relative_library_paths(doc, root)
         write_json(doc, out / f"{short}.json")
-        summary.update(json=str(out / f"{short}.json"), approximate=missing,
-                       introspect_s=round(t_intro - t_start, 1),
-                       medium_s=round(t_probe - t_intro, 1),
-                       simulate_s=round(t_sim - t_probe, 1))
+        summary.update(
+            json=str(out / f"{short}.json"),
+            approximate=missing,
+            introspect_s=round(t_intro - t_start, 1),
+            medium_s=round(t_probe - t_intro, 1),
+            simulate_s=round(t_sim - t_probe, 1),
+        )
         if simulated:
             v = experiment["values"]
             header = {
@@ -965,7 +1079,7 @@ def export(model: str, out: Path, mbl: Path, run_simulation: bool = True,
                 "interval": repr(v["Interval"]),
                 "solver": "dassl",
                 "result": "OpenModelica .mat result (simflags -noEventEmit -emit_protected), "
-                          "read with readSimulationResult",
+                "read with readSimulationResult",
             }
             rows = write_csv(out / f"{short}.csv", header, variables, matrix)
             summary.update(csv=str(out / f"{short}.csv"), rows=rows, columns=len(variables))
@@ -995,21 +1109,38 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("model", help="fully qualified model name")
     ap.add_argument("--out", default="tests/data/modelica", type=Path)
-    ap.add_argument("--mbl", default=os.path.expanduser("~/modelica/modelica-buildings"),
-                    type=Path)
-    ap.add_argument("--no-simulate", action="store_true",
-                    help="write the JSON only (Reals keep six significant digits)")
-    ap.add_argument("--package", type=Path, action="append", default=[],
-                    help="an extra .mo file to load after the libraries (repeatable)")
-    ap.add_argument("--keep", type=Path, default=None,
-                    help="copy the omc working directory here (debugging)")
-    ap.add_argument("--tolerance", type=float, default=None,
-                    help="solver tolerance for the simulation (default: the model's own)")
+    ap.add_argument("--mbl", default=os.path.expanduser("~/modelica/modelica-buildings"), type=Path)
+    ap.add_argument(
+        "--no-simulate",
+        action="store_true",
+        help="write the JSON only (Reals keep six significant digits)",
+    )
+    ap.add_argument(
+        "--package",
+        type=Path,
+        action="append",
+        default=[],
+        help="an extra .mo file to load after the libraries (repeatable)",
+    )
+    ap.add_argument(
+        "--keep", type=Path, default=None, help="copy the omc working directory here (debugging)"
+    )
+    ap.add_argument(
+        "--tolerance",
+        type=float,
+        default=None,
+        help="solver tolerance for the simulation (default: the model's own)",
+    )
     args = ap.parse_args(argv)
     EXTRA_PACKAGES[:] = args.package
-    summary = export(args.model, args.out, args.mbl.expanduser(),
-                     run_simulation=not args.no_simulate, keep=args.keep,
-                     tolerance=args.tolerance)
+    summary = export(
+        args.model,
+        args.out,
+        args.mbl.expanduser(),
+        run_simulation=not args.no_simulate,
+        keep=args.keep,
+        tolerance=args.tolerance,
+    )
     print(json.dumps(summary))
     # A requested simulation that failed still gets a JSON-only export ("warning: simulation
     # of ... failed" above, on stderr) but no "csv" key in the summary; a batch script over

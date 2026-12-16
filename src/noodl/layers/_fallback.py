@@ -52,8 +52,9 @@ def _converged(diagnostics: dict) -> bool:
 class _FallbackMixin:
     """The `_fallback` methods of `KirchhoffLayer`; see the module docstring."""
 
-    def _solve_with_fallback(self, rungs, phi_boundary, drivers, sources, phi0, *, q0,
-                             diagnostics, **kwargs):
+    def _solve_with_fallback(
+        self, rungs, phi_boundary, drivers, sources, phi0, *, q0, diagnostics, **kwargs
+    ):
         """`_solve`, then, if Newton did not converge, the rungs of `rungs` in order until
         one does.
 
@@ -104,8 +105,16 @@ class _FallbackMixin:
         report: dict = {}
         first_error = None
         try:
-            out = self._solve(phi_boundary, drivers, sources, phi0, q0=q0,
-                              diagnostics=diagnostics, _report=report, **kwargs)
+            out = self._solve(
+                phi_boundary,
+                drivers,
+                sources,
+                phi0,
+                q0=q0,
+                diagnostics=diagnostics,
+                _report=report,
+                **kwargs,
+            )
         except ConvergenceError as exc:
             first_error = exc
         else:
@@ -126,18 +135,28 @@ class _FallbackMixin:
             # the storage ramp falls back to the failed solve's own start when the linear
             # guess cannot be formed (`_solve`); when the guess is formed but the ramp from
             # it does not converge, the ramp runs again from that own start
-            starts = ["ramp", "ramp_warm"] if ramped and warm else [
-                "ramp" if ramped else "linear"]
+            starts = ["ramp", "ramp_warm"] if ramped and warm else ["ramp" if ramped else "linear"]
             iterations = 0
             for start in starts:
                 ramp: dict = {}
                 try:
-                    out = self._solve(phi_boundary, drivers, sources,
-                                      phi0 if ramped else None, q0=q0 if ramped else None,
-                                      diagnostics=diagnostics, _start=start, _report=ramp,
-                                      **kwargs)
-                except (ConvergenceError, SingularSystemError, GroundingError,
-                        LinearSolveError) as exc:
+                    out = self._solve(
+                        phi_boundary,
+                        drivers,
+                        sources,
+                        phi0 if ramped else None,
+                        q0=q0 if ramped else None,
+                        diagnostics=diagnostics,
+                        _start=start,
+                        _report=ramp,
+                        **kwargs,
+                    )
+                except (
+                    ConvergenceError,
+                    SingularSystemError,
+                    GroundingError,
+                    LinearSolveError,
+                ) as exc:
                     # a rung that does not converge, whose linear guess is singular or not
                     # grounded, or whose linear guess's solve does not converge, has failed;
                     # the first failure still stands. Any other error (a law's own bug, say)
@@ -145,7 +164,7 @@ class _FallbackMixin:
                     last_error = exc
                     iterations += ramp.get("ramp_iterations", 0)
                     if ramp.get("ramp_from") == "warm":
-                        break   # it settled from the warm start already
+                        break  # it settled from the warm start already
                     continue
                 iterations += ramp.get("ramp_iterations", 0)
                 if diagnostics is None or _converged(diagnostics):
@@ -161,16 +180,14 @@ class _FallbackMixin:
             if last_error is None:
                 raise first_error
             raise ConvergenceError(
-                f"{first_error}; the fallback {list(rungs)} did not converge either: "
-                f"{last_error}"
+                f"{first_error}; the fallback {list(rungs)} did not converge either: {last_error}"
             ) from last_error
         out, diag = first
         diagnostics.clear()
         diagnostics.update(diag, fallback=None, fallback_iterations=0)
         return out
 
-    def _ramp(self, x0, phi_boundary, drivers, sources, step, newton_kwargs, report,
-              call=None):
+    def _ramp(self, x0, phi_boundary, drivers, sources, step, newton_kwargs, report, call=None):
         """`storage_ramp` from `x0` on this solve's own primal residual and Jacobian
         (without gradients): the starting point of the fallback ladder's `"storage_ramp"`
         rung. The rows of the flow unknowns take a storage with the sign of their own
@@ -189,8 +206,14 @@ class _FallbackMixin:
         if u is not None:
             signed = torch.arange(u.n, device=x0.device) >= u.w * u.n_I
         stages: dict = {}
-        x = storage_ramp(residual, operator, x0, signed=signed, diagnostics=stages,
-                         **{k: v for k, v in newton_kwargs.items() if k != "on_failure"})
+        x = storage_ramp(
+            residual,
+            operator,
+            x0,
+            signed=signed,
+            diagnostics=stages,
+            **{k: v for k, v in newton_kwargs.items() if k != "on_failure"},
+        )
         if report is not None:
             report["ramp_iterations"] = stages["newton_iterations"]
         return x

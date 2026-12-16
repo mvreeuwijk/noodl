@@ -73,8 +73,13 @@ PAGES = [
     "examples/street-building.md",
 ]
 FIXTURES = [
-    "sewer/*.inp", "water/*.inp", "allocation/*.json", "contam/*", "wsimod/small/*",
-    "street/munich_paris_excerpt", "street/sirane_south_kensington",
+    "sewer/*.inp",
+    "water/*.inp",
+    "allocation/*.json",
+    "contam/*",
+    "wsimod/small/*",
+    "street/munich_paris_excerpt",
+    "street/sirane_south_kensington",
     "modelica/ChimneyShaftWithVolume.json",
     "modelica_electrical/DC.Loads.Examples.Resistor.json",
 ]
@@ -99,7 +104,7 @@ def test_the_page_runs_and_prints_what_it_shows(page, tmp_path, monkeypatch):
         if kind == "python":
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                exec(compile(body, str(path), "exec"), namespace)  # noqa: S102 - our own docs
+                exec(compile(body, str(path), "exec"), namespace)
             pending = out.getvalue()
         elif pending is not None:
             assert pending.strip() == body.strip(), f"{page}: printed output differs"

@@ -106,8 +106,7 @@ Alias: `KAPPA_MUNICH` (MUNICH)."""
 
 KAPPA_MUNICH = KAPPA_041  # alias, the MUNICH name
 
-_NUMERIC = ("kappa", "canyon_wind_min", "u_d_min", "sigma_w_min", "sigma_v_min",
-            "h_canopy")
+_NUMERIC = ("kappa", "canyon_wind_min", "u_d_min", "sigma_w_min", "sigma_v_min", "h_canopy")
 """The numeric settings a preset fixes besides the string options."""
 
 PRESETS: dict[str, dict] = {
@@ -201,9 +200,7 @@ def infer_kappa(options: Mapping[str, str]) -> float:
     """`KAPPA_041` (0.41) when any choice written with that constant is selected
     (`exponential_profile`, `aspect_ratio_scaled` or `canopy_log_law`), else `KAPPA_040`
     (0.40)."""
-    written_with_041 = any(
-        options.get(key) == value for key, value in _KAPPA_041_CHOICES.items()
-    )
+    written_with_041 = any(options.get(key) == value for key, value in _KAPPA_041_CHOICES.items())
     return KAPPA_041 if written_with_041 else KAPPA_040
 
 

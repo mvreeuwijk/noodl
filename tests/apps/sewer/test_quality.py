@@ -10,15 +10,9 @@ F64 = torch.float64
 
 def test_henry_constant_against_sander_2023():
     """Measured: H(293.15) = 0.363854, H(298.15) = 0.403418."""
-    assert float(q.henry_h2s(torch.tensor(293.15, dtype=F64))) == pytest.approx(
-        0.36, abs=0.01
-    )
-    assert float(q.henry_h2s(torch.tensor(293.15, dtype=F64))) == pytest.approx(
-        0.363854, abs=1e-6
-    )
-    assert float(q.henry_h2s(torch.tensor(298.15, dtype=F64))) == pytest.approx(
-        0.403418, abs=1e-6
-    )
+    assert float(q.henry_h2s(torch.tensor(293.15, dtype=F64))) == pytest.approx(0.36, abs=0.01)
+    assert float(q.henry_h2s(torch.tensor(293.15, dtype=F64))) == pytest.approx(0.363854, abs=1e-6)
+    assert float(q.henry_h2s(torch.tensor(298.15, dtype=F64))) == pytest.approx(0.403418, abs=1e-6)
 
 
 def test_henry_increases_with_temperature():
@@ -62,13 +56,15 @@ def test_sulfide_rate_against_the_closed_form():
     """Measured: exact agreement (relative difference 0.0)."""
     theta = 1.07 ** (18.0 - 20.0)
     expected = (
-        0.32e-3 * 0.3 * theta / 0.0764
-        - 0.64 * 2.0e-3 * theta * (0.01 * 1.3795) ** 0.375 / 0.1085
+        0.32e-3 * 0.3 * theta / 0.0764 - 0.64 * 2.0e-3 * theta * (0.01 * 1.3795) ** 0.375 / 0.1085
     ) / 3600.0
     value = q.sulfide_rate(
-        torch.tensor([0.3], dtype=F64), torch.tensor([2.0e-3], dtype=F64),
-        torch.tensor([18.0], dtype=F64), torch.tensor([0.0764], dtype=F64),
-        torch.tensor([0.01], dtype=F64), torch.tensor([1.3795], dtype=F64),
+        torch.tensor([0.3], dtype=F64),
+        torch.tensor([2.0e-3], dtype=F64),
+        torch.tensor([18.0], dtype=F64),
+        torch.tensor([0.0764], dtype=F64),
+        torch.tensor([0.01], dtype=F64),
+        torch.tensor([1.3795], dtype=F64),
         torch.tensor([0.1085], dtype=F64),
     )
     assert float(value) == pytest.approx(expected, rel=1e-12)
@@ -76,9 +72,12 @@ def test_sulfide_rate_against_the_closed_form():
 
 def test_sulfide_rate_is_zero_on_a_dry_pipe():
     value = q.sulfide_rate(
-        torch.tensor([0.3], dtype=F64), torch.tensor([2.0e-3], dtype=F64),
-        torch.tensor([18.0], dtype=F64), torch.zeros(1, dtype=F64),
-        torch.tensor([0.01], dtype=F64), torch.zeros(1, dtype=F64),
+        torch.tensor([0.3], dtype=F64),
+        torch.tensor([2.0e-3], dtype=F64),
+        torch.tensor([18.0], dtype=F64),
+        torch.zeros(1, dtype=F64),
+        torch.tensor([0.01], dtype=F64),
+        torch.zeros(1, dtype=F64),
         torch.zeros(1, dtype=F64),
     )
     assert float(value) == 0.0
@@ -96,14 +95,15 @@ def test_two_film_flux_against_the_closed_form():
     sulfide = torch.tensor([2.0e-3], dtype=F64)
     gas = torch.tensor([5.0e-5], dtype=F64)
     volume = torch.tensor([7.25], dtype=F64)
-    kla = q.kla_h2s(torch.tensor([0.01], dtype=F64), torch.tensor([1.3795], dtype=F64),
-                    torch.tensor([0.1085], dtype=F64))
+    kla = q.kla_h2s(
+        torch.tensor([0.01], dtype=F64),
+        torch.tensor([1.3795], dtype=F64),
+        torch.tensor([0.1085], dtype=F64),
+    )
     free = q.free_fraction(torch.tensor([7.0], dtype=F64))
     henry = q.henry_h2s(torch.tensor([293.15], dtype=F64))
     flux = q.two_film_flux(sulfide, gas, volume, kla, free, henry)
-    expected = float(kla) * 7.25 * (
-        0.5 * 2.0e-3 - 5.0e-5 * (32.06 / 34.08) / float(henry)
-    )
+    expected = float(kla) * 7.25 * (0.5 * 2.0e-3 - 5.0e-5 * (32.06 / 34.08) / float(henry))
     assert float(flux) == pytest.approx(expected, rel=1e-12)
     assert float(flux) > 0.0
 
@@ -142,8 +142,15 @@ def test_sulfide_generation_reaction_advances_both_species():
     }
     out = reaction.apply(x, 60.0, drivers)
     expected_s = float(x[0, 1]) + 60.0 * float(
-        q.sulfide_rate(x[:, 0], x[:, 1], drivers["T_water"], drivers["sewer.R_h"],
-                       drivers["sewer.q_slope"], drivers["sewer.v"], drivers["sewer.d_m"])
+        q.sulfide_rate(
+            x[:, 0],
+            x[:, 1],
+            drivers["T_water"],
+            drivers["sewer.R_h"],
+            drivers["sewer.q_slope"],
+            drivers["sewer.v"],
+            drivers["sewer.d_m"],
+        )
     )
     expected_b = float(x[0, 0]) + 60.0 * float(q.bod_rate(x[:, 0], drivers["T_water"]))
     assert float(out[0, 1]) == pytest.approx(expected_s, rel=1e-12)
@@ -210,12 +217,22 @@ def test_out_pipe_gathers_per_pipe_drivers_into_manhole_order():
 
     # Manhole 2's outgoing pipe is 3; manhole 3's outgoing pipe is 2 (out_pipe = [0,1,3,2,4]).
     expected_rate_m2 = q.sulfide_rate(
-        x[2:3, 0], x[2:3, 1], t_water[2:3], per_pipe_r_h[3:4],
-        q_slope[2:3], per_pipe_v[3:4], per_pipe_d_m[3:4],
+        x[2:3, 0],
+        x[2:3, 1],
+        t_water[2:3],
+        per_pipe_r_h[3:4],
+        q_slope[2:3],
+        per_pipe_v[3:4],
+        per_pipe_d_m[3:4],
     )
     expected_rate_m3 = q.sulfide_rate(
-        x[3:4, 0], x[3:4, 1], t_water[3:4], per_pipe_r_h[2:3],
-        q_slope[3:4], per_pipe_v[2:3], per_pipe_d_m[2:3],
+        x[3:4, 0],
+        x[3:4, 1],
+        t_water[3:4],
+        per_pipe_r_h[2:3],
+        q_slope[3:4],
+        per_pipe_v[2:3],
+        per_pipe_d_m[2:3],
     )
     assert float(out[2, 1]) == pytest.approx(
         float(x[2, 1]) + 60.0 * float(expected_rate_m2), rel=1e-12
@@ -283,10 +300,14 @@ def test_lateral_loads_does_not_load_a_withdrawal_at_the_external_concentration(
     """A negative inflow is an outflow at the local concentration (applied by the dynamic-wave
     hydraulics' loss fraction), so it contributes no source whatever `c_in` is."""
     closure = q.LateralLoads(2, columns={0: "bod_in"}, n_species=1)
-    out = closure({}, {"inflow": torch.tensor([-0.01, 0.02], dtype=F64),
-                       "bod_in": torch.tensor([0.5, 0.5], dtype=F64)})
-    torch.testing.assert_close(out["water_quality.sources"],
-                               torch.tensor([0.0, 0.01], dtype=F64))
+    out = closure(
+        {},
+        {
+            "inflow": torch.tensor([-0.01, 0.02], dtype=F64),
+            "bod_in": torch.tensor([0.5, 0.5], dtype=F64),
+        },
+    )
+    torch.testing.assert_close(out["water_quality.sources"], torch.tensor([0.0, 0.01], dtype=F64))
 
 
 def test_lateral_loads_refuses_a_wrong_shaped_driver_by_name():
@@ -306,9 +327,13 @@ def test_h2stransfer_adds_to_an_existing_sources_driver_rather_than_overwriting(
     state = {"water_quality.x": x, "air_quality.x": torch.zeros(5, dtype=F64)}
     per_pipe = torch.full((5,), 0.1, dtype=F64)
     drivers = {
-        "sewer.V_wet": per_pipe, "sewer.q_slope": per_pipe, "sewer.v": per_pipe,
-        "sewer.d_m": per_pipe, "T_water": torch.tensor(18.0, dtype=F64),
-        "T_head": torch.tensor(293.15, dtype=F64), "pH": torch.tensor(7.0, dtype=F64),
+        "sewer.V_wet": per_pipe,
+        "sewer.q_slope": per_pipe,
+        "sewer.v": per_pipe,
+        "sewer.d_m": per_pipe,
+        "T_water": torch.tensor(18.0, dtype=F64),
+        "T_head": torch.tensor(293.15, dtype=F64),
+        "pH": torch.tensor(7.0, dtype=F64),
     }
     existing = torch.zeros(5, 2, dtype=F64)
     existing[0, 0] = 0.015  # a pre-existing lateral BOD load at node 0
@@ -353,8 +378,11 @@ def test_h2stransfer_refuses_a_wrong_length_ph_naming_the_driver():
     state = {"water_quality.x": x, "air_quality.x": torch.zeros(5, dtype=F64)}
     per_pipe = torch.full((5,), 0.1, dtype=F64)
     drivers = {
-        "sewer.V_wet": per_pipe, "sewer.q_slope": per_pipe, "sewer.v": per_pipe,
-        "sewer.d_m": per_pipe, "T_water": torch.tensor(18.0, dtype=F64),
+        "sewer.V_wet": per_pipe,
+        "sewer.q_slope": per_pipe,
+        "sewer.v": per_pipe,
+        "sewer.d_m": per_pipe,
+        "T_water": torch.tensor(18.0, dtype=F64),
         "T_head": torch.tensor(293.15, dtype=F64),
         "pH": torch.tensor([1.0, 2.0, 3.0], dtype=F64),
     }
@@ -370,13 +398,18 @@ def test_sulfide_generation_continues_in_a_full_conduit():
     theta = 1.07 ** (18.0 - 20.0)
     depth = torch.zeros(1, dtype=F64, requires_grad=True)
     value = q.sulfide_rate(
-        torch.tensor([0.3], dtype=F64), torch.tensor([2.0e-3], dtype=F64),
-        torch.tensor([18.0], dtype=F64), torch.tensor([0.1125], dtype=F64),
-        torch.tensor([0.01], dtype=F64), torch.tensor([1.2], dtype=F64), depth,
+        torch.tensor([0.3], dtype=F64),
+        torch.tensor([2.0e-3], dtype=F64),
+        torch.tensor([18.0], dtype=F64),
+        torch.tensor([0.1125], dtype=F64),
+        torch.tensor([0.01], dtype=F64),
+        torch.tensor([1.2], dtype=F64),
+        depth,
     )
-    assert float(value.detach()) == pytest.approx(0.32e-3 * 0.3 * theta / 0.1125 / 3600.0,
-                                                  rel=1e-12)
-    value.sum().backward()                      # both branches of the where stay finite
+    assert float(value.detach()) == pytest.approx(
+        0.32e-3 * 0.3 * theta / 0.1125 / 3600.0, rel=1e-12
+    )
+    value.sum().backward()  # both branches of the where stay finite
     assert torch.isfinite(depth.grad).all()
 
 
@@ -384,10 +417,12 @@ def test_sulfide_loss_reads_the_speed_on_a_reversed_conduit():
     """A dynamic-wave conduit can carry its flow against its own direction (q < 0): the
     loss term's ``S0 V`` uses the speed, so the rate does not depend on the sign of V."""
     args = [torch.tensor([v], dtype=F64) for v in (0.3, 2.0e-3, 18.0, 0.0764, 0.01)]
-    forward = q.sulfide_rate(*args, torch.tensor([1.3795], dtype=F64),
-                             torch.tensor([0.1085], dtype=F64))
-    reverse = q.sulfide_rate(*args, torch.tensor([-1.3795], dtype=F64),
-                             torch.tensor([0.1085], dtype=F64))
+    forward = q.sulfide_rate(
+        *args, torch.tensor([1.3795], dtype=F64), torch.tensor([0.1085], dtype=F64)
+    )
+    reverse = q.sulfide_rate(
+        *args, torch.tensor([-1.3795], dtype=F64), torch.tensor([0.1085], dtype=F64)
+    )
     assert float(reverse) == float(forward)
 
 
@@ -407,8 +442,9 @@ def test_bod_decay_on_a_one_species_layer_keeps_the_layout_it_was_given():
     or batched ``(B, manholes)``, with no species axis; with `n_species=1` the reaction
     reads it through `noodl.layout` and returns it in the same layout, as it does a stacked
     ``(manholes, 1)`` column."""
-    reaction = q.SulfideGeneration(bod=0, sulfide=None, n_species=1,
-                                   manhole_idx=torch.tensor([0, 1, 2]), n_nodes=4)
+    reaction = q.SulfideGeneration(
+        bod=0, sulfide=None, n_species=1, manhole_idx=torch.tensor([0, 1, 2]), n_nodes=4
+    )
     t = {"T_water": torch.tensor(18.0, dtype=F64)}
     reduced = torch.tensor([0.3, 0.1, 0.2], dtype=F64)
     want = reduced + 60.0 * q.bod_rate(reduced, torch.tensor(18.0, dtype=F64))
@@ -442,10 +478,16 @@ def test_declared_species_columns_agree_with_the_builder_layer():
     check_species_columns("xfer", closure_spec(xfer, index=0).species_columns, transport)
     check_species_columns("loads", closure_spec(loads, index=0).species_columns, transport)
     # the defaults (bod=0, sulfide=1) over species ("sulfide", "bod") are refused by name
-    for bad in (SulfideGeneration(), H2STransfer(1, idx), LateralLoads(
-            1, columns={0: "bod_in", 1: "sulfide_in"}, n_species=2)):
-        declared = (reaction_species_columns(bad) if isinstance(bad, SulfideGeneration)
-                    else closure_spec(bad, index=0).species_columns)
+    for bad in (
+        SulfideGeneration(),
+        H2STransfer(1, idx),
+        LateralLoads(1, columns={0: "bod_in", 1: "sulfide_in"}, n_species=2),
+    ):
+        declared = (
+            reaction_species_columns(bad)
+            if isinstance(bad, SulfideGeneration)
+            else closure_spec(bad, index=0).species_columns
+        )
         with pytest.raises(ValueError, match="species_names"):
             check_species_columns("bad", declared, transport)
 
@@ -460,8 +502,9 @@ def test_kinematic_quality_gradient_wrt_inflow_at_a_zero_inflow_manhole():
     inflow = drivers["inflow"].clone()
     k = 3
     inflow[k] = 0.0
-    cin = {key: torch.full((n,), 0.2, dtype=torch.float64)
-           for key in drivers if key.endswith("_in")}
+    cin = {
+        key: torch.full((n,), 0.2, dtype=torch.float64) for key in drivers if key.endswith("_in")
+    }
 
     def run(infl):
         st = dict(state)

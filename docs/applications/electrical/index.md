@@ -43,14 +43,21 @@ default) held at 0 V. `build_model` turns it into a model; `operating_point` sol
 
 ```python
 from noodl.apps.electrical import (
-    Circuit, Resistor, VoltageSource, build_model, device_values, operating_point,
+    Circuit,
+    Resistor,
+    VoltageSource,
+    build_model,
+    device_values,
+    operating_point,
 )
 
-divider = Circuit([
-    VoltageSource("V1", "in", "0", 10.0),
-    Resistor("R1", "in", "out", 3.0),
-    Resistor("R2", "out", "0", 7.0),
-])
+divider = Circuit(
+    [
+        VoltageSource("V1", "in", "0", 10.0),
+        Resistor("R1", "in", "out", 3.0),
+        Resistor("R2", "out", "0", 7.0),
+    ]
+)
 model, state, drivers = build_model(divider)
 op = operating_point(model, drivers)
 

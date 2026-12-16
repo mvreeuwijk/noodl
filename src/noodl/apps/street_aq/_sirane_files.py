@@ -30,6 +30,7 @@ the meteo temperature is degrees Celsius, converted to K. The meteo direction is
 clockwise from north, the direction the wind blows FROM (meteorological), which is already
 the neutral convention.
 """
+
 from __future__ import annotations
 
 import math
@@ -58,92 +59,134 @@ _MASTER_LABELS: dict[str, tuple[str, str]] = {
     "FICH_SOURCES_PONCT": ("Fichier de sources ponctuelles", "Point source file"),
     "FICH_ESPECES": ("Fichier des especes", "Pollutants file"),
     "FICH_METEO": ("Fichier meteo", "Meteorological file"),
-    "FICH_EMIS_RUE": ("Fichier d'evolution des emissions lineiques et surfaciques",
-                      "Emissions file"),
+    "FICH_EMIS_RUE": (
+        "Fichier d'evolution des emissions lineiques et surfaciques",
+        "Emissions file",
+    ),
     "FICH_POLL_FOND": ("Fichier de pollution de fond", "Background concentration file"),
     "DATE_DEB": ("Date de debut", "Begin date"),
     "DATE_FIN": ("Date de fin", "End date"),
     "FICH_SITE_DISP": ("Fichier de site de dispersion", "Dispersion site data file"),
     "Z0D_BAT": ("Rugosite aerodynamique des batiments [m]", "Building surface roughness [m]"),
     "H_R": ("Hauteur de reflexion des bouffees [m]", "Canopy height [m]"),
-    "TYPE_METEO": ("Conditions meteorologiques [0/1/2/3]",
-                   "Meteorological conditions [0/1/2/3]"),
-    "FICH_SITE_METEO": ("Fichier de site de mesures meteorologiques",
-                        "Meteorological site data file"),
-    "INPUT_METEO": ("Donnees meteorologiques fournies [0/1/2]",
-                    "Meteorological data provided [0/1/2]"),
-    "B_STREET_U_SIGMA_W": ("Vitesse moyenne et sigma_w des rues fournis [0/1]",
-                           "Street mean velocity and sigma_w provided [0/1]"),
+    "TYPE_METEO": ("Conditions meteorologiques [0/1/2/3]", "Meteorological conditions [0/1/2/3]"),
+    "FICH_SITE_METEO": (
+        "Fichier de site de mesures meteorologiques",
+        "Meteorological site data file",
+    ),
+    "INPUT_METEO": (
+        "Donnees meteorologiques fournies [0/1/2]",
+        "Meteorological data provided [0/1/2]",
+    ),
+    "B_STREET_U_SIGMA_W": (
+        "Vitesse moyenne et sigma_w des rues fournis [0/1]",
+        "Street mean velocity and sigma_w provided [0/1]",
+    ),
     "U_MIN": ("Vitesse du vent minimale [m/s]", "Minimum wind velocity [m/s]"),
     "SIGMA_V_MIN": ("Ecart-type de vitesse sigmav minimal [m/s]", "Minimum sigma_v [m/s]"),
     "SIGMA_W_MIN": ("Ecart-type de vitesse sigmaw minimal [m/s]", "Minimum sigma_w [m/s]"),
     "TYPE_DISP": ("Modele de diffusion [0/1/2]", "Diffusion model [0/1/2]"),
-    "CHAPMAN": ("Activation du modele chimique de Chapman [0/1]",
-                "Activation of the Chapman chemical model [0/1]"),
-    "B_EMIS_NOEQNO2": ("Emissions de NO en equivalent NO2 [0/1]",
-                       "NO emissions in equivalent NO2 [0/1]"),
+    "CHAPMAN": (
+        "Activation du modele chimique de Chapman [0/1]",
+        "Activation of the Chapman chemical model [0/1]",
+    ),
+    "B_EMIS_NOEQNO2": (
+        "Emissions de NO en equivalent NO2 [0/1]",
+        "NO emissions in equivalent NO2 [0/1]",
+    ),
     "I_N_MOD_LIN": ("Nombre de modulations lineiques", "Number of lineic modulations"),
     "FICH_RECEPT": ("Fichier de position des recepteurs ponctuels", "Point receptor file"),
     "AFFICH": ("Niveau d'affichage [0/1/2]", "Verbose level [0/1/2]"),
     "FICH_DIR_RESUL": ("Repertoire d'ecriture des resultats", "Results folder"),
-    "FICH_GRD_MET": ("Fichier de description de la grille meteo",
-                     "Meteorological grid definition file"),
-    "FICH_GRD_SORTIE": ("Fichier de description de la grille de sortie",
-                        "Output grid definition file"),
-    "FICH_GRD_EMIS_SURF": ("Fichier de description de la grille d'emissions surfaciques",
-                           "Surface emissions grid definition file"),
+    "FICH_GRD_MET": (
+        "Fichier de description de la grille meteo",
+        "Meteorological grid definition file",
+    ),
+    "FICH_GRD_SORTIE": (
+        "Fichier de description de la grille de sortie",
+        "Output grid definition file",
+    ),
+    "FICH_GRD_EMIS_SURF": (
+        "Fichier de description de la grille d'emissions surfaciques",
+        "Surface emissions grid definition file",
+    ),
     "CALC_GRID": ("Calcul sur la grille [0/1/2]", "Grid results output [0/1/2]"),
     "B_ECRIRE_DEPOT": ("Ecriture du depot [0/1]", "Writing deposition [0/1]"),
     "CALC_RUES": ("Ecriture des resultats sur les rues [0/1]", "Streets results output [0/1]"),
-    "B_CALC_INTERSECT": ("Calcul de la concentration aux intersections [0/1]",
-                         "Street intersection concentration calculation [0/1]"),
-    "ECRIRE_RESEAU": ("Ecriture du fichier de reseau de rues [0/1]",
-                      "Streets network output [0/1]"),
+    "B_CALC_INTERSECT": (
+        "Calcul de la concentration aux intersections [0/1]",
+        "Street intersection concentration calculation [0/1]",
+    ),
+    "ECRIRE_RESEAU": (
+        "Ecriture du fichier de reseau de rues [0/1]",
+        "Streets network output [0/1]",
+    ),
     "FORMAT_RUES_SORTIE": ("Format du fichier de rues [0/1]", "Streets results format [0/1]"),
-    "FORMAT_CHP_SORTIE": ("Format du fichier de champ de concentration [0/1/2/3/4]",
-                          "Grid results format [0/1/2/3/4]"),
-    "FORMAT_IMAGE_SORTIE": ("Ecriture du champ de concentration au format image [0/1/2]",
-                            "Image results output [0/1/2]"),
+    "FORMAT_CHP_SORTIE": (
+        "Format du fichier de champ de concentration [0/1/2/3/4]",
+        "Grid results format [0/1/2/3/4]",
+    ),
+    "FORMAT_IMAGE_SORTIE": (
+        "Ecriture du champ de concentration au format image [0/1/2]",
+        "Image results output [0/1/2]",
+    ),
     "FICH_COLORMAP_ESPECES": ("Fichier de colormap des especes", "Pollutants colormap file"),
     "FICH_COLORMAP_NB": ("Fichier de colormap des depassements", "Exceedence colormap file"),
     "B_CALC_STAT": ("Calcul des statistiques [0/1]", "Statistics calculation [0/1]"),
-    "B_CONC_JOUR": ("Calcul des concentrations journalieres [0/1]",
-                    "Daily averaged concentrations calculation [0/1]"),
+    "B_CONC_JOUR": (
+        "Calcul des concentrations journalieres [0/1]",
+        "Daily averaged concentrations calculation [0/1]",
+    ),
     "FICH_PERCENT": ("Fichier de percentiles", "Percentiles file"),
     "FICH_SEUILS": ("Fichier de seuils de depassement", "Thresholds file"),
     "B_BOUFFEES": ("Prise en compte des bouffees [0/1]", "Puffs activation [0/1]"),
-    "B_SRCE_PCT": ("Prise en compte des sources ponctuelles [0/1]",
-                   "Point sources activation [0/1]"),
-    "B_RETRO": ("Prise en compte des retrotrajectoires [0/1]",
-                "Retrotrajectory activation [0/1]"),
+    "B_SRCE_PCT": (
+        "Prise en compte des sources ponctuelles [0/1]",
+        "Point sources activation [0/1]",
+    ),
+    "B_RETRO": ("Prise en compte des retrotrajectoires [0/1]", "Retrotrajectory activation [0/1]"),
     "B_PANACHE": ("Prise en compte des rues-panaches [0/1]", "Streets-plumes activation [0/1]"),
-    "B_FOND": ("Prise en compte de la pollution de fond [0/1]",
-               "Background concentration activation [0/1]"),
-    "RATIO_GRILLE": ("Ratio entre pas meteo et pas retrotrajectoires",
-                     "Ratio meteo and retrotrajectory grid"),
-    "RETRO_BUFF": ("Zone tampon en cellules pour le calcul des retrotrajectoires",
-                   "Buffer zone in cells for the retrotrajectory calculation"),
-    "B_RUE_DECOUP": ("Decoupage des rues sur la grille retrotrajectoires [0/1]",
-                     "Streets subdivision on the retrotrajectory grid [0/1]"),
+    "B_FOND": (
+        "Prise en compte de la pollution de fond [0/1]",
+        "Background concentration activation [0/1]",
+    ),
+    "RATIO_GRILLE": (
+        "Ratio entre pas meteo et pas retrotrajectoires",
+        "Ratio meteo and retrotrajectory grid",
+    ),
+    "RETRO_BUFF": (
+        "Zone tampon en cellules pour le calcul des retrotrajectoires",
+        "Buffer zone in cells for the retrotrajectory calculation",
+    ),
+    "B_RUE_DECOUP": (
+        "Decoupage des rues sur la grille retrotrajectoires [0/1]",
+        "Streets subdivision on the retrotrajectory grid [0/1]",
+    ),
     # Keys the South Kensington deck leaves at SIRANE's defaults.
     "FICH_RUE": ("Fichier de rue", "Streets file"),
     "FICH_NOEUD": ("Fichier de noeud", "Intersections file"),
-    "KY": ("Diffusivite turbulente horizontale [m2/s]",
-           "Horizontal turbulent diffusivity [m2/s]"),
+    "KY": ("Diffusivite turbulente horizontale [m2/s]", "Horizontal turbulent diffusivity [m2/s]"),
     "KZ": ("Diffusivite turbulente verticale [m2/s]", "Vertical turbulent diffusivity [m2/s]"),
     "FICH_MASQUE_SORTIE": ("Fichier de masque de la grille de sortie", "Mask points file"),
     "B_GRID_BLANKED": ("Filtrage des points masques [0/1]", "Mask points filtering [0/1]"),
     "N_MAX_THREADS": ("Nombre maximum de threads utilises", "Maximum threads used"),
-    "SEUIL_GAUSS": ("Seuil sur sigma pour negliger une bouffee",
-                    "Sigma threshold to neglect a puff"),
-    "SEUIL_DEBIT": ("Seuil sur le debit d'emission des bouffees",
-                    "Puff emission rate threshold"),
-    "SEUIL_PONCT": ("Seuil L/Sigma pour considerer une source comme ponctuelle",
-                    "L/Sigma threshold to model a source as point"),
-    "RATIO_BOUFFEE": ("Ratio du sous pas de temps pour le modele a bouffees",
-                      "Ratio of subtime step for the puff model"),
-    "SRCEPCT_BUFF": ("Zone tampon en cellules pour le calcul des sources ponctuelles",
-                     "Buffer zone in cells for the point sources calculation"),
+    "SEUIL_GAUSS": (
+        "Seuil sur sigma pour negliger une bouffee",
+        "Sigma threshold to neglect a puff",
+    ),
+    "SEUIL_DEBIT": ("Seuil sur le debit d'emission des bouffees", "Puff emission rate threshold"),
+    "SEUIL_PONCT": (
+        "Seuil L/Sigma pour considerer une source comme ponctuelle",
+        "L/Sigma threshold to model a source as point",
+    ),
+    "RATIO_BOUFFEE": (
+        "Ratio du sous pas de temps pour le modele a bouffees",
+        "Ratio of subtime step for the puff model",
+    ),
+    "SRCEPCT_BUFF": (
+        "Zone tampon en cellules pour le calcul des sources ponctuelles",
+        "Buffer zone in cells for the point sources calculation",
+    ),
 }
 """SIRANE master-file keyword -> (French label, English label): every run-control key of
 SIRANE v2.1 (65), in its own two wordings (the descriptions of its `Don_Defaut_FR.dat` /
@@ -182,8 +225,17 @@ _DEFAULTS: dict[str, str] = {
 not set it (the defaults of SIRANE's `Don_Defaut_*.dat`). `native["options"]` records only
 what the master file itself sets."""
 
-_REQUIRED = ("DATE_DEB", "DATE_FIN", "FICH_RESEAU", "FICH_ESPECES", "FICH_METEO",
-             "FICH_EMIS_RUE", "FICH_POLL_FOND", "FICH_SITE_DISP", "FICH_SITE_METEO")
+_REQUIRED = (
+    "DATE_DEB",
+    "DATE_FIN",
+    "FICH_RESEAU",
+    "FICH_ESPECES",
+    "FICH_METEO",
+    "FICH_EMIS_RUE",
+    "FICH_POLL_FOND",
+    "FICH_SITE_DISP",
+    "FICH_SITE_METEO",
+)
 """Keys `read_sirane_case` cannot do without (no default makes sense for them)."""
 
 _NETWORK_FIELDS = ("TYPE", "NDDEB", "NDFIN", "WG", "WD", "HG", "HD", "MODUL_EMIS")
@@ -206,10 +258,8 @@ def _lookup(table: dict[str, tuple[str, str]]) -> dict[str, str]:
 _MASTER_LOOKUP = _lookup(_MASTER_LABELS)
 _SITE_LOOKUP = _lookup(_SITE_LABELS)
 
-_DATE_DAY_FIRST = re.compile(
-    r"^(\d{1,2})/(\d{1,2})/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$")
-_DATE_YEAR_FIRST = re.compile(
-    r"^(\d{4})/(\d{1,2})/(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$")
+_DATE_DAY_FIRST = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$")
+_DATE_YEAR_FIRST = re.compile(r"^(\d{4})/(\d{1,2})/(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$")
 
 
 def parse_date(text: str, *, where: str, who: str = "read_case") -> datetime:
@@ -239,9 +289,11 @@ def parse_date(text: str, *, where: str, who: str = "read_case") -> datetime:
 
 def _read_text(path: Path, *, what: str, who: str = "read_case") -> str:
     if not path.is_file():
-        note = ("data files are resolved relative to the directory holding the master "
-                "file" if who == "read_case" else
-                "paths are resolved relative to the result directory")
+        note = (
+            "data files are resolved relative to the directory holding the master file"
+            if who == "read_case"
+            else "paths are resolved relative to the result directory"
+        )
         raise FileNotFoundError(f"{who}: {what} {path} does not exist ({note})")
     # SIRANE's own files are ISO-8859-1 (its French default table is); the labels used are
     # plain ASCII either way.
@@ -303,13 +355,12 @@ def _column(header: list[str], name: str, path: Path, *, who: str = "read_case")
     try:
         return header.index(name)
     except ValueError:
-        raise ValueError(
-            f"{who}: {path.name} has no {name!r} column (columns: {header})"
-        ) from None
+        raise ValueError(f"{who}: {path.name} has no {name!r} column (columns: {header})") from None
 
 
-def _rows_by_date(header: list[str], rows: list[list[str]], path: Path,
-                  hours: list[datetime]) -> list[list[str]]:
+def _rows_by_date(
+    header: list[str], rows: list[list[str]], path: Path, hours: list[datetime]
+) -> list[list[str]]:
     """The row of `rows` dated at each of `hours` (column `Date`), in that order. A missing
     hour or a duplicated date raises `ValueError` naming the file and the hour."""
     date_col = _column(header, "Date", path)
@@ -343,13 +394,11 @@ def _int_option(options: dict[str, str], key: str, path: Path) -> int:
         raise ValueError(f"read_case: {path.name}: {key} = {raw!r} is not an integer") from None
 
 
-def _refuse_unless(options: dict[str, str], key: str, supported: int, path: Path,
-                   why: str) -> None:
+def _refuse_unless(options: dict[str, str], key: str, supported: int, path: Path, why: str) -> None:
     value = _int_option(options, key, path)
     if value != supported:
         raise NotImplementedError(
-            f"read_case: {path.name}: {key} = {value} is not supported; only {supported} "
-            f"({why}) is"
+            f"read_case: {path.name}: {key} = {value} is not supported; only {supported} ({why}) is"
         )
 
 
@@ -371,9 +420,16 @@ def _read_meteo_grid(root: Path, options: dict) -> dict[str, float] | None:
     v = {k: _float(x, where=f"{path.name} {k}") for k, x in zip(keys, rows[0][:6], strict=True)}
     if not (v["Nx"] >= 1 and v["Ny"] >= 1 and v["xmax"] > v["xmin"] and v["ymax"] > v["ymin"]):
         raise ValueError(f"read_case: {path.name} describes an empty grid: {v}")
-    return {"nx": int(v["Nx"]), "ny": int(v["Ny"]), "xmin": v["xmin"], "xmax": v["xmax"],
-            "ymin": v["ymin"], "ymax": v["ymax"], "dx": (v["xmax"] - v["xmin"]) / v["Nx"],
-            "dy": (v["ymax"] - v["ymin"]) / v["Ny"]}
+    return {
+        "nx": int(v["Nx"]),
+        "ny": int(v["Ny"]),
+        "xmin": v["xmin"],
+        "xmax": v["xmax"],
+        "ymin": v["ymin"],
+        "ymax": v["ymax"],
+        "dx": (v["xmax"] - v["xmin"]) / v["Nx"],
+        "dy": (v["ymax"] - v["ymin"]) / v["Ny"],
+    }
 
 
 def _read_site(path: Path) -> dict[str, float]:
@@ -382,6 +438,7 @@ def _read_site(path: Path) -> dict[str, float]:
 
 
 # ------------------------------------------------------------------------------- reading
+
 
 def read_sirane_case(master: Path) -> dict:
     """Reads a SIRANE master file and the deck it names into a plain dict of the fields
@@ -458,8 +515,9 @@ def read_sirane_case(master: Path) -> dict:
     _refuse_unless(options, "TYPE_FICH_RESEAU", 2, master, "the Shapefile network")
     _refuse_unless(options, "TYPE_METEO", 0, master, "meteorology measured at one site")
     _refuse_unless(options, "INPUT_METEO", 0, master, "wind speed and cloud cover given")
-    _refuse_unless(options, "B_STREET_U_SIGMA_W", 0, master,
-                   "SIRANE computes the street velocities itself")
+    _refuse_unless(
+        options, "B_STREET_U_SIGMA_W", 0, master, "SIRANE computes the street velocities itself"
+    )
     _refuse_unless(options, "B_EMIS_NOEQNO2", 0, master, "NO emitted as NO")
 
     start = parse_date(options["DATE_DEB"], where=f"{master.name} DATE_DEB")
@@ -549,8 +607,9 @@ def read_sirane_case(master: Path) -> dict:
 
     def meteo_column(name: str) -> np.ndarray:
         col = _column(header, name, meteo_path)
-        return np.array([_float(row[col], where=f"{meteo_path.name} {name}") for row in rows],
-                        dtype=np.float64)
+        return np.array(
+            [_float(row[col], where=f"{meteo_path.name} {name}") for row in rows], dtype=np.float64
+        )
 
     def per_street(series: np.ndarray) -> np.ndarray:
         return np.repeat(series[:, None], n_streets, axis=1)
@@ -560,8 +619,7 @@ def read_sirane_case(master: Path) -> dict:
         "wind_speed": per_street(meteo_column("U")),
         "temperature": per_street(meteo_column("Temp") + CELSIUS_TO_K),
     }
-    meteo_raw = {"precip": meteo_column("Precip").tolist(),
-                 "cloud": meteo_column("Cld").tolist()}
+    meteo_raw = {"precip": meteo_column("Precip").tolist(), "cloud": meteo_column("Cld").tolist()}
 
     # ------------------------------------------------------------------ emissions
     n_groups = _int_option(options, "I_N_MOD_LIN", master)
@@ -577,8 +635,11 @@ def read_sirane_case(master: Path) -> dict:
     rows = _rows_by_date(header, rows, evolution_path, hours)
     lin_col = _column(header, "Fich_Lin", evolution_path)
     surf_col = header.index("Fich_Surf") if "Fich_Surf" in header else None
-    mod_cols = {(g, sp): _column(header, f"Mod_Lin_{g}_{sp}", evolution_path)
-                for g in range(n_groups) for sp in species}
+    mod_cols = {
+        (g, sp): _column(header, f"Mod_Lin_{g}_{sp}", evolution_path)
+        for g in range(n_groups)
+        for sp in species
+    }
     street_files: dict[str, np.ndarray] = {}
     checked_surface: set[str] = set()
     emissions = np.zeros((n_hours, n_streets, len(species)), dtype=np.float64)
@@ -586,11 +647,17 @@ def read_sirane_case(master: Path) -> dict:
     for k, row in enumerate(rows):
         lin_name = row[lin_col]
         if lin_name not in street_files:
-            street_files[lin_name] = _read_street_emissions(root / lin_name, species,
-                                                            n_streets)
+            street_files[lin_name] = _read_street_emissions(root / lin_name, species, n_streets)
         modulation = np.array(
-            [[_float(row[mod_cols[(g, sp)]], where=f"{evolution_path.name} Mod_Lin_{g}_{sp}")
-              for sp in species] for g in range(n_groups)], dtype=np.float64)
+            [
+                [
+                    _float(row[mod_cols[(g, sp)]], where=f"{evolution_path.name} Mod_Lin_{g}_{sp}")
+                    for sp in species
+                ]
+                for g in range(n_groups)
+            ],
+            dtype=np.float64,
+        )
         emissions[k] = street_files[lin_name] * modulation[group_index]
         if surf_col is not None and row[surf_col] not in checked_surface:
             _refuse_surface_emissions(root / row[surf_col])
@@ -606,9 +673,16 @@ def read_sirane_case(master: Path) -> dict:
     header, rows = _read_table(background_path, what="background file")
     rows = _rows_by_date(header, rows, background_path, hours)
     cols = [_column(header, sp, background_path) for sp in species]
-    series = np.array([[_float(row[c], where=f"{background_path.name} {sp}")
-                        for c, sp in zip(cols, species, strict=True)] for row in rows],
-                      dtype=np.float64).reshape(n_hours, len(species))
+    series = np.array(
+        [
+            [
+                _float(row[c], where=f"{background_path.name} {sp}")
+                for c, sp in zip(cols, species, strict=True)
+            ]
+            for row in rows
+        ],
+        dtype=np.float64,
+    ).reshape(n_hours, len(species))
     background = np.repeat(series[:, None, :], n_streets, axis=1) / UG_PER_KG
     physics = {
         "background_on": _int_option(options, "B_FOND", master) == 1,
@@ -632,9 +706,17 @@ def read_sirane_case(master: Path) -> dict:
         "species_table": species_table,
     }
     return dict(
-        network=network, times=times, start=start, street_ids=street_ids,
-        junction_ids=list(network.junctions), species=species, meteo=meteo,
-        meteo_junction={}, emissions=emissions, background=background, native=native,
+        network=network,
+        times=times,
+        start=start,
+        street_ids=street_ids,
+        junction_ids=list(network.junctions),
+        species=species,
+        meteo=meteo,
+        meteo_junction={},
+        emissions=emissions,
+        background=background,
+        native=native,
     )
 
 
@@ -654,8 +736,10 @@ def _read_street_emissions(path: Path, species: list[str], n_streets: int) -> np
             )
         if not np.isnan(out[street]).all():
             raise ValueError(f"read_case: {path.name} lists street {street} twice")
-        out[street] = [_float(row[c], where=f"{path.name} street {street} {sp}")
-                       for c, sp in zip(cols, species, strict=True)]
+        out[street] = [
+            _float(row[c], where=f"{path.name} street {street} {sp}")
+            for c, sp in zip(cols, species, strict=True)
+        ]
     absent = [i for i in range(n_streets) if np.isnan(out[i]).any()]
     if absent:
         raise ValueError(f"read_case: {path.name} has no row for street(s) {absent}")
@@ -737,12 +821,11 @@ def read_sirane_results(result_dir: Path, *, case=None, hours: str = "case") -> 
     """
     result_dir = Path(result_dir)
     hourly_dir = result_dir / "RUES_PAR_HEURE"
-    available = {_hour_from_result_filename(p.name): p
-                 for p in sorted(hourly_dir.glob("Rues_*.dat"))}
+    available = {
+        _hour_from_result_filename(p.name): p for p in sorted(hourly_dir.glob("Rues_*.dat"))
+    }
     if not available:
-        raise FileNotFoundError(
-            f"read_results: {hourly_dir} has no Rues_<YYYYMMDDHH>.dat file"
-        )
+        raise FileNotFoundError(f"read_results: {hourly_dir} has no Rues_<YYYYMMDDHH>.dat file")
 
     if hours == "all":
         wanted = sorted(available)
@@ -774,8 +857,7 @@ def read_sirane_results(result_dir: Path, *, case=None, hours: str = "case") -> 
     hourly_rows: list[list[list[str]]] = []
     for hour in wanted:
         path = available[hour]
-        header, rows = _read_table(path, what="hourly street-results file",
-                                   who="read_results")
+        header, rows = _read_table(path, what="hourly street-results file", who="read_results")
         this_species = [name.split("_", 1)[1] for name in header if name.startswith("Cint_")]
         if not this_species:
             raise ValueError(f"read_results: {path.name} has no Cint_<species> column")
@@ -800,23 +882,18 @@ def read_sirane_results(result_dir: Path, *, case=None, hours: str = "case") -> 
 
     def value(row: list[str], header: list[str], name: str, path: Path) -> float:
         col = _column(header, name, path, who="read_results")
-        return _no_negative_zero(
-            _float(row[col], where=f"{path.name} {name}", who="read_results")
-        )
+        return _no_negative_zero(_float(row[col], where=f"{path.name} {name}", who="read_results"))
 
     u_canyon = np.zeros((n_hours, n_streets))
     sigma_w_roof = np.zeros((n_hours, n_streets))
     u_exchange = np.zeros((n_hours, n_streets))
     c_in = {sp: np.zeros((n_hours, n_streets)) for sp in species}
     c_above = {sp: np.zeros((n_hours, n_streets)) for sp in species}
-    for h, (hour, header, rows) in enumerate(
-        zip(wanted, hourly_headers, hourly_rows, strict=True)
-    ):
+    for h, (hour, header, rows) in enumerate(zip(wanted, hourly_headers, hourly_rows, strict=True)):
         path = available[hour]
         if len(rows) != n_streets:
             raise ValueError(
-                f"read_results: {path.name} has {len(rows)} street row(s), expected "
-                f"{n_streets}"
+                f"read_results: {path.name} has {len(rows)} street row(s), expected {n_streets}"
             )
         for s, row in enumerate(rows):
             u_canyon[h, s] = value(row, header, "U_moy", path)
@@ -827,14 +904,14 @@ def read_sirane_results(result_dir: Path, *, case=None, hours: str = "case") -> 
                 c_above[sp][h, s] = value(row, header, f"Cext_{sp}", path) / UG_PER_KG
 
     meteo_path = result_dir / "METEO" / "Resul_Meteo.dat"
-    header, rows = _read_table(meteo_path, what="processed meteorology file",
-                               who="read_results")
+    header, rows = _read_table(meteo_path, what="processed meteorology file", who="read_results")
     date_col = _column(header, "JJ/MM/AAAA", meteo_path, who="read_results")
     time_col = _column(header, "HH:MM", meteo_path, who="read_results")
     by_hour: dict[datetime, list[str]] = {}
     for row in rows:
-        when = parse_date(f"{row[date_col]} {row[time_col]}", where=meteo_path.name,
-                          who="read_results")
+        when = parse_date(
+            f"{row[date_col]} {row[time_col]}", where=meteo_path.name, who="read_results"
+        )
         by_hour[when] = row
     missing = [h.isoformat() for h in wanted if h not in by_hour]
     if missing and hours == "case":
@@ -849,12 +926,16 @@ def read_sirane_results(result_dir: Path, *, case=None, hours: str = "case") -> 
         # unlike RUES_PAR_HEURE, whose per-hour files simply accumulate -- so it reads as
         # NaN rather than raising.
         col = _column(header, name, meteo_path, who="read_results")
-        series = np.array([
-            _no_negative_zero(_float(by_hour[h][col], where=f"{meteo_path.name} {name}",
-                                     who="read_results"))
-            if h in by_hour else math.nan
-            for h in wanted
-        ])
+        series = np.array(
+            [
+                _no_negative_zero(
+                    _float(by_hour[h][col], where=f"{meteo_path.name} {name}", who="read_results")
+                )
+                if h in by_hour
+                else math.nan
+                for h in wanted
+            ]
+        )
         return np.repeat(series[:, None], n_streets, axis=1)
 
     meteo = {
@@ -868,8 +949,15 @@ def read_sirane_results(result_dir: Path, *, case=None, hours: str = "case") -> 
     }
 
     return dict(
-        times=wanted, street_ids=street_ids, species=species, c_in=c_in, c_above=c_above,
-        u_canyon=u_canyon, sigma_w_roof=sigma_w_roof, u_exchange=u_exchange, meteo=meteo,
+        times=wanted,
+        street_ids=street_ids,
+        species=species,
+        c_in=c_in,
+        c_above=c_above,
+        u_canyon=u_canyon,
+        sigma_w_roof=sigma_w_roof,
+        u_exchange=u_exchange,
+        meteo=meteo,
     )
 
 
@@ -891,8 +979,11 @@ def _refuse_emitting_point_sources(root: Path, path: Path, hours: list[datetime]
         s_rows = _rows_by_date(s_header, s_rows, series_path, hours)
         date_col = s_header.index("Date")
         for s_row, hour in zip(s_rows, hours, strict=True):
-            values = [_float(v, where=f"{series_path.name} {hour.isoformat()}")
-                      for c, v in enumerate(s_row) if c != date_col]
+            values = [
+                _float(v, where=f"{series_path.name} {hour.isoformat()}")
+                for c, v in enumerate(s_row)
+                if c != date_col
+            ]
             if any(v != 0.0 for v in values):
                 raise NotImplementedError(
                     f"read_case: {path.name}: point source {name!r} emits at "
@@ -977,10 +1068,30 @@ the concentration grid (so no colormap or image file is needed, and a run is muc
 are written only when 0 (1 is SIRANE's own default), so a default deck uses only labels the
 South Kensington deck itself sets."""
 
-_CARRIED_OVER = ("CHAPMAN", "B_PANACHE", "B_FOND", "B_RETRO", "B_BOUFFEES", "B_SRCE_PCT",
-                 "TYPE_DISP", "KY", "KZ", "H_R", "U_MIN", "SIGMA_V_MIN", "SIGMA_W_MIN",
-                 "SEUIL_GAUSS", "SEUIL_DEBIT", "SEUIL_PONCT", "RATIO_GRILLE", "RATIO_BOUFFEE",
-                 "RETRO_BUFF", "SRCEPCT_BUFF", "N_MAX_THREADS", "AFFICH")
+_CARRIED_OVER = (
+    "CHAPMAN",
+    "B_PANACHE",
+    "B_FOND",
+    "B_RETRO",
+    "B_BOUFFEES",
+    "B_SRCE_PCT",
+    "TYPE_DISP",
+    "KY",
+    "KZ",
+    "H_R",
+    "U_MIN",
+    "SIGMA_V_MIN",
+    "SIGMA_W_MIN",
+    "SEUIL_GAUSS",
+    "SEUIL_DEBIT",
+    "SEUIL_PONCT",
+    "RATIO_GRILLE",
+    "RATIO_BOUFFEE",
+    "RETRO_BUFF",
+    "SRCEPCT_BUFF",
+    "N_MAX_THREADS",
+    "AFFICH",
+)
 """The master-file keywords a case read from a SIRANE deck writes back (its physics and
 numerical settings; never a file name, a folder, an output switch, or a setting this writer
 fixes). Each is also accepted as a `write_sirane_case` option, spelt as the keyword."""
@@ -990,27 +1101,55 @@ _SHORT_OPTIONS = {"chapman": "CHAPMAN", "plume": "B_PANACHE"}
 
 _RANGES: dict[str, tuple[float, float, bool]] = {
     # master file (SIRANE's Don_Defaut_*.dat min/max; True = integer)
-    "CHAPMAN": (0, 1, True), "B_PANACHE": (0, 1, True), "B_FOND": (0, 1, True),
-    "B_RETRO": (0, 1, True), "B_BOUFFEES": (0, 1, True), "B_SRCE_PCT": (0, 1, True),
-    "TYPE_DISP": (0, 2, True), "KY": (0.0, 100.0, False), "KZ": (0.0, 100.0, False),
-    "H_R": (0.0, 100.0, False), "Z0D_BAT": (0.0, 1.0, False),
-    "U_MIN": (0.0, 5.0, False), "SIGMA_V_MIN": (0.0, 2.0, False),
-    "SIGMA_W_MIN": (0.0, 2.0, False), "SEUIL_GAUSS": (0.0, 100000.0, False),
-    "SEUIL_DEBIT": (0.0, 10000.0, False), "SEUIL_PONCT": (0.0, 10000.0, False),
-    "RATIO_GRILLE": (1, 6, True), "RATIO_BOUFFEE": (1, 60, True), "RETRO_BUFF": (0, 10, True),
-    "SRCEPCT_BUFF": (0, 1000, True), "N_MAX_THREADS": (1, 1000, True), "AFFICH": (0, 2, True),
+    "CHAPMAN": (0, 1, True),
+    "B_PANACHE": (0, 1, True),
+    "B_FOND": (0, 1, True),
+    "B_RETRO": (0, 1, True),
+    "B_BOUFFEES": (0, 1, True),
+    "B_SRCE_PCT": (0, 1, True),
+    "TYPE_DISP": (0, 2, True),
+    "KY": (0.0, 100.0, False),
+    "KZ": (0.0, 100.0, False),
+    "H_R": (0.0, 100.0, False),
+    "Z0D_BAT": (0.0, 1.0, False),
+    "U_MIN": (0.0, 5.0, False),
+    "SIGMA_V_MIN": (0.0, 2.0, False),
+    "SIGMA_W_MIN": (0.0, 2.0, False),
+    "SEUIL_GAUSS": (0.0, 100000.0, False),
+    "SEUIL_DEBIT": (0.0, 10000.0, False),
+    "SEUIL_PONCT": (0.0, 10000.0, False),
+    "RATIO_GRILLE": (1, 6, True),
+    "RATIO_BOUFFEE": (1, 60, True),
+    "RETRO_BUFF": (0, 10, True),
+    "SRCEPCT_BUFF": (0, 1000, True),
+    "N_MAX_THREADS": (1, 1000, True),
+    "AFFICH": (0, 2, True),
     # site files (SIRANE's Site_Defaut_*.dat min/max)
-    "LATITUDE": (-90.0, 90.0, False), "ALTITUDE": (0.0, 90.0, False),
-    "Z0D": (0.0, 3.0, False), "ZDISPL": (0.0, 50.0, False), "ALBEDO": (0.0, 1.0, False),
-    "EMISSIVITE": (0.0, 1.0, False), "PRIESTLEY_TAYLOR": (0.0, 1.0, False),
+    "LATITUDE": (-90.0, 90.0, False),
+    "ALTITUDE": (0.0, 90.0, False),
+    "Z0D": (0.0, 3.0, False),
+    "ZDISPL": (0.0, 50.0, False),
+    "ALBEDO": (0.0, 1.0, False),
+    "EMISSIVITE": (0.0, 1.0, False),
+    "PRIESTLEY_TAYLOR": (0.0, 1.0, False),
 }
 """SIRANE's accepted range of each numeric value `write_sirane_case` writes, by keyword:
 `(min, max, integer)`, as SIRANE v2.1's default tables state them. A value outside its
 range (or a non-integer for an integer key) is refused by name before anything is written,
 rather than written as a deck SIRANE would reject."""
 
-RESULT_SUBFOLDERS = ("METEO", "RECEPT", "RECEPT_STAT", "RUES_PAR_HEURE", "RUES_PAR_RUE",
-                     "RUES_STAT", "GRILLE", "GRILLE_STAT", "IMAGES", "IMAGES_STAT")
+RESULT_SUBFOLDERS = (
+    "METEO",
+    "RECEPT",
+    "RECEPT_STAT",
+    "RUES_PAR_HEURE",
+    "RUES_PAR_RUE",
+    "RUES_STAT",
+    "GRILLE",
+    "GRILLE_STAT",
+    "IMAGES",
+    "IMAGES_STAT",
+)
 """The folders SIRANE writes its results into, under `FICH_DIR_RESUL` (as its output log lists
 them). `write_sirane_case` creates them all in advance: the only output log available shows
 SIRANE finding them already there ("existe deja"), never creating them."""
@@ -1030,8 +1169,11 @@ def _check_range(key: str, value, *, where: str, who: str = "write_case") -> Non
         )
 
 
-_OPTION_RANGE_KEY = {"latitude": "LATITUDE", "measurement_height": "ALTITUDE",
-                     "deposition": "CHAPMAN"}
+_OPTION_RANGE_KEY = {
+    "latitude": "LATITUDE",
+    "measurement_height": "ALTITUDE",
+    "deposition": "CHAPMAN",
+}
 """Short options range-checked as a keyword of `_RANGES` (`deposition` is 0/1, as
 `CHAPMAN` is)."""
 
@@ -1043,8 +1185,11 @@ def check_sirane_options(options, species, *, who: str = "write_case") -> dict:
     SIRANE's range (`_RANGES`), or chemistry asked for without NO2, NO and O3 among
     `species` raises `ValueError` naming it."""
     options = dict(options or {})
-    known = ({"deposition", "latitude", "measurement_height", "input_dir", "result_dir"}
-             | set(_SHORT_OPTIONS) | set(_CARRIED_OVER))
+    known = (
+        {"deposition", "latitude", "measurement_height", "input_dir", "result_dir"}
+        | set(_SHORT_OPTIONS)
+        | set(_CARRIED_OVER)
+    )
     unknown = sorted(set(options) - known)
     if unknown:
         raise ValueError(
@@ -1071,6 +1216,7 @@ def check_sirane_options(options, species, *, who: str = "write_case") -> dict:
         if key in options and _RANGES.get(_OPTION_RANGE_KEY.get(key, key), (0, 0, False))[2]:
             options[key] = str(int(float(options[key])))
     return options
+
 
 _SITE_DEFAULTS: dict[str, float] = {
     "LATITUDE": 51.5,
@@ -1109,9 +1255,16 @@ one of them with chemistry (`CHAPMAN`) and deposition off."""
 
 _CHAPMAN_SPECIES = ("NO2", "NO", "O3")
 
-_DBF_FIELDS = [("TYPE", "N", 9, 0), ("NDDEB", "C", 20, 0), ("NDFIN", "C", 20, 0),
-               ("WG", "N", 19, 9), ("WD", "N", 19, 9), ("HG", "N", 19, 9),
-               ("HD", "N", 19, 9), ("MODUL_EMIS", "N", 9, 0)]
+_DBF_FIELDS = [
+    ("TYPE", "N", 9, 0),
+    ("NDDEB", "C", 20, 0),
+    ("NDFIN", "C", 20, 0),
+    ("WG", "N", 19, 9),
+    ("WD", "N", 19, 9),
+    ("HG", "N", 19, 9),
+    ("HD", "N", 19, 9),
+    ("MODUL_EMIS", "N", 9, 0),
+]
 """The network DBF fields `write_sirane_case` writes: exactly the ones SIRANE consumes
 (`_NETWORK_FIELDS`). Integers are 9 wide (read as integers by any dBase reader); lengths
 carry 9 decimals, so a width or height re-reads to within 1e-9 m."""
@@ -1152,8 +1305,9 @@ def _write_lines(path: Path, lines: list[str], *, final_newline: bool = True) ->
     path.write_bytes(text.encode("latin-1"))
 
 
-def _labelled(title: str, values: list[tuple[str, str]],
-              labels: dict[str, tuple[str, str]]) -> list[str]:
+def _labelled(
+    title: str, values: list[tuple[str, str]], labels: dict[str, tuple[str, str]]
+) -> list[str]:
     """A `/`-comment section title, then one `<French label> = <value>` line per key."""
     lines = ["/" + "-" * 30, f"/ {title}", "/" + "-" * 30]
     lines += [f"{labels[key][0]} = {value}" for key, value in values]
@@ -1305,13 +1459,17 @@ def write_sirane_case(
             )
 
     input_dir = str(options.get("input_dir", out_dir.name)).replace("\\", "/").strip("/")
-    result_dir = str(options.get("result_dir", f"{input_dir}/{RESULT_SUBDIR}")).replace(
-        "\\", "/").strip("/")
+    result_dir = (
+        str(options.get("result_dir", f"{input_dir}/{RESULT_SUBDIR}")).replace("\\", "/").strip("/")
+    )
     input_parts = [p for p in input_dir.split("/") if p not in ("", ".")]
     resolved = out_dir.resolve()
-    if (not input_parts or ".." in input_parts
-            or [p.casefold() for p in resolved.parts[-len(input_parts):]]
-            != [p.casefold() for p in input_parts]):
+    if (
+        not input_parts
+        or ".." in input_parts
+        or [p.casefold() for p in resolved.parts[-len(input_parts) :]]
+        != [p.casefold() for p in input_parts]
+    ):
         raise ValueError(
             f"write_case: input_dir {input_dir!r} must be the trailing part of out_dir "
             f"({out_dir}): SIRANE finds the deck at <its working directory>/{input_dir}"
@@ -1334,15 +1492,20 @@ def write_sirane_case(
 
     # ------------------------------------------------------------------ network
     ids = [str(j) for j in junction_ids]
-    if not (len(ids) == len(network.junctions) and all(j.isdigit() for j in ids)
-            and len(set(ids)) == len(ids)):
+    if not (
+        len(ids) == len(network.junctions)
+        and all(j.isdigit() for j in ids)
+        and len(set(ids)) == len(ids)
+    ):
         ids = [str(i + 1) for i in range(len(network.junctions))]
     node_id = dict(zip(network.junctions, ids, strict=True))
     native_streets = native.get("streets") or []
     lines, records = [], []
     for i, street in enumerate(network.streets):
-        p, q = ((network.x[street.u], network.y[street.u]),
-                (network.x[street.v], network.y[street.v]))
+        p, q = (
+            (network.x[street.u], network.y[street.u]),
+            (network.x[street.v], network.y[street.v]),
+        )
         distance = math.hypot(q[0] - p[0], q[1] - p[1])
         if abs(distance - street.length) > 1e-6 * max(1.0, street.length):
             raise ValueError(
@@ -1350,14 +1513,23 @@ def write_sirane_case(
                 f"junctions are {distance} m apart; SIRANE takes a street's length from its "
                 f"geometry"
             )
-        record = {"TYPE": 0, "NDDEB": node_id[street.u], "NDFIN": node_id[street.v],
-                  "WG": street.width / 2.0, "WD": street.width / 2.0,
-                  "HG": street.height, "HD": street.height, "MODUL_EMIS": 0}
+        record = {
+            "TYPE": 0,
+            "NDDEB": node_id[street.u],
+            "NDFIN": node_id[street.v],
+            "WG": street.width / 2.0,
+            "WD": street.width / 2.0,
+            "HG": street.height,
+            "HD": street.height,
+            "MODUL_EMIS": 0,
+        }
         if len(native_streets) == n_streets:
             own = native_streets[i]
             wg, wd, hg, hd = (float(own[f]) for f in ("WG", "WD", "HG", "HD"))
-            if (abs(wg + wd - street.width) <= 1e-9 * street.width
-                    and abs(0.5 * (hg + hd) - street.height) <= 1e-9 * street.height):
+            if (
+                abs(wg + wd - street.width) <= 1e-9 * street.width
+                and abs(0.5 * (hg + hd) - street.height) <= 1e-9 * street.height
+            ):
                 record.update(TYPE=int(float(own["TYPE"])), WG=wg, WD=wd, HG=hg, HD=hd)
         lines.append([p, q])
         records.append(record)
@@ -1366,22 +1538,38 @@ def write_sirane_case(
     for key in ("wind_dir_from_deg", "wind_speed"):
         if key not in meteo:
             raise ValueError(f"write_case: format='sirane' needs meteo[{key!r}]")
-    direction = _uniform("meteo['wind_dir_from_deg']",
-                         np.asarray(meteo["wind_dir_from_deg"], dtype=np.float64),
-                         why="one wind direction")
-    speed = _uniform("meteo['wind_speed']", np.asarray(meteo["wind_speed"], dtype=np.float64),
-                     why="one wind speed")
+    direction = _uniform(
+        "meteo['wind_dir_from_deg']",
+        np.asarray(meteo["wind_dir_from_deg"], dtype=np.float64),
+        why="one wind direction",
+    )
+    speed = _uniform(
+        "meteo['wind_speed']",
+        np.asarray(meteo["wind_speed"], dtype=np.float64),
+        why="one wind speed",
+    )
     if "temperature" in meteo:
-        temperature_c = _uniform("meteo['temperature']",
-                                 np.asarray(meteo["temperature"], dtype=np.float64),
-                                 why="one temperature") - CELSIUS_TO_K
+        temperature_c = (
+            _uniform(
+                "meteo['temperature']",
+                np.asarray(meteo["temperature"], dtype=np.float64),
+                why="one temperature",
+            )
+            - CELSIUS_TO_K
+        )
     else:
         temperature_c = np.full(n_hours, _METEO_DEFAULTS["temperature_c"], dtype=np.float64)
     raw = native.get("meteo_raw", {})
-    precip = (list(raw["precip"]) if len(raw.get("precip", [])) == n_hours
-              else [_METEO_DEFAULTS["precip"]] * n_hours)
-    cloud = (list(raw["cloud"]) if len(raw.get("cloud", [])) == n_hours
-             else [_METEO_DEFAULTS["cloud"]] * n_hours)
+    precip = (
+        list(raw["precip"])
+        if len(raw.get("precip", [])) == n_hours
+        else [_METEO_DEFAULTS["precip"]] * n_hours
+    )
+    cloud = (
+        list(raw["cloud"])
+        if len(raw.get("cloud", [])) == n_hours
+        else [_METEO_DEFAULTS["cloud"]] * n_hours
+    )
     meteo_lines = ["Date\tU\tDir\tTemp\tPrecip\tCld\tFichier"]
     for k, when in enumerate(hours):
         if not _whole(float(direction[k]), step=1.0):
@@ -1396,11 +1584,11 @@ def write_sirane_case(
                 f"multiple of 0.1 m/s; SIRANE's meteo file (the study's format) writes one "
                 f"decimal -- round it first"
             )
-        dir_int = int(round(float(direction[k]))) % 360
+        dir_int = round(float(direction[k])) % 360
         meteo_lines.append(
             f"{_date_table(when)}\t{float(speed[k]):2.1f}\t {dir_int:d}\t "
             f"{float(temperature_c[k]):3.2f}\t {float(precip[k]):2.1f}\t "
-            f"{int(round(float(cloud[k]))):d}\t NULL"
+            f"{round(float(cloud[k])):d}\t NULL"
         )
 
     # ------------------------------------------------------------------ species
@@ -1424,12 +1612,19 @@ def write_sirane_case(
         else:
             vdepot = lessivage = "0"
         flag = "1" if name in species else "0"
-        species_lines.append("\t".join(
-            [name, flag, _num(molar), vdepot, lessivage, _num(diameter), _num(density)]))
+        species_lines.append(
+            "\t".join([name, flag, _num(molar), vdepot, lessivage, _num(diameter), _num(density)])
+        )
 
     # ------------------------------------------------------------------ background
-    background_ug = _uniform("background", np.asarray(background, dtype=np.float64),
-                             why="one background concentration") * UG_PER_KG
+    background_ug = (
+        _uniform(
+            "background",
+            np.asarray(background, dtype=np.float64),
+            why="one background concentration",
+        )
+        * UG_PER_KG
+    )
     first_day = datetime(hours[0].year, hours[0].month, hours[0].day)
     last_day = datetime(hours[-1].year, hours[-1].month, hours[-1].day)
     n_cover = int((last_day - first_day).total_seconds() // 3600) + 24
@@ -1437,8 +1632,9 @@ def write_sirane_case(
     background_lines = ["Date\t" + "\t".join(species)]
     for when in cover:
         k = min(max(int((when - hours[0]).total_seconds() // 3600), 0), n_hours - 1)
-        background_lines.append(_date_table(when) + "\t"
-                                + "\t".join(_num(v) for v in background_ug[k]))
+        background_lines.append(
+            _date_table(when) + "\t" + "\t".join(_num(v) for v in background_ug[k])
+        )
 
     # ------------------------------------------------------------------ emissions
     emissions_g = np.asarray(emissions, dtype=np.float64) * G_PER_KG
@@ -1452,8 +1648,11 @@ def write_sirane_case(
         else:
             distinct.append(emissions_g[k])
             hour_file.append(len(distinct) - 1)
-    street_files = ([f"{_STREET_EMISSION_DIR}/Emis_Rues.dat"] if len(distinct) == 1 else
-                    [f"{_STREET_EMISSION_DIR}/Emis_Rues_{n}.dat" for n in range(len(distinct))])
+    street_files = (
+        [f"{_STREET_EMISSION_DIR}/Emis_Rues.dat"]
+        if len(distinct) == 1
+        else [f"{_STREET_EMISSION_DIR}/Emis_Rues_{n}.dat" for n in range(len(distinct))]
+    )
     mod_lin = "\t".join(f"Mod_Lin_0_{sp}" for sp in species)
     mod_surf = "\t".join(f"Mod_Surf_{sp}" for sp in species)
     ones = "\t".join("1" for _ in species)
@@ -1461,7 +1660,8 @@ def write_sirane_case(
     for k, when in enumerate(hours):
         evolution_lines.append(
             f"{_date_unpadded(when)}\t{street_files[hour_file[k]]}\t{ones}\t"
-            f"{_SURFACE_EMISSION_FILE}\t{ones}")
+            f"{_SURFACE_EMISSION_FILE}\t{ones}"
+        )
 
     # ------------------------------------------------------------------ extent
     xs = [network.x[j] for j in network.junctions]
@@ -1487,52 +1687,109 @@ def write_sirane_case(
 
     # ------------------------------------------------------------------ write
     files = _DECK_FILES
-    shown_in_calcul = [k for k in _CARRIED_OVER if k in master and k not in
-                       {"CHAPMAN", "B_PANACHE", "B_FOND", "H_R", "U_MIN", "SIGMA_V_MIN",
-                        "SIGMA_W_MIN", "AFFICH"}]
-    sections = [
-        ("Periode", [("DATE_DEB", _date_master(hours[0])),
-                     ("DATE_FIN", _date_master(hours[-1]))]),
-        ("Polluants", [("FICH_ESPECES", files["FICH_ESPECES"]),
-                       ("FICH_SRCE_GROUP", files["FICH_SRCE_GROUP"]),
-                       ("CHAPMAN", master["CHAPMAN"]),
-                       ("B_EMIS_NOEQNO2", master["B_EMIS_NOEQNO2"])]),
-        ("Emissions", [("FICH_SOURCES_PONCT", files["FICH_SOURCES_PONCT"]),
-                       ("FICH_EMIS_RUE", files["FICH_EMIS_RUE"]),
-                       ("I_N_MOD_LIN", master["I_N_MOD_LIN"]),
-                       ("FICH_POLL_FOND", files["FICH_POLL_FOND"])]),
-        ("Caracteristiques du milieu urbain",
-         [("B_RUE_DECOUP", master["B_RUE_DECOUP"]),
-          ("TYPE_FICH_RESEAU", master["TYPE_FICH_RESEAU"]),
-          ("FICH_RESEAU", files["FICH_RESEAU"]),
-          ("FICH_SITE_DISP", files["FICH_SITE_DISP"]),
-          ("Z0D_BAT", _num(z0_b)), ("H_R", master["H_R"])]),
-        ("Conditions meteorologiques",
-         [("TYPE_METEO", master["TYPE_METEO"]), ("FICH_METEO", files["FICH_METEO"]),
-          ("FICH_SITE_METEO", files["FICH_SITE_METEO"]),
-          ("B_STREET_U_SIGMA_W", master["B_STREET_U_SIGMA_W"]),
-          ("U_MIN", master["U_MIN"]), ("SIGMA_V_MIN", master["SIGMA_V_MIN"]),
-          ("SIGMA_W_MIN", master["SIGMA_W_MIN"])]),
-        ("Grilles", [("FICH_GRD_MET", files["FICH_GRD_MET"]),
-                     ("FICH_GRD_SORTIE", files["FICH_GRD_SORTIE"]),
-                     ("FICH_GRD_EMIS_SURF", files["FICH_GRD_EMIS_SURF"])]),
-        ("Sortie des resultats",
-         [(k, master[k]) for k in ("AFFICH", "B_CALC_STAT")]
-         + [("FICH_RECEPT", files["FICH_RECEPT"])]
-         + [(k, master[k]) for k in ("B_CONC_JOUR", "CALC_GRID", "B_ECRIRE_DEPOT",
-                                     "CALC_RUES", "FORMAT_RUES_SORTIE", "B_CALC_INTERSECT",
-                                     "FORMAT_CHP_SORTIE", "FORMAT_IMAGE_SORTIE")]
-         + [("FICH_DIR_RESUL", result_dir)]),
-        ("Parametres statistiques", [("FICH_PERCENT", files["FICH_PERCENT"]),
-                                     ("FICH_SEUILS", files["FICH_SEUILS"])]),
-        ("Parametres de calcul",
-         [(k, master[k]) for k in ("B_PANACHE", "B_FOND")
-          if int(float(master[k])) != 1]
-         + [(k, master[k]) for k in shown_in_calcul]),
+    shown_in_calcul = [
+        k
+        for k in _CARRIED_OVER
+        if k in master
+        and k
+        not in {
+            "CHAPMAN",
+            "B_PANACHE",
+            "B_FOND",
+            "H_R",
+            "U_MIN",
+            "SIGMA_V_MIN",
+            "SIGMA_W_MIN",
+            "AFFICH",
+        }
     ]
-    master_lines = ["/" + "*" * 42, "/** Donnees pour l'utilisation de SIRANE **",
-                    "/** ecrites par noodl physics            **", "/" + "*" * 42,
-                    f"{_MASTER_LABELS['FICH_DIR_INPUT'][0]} = {input_dir}"]
+    sections = [
+        ("Periode", [("DATE_DEB", _date_master(hours[0])), ("DATE_FIN", _date_master(hours[-1]))]),
+        (
+            "Polluants",
+            [
+                ("FICH_ESPECES", files["FICH_ESPECES"]),
+                ("FICH_SRCE_GROUP", files["FICH_SRCE_GROUP"]),
+                ("CHAPMAN", master["CHAPMAN"]),
+                ("B_EMIS_NOEQNO2", master["B_EMIS_NOEQNO2"]),
+            ],
+        ),
+        (
+            "Emissions",
+            [
+                ("FICH_SOURCES_PONCT", files["FICH_SOURCES_PONCT"]),
+                ("FICH_EMIS_RUE", files["FICH_EMIS_RUE"]),
+                ("I_N_MOD_LIN", master["I_N_MOD_LIN"]),
+                ("FICH_POLL_FOND", files["FICH_POLL_FOND"]),
+            ],
+        ),
+        (
+            "Caracteristiques du milieu urbain",
+            [
+                ("B_RUE_DECOUP", master["B_RUE_DECOUP"]),
+                ("TYPE_FICH_RESEAU", master["TYPE_FICH_RESEAU"]),
+                ("FICH_RESEAU", files["FICH_RESEAU"]),
+                ("FICH_SITE_DISP", files["FICH_SITE_DISP"]),
+                ("Z0D_BAT", _num(z0_b)),
+                ("H_R", master["H_R"]),
+            ],
+        ),
+        (
+            "Conditions meteorologiques",
+            [
+                ("TYPE_METEO", master["TYPE_METEO"]),
+                ("FICH_METEO", files["FICH_METEO"]),
+                ("FICH_SITE_METEO", files["FICH_SITE_METEO"]),
+                ("B_STREET_U_SIGMA_W", master["B_STREET_U_SIGMA_W"]),
+                ("U_MIN", master["U_MIN"]),
+                ("SIGMA_V_MIN", master["SIGMA_V_MIN"]),
+                ("SIGMA_W_MIN", master["SIGMA_W_MIN"]),
+            ],
+        ),
+        (
+            "Grilles",
+            [
+                ("FICH_GRD_MET", files["FICH_GRD_MET"]),
+                ("FICH_GRD_SORTIE", files["FICH_GRD_SORTIE"]),
+                ("FICH_GRD_EMIS_SURF", files["FICH_GRD_EMIS_SURF"]),
+            ],
+        ),
+        (
+            "Sortie des resultats",
+            [(k, master[k]) for k in ("AFFICH", "B_CALC_STAT")]
+            + [("FICH_RECEPT", files["FICH_RECEPT"])]
+            + [
+                (k, master[k])
+                for k in (
+                    "B_CONC_JOUR",
+                    "CALC_GRID",
+                    "B_ECRIRE_DEPOT",
+                    "CALC_RUES",
+                    "FORMAT_RUES_SORTIE",
+                    "B_CALC_INTERSECT",
+                    "FORMAT_CHP_SORTIE",
+                    "FORMAT_IMAGE_SORTIE",
+                )
+            ]
+            + [("FICH_DIR_RESUL", result_dir)],
+        ),
+        (
+            "Parametres statistiques",
+            [("FICH_PERCENT", files["FICH_PERCENT"]), ("FICH_SEUILS", files["FICH_SEUILS"])],
+        ),
+        (
+            "Parametres de calcul",
+            [(k, master[k]) for k in ("B_PANACHE", "B_FOND") if int(float(master[k])) != 1]
+            + [(k, master[k]) for k in shown_in_calcul],
+        ),
+    ]
+    master_lines = [
+        "/" + "*" * 42,
+        "/** Donnees pour l'utilisation de SIRANE **",
+        "/** ecrites par noodl physics            **",
+        "/" + "*" * 42,
+        f"{_MASTER_LABELS['FICH_DIR_INPUT'][0]} = {input_dir}",
+    ]
     for title, values in sections:
         master_lines += _labelled(title, values, _MASTER_LABELS)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1541,12 +1798,16 @@ def write_sirane_case(
     for sub in ("", *RESULT_SUBFOLDERS):
         (working_dir / result_dir / sub).mkdir(parents=True, exist_ok=True)
 
-    for which, key, title in (("site_disp", "FICH_SITE_DISP", "Caracteristiques du quartier"),
-                              ("site_meteo", "FICH_SITE_METEO",
-                               "Caracteristiques du site meteo")):
+    for which, key, title in (
+        ("site_disp", "FICH_SITE_DISP", "Caracteristiques du quartier"),
+        ("site_meteo", "FICH_SITE_METEO", "Caracteristiques du site meteo"),
+    ):
         site_lines = [f"/ {title} :", "/" + "-" * 31]
-        site_lines += [f"{_SITE_LABELS[k][0]} = {float(sites[which][k])!r}"
-                       for k in _SITE_LABELS if k in sites[which]]
+        site_lines += [
+            f"{_SITE_LABELS[k][0]} = {float(sites[which][k])!r}"
+            for k in _SITE_LABELS
+            if k in sites[which]
+        ]
         _write_lines(out_dir / files[key], site_lines)
 
     _shapefile.write_polylines(out_dir / files["FICH_RESEAU"], lines, records, _DBF_FIELDS)
@@ -1556,35 +1817,53 @@ def write_sirane_case(
     _write_lines(out_dir / files["FICH_POLL_FOND"], background_lines)
     _write_lines(out_dir / files["FICH_EMIS_RUE"], evolution_lines)
     for name, pattern in zip(street_files, distinct, strict=True):
-        _write_lines(out_dir / name, ["Id\t" + "\t".join(species)]
-                     + [f"{i}\t" + "\t".join(_num(v) for v in pattern[i])
-                        for i in range(n_streets)])
-    _write_lines(out_dir / _SURFACE_EMISSION_FILE, ["X\tY\t" + "\t".join(species)],
-                 final_newline=False)
-    _write_lines(out_dir / files["FICH_SOURCES_PONCT"],
-                 ["Id\tX\tY\tZ\tD\tUx\tUy\tUz\tT\tFichier",
-                  f"id\t{_num(mx0 - 100_000)}\t{_num(my0 - 100_000)}\t0\t0\t0\t0\t0\t15\t"
-                  f"{_POINT_SERIES_FILE}"])
-    _write_lines(out_dir / _POINT_SERIES_FILE,
-                 ["Date\t" + "\t".join(species)]
-                 + [f"{_date_unpadded(when)}\t" + "\t".join("0" for _ in species)
-                    for when in cover])
+        _write_lines(
+            out_dir / name,
+            ["Id\t" + "\t".join(species)]
+            + [f"{i}\t" + "\t".join(_num(v) for v in pattern[i]) for i in range(n_streets)],
+        )
+    _write_lines(
+        out_dir / _SURFACE_EMISSION_FILE, ["X\tY\t" + "\t".join(species)], final_newline=False
+    )
+    _write_lines(
+        out_dir / files["FICH_SOURCES_PONCT"],
+        [
+            "Id\tX\tY\tZ\tD\tUx\tUy\tUz\tT\tFichier",
+            f"id\t{_num(mx0 - 100_000)}\t{_num(my0 - 100_000)}\t0\t0\t0\t0\t0\t15\t"
+            f"{_POINT_SERIES_FILE}",
+        ],
+    )
+    _write_lines(
+        out_dir / _POINT_SERIES_FILE,
+        ["Date\t" + "\t".join(species)]
+        + [f"{_date_unpadded(when)}\t" + "\t".join("0" for _ in species) for when in cover],
+    )
     _write_lines(out_dir / files["FICH_RECEPT"], ["Id\tX\tY\tZ\tType\tFichier"])
     grid_header = "Nx\tNy\txmin\txmax\tymin\tymax"
-    for key, row in (("FICH_GRD_MET", (2, 2, mx0, mx1, my0, my1)),
-                     ("FICH_GRD_SORTIE", (100, 100, x0, x1, y0, y1)),
-                     ("FICH_GRD_EMIS_SURF", (1, 1, x0, x1, y0, y1))):
-        _write_lines(out_dir / files[key], [grid_header, "\t".join(_num(v) for v in row)],
-                     final_newline=False)
+    for key, row in (
+        ("FICH_GRD_MET", (2, 2, mx0, mx1, my0, my1)),
+        ("FICH_GRD_SORTIE", (100, 100, x0, x1, y0, y1)),
+        ("FICH_GRD_EMIS_SURF", (1, 1, x0, x1, y0, y1)),
+    ):
+        _write_lines(
+            out_dir / files[key],
+            [grid_header, "\t".join(_num(v) for v in row)],
+            final_newline=False,
+        )
     stats_header = "\t".join(species)
-    _write_lines(out_dir / files["FICH_PERCENT"],
-                 [stats_header] + ["\t".join(p for _ in species) for p in ("50", "98")])
-    _write_lines(out_dir / files["FICH_SEUILS"],
-                 [stats_header] + ["\t".join(t for _ in species) for t in ("40", "200")])
+    _write_lines(
+        out_dir / files["FICH_PERCENT"],
+        [stats_header] + ["\t".join(p for _ in species) for p in ("50", "98")],
+    )
+    _write_lines(
+        out_dir / files["FICH_SEUILS"],
+        [stats_header] + ["\t".join(t for _ in species) for t in ("40", "200")],
+    )
     return master_path
 
 
 # ------------------------------------------------------------------------------- sweeps
+
 
 def write_sweep_manifest(out_dir: Path, *, runs: list[dict]) -> None:
     """Writes a sweep's `runs.csv` into `out_dir`: one row per deck `write_sweep` wrote under
@@ -1597,6 +1876,8 @@ def write_sweep_manifest(out_dir: Path, *, runs: list[dict]) -> None:
     csv = ["run_id,direction_deg,speed_m_s,source_index,source_street,variant,options"]
     for run in runs:
         options = ";".join(f"{k}={v}" for k, v in run["options"].items())
-        csv.append(f"{run['run_id']},{_num(run['direction_deg'])},{_num(run['speed'])},"
-                   f"{run['source_index']},{run['source_street']},{run['variant']},{options}")
+        csv.append(
+            f"{run['run_id']},{_num(run['direction_deg'])},{_num(run['speed'])},"
+            f"{run['source_index']},{run['source_street']},{run['variant']},{options}"
+        )
     _write_lines(out_dir / "runs.csv", csv)

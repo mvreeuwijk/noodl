@@ -31,13 +31,26 @@ def _model(closures=(), *, source_unit="kg/s"):
     for a, b in (("ambient", "z1"), ("z1", "z2"), ("z2", "ambient")):
         net.add_edge(a, b, kind="airpath")
     air = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
         boundary=["ambient"],
-        quantity="pressure", unit="Pa")
+        quantity="pressure",
+        unit="Pa",
+    )
     species = TransportLayer(
-        net, "species", capacity=torch.tensor([50.0, 80.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", quantity="mass_fraction", unit="kg/kg",
-        source_unit=source_unit, capacity_unit="kg", flow_unit="kg/s")
+        net,
+        "species",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        quantity="mass_fraction",
+        unit="kg/kg",
+        source_unit=source_unit,
+        capacity_unit="kg",
+        flow_unit="kg/s",
+    )
     return Model(net, {"air": air, "species": species}, closures=closures)
 
 
@@ -60,11 +73,20 @@ def _issues(model, code):
     return [i for i in model.check().issues if i.code == code]
 
 
-@pytest.mark.parametrize("a, b", [
-    ("m3", "m^3"), ("m3", "m³"), ("kg / m3", "kg/m^3"), ("m**3/s", "m3/s"),
-    ("1", "-"), ("-", ""), ("[-]", "dimensionless"), ("°C", "degC"),
-    ("µg/m3", "ug/m^3"),
-])
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        ("m3", "m^3"),
+        ("m3", "m³"),
+        ("kg / m3", "kg/m^3"),
+        ("m**3/s", "m3/s"),
+        ("1", "-"),
+        ("-", ""),
+        ("[-]", "dimensionless"),
+        ("°C", "degC"),
+        ("µg/m3", "ug/m^3"),
+    ],
+)
 def test_trivially_equivalent_spellings_normalise_alike(a, b):
     assert normalize_unit(a) == normalize_unit(b) and units_agree(a, b)
 
@@ -75,22 +97,31 @@ def test_different_units_never_compare_equal(a, b):
 
 
 def test_an_output_unit_that_differs_from_the_layer_field_is_a_mismatch_warning():
-    model = _model([_Closure(outputs=("species.sources",),
-                             output_units={"species.sources": "kg/h"})])
+    model = _model(
+        [_Closure(outputs=("species.sources",), output_units={"species.sources": "kg/h"})]
+    )
     (issue,) = _issues(model, "unit-mismatch")
     assert issue.level == "warning" and issue.key == "species.sources"
     assert "[kg/h]" in issue.message and "[kg/s]" in issue.message
     assert not model.check().errors
 
 
-@pytest.mark.parametrize("layer_unit, declared", [
-    ("kg/s", "kg/s"), ("kg/s", " kg / s "), ("m3/s", "m^3/s"), ("m3/s", "m³/s"),
-    ("-", "1"), ("1", ""),
-])
+@pytest.mark.parametrize(
+    "layer_unit, declared",
+    [
+        ("kg/s", "kg/s"),
+        ("kg/s", " kg / s "),
+        ("m3/s", "m^3/s"),
+        ("m3/s", "m³/s"),
+        ("-", "1"),
+        ("1", ""),
+    ],
+)
 def test_an_output_unit_that_agrees_up_to_spelling_is_not_reported(layer_unit, declared):
-    model = _model([_Closure(outputs=("species.sources",),
-                             output_units={"species.sources": declared})],
-                   source_unit=layer_unit)
+    model = _model(
+        [_Closure(outputs=("species.sources",), output_units={"species.sources": declared})],
+        source_unit=layer_unit,
+    )
     assert not _issues(model, "unit-mismatch")
 
 
@@ -172,8 +203,12 @@ def _street():
     from noodl.apps.street_aq.network import build_model, from_test_network
 
     species = ("no", "no2", "o3")
-    return build_model(from_test_network(), species=species, pblh_floor=False,
-                       chemistry=photostationary_for_streets(species))[0]
+    return build_model(
+        from_test_network(),
+        species=species,
+        pblh_floor=False,
+        chemistry=photostationary_for_streets(species),
+    )[0]
 
 
 def _wsimod():
@@ -185,23 +220,25 @@ def _wsimod():
 def _electrical():
     from noodl.apps.electrical import Circuit, Resistor, VoltageSource, build_model
 
-    return build_model(Circuit([VoltageSource("V1", "a", "0", 1.0),
-                                Resistor("R1", "a", "0", 100.0)]))[0]
+    return build_model(
+        Circuit([VoltageSource("V1", "a", "0", 1.0), Resistor("R1", "a", "0", 100.0)])
+    )[0]
 
 
-_CASES = (
-    [pytest.param(lambda p=p: _contam(p), id=Path(p).stem)
-     for p in sorted(glob.glob(str(DATA / "contam" / "*.prj")))]
-    + [pytest.param(f, id=f.__name__.strip("_"))
-       for f in (_water, _sewer_kinematic, _sewer_dynamic, _street, _wsimod, _electrical)]
-)
+_CASES = [
+    pytest.param(lambda p=p: _contam(p), id=Path(p).stem)
+    for p in sorted(glob.glob(str(DATA / "contam" / "*.prj")))
+] + [
+    pytest.param(f, id=f.__name__.strip("_"))
+    for f in (_water, _sewer_kinematic, _sewer_dynamic, _street, _wsimod, _electrical)
+]
 
 
 @pytest.mark.parametrize("build", _CASES)
 def test_every_applications_standard_build_has_no_unit_mismatch(build):
     try:
         model = build()
-    except ValueError as exc:       # a committed project the reader refuses (duct leakage)
+    except ValueError as exc:  # a committed project the reader refuses (duct leakage)
         pytest.skip(str(exc))
     assert [str(i) for i in _issues(model, "unit-mismatch")] == []
 

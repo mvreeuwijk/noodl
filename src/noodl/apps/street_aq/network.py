@@ -92,8 +92,7 @@ def midlatitude_bearing(lon1: float, lat1: float, lon2: float, lat2: float) -> f
     """
     pi = math.pi
     dx = lon2 - lon1
-    x_distance = abs(EARTH_RADIUS_M * math.cos((lat1 + lat2) / 2.0 * pi / 180.0) * dx
-                     * pi / 180.0)
+    x_distance = abs(EARTH_RADIUS_M * math.cos((lat1 + lat2) / 2.0 * pi / 180.0) * dx * pi / 180.0)
     dy = lat2 - lat1
     y_distance = abs(EARTH_RADIUS_M * dy * pi / 180.0)
     dl = math.sqrt(x_distance**2 + y_distance**2)
@@ -142,9 +141,7 @@ class StreetNetwork:
         seen: set[str] = set()
         for street in self.streets:
             if street.name in seen:
-                raise ValueError(
-                    f"StreetNetwork: duplicate street name {street.name!r}"
-                )
+                raise ValueError(f"StreetNetwork: duplicate street name {street.name!r}")
             seen.add(street.name)
             if street.u == street.v:
                 raise ValueError(
@@ -166,8 +163,9 @@ class StreetNetwork:
                         f"{value!r}; it must be strictly positive"
                     )
             if geographic:
-                missing = [n for n in (street.u, street.v)
-                           if n not in self.lon or n not in self.lat]
+                missing = [
+                    n for n in (street.u, street.v) if n not in self.lon or n not in self.lat
+                ]
                 if missing:
                     raise KeyError(
                         f"StreetNetwork: street {street.name!r} names junction(s) "
@@ -176,8 +174,8 @@ class StreetNetwork:
         if geographic:
             # Counter-clockwise from east, the convention `azimuth` keeps: pi/2 - bearing.
             azimuth = [
-                0.5 * math.pi - midlatitude_bearing(self.lon[s.u], self.lat[s.u],
-                                                    self.lon[s.v], self.lat[s.v])
+                0.5 * math.pi
+                - midlatitude_bearing(self.lon[s.u], self.lat[s.u], self.lon[s.v], self.lat[s.v])
                 for s in self.streets
             ]
         else:
@@ -230,8 +228,11 @@ def from_test_network() -> StreetNetwork:
     """
     x = {"n0": 0.0, "n1": 300.0, "n2": 600.0, "n3": 300.0}
     y = {"n0": 400.0, "n1": 300.0, "n2": 400.0, "n3": 0.0}
-    spec = [("r1", "n0", "n1", 20.0, 20.0), ("r2", "n1", "n2", 10.0, 20.0),
-            ("r3", "n3", "n1", 20.0, 30.0)]
+    spec = [
+        ("r1", "n0", "n1", 20.0, 20.0),
+        ("r2", "n1", "n2", 10.0, 20.0),
+        ("r3", "n3", "n1", 20.0, 30.0),
+    ]
     streets = [
         Street(name, a, b, math.hypot(x[b] - x[a], y[b] - y[a]), width, height)
         for name, a, b, width, height in spec
@@ -253,12 +254,33 @@ def twelve_street_grid(
     Alias: `munich_idealised` (MUNICH).
     """
     coordinates = {
-        "A": (0.0, L), "B": (L, L), "C": (0.0, 0.0), "D": (L, 0.0),
-        "N1": (0.0, 2.0 * L), "N2": (L, 2.0 * L), "E3": (-L, L), "E5": (2.0 * L, L),
-        "E8": (-L, 0.0), "E10": (2.0 * L, 0.0), "E11": (0.0, -L), "E12": (L, -L),
+        "A": (0.0, L),
+        "B": (L, L),
+        "C": (0.0, 0.0),
+        "D": (L, 0.0),
+        "N1": (0.0, 2.0 * L),
+        "N2": (L, 2.0 * L),
+        "E3": (-L, L),
+        "E5": (2.0 * L, L),
+        "E8": (-L, 0.0),
+        "E10": (2.0 * L, 0.0),
+        "E11": (0.0, -L),
+        "E12": (L, -L),
     }
-    ends = [("N1", "A"), ("N2", "B"), ("E3", "A"), ("A", "B"), ("B", "E5"), ("C", "A"),
-            ("D", "B"), ("E8", "C"), ("C", "D"), ("D", "E10"), ("E11", "C"), ("D", "E12")]
+    ends = [
+        ("N1", "A"),
+        ("N2", "B"),
+        ("E3", "A"),
+        ("A", "B"),
+        ("B", "E5"),
+        ("C", "A"),
+        ("D", "B"),
+        ("E8", "C"),
+        ("C", "D"),
+        ("D", "E10"),
+        ("E11", "C"),
+        ("D", "E12"),
+    ]
     streets = [Street(str(i + 1), a, b, L, W, H) for i, (a, b) in enumerate(ends)]
     net = StreetNetwork(
         streets=streets,
@@ -293,8 +315,9 @@ class _ScaledSourcesTransport(TransportLayer):
         rows = super()._sources_interior(sources)
         if self.emission_scale is None:
             return rows
-        _, reduced = as_stacked(sources, self.net.n, self.n_species, name="sources",
-                                where="sources")
+        _, reduced = as_stacked(
+            sources, self.net.n, self.n_species, name="sources", where="sources"
+        )
         node_dim = rows.dim() - (1 if reduced else 2)
         shape = [1] * rows.dim()
         shape[node_dim] = self.n_i
@@ -395,29 +418,42 @@ def build_model(
     `None` (the default) builds the model without it.
     """
     if puffs is not None:
-        wrong = [(background != "per_street", "background='per_street'", background),
-                 (scheme != "backward_euler", "scheme='backward_euler'", scheme),
-                 (len(tuple(species)) != 1, "one species", tuple(species)),
-                 (chemistry is not None, "chemistry=None", chemistry)]
+        wrong = [
+            (background != "per_street", "background='per_street'", background),
+            (scheme != "backward_euler", "scheme='backward_euler'", scheme),
+            (len(tuple(species)) != 1, "one species", tuple(species)),
+            (chemistry is not None, "chemistry=None", chemistry),
+        ]
         for bad, needed, got in wrong:
             if bad:
                 raise ValueError(
                     f"build_model: puffs= needs {needed}, got {got!r}; the puff mass "
                     f"account is written for one backward-Euler step of one species per "
-                    f"street with its own background, without chemistry")
+                    f"street with its own background, without chemistry"
+                )
     if meteo not in ("uniform", "per_street"):
-        raise ValueError(
-            f"build_model: meteo must be 'uniform' or 'per_street', got {meteo!r}"
-        )
-    options = resolve(preset, dict(
-        canyon_wind=canyon_wind, roof_wind=roof_wind,
-        roof_exchange=roof_exchange, junction_routing=junction_routing,
-        direction_averaging=direction_averaging, direction_spread=direction_spread,
-        stability=stability, shape_constant=shape_constant, kappa=kappa,
-        canyon_wind_min=canyon_wind_min,
-        u_d_min=u_d_min, sigma_w_min=sigma_w_min, sigma_v_min=sigma_v_min,
-        sigma_w_height=sigma_w_height, h_canopy=h_canopy,
-    ), "build_model")
+        raise ValueError(f"build_model: meteo must be 'uniform' or 'per_street', got {meteo!r}")
+    options = resolve(
+        preset,
+        dict(
+            canyon_wind=canyon_wind,
+            roof_wind=roof_wind,
+            roof_exchange=roof_exchange,
+            junction_routing=junction_routing,
+            direction_averaging=direction_averaging,
+            direction_spread=direction_spread,
+            stability=stability,
+            shape_constant=shape_constant,
+            kappa=kappa,
+            canyon_wind_min=canyon_wind_min,
+            u_d_min=u_d_min,
+            sigma_w_min=sigma_w_min,
+            sigma_v_min=sigma_v_min,
+            sigma_w_height=sigma_w_height,
+            h_canopy=h_canopy,
+        ),
+        "build_model",
+    )
     options.pop("chemistry")
     if background not in ("uniform", "per_street"):
         raise ValueError(
@@ -451,19 +487,19 @@ def build_model(
             for b, (ib, _) in enumerate(members):
                 if a == b:
                     continue
-                graph.add_edge(names[ia], names[ib], kind="route", junction=j,
-                               slot_a=a, slot_b=b)
+                graph.add_edge(names[ia], names[ib], kind="route", junction=j, slot_a=a, slot_b=b)
     for j, members in enumerate(slots):
         for s, (i, end) in enumerate(members):
             atm = atm_of(names[i])
-            graph.add_edge(names[i], atm, kind="vent", junction=j, slot=s,
-                           street=i, end=end, direction="out")
-            graph.add_edge(atm, names[i], kind="vent", junction=j, slot=s,
-                           street=i, end=end, direction="in")
+            graph.add_edge(
+                names[i], atm, kind="vent", junction=j, slot=s, street=i, end=end, direction="out"
+            )
+            graph.add_edge(
+                atm, names[i], kind="vent", junction=j, slot=s, street=i, end=end, direction="in"
+            )
     for i, street in enumerate(net.streets):
         atm = atm_of(street.name)
-        graph.add_edge(street.name, atm, kind="exchange", street=i,
-                       direction="out")
+        graph.add_edge(street.name, atm, kind="exchange", street=i, direction="out")
         graph.add_edge(atm, street.name, kind="exchange", street=i, direction="in")
     kinds = ("route", "vent", "exchange")
     interior, _inactive = active_interior(graph, kinds, boundary)
@@ -473,20 +509,37 @@ def build_model(
             f"build_model: the layer's active interior came out as {ordered}, not "
             f"the street order {names}; every index in this application assumes they agree"
         )
-    capacity = torch.tensor(
-        [s.length * s.width * s.height for s in net.streets], dtype=_DTYPE
-    )
+    capacity = torch.tensor([s.length * s.width * s.height for s in net.streets], dtype=_DTYPE)
     n_species = len(tuple(species))
     layer = _ScaledSourcesTransport(
-        graph, layer_name, capacity=capacity, flow_kind=kinds, boundary=boundary,
-        n_species=n_species, scheme=scheme, quantity="concentration", unit="kg/m3",
-        species_names=tuple(species), source_unit="kg/s", capacity_unit="m3", flow_unit="m3/s",
+        graph,
+        layer_name,
+        capacity=capacity,
+        flow_kind=kinds,
+        boundary=boundary,
+        n_species=n_species,
+        scheme=scheme,
+        quantity="concentration",
+        unit="kg/m3",
+        species_names=tuple(species),
+        source_unit="kg/s",
+        capacity_unit="m3",
+        flow_unit="m3/s",
     )
     layer.set_emission_scale({s.name: s.emission_scale for s in net.streets})
     closure = StreetFlows(
-        graph, layer, street_geometry(net), preset=preset, n_theta=n_theta,
-        sigma_theta=sigma_theta, z0_s=z0_s, z_ref=z_ref, pblh_floor=pblh_floor,
-        meteo=meteo, layer_name=layer_name, **options,
+        graph,
+        layer,
+        street_geometry(net),
+        preset=preset,
+        n_theta=n_theta,
+        sigma_theta=sigma_theta,
+        z0_s=z0_s,
+        z_ref=z_ref,
+        pblh_floor=pblh_floor,
+        meteo=meteo,
+        layer_name=layer_name,
+        **options,
     )
     reactions = [(layer_name, chemistry)] if chemistry is not None else []
     closures = [closure]

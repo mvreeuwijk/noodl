@@ -15,7 +15,7 @@ For a converged solve, gradients flow back to:
   model's parameters.
 
 ```py
-phi, q = layer.solve(phi_boundary, drivers, sources=sources)   # differentiable=True default
+phi, q = layer.solve(phi_boundary, drivers, sources=sources)  # differentiable=True default
 loss = (phi[room] - measured) ** 2
 loss.backward()
 ```

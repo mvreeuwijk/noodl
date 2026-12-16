@@ -127,17 +127,30 @@ class AffinityFan(ConstitutiveLaw):
     negative speed ratio is refused.
     """
 
-    def __init__(self, curve: FanCurve, *, src, tgt, rho_ref: float,
-                 speed_key: str | None = None, off: float = 0.0, multiplier=1.0,
-                 shutoff: ConstitutiveLaw | None = None, rho_key: str = "rho",
-                 kind: str | None = None) -> None:
+    def __init__(
+        self,
+        curve: FanCurve,
+        *,
+        src,
+        tgt,
+        rho_ref: float,
+        speed_key: str | None = None,
+        off: float = 0.0,
+        multiplier=1.0,
+        shutoff: ConstitutiveLaw | None = None,
+        rho_key: str = "rho",
+        kind: str | None = None,
+    ) -> None:
         super().__init__(curve.kind if kind is None else kind)
         if shutoff is not None and shutoff.kind != self.kind:
-            raise ValueError(f"AffinityFan (kind {self.kind!r}): shutoff has kind "
-                             f"{shutoff.kind!r}; it must be the fan's own kind")
+            raise ValueError(
+                f"AffinityFan (kind {self.kind!r}): shutoff has kind "
+                f"{shutoff.kind!r}; it must be the fan's own kind"
+            )
         if float(rho_ref) <= 0.0:
-            raise ValueError(f"AffinityFan (kind {self.kind!r}): rho_ref must be positive, "
-                             f"got {rho_ref!r}")
+            raise ValueError(
+                f"AffinityFan (kind {self.kind!r}): rho_ref must be positive, got {rho_ref!r}"
+            )
         self.curve = curve
         self.shutoff = shutoff
         self.register_buffer("src", torch.as_tensor(src).to(torch.long).reshape(-1))
@@ -148,8 +161,7 @@ class AffinityFan(ConstitutiveLaw):
         self.off = float(off)
         self.rho_key = str(rho_key)
         # its slope is the curve's (and the shut-off law's): exact where theirs are
-        self.exact_slope = bool(curve.exact_slope
-                                and (shutoff is None or shutoff.exact_slope))
+        self.exact_slope = bool(curve.exact_slope and (shutoff is None or shutoff.exact_slope))
 
     def _state(self, dp: Tensor, drivers: Mapping[str, Tensor] | None):
         name = f"AffinityFan (kind {self.kind!r})"
@@ -162,8 +174,9 @@ class AffinityFan(ConstitutiveLaw):
         if self.speed_key is None:
             s = torch.ones_like(r)
         elif self.speed_key not in drivers:
-            raise KeyError(f"{name}: driver {self.speed_key!r} not found; it carries the "
-                           f"fan's speed ratio")
+            raise KeyError(
+                f"{name}: driver {self.speed_key!r} not found; it carries the fan's speed ratio"
+            )
         else:
             s = torch.as_tensor(drivers[self.speed_key], device=dp.device).to(dp.dtype)
             negative = s < 0
@@ -171,7 +184,8 @@ class AffinityFan(ConstitutiveLaw):
                 raise ValueError(
                     f"{name}: driver {self.speed_key!r} gives a negative speed ratio "
                     f"{s.detach()[negative].flatten()[0].item()!r}; a fan's speed ratio is 0 "
-                    f"(stopped) or more")
+                    f"(stopped) or more"
+                )
         # A speed of exactly 0 is stopped whatever `off` is (the fan laws divide by s), and
         # stopped edges evaluate the curve at s = 1, so the discarded branch stays finite.
         running = (s >= self.off) & (s > 0)
@@ -181,18 +195,25 @@ class AffinityFan(ConstitutiveLaw):
     def flow(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None) -> Tensor:
         r, s, mult, running = self._state(dp, drivers)
         on = mult * s * r * self.curve.flow(dp / (s * s * r), drivers)
-        off = (mult * self.shutoff.flow(dp, drivers) if self.shutoff is not None
-               else torch.zeros_like(on))
+        off = (
+            mult * self.shutoff.flow(dp, drivers)
+            if self.shutoff is not None
+            else torch.zeros_like(on)
+        )
         return torch.where(running, on, off)
 
     def dflow(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None) -> Tensor:
         r, s, mult, running = self._state(dp, drivers)
         on = mult * self.curve.dflow(dp / (s * s * r), drivers) / s
-        off = (mult * self.shutoff.dflow(dp, drivers) if self.shutoff is not None
-               else torch.zeros_like(on))
+        off = (
+            mult * self.shutoff.dflow(dp, drivers)
+            if self.shutoff is not None
+            else torch.zeros_like(on)
+        )
         return torch.where(running, on, off)
 
     def linear_init(self, drivers: Mapping[str, Tensor] | None = None) -> tuple[Tensor, Tensor]:
-        zero = torch.zeros(self.src.numel(), dtype=self.multiplier.dtype,
-                           device=self.multiplier.device)
+        zero = torch.zeros(
+            self.src.numel(), dtype=self.multiplier.dtype, device=self.multiplier.device
+        )
         return self.flow(zero, drivers), self.dflow(zero, drivers)

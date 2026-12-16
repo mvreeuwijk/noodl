@@ -41,27 +41,27 @@ import pytest
 
 pytest.importorskip("wsimod")
 
-import torch  # noqa: E402
+import torch
 
-from noodl.apps.wsimod import (  # noqa: E402
+from noodl.apps.wsimod import (
     EVENT_NAMES,
     build_model,
     read_wsimod_config,
     wsimod_run,
 )
-from noodl.apps.wsimod.classes import SURFACE_SCHEMAS  # noqa: E402
-from noodl.apps.wsimod.day import WsimodDay  # noqa: E402
-from noodl.apps.wsimod.engine import Decision  # noqa: E402
-from noodl.apps.wsimod.nutrient_pool import DI, DO  # noqa: E402
-from noodl.apps.wsimod.structure import river_order  # noqa: E402
-from noodl.apps.wsimod.vqip import PythonMathError  # noqa: E402
-from tests.apps.wsimod._replay import replay  # noqa: E402
-from tests.verification._wsimod_cases import (  # noqa: E402
+from noodl.apps.wsimod.classes import SURFACE_SCHEMAS
+from noodl.apps.wsimod.day import WsimodDay
+from noodl.apps.wsimod.engine import Decision
+from noodl.apps.wsimod.nutrient_pool import DI, DO
+from noodl.apps.wsimod.structure import river_order
+from noodl.apps.wsimod.vqip import PythonMathError
+from tests.apps.wsimod._replay import replay
+from tests.verification._wsimod_cases import (
     CASES,
     _decay_groundwater,
     _decay_queue_groundwater,
 )
-from tests.verification._wsimod_parity import (  # noqa: E402
+from tests.verification._wsimod_parity import (
     BOUND,
     EPSILON,
     Admission,
@@ -71,7 +71,7 @@ from tests.verification._wsimod_parity import (  # noqa: E402
     wsimod_reference_by_day,
     wsimod_until_crash_by_day,
 )
-from tests.verification._wsimod_reference import (  # noqa: E402
+from tests.verification._wsimod_reference import (
     capture_node_calls,
     record_wsimod_run,
     wsimod_model,
@@ -420,7 +420,7 @@ def nutrient_lands(name: str) -> tuple[str, ...]:
 
 def store_bounded(name: str) -> dict[str, float]:
     """The ``store_bounded_prints`` of case ``name``: every Land of :func:`nutrient_lands`."""
-    return {land: GROWING_PRINT_C for land in nutrient_lands(name)}
+    return dict.fromkeys(nutrient_lands(name), GROWING_PRINT_C)
 
 
 def _case_param(name: str, mode: str):

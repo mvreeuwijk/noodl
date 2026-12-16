@@ -81,8 +81,8 @@ Functions of the state that compute drivers each step (densities, flows, levels)
 | Name | What it does |
 |---|---|
 | [`AlgebraicClosure`](../api/model.md#noodl.contracts.AlgebraicClosure)<br><small>`noodl.contracts`</small> | A closure that only computes drivers from the state and the drivers: called as `closure(state, drivers)`, it returns the driver entries it adds or replaces. |
-| [`IntegratingClosure`](../api/model.md#noodl.contracts.IntegratingClosure)<br><small>`noodl.contracts`</small> | A closure that advances state of its own over the step (`integrates = True`). |
 | [`ClosureSpec`](../api/model.md#noodl.contracts.ClosureSpec)<br><small>`noodl.contracts`</small> | A closure and its declarations, read once by `closure_spec`. |
+| [`IntegratingClosure`](../api/model.md#noodl.contracts.IntegratingClosure)<br><small>`noodl.contracts`</small> | A closure that advances state of its own over the step (`integrates = True`). |
 | [`EdgeHeads`](../api/laws.md#noodl.heads.EdgeHeads)<br><small>`noodl.heads`</small> | Adds up head terms (stack, wind, drag, a head read from a driver) on the edges of one potential layer and writes the total, in the layer's edge order, as the driver `"<layer>.edge_head"`; the layer adds it to every edge's potential difference. |
 
 ## Sources and storage
@@ -107,8 +107,8 @@ Supporting types.
 
 | Name | What it does |
 |---|---|
-| [`StepContext`](../api/model.md#noodl.contracts.StepContext)<br><small>`noodl.contracts`</small> | What a state transition needs from the model: the interval it must integrate over (`None` under `steady()`, which an integrating closure refuses) and, when the caller tracks it, the time at the start of the step. |
 | [`ClosureAttribute`](../api/model.md#noodl.contracts.ClosureAttribute)<br><small>`noodl.contracts`</small> | One optional attribute of a closure: its name, the type it must have, what it defaults to when absent, what it means and which code consumes it. |
+| [`StepContext`](../api/model.md#noodl.contracts.StepContext)<br><small>`noodl.contracts`</small> | What a state transition needs from the model: the interval it must integrate over (`None` under `steady()`, which an integrating closure refuses) and, when the caller tracks it, the time at the start of the step. |
 | [`Field`](../api/model.md#noodl.refs.Field)<br><small>`noodl.refs`</small> | A state or driver key that also knows the layout of the tensor stored under it. |
 | [`LayerRef`](../api/model.md#noodl.refs.LayerRef)<br><small>`noodl.refs`</small> | One registered layer of a model, with its keys as discoverable `Field` attributes. |
 | [`KeyOwnership`](../api/model.md#noodl.refs.KeyOwnership)<br><small>`noodl.refs`</small> | Who writes and who reads one key of a model: `writers` and `readers` are tuples of `"layer <name>"`, `"closure <label>"` or `"caller"` (the dictionary the caller gives). |
@@ -148,16 +148,16 @@ Calculations and helpers.
 
 | Name | What it does |
 |---|---|
-| [`closure_spec`](../api/model.md#noodl.contracts.closure_spec)<br><small>`noodl.contracts`</small> | Read `closure`'s declarations into a `ClosureSpec`: the only reader of the closure attributes (`CLOSURE_ATTRIBUTES`). |
 | [`call_closure`](../api/model.md#noodl.contracts.call_closure)<br><small>`noodl.contracts`</small> | Call a closure (or its `ClosureSpec`) by the one dispatch rule: three arguments for an integrating closure, two otherwise. |
-| [`reaction_species_columns`](../api/model.md#noodl.contracts.reaction_species_columns)<br><small>`noodl.contracts`</small> | A `Reaction`'s optional `species_columns` (the same member as a closure's), `{}` when it declares none. |
 | [`check_species_columns`](../api/model.md#noodl.contracts.check_species_columns)<br><small>`noodl.contracts`</small> | Raise `ValueError` unless every `{layer: {name: column}}` in `declared` names a transport layer of `transport`, has `column < n_species`, and, when the layer has `species_names`, `species_names[column] == name`. |
+| [`closure_spec`](../api/model.md#noodl.contracts.closure_spec)<br><small>`noodl.contracts`</small> | Read `closure`'s declarations into a `ClosureSpec`: the only reader of the closure attributes (`CLOSURE_ATTRIBUTES`). |
+| [`reaction_species_columns`](../api/model.md#noodl.contracts.reaction_species_columns)<br><small>`noodl.contracts`</small> | A `Reaction`'s optional `species_columns` (the same member as a closure's), `{}` when it declares none. |
+| [`as_layout`](../api/model.md#noodl.layout.as_layout)<br><small>`noodl.layout`</small> | `x_stacked` `(..., n, 1)` back in the caller's layout: `(..., n)` if `reduced`, unchanged otherwise (the inverse of `as_stacked` for one species). |
+| [`as_stacked`](../api/model.md#noodl.layout.as_stacked)<br><small>`noodl.layout`</small> | `(x as (..., n, K), reduced?)` by the one rule: stacked `(..., n, K)` first; for `K == 1` also reduced `(..., n)`, returned with a trailing axis and `reduced=True`. |
 | [`batch_shape`](../api/model.md#noodl.layout.batch_shape)<br><small>`noodl.layout`</small> | The batch shape of `x`: its shape without its last `n_trailing` physical dimensions. |
 | [`broadcast_batch`](../api/model.md#noodl.layout.broadcast_batch)<br><small>`noodl.layout`</small> | Broadcast the batch shapes of `items`, each `(tensor, number of trailing physical dims)`. |
-| [`per_instance`](../api/model.md#noodl.layout.per_instance)<br><small>`noodl.layout`</small> | A float, or a tensor with one value per instance `(B...)`, as `(B..., 1, ...)` with `n_trailing` trailing singleton axes, in `like`'s dtype and device. |
 | [`is_stacked`](../api/model.md#noodl.layout.is_stacked)<br><small>`noodl.layout`</small> | True when `x` is in STACKED layout `(..., n, K)`: at least `min_dim` dimensions (never fewer than 2) and trailing shape `(n, K)`. |
-| [`as_stacked`](../api/model.md#noodl.layout.as_stacked)<br><small>`noodl.layout`</small> | `(x as (..., n, K), reduced?)` by the one rule: stacked `(..., n, K)` first; for `K == 1` also reduced `(..., n)`, returned with a trailing axis and `reduced=True`. |
-| [`as_layout`](../api/model.md#noodl.layout.as_layout)<br><small>`noodl.layout`</small> | `x_stacked` `(..., n, 1)` back in the caller's layout: `(..., n)` if `reduced`, unchanged otherwise (the inverse of `as_stacked` for one species). |
+| [`per_instance`](../api/model.md#noodl.layout.per_instance)<br><small>`noodl.layout`</small> | A float, or a tensor with one value per instance `(B...)`, as `(B..., 1, ...)` with `n_trailing` trailing singleton axes, in `like`'s dtype and device. |
 | [`reduced_single`](../api/model.md#noodl.layout.reduced_single)<br><small>`noodl.layout`</small> | A single-species tensor in REDUCED layout `(..., n)`, whether it came stacked `(..., n, 1)` or reduced. |
 | [`species_columns`](../api/model.md#noodl.layout.species_columns)<br><small>`noodl.layout`</small> | The column of each `wanted` species name in the `declared` order (a layer's `species_names`). |
 | [`normalize_unit`](../api/model.md#noodl.refs.normalize_unit)<br><small>`noodl.refs`</small> | A unit string in one canonical spelling, for comparison only (this is not a units library: nothing is converted, and two different units never compare equal). |

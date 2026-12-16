@@ -248,9 +248,7 @@ def read_matpower(path) -> PowerNetwork:
             ignored.append(field)
             continue
         if field in _TABLES and opening != "[":
-            raise ValueError(
-                f"{path}: line {number}: mpc.{field} must be a numeric matrix [ ... ]"
-            )
+            raise ValueError(f"{path}: line {number}: mpc.{field} must be a numeric matrix [ ... ]")
         if field not in _TABLES and opening:
             raise ValueError(f"{path}: line {number}: mpc.{field} must be a scalar")
         fields[field] = (number, opening, value)
@@ -269,9 +267,7 @@ def read_matpower(path) -> PowerNetwork:
         )
     number, _, base = fields["baseMVA"]
     base_mva = _number(base, f"{path}: line {number}: mpc.baseMVA")
-    tables = {
-        f: _matrix(f, fields[f][2], cols, path) for f, cols in _TABLES.items()
-    }
+    tables = {f: _matrix(f, fields[f][2], cols, path) for f, cols in _TABLES.items()}
 
     buses: list[Bus] = []
     loads: list[Load] = []
@@ -295,33 +291,48 @@ def read_matpower(path) -> PowerNetwork:
         if gs != 0 or bs != 0:
             shunts.append(FixedShunt(bus_id, gs, bs))
     if isolated:
-        raise ValueError(
-            f"{path}: isolated buses (type 4) are not modelled: {isolated}"
-        )
+        raise ValueError(f"{path}: isolated buses (type 4) are not modelled: {isolated}")
 
     generators = []
     for number, row in tables["gen"]:
         where = f"{path}: line {number}: mpc.gen"
-        generators.append(Generator(
-            bus=_integer(row[0], "generator bus", where),
-            p_mw=row[1], q_mvar=row[2], vm_set=row[5], in_service=row[7] > 0,
-            q_max_mvar=row[3], q_min_mvar=row[4],
-        ))
+        generators.append(
+            Generator(
+                bus=_integer(row[0], "generator bus", where),
+                p_mw=row[1],
+                q_mvar=row[2],
+                vm_set=row[5],
+                in_service=row[7] > 0,
+                q_max_mvar=row[3],
+                q_min_mvar=row[4],
+            )
+        )
     branches = []
     for number, row in tables["branch"]:
         where = f"{path}: line {number}: mpc.branch"
-        branches.append(Branch(
-            from_bus=_integer(row[0], "from bus", where),
-            to_bus=_integer(row[1], "to bus", where),
-            r=row[2], x=row[3], b=row[4], ratio=row[8], shift_deg=row[9],
-            in_service=row[10] > 0,
-        ))
+        branches.append(
+            Branch(
+                from_bus=_integer(row[0], "from bus", where),
+                to_bus=_integer(row[1], "to bus", where),
+                r=row[2],
+                x=row[3],
+                b=row[4],
+                ratio=row[8],
+                shift_deg=row[9],
+                in_service=row[10] > 0,
+            )
+        )
 
     try:
         return PowerNetwork(
-            buses=tuple(buses), branches=tuple(branches), generators=tuple(generators),
-            loads=tuple(loads), shunts=tuple(shunts), base_mva=base_mva,
-            name=name or path.stem, notes={"ignored_fields": ignored},
+            buses=tuple(buses),
+            branches=tuple(branches),
+            generators=tuple(generators),
+            loads=tuple(loads),
+            shunts=tuple(shunts),
+            base_mva=base_mva,
+            name=name or path.stem,
+            notes={"ignored_fields": ignored},
         )
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc

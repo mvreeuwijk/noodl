@@ -29,8 +29,11 @@ H = 3600.0
 
 
 def _reader_doc(tmp_path, rows, parameters=None, experiment=None, files=True):
-    doc = load(write_model(tmp_path, document([reader(parameters)], experiment=experiment),
-                           rows, files=files))
+    doc = load(
+        write_model(
+            tmp_path, document([reader(parameters)], experiment=experiment), rows, files=files
+        )
+    )
     return doc.components[0], doc
 
 
@@ -44,12 +47,21 @@ def test_table_is_read_with_its_declared_shape(tmp_path):
     assert table.span == (0.0, 4 * H)
 
 
-@pytest.mark.parametrize(("text", "match"), [
-    ("#1\ndouble other(2,30)\n", "no table"),
-    ("#1\ndouble tab1(2,30)\n" + "\t".join(["0"] * 30) + "\n", "declares 2 x 30"),
-    ("#1\ndouble tab1(2,30)\n" + "\t".join(["5"] + ["0"] * 29) + "\n"
-     + "\t".join(["5"] + ["0"] * 29) + "\n", "strictly increasing"),
-])
+@pytest.mark.parametrize(
+    ("text", "match"),
+    [
+        ("#1\ndouble other(2,30)\n", "no table"),
+        ("#1\ndouble tab1(2,30)\n" + "\t".join(["0"] * 30) + "\n", "declares 2 x 30"),
+        (
+            "#1\ndouble tab1(2,30)\n"
+            + "\t".join(["5"] + ["0"] * 29)
+            + "\n"
+            + "\t".join(["5"] + ["0"] * 29)
+            + "\n",
+            "strictly increasing",
+        ),
+    ],
+)
 def test_malformed_tables_are_refused(tmp_path, text, match):
     path = tmp_path / "w.mos"
     path.write_text(text, newline="\n")
@@ -73,8 +85,9 @@ def test_akima_follows_the_msl_slopes():
     the slope of the first knot (y(-1) = 0.5), right of it the last interval's end slope (0)."""
     spline = weather.AkimaSpline([0.0, 1.0, 2.0, 3.0, 4.0], [0.0, 0.0, 1.0, 1.0, 1.0])
     u = torch.tensor([1.5, 2.0, -1.0, 5.0], dtype=F64)
-    torch.testing.assert_close(spline(u), torch.tensor([0.5625, 1.0, 0.5, 1.0], dtype=F64),
-                               rtol=0, atol=1e-15)
+    torch.testing.assert_close(
+        spline(u), torch.tensor([0.5625, 1.0, 0.5, 1.0], dtype=F64), rtol=0, atol=1e-15
+    )
 
 
 def test_akima_with_two_rows_is_linear():
@@ -110,8 +123,11 @@ def test_calendar_time_rounds_as_mbl_evaluates_it():
     lenWea (3.7e-9 s for a year), which OpenModelica's weather columns carry: 55814.4 s comes
     back 1.49e-9 s early, not as 55814.4."""
     t = torch.tensor([55814.4, 3628.8, YEAR + 55814.4], dtype=F64)
-    expected = [(55814.4 - YEAR) + YEAR, (3628.8 - YEAR) + YEAR,
-                ((YEAR + 55814.4) - 2 * YEAR) + YEAR]
+    expected = [
+        (55814.4 - YEAR) + YEAR,
+        (3628.8 - YEAR) + YEAR,
+        ((YEAR + 55814.4) - 2 * YEAR) + YEAR,
+    ]
     assert expected[0] != 55814.4
     assert weather.calendar_time(t, 0.0, (0.0, YEAR)).tolist() == expected
 
@@ -135,17 +151,18 @@ def test_reader_outputs_convert_the_file_units(tmp_path):
     rows = [tmy3_row(k * H) for k in range(4)]
     comp, doc = _reader_doc(tmp_path, rows)
     out = weather.reader_outputs(comp, doc, _times(0.0, 1800.0, 7200.0), lambda port: None)
-    assert out["TDryBul"].tolist() == [10.0 + 273.15] * 3                  # From_degC
-    assert out["relHum"].tolist() == [0.01 * 50.0] * 3                     # Gain k = 0.01
-    assert out["pAtm"].tolist() == [101325.0] * 3            # pAtmSou = Parameter by default
+    assert out["TDryBul"].tolist() == [10.0 + 273.15] * 3  # From_degC
+    assert out["relHum"].tolist() == [0.01 * 50.0] * 3  # Gain k = 0.01
+    assert out["pAtm"].tolist() == [101325.0] * 3  # pAtmSou = Parameter by default
     assert out["winSpe"].tolist() == [4.0] * 3
-    assert out["winDir"].tolist() == [(math.pi / 180.0) * 270.0] * 3       # From_deg
+    assert out["winDir"].tolist() == [(math.pi / 180.0) * 270.0] * 3  # From_deg
 
 
 def test_reader_outputs_read_the_pressure_from_the_file_when_asked(tmp_path):
     rows = [tmy3_row(k * H, p=100000.0 + k) for k in range(4)]
-    comp, doc = _reader_doc(tmp_path, rows, {
-        "pAtmSou": "Buildings.BoundaryConditions.Types.DataSource.File"})
+    comp, doc = _reader_doc(
+        tmp_path, rows, {"pAtmSou": "Buildings.BoundaryConditions.Types.DataSource.File"}
+    )
     out = weather.reader_outputs(comp, doc, _times(H), lambda port: None, ("pAtm",))
     assert out["pAtm"].tolist() == [100001.0]
 
@@ -177,9 +194,15 @@ def test_reader_outputs_limit_humidity_and_wind_speed(tmp_path):
 
 def test_reader_parameter_and_input_sources(tmp_path):
     rows = [tmy3_row(k * H) for k in range(4)]
-    comp, doc = _reader_doc(tmp_path, rows, {
-        "winSpeSou": "Buildings.BoundaryConditions.Types.DataSource.Parameter", "winSpe": 1.0,
-        "winDirSou": "Buildings.BoundaryConditions.Types.DataSource.Input"})
+    comp, doc = _reader_doc(
+        tmp_path,
+        rows,
+        {
+            "winSpeSou": "Buildings.BoundaryConditions.Types.DataSource.Parameter",
+            "winSpe": 1.0,
+            "winDirSou": "Buildings.BoundaryConditions.Types.DataSource.Input",
+        },
+    )
     t = _times(0.0, 10.0)
     seen = []
 
@@ -220,8 +243,7 @@ def test_reader_events_are_the_knots_and_the_limit_crossings(tmp_path):
     jumps, breaks = weather.reader_events(comp, doc, 0.0, 3 * H)
     v = (1.0 - math.sqrt(1.0 - 4.0 * 0.1 / 4.95)) / 2.0
     assert jumps == set()
-    assert sorted(breaks) == pytest.approx([H, H * (1.0 + v), H * (2.0 - v), 2 * H],
-                                           rel=1e-12)
+    assert sorted(breaks) == pytest.approx([H, H * (1.0 + v), H * (2.0 - v), 2 * H], rel=1e-12)
 
 
 def test_reader_events_put_the_year_wrap_among_the_jumps(tmp_path):
@@ -234,8 +256,10 @@ def test_reader_events_put_the_year_wrap_among_the_jumps(tmp_path):
 
 def test_a_reader_with_no_file_output_has_no_events(tmp_path):
     rows = [tmy3_row(k * H) for k in range(4)]
-    params = {f"{q}Sou": "Buildings.BoundaryConditions.Types.DataSource.Parameter"
-              for q in ("TDryBul", "relHum", "winSpe", "winDir")}
+    params = {
+        f"{q}Sou": "Buildings.BoundaryConditions.Types.DataSource.Parameter"
+        for q in ("TDryBul", "relHum", "winSpe", "winDir")
+    }
     comp, doc = _reader_doc(tmp_path, rows, params)
     assert weather.reader_events(comp, doc, 0.0, 3 * H) == (set(), set())
 
@@ -259,7 +283,11 @@ def test_weather_file_is_refused_when_missing_or_not_a_bare_name(tmp_path):
     (tmp_path / "w.mos").unlink()
     with pytest.raises(ModelicaImportError, match=r"weaDat .*not found"):
         weather.resolve_file(comp, doc)
-    bad = comp.__class__(name=comp.name, cls=comp.cls, parameters=comp.parameters,
-                         files={"filNam": {"path": "../w.mos", "sha256": "a" * 64}})
+    bad = comp.__class__(
+        name=comp.name,
+        cls=comp.cls,
+        parameters=comp.parameters,
+        files={"filNam": {"path": "../w.mos", "sha256": "a" * 64}},
+    )
     with pytest.raises(ModelicaImportError, match=r"weaDat .*bare file name"):
         weather.resolve_file(bad, doc)

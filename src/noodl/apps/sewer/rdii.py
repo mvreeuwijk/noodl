@@ -83,9 +83,8 @@ ZERO_RDII = 0.0001
 FLOW_TOL_CFS = 1e-5
 #: The response names in SWMM's order (keywords.c `UHTypeWords`).
 RESPONSES = ("SHORT", "MEDIUM", "LONG")
-MONTH_NAMES = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV",
-               "DEC")
-_DATE_DELTA = 693594            # datetime.c DateDelta: days from 0000-01-00 to 1899-12-30
+MONTH_NAMES = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+_DATE_DELTA = 693594  # datetime.c DateDelta: days from 0000-01-00 to 1899-12-30
 _SECS_PER_DAY = 86400.0
 
 
@@ -110,7 +109,7 @@ def add_seconds(date: float, seconds: float) -> float:
     the second (datetime_decodeTime)."""
     d = math.floor(date)
     frac = (date - d) * _SECS_PER_DAY
-    secs = int(math.floor(frac + 0.5))
+    secs = math.floor(frac + 0.5)
     if secs >= 86400:
         secs = 86399
     mins, s = divmod(secs, 60)
@@ -157,16 +156,16 @@ class UnitHydrographSet:
 
     def __post_init__(self) -> None:
         if len(self.responses) != 12 or any(len(m) != 3 for m in self.responses):
-            raise ValueError(f"unit hydrograph set {self.name!r}: needs 12 months of 3 "
-                             f"responses")
+            raise ValueError(f"unit hydrograph set {self.name!r}: needs 12 months of 3 responses")
 
     @staticmethod
     def blank(name: str, gage: str | None = None) -> UnitHydrographSet:
         """A set with no response in any month."""
         return UnitHydrographSet(name, gage, tuple((_NO_RESPONSE,) * 3 for _ in range(12)))
 
-    def with_response(self, response: UnitHydrograph, kind: int, month: int | None = None
-                      ) -> UnitHydrographSet:
+    def with_response(
+        self, response: UnitHydrograph, kind: int, month: int | None = None
+    ) -> UnitHydrographSet:
         """This set with `response` as response `kind` (0 short, 1 medium, 2 long) of `month`
         (1..12; ``None``: every month)."""
         months = range(12) if month is None else [month - 1]
@@ -202,8 +201,10 @@ class Rdii:
             raise ValueError("Rdii: unit hydrograph set names must be unique")
         for inflow in self.inflows:
             if inflow.unit_hydrograph not in names:
-                raise ValueError(f"RDII at node {inflow.node!r} names the unit hydrograph "
-                                 f"{inflow.unit_hydrograph!r}, which is not in `sets`")
+                raise ValueError(
+                    f"RDII at node {inflow.node!r} names the unit hydrograph "
+                    f"{inflow.unit_hydrograph!r}, which is not in `sets`"
+                )
 
     @property
     def nodes(self) -> tuple[str, ...]:
@@ -222,26 +223,38 @@ class Rdii:
             for m, month in enumerate(s.responses):
                 total = 0.0
                 for resp in month:
-                    tpeak, tbase = _seconds(_val(resp.t))[0], _seconds(
-                        _val(resp.t) * (1.0 + _val(resp.k)))[0]
+                    tpeak, tbase = (
+                        _seconds(_val(resp.t))[0],
+                        _seconds(_val(resp.t) * (1.0 + _val(resp.k)))[0],
+                    )
                     if tbase == 0:
                         continue
                     if tpeak < 0:
-                        raise ValueError(f"unit hydrograph {s.name!r}: a negative time to "
-                                         f"peak in {MONTH_NAMES[m]} (SWMM's ERR_UNITHYD_TIMES)")
+                        raise ValueError(
+                            f"unit hydrograph {s.name!r}: a negative time to "
+                            f"peak in {MONTH_NAMES[m]} (SWMM's ERR_UNITHYD_TIMES)"
+                        )
                     if _val(resp.r) < 0.0:
-                        raise ValueError(f"unit hydrograph {s.name!r}: a negative response "
-                                         f"ratio in {MONTH_NAMES[m]} (SWMM's "
-                                         f"ERR_UNITHYD_RATIOS)")
+                        raise ValueError(
+                            f"unit hydrograph {s.name!r}: a negative response "
+                            f"ratio in {MONTH_NAMES[m]} (SWMM's "
+                            f"ERR_UNITHYD_RATIOS)"
+                        )
                     total += _val(resp.r)
                 if total > 1.01:
-                    raise ValueError(f"unit hydrograph {s.name!r}: the response ratios of "
-                                     f"{MONTH_NAMES[m]} add to {total:g} > 1.01 (SWMM's "
-                                     f"ERR_UNITHYD_RATIOS)")
+                    raise ValueError(
+                        f"unit hydrograph {s.name!r}: the response ratios of "
+                        f"{MONTH_NAMES[m]} add to {total:g} > 1.01 (SWMM's "
+                        f"ERR_UNITHYD_RATIOS)"
+                    )
 
-    def with_gradients(self, fields: Sequence[str] = ("r", "t", "k"), area: bool = True,
-                       ia: bool = False, only: Sequence[str] | None = None
-                       ) -> tuple[Rdii, dict[str, torch.Tensor]]:
+    def with_gradients(
+        self,
+        fields: Sequence[str] = ("r", "t", "k"),
+        area: bool = True,
+        ia: bool = False,
+        only: Sequence[str] | None = None,
+    ) -> tuple[Rdii, dict[str, torch.Tensor]]:
         """`(rdii, leaves)`: this RDII with the listed `UnitHydrograph` `fields` of every response
         that exists (of the sets `only` names) and, if `area`, every sewershed area replaced by
         float64 leaf tensors that require gradients; `ia` adds ``ia_max``, ``ia_recovery`` and
@@ -271,15 +284,15 @@ class Rdii:
                         key = tuple(_val(getattr(resp, f.name)) for f in dataclasses.fields(resp))
                         groups.setdefault(key, []).append(m)
                 for months in groups.values():
-                    label = "ALL" if len(months) == 12 else "+".join(MONTH_NAMES[m]
-                                                                      for m in months)
+                    label = "ALL" if len(months) == 12 else "+".join(MONTH_NAMES[m] for m in months)
                     base = s.responses[months[0]][kind]
-                    changes = {f: leaf(f"{s.name}.{label}.{RESPONSES[kind]}.{f}",
-                                       getattr(base, f)) for f in names}
+                    changes = {
+                        f: leaf(f"{s.name}.{label}.{RESPONSES[kind]}.{f}", getattr(base, f))
+                        for f in names
+                    }
                     for m in months:
                         rows[m][kind] = dataclasses.replace(s.responses[m][kind], **changes)
-            new_sets.append(dataclasses.replace(
-                s, responses=tuple(tuple(m) for m in rows)))
+            new_sets.append(dataclasses.replace(s, responses=tuple(tuple(m) for m in rows)))
         inflows = []
         for i in self.inflows:
             if area and (only is None or i.unit_hydrograph in only):
@@ -300,7 +313,7 @@ def _seconds(hours: Number) -> tuple[int, Number]:
     """`((long)(hours * 3600.), the same as a number)`: the truncated whole seconds, and for a
     tensor `hours` that value with the gradient of the untruncated product (straight-through)."""
     v = hours * 3600.0
-    whole = int(_val(v))                       # C's (long) cast truncates toward zero
+    whole = int(_val(v))  # C's (long) cast truncates toward zero
     if isinstance(v, torch.Tensor):
         return whole, v - v.detach() + float(whole)
     return whole, float(whole)
@@ -347,8 +360,10 @@ class _Group:
     def __init__(self, s: UnitHydrographSet, interval_cap: int, start_month: int) -> None:
         self.set = s
         self.tpeak = [[_seconds(s.responses[m][k].t) for k in range(3)] for m in range(12)]
-        self.tbase = [[_seconds(s.responses[m][k].t * (1.0 + s.responses[m][k].k))
-                       for k in range(3)] for m in range(12)]
+        self.tbase = [
+            [_seconds(s.responses[m][k].t * (1.0 + s.responses[m][k].k)) for k in range(3)]
+            for m in range(12)
+        ]
         ri = interval_cap
         for m in range(12):
             for k in range(3):
@@ -375,8 +390,9 @@ class _Group:
         got = self._ord.get(key)
         if got is None:
             t = (float(p) - 0.5) * float(self.interval)
-            got = _ordinate(self.tpeak[m][k][1], self.tbase[m][k][1], t) \
-                * self.set.responses[m][k].r
+            got = (
+                _ordinate(self.tpeak[m][k][1], self.tbase[m][k][1], t) * self.set.responses[m][k].r
+            )
             self._ord[key] = got
         return got
 
@@ -395,23 +411,25 @@ class RdiiModel:
         self.hydrology = hydrology
         us = hydrology.us_units
         self.active = bool(rdii.inflows) and not rdii.ignore and not hydrology.ignore_rainfall
-        self.step = int(math.floor(hydrology.wet_step + 0.5))
+        self.step = math.floor(hydrology.wet_step + 0.5)
         self.records: dict[int, dict[str, Number]] = {}
-        self._next = 0                                 # next record to compute
-        self.rain_factor = 1.0                         # Adjust.rainFactor
+        self._next = 0  # next record to compute
+        self.rain_factor = 1.0  # Adjust.rainFactor
         if not self.active:
             return
         rdii.validate()
         h = hydrology
         midnight = datetime.datetime.combine(h.start.date(), datetime.time())
-        self.start_days = encode_date(h.start.date()) + (h.start - midnight).total_seconds() \
-            / _SECS_PER_DAY
+        self.start_days = (
+            encode_date(h.start.date()) + (h.start - midnight).total_seconds() / _SECS_PER_DAY
+        )
         self.ucf_rain = UCF_RAINFALL[0 if us else 1]
         # --- gages: used = those of a subcatchment or of a set, co-gages (gage_validate)
         names = [g.name for g in h.gages]
         used = {s.gage for s in h.subcatchments} | set(rdii.gage_names())
-        self.gages = [_GageState(g, g.name in used, False, lambda: self.rain_factor)
-                      for g in h.gages]
+        self.gages = [
+            _GageState(g, g.name in used, False, lambda: self.rain_factor) for g in h.gages
+        ]
         for j, g in enumerate(self.gages):
             if not g.used:
                 continue
@@ -425,9 +443,11 @@ class RdiiModel:
         self.gage_of: list[int] = []
         for grp in self.groups:
             if grp.set.gage is None:
-                raise ValueError(f"unit hydrograph set {grp.set.name!r} has no rain gage "
-                                 f"(SWMM then reads its rainfall from the first gage of the "
-                                 f"file, which is not modelled)")
+                raise ValueError(
+                    f"unit hydrograph set {grp.set.name!r} has no rain gage "
+                    f"(SWMM then reads its rainfall from the first gage of the "
+                    f"file, which is not modelled)"
+                )
             j = names.index(grp.set.gage)
             self.gage_of.append(j)
         # a set whose gage shares a series with an earlier used gage reads that gage
@@ -437,7 +457,7 @@ class RdiiModel:
         sets = {grp.set.name: i for i, grp in enumerate(self.groups)}
         by_node: dict[str, RdiiInflow] = {}
         for inflow in rdii.inflows:
-            by_node[inflow.node] = inflow                    # a later line replaces
+            by_node[inflow.node] = inflow  # a later line replaces
         self.node_inflows = list(by_node.values())
         for inflow in self.node_inflows:
             grp = self.groups[sets[inflow.unit_hydrograph]]
@@ -543,8 +563,7 @@ class RdiiModel:
     def _node_rdii(self) -> tuple[bool, dict[str, Number]]:
         flows: dict[str, Number] = {}
         has = False
-        for inflow, g, area in zip(self.node_inflows, self.node_group, self.area_ft2,
-                                   strict=True):
+        for inflow, g, area in zip(self.node_inflows, self.node_group, self.area_ft2, strict=True):
             q = self.groups[g].rdii * area / self.ucf_rain
             if _val(q) < ZERO_RDII:
                 q = 0.0
@@ -586,11 +605,20 @@ class RdiiModel:
     def flows(self, t: float) -> dict[str, Number]:
         """`{node: m3/s}` added to the lateral inflow of the routing step that starts at `t`
         s: the stored flows at or above the routing's ``FLOW_TOL``."""
-        return {node: q * QCF for node, q in self.flows_cfs(t).items()
-                if abs(_val(q)) >= FLOW_TOL_CFS}
+        return {
+            node: q * QCF for node, q in self.flows_cfs(t).items() if abs(_val(q)) >= FLOW_TOL_CFS
+        }
 
 
 __all__ = [
-    "FLOW_TOL_CFS", "Rdii", "RdiiInflow", "RdiiModel", "UnitHydrograph", "UnitHydrographSet",
-    "ZERO_RDII", "add_seconds", "encode_date", "month_of_year",
+    "FLOW_TOL_CFS",
+    "ZERO_RDII",
+    "Rdii",
+    "RdiiInflow",
+    "RdiiModel",
+    "UnitHydrograph",
+    "UnitHydrographSet",
+    "add_seconds",
+    "encode_date",
+    "month_of_year",
 ]

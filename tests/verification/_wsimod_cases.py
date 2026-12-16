@@ -754,7 +754,7 @@ def _neutral_wtw(*, percent_solids: float = 0.0002, liquor: float = 0.03, **valu
     return {
         "percent_solids": percent_solids,
         "process_parameters": {p: {"constant": c_v, "exponent": 1} for p in additive},
-        "liquor_multiplier": {**{p: liquor for p in additive}, "volume": liquor},
+        "liquor_multiplier": {**dict.fromkeys(additive, liquor), "volume": liquor},
         **values,
     }
 
@@ -1334,7 +1334,7 @@ def _surface_deposition() -> dict:
     days = _SURFACE_DEPOSITION_DAYS
     dates = _land_dates(days)
     data = _monthly(_DEPOSITION, "2003-10", 15)
-    wet_only = {k: v for k, v in _monthly(_DEPOSITION[3:], "2003-10", 15).items()}
+    wet_only = dict(_monthly(_DEPOSITION[3:], "2003-10", 15).items())
     return {
         **_POLLUTANTS,
         "dates": dates,

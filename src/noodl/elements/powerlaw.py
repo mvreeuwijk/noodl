@@ -127,12 +127,10 @@ def Orifice(
     `apps.building_physics.elements.mass_orifice`, which is explicit-float64 rather than
     default-dtype).
     """
-    Cd_t = Cd if isinstance(Cd, torch.Tensor) else torch.as_tensor(
-        Cd, dtype=torch.get_default_dtype()
+    Cd_t = (
+        Cd if isinstance(Cd, torch.Tensor) else torch.as_tensor(Cd, dtype=torch.get_default_dtype())
     )
-    A_t = A if isinstance(A, torch.Tensor) else torch.as_tensor(
-        A, dtype=torch.get_default_dtype()
-    )
+    A_t = A if isinstance(A, torch.Tensor) else torch.as_tensor(A, dtype=torch.get_default_dtype())
     C = Cd_t * A_t * math.sqrt(2.0 / rho)
     n = torch.as_tensor(0.5, dtype=C.dtype)
     return PowerLaw(

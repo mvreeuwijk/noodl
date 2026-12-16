@@ -56,25 +56,36 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "tests" / "data" / "modelica_electrical"
 RECORD = DATA / "parity-electrical.json"
 
-ALGEBRAIC = ("Analog.Examples.Resistor", "Analog.Examples.ShowVariableResistor",
-             "DC.Loads.Examples.Resistor", "DC.Loads.Examples.VariableLoad",
-             "AC.OnePhase.Loads.Examples.TestImpedance", "AC.OnePhase.Lines.Examples.ACLine_RL",
-             "AC.OnePhase.Conversion.Examples.ACDCConverter",
-             "AC.OnePhase.Conversion.Examples.ACACTransformer",
-             "AC.ThreePhasesBalanced.Lines.Examples.ACLine")
-DYNAMIC = ("Analog.Examples.SeriesResonance", "Analog.Examples.CauerLowPassAnalog",
-           "Analog.Examples.CompareTransformers", "Analog.Examples.HeatingRectifier",
-           "DC.Lines.Examples.RCModel")
+ALGEBRAIC = (
+    "Analog.Examples.Resistor",
+    "Analog.Examples.ShowVariableResistor",
+    "DC.Loads.Examples.Resistor",
+    "DC.Loads.Examples.VariableLoad",
+    "AC.OnePhase.Loads.Examples.TestImpedance",
+    "AC.OnePhase.Lines.Examples.ACLine_RL",
+    "AC.OnePhase.Conversion.Examples.ACDCConverter",
+    "AC.OnePhase.Conversion.Examples.ACACTransformer",
+    "AC.ThreePhasesBalanced.Lines.Examples.ACLine",
+)
+DYNAMIC = (
+    "Analog.Examples.SeriesResonance",
+    "Analog.Examples.CauerLowPassAnalog",
+    "Analog.Examples.CompareTransformers",
+    "Analog.Examples.HeatingRectifier",
+    "DC.Lines.Examples.RCModel",
+)
 OMIT = {"AC.OnePhase.Lines.Examples.ACLine_RL": ("RL_3", "load_sc_3")}
 # E feeds the omitted RL_3 as well, so its current is not this model's to compare.
-SKIPPED_COLUMNS = {"AC.OnePhase.Lines.Examples.ACLine_RL": ("E.terminal.i[1]",
-                                                            "E.terminal.i[2]")}
+SKIPPED_COLUMNS = {"AC.OnePhase.Lines.Examples.ACLine_RL": ("E.terminal.i[1]", "E.terminal.i[2]")}
 RTOL_ALGEBRAIC, ATOL_ALGEBRAIC = 1e-9, 1e-12  # never loosened
 
 
 def _csv(stem: str) -> tuple[list[str], np.ndarray]:
-    lines = [ln for ln in (DATA / f"{stem}.csv").read_text().splitlines()
-             if ln and not ln.startswith("#")]
+    lines = [
+        ln
+        for ln in (DATA / f"{stem}.csv").read_text().splitlines()
+        if ln and not ln.startswith("#")
+    ]
     head = [h.strip('"') for h in lines[0].split(",")]
     data = np.array([[float(x) for x in ln.split(",")] for ln in lines[1:]])
     return head, data
@@ -114,8 +125,16 @@ def _record(stem: str, stats: dict, record: Path = RECORD) -> None:
 SUBSAMPLED = {"Analog.Examples.Resistor": 10}
 
 
-def _check(stem: str, column: str, times: np.ndarray, mine: np.ndarray, omc: np.ndarray,
-           *, scale: float | None = None, bound: float = 0.0) -> dict:
+def _check(
+    stem: str,
+    column: str,
+    times: np.ndarray,
+    mine: np.ndarray,
+    omc: np.ndarray,
+    *,
+    scale: float | None = None,
+    bound: float = 0.0,
+) -> dict:
     """Assert `mine` is within the bound of `omc` at every row (a NaN or infinity on either
     side fails, naming the first such row). Without `scale`, the algebraic bound
     `RTOL_ALGEBRAIC |omc| + ATOL_ALGEBRAIC`, and the worst absolute and relative error; with
@@ -130,12 +149,16 @@ def _check(stem: str, column: str, times: np.ndarray, mine: np.ndarray, omc: np.
     bad = ~(np.isfinite(mine) & np.isfinite(omc) & within)
     if bad.any():
         k = int(bad.argmax())
-        raise AssertionError(f"{stem}: {column} off the bound from t = {float(times[k])!r}: "
-                             f"noodl {float(mine[k])!r}, omc {float(omc[k])!r}")
+        raise AssertionError(
+            f"{stem}: {column} off the bound from t = {float(times[k])!r}: "
+            f"noodl {float(mine[k])!r}, omc {float(omc[k])!r}"
+        )
     if scale is not None:
         return {"max_abs": float(err.max()), "max_rel_range": float(err.max() / scale)}
-    return {"max_abs": float(err.max()),
-            "max_rel": float((err / np.maximum(np.abs(omc), ATOL_ALGEBRAIC)).max())}
+    return {
+        "max_abs": float(err.max()),
+        "max_rel": float((err / np.maximum(np.abs(omc), ATOL_ALGEBRAIC)).max()),
+    }
 
 
 def _compare(stem: str, every: int = 1) -> dict:
@@ -143,13 +166,15 @@ def _compare(stem: str, every: int = 1) -> dict:
     bound; the worst absolute and relative error per column."""
     head, data = _csv(stem)
     data = data[::every]
-    model, state, drivers, names = read_modelica_circuit(DATA / f"{stem}.json",
-                                                         omit=OMIT.get(stem, ()))
+    model, state, drivers, names = read_modelica_circuit(
+        DATA / f"{stem}.json", omit=OMIT.get(stem, ())
+    )
     assert not names.dynamic
     times = torch.as_tensor(data[:, 0])
     torch.testing.assert_close(names.times[::every], times, rtol=0, atol=1e-12)
-    out = simulate_circuit(model, state, drivers, names,
-                           times=None if every == 1 else names.times[::every])
+    out = simulate_circuit(
+        model, state, drivers, names, times=None if every == 1 else names.times[::every]
+    )
     skipped = set(SKIPPED_COLUMNS.get(stem, ()))
     omitted = {h for h in head[1:] if h.split(".")[0] in OMIT.get(stem, ())}
     stats = {}
@@ -165,8 +190,9 @@ def _compare(stem: str, every: int = 1) -> dict:
     return stats
 
 
-@pytest.mark.parametrize("stem", [pytest.param(s, marks=pytest.mark.slow)
-                                  if s in SUBSAMPLED else s for s in ALGEBRAIC])
+@pytest.mark.parametrize(
+    "stem", [pytest.param(s, marks=pytest.mark.slow) if s in SUBSAMPLED else s for s in ALGEBRAIC]
+)
 def test_parity_on_the_algebraic_models(stem):
     _record(stem, _compare(stem))
 
@@ -216,13 +242,19 @@ def test_parity_on_the_algebraic_models_at_subsampled_rows(stem):
 # 1,609 s, CompareTransformers 2,342 s, SeriesResonance 2,507 s).
 PARITY_RTOL = 1e-6  # of each column's range; never loosened
 PARITY_SUBSTEPS: dict[str, tuple[int, int]] = {
-    "Analog.Examples.SeriesResonance": (32, 64), "Analog.Examples.CauerLowPassAnalog": (8, 16),
+    "Analog.Examples.SeriesResonance": (32, 64),
+    "Analog.Examples.CauerLowPassAnalog": (8, 16),
     "Analog.Examples.CompareTransformers": (16, 32),
-    "Analog.Examples.HeatingRectifier": (16, 32), "DC.Lines.Examples.RCModel": (2, 4)}
+    "Analog.Examples.HeatingRectifier": (16, 32),
+    "DC.Lines.Examples.RCModel": (2, 4),
+}
 PARITY_ROWS: dict[str, int] = {
-    "Analog.Examples.SeriesResonance": 8, "Analog.Examples.CauerLowPassAnalog": 30,
-    "Analog.Examples.CompareTransformers": 6, "Analog.Examples.HeatingRectifier": 8,
-    "DC.Lines.Examples.RCModel": 100}
+    "Analog.Examples.SeriesResonance": 8,
+    "Analog.Examples.CauerLowPassAnalog": 30,
+    "Analog.Examples.CompareTransformers": 6,
+    "Analog.Examples.HeatingRectifier": 8,
+    "DC.Lines.Examples.RCModel": 100,
+}
 # Bounds above PARITY_RTOL, each with its demonstrated cause: none.
 PARITY_BOUNDS: dict[str, dict[str, float]] = {}
 
@@ -236,13 +268,14 @@ def _dynamic(stem: str, rows: int | None, pair: tuple[int, int]) -> dict:
     data = full if rows is None else full[:rows]
     runs = []
     for r in pair:
-        model, state, drivers, names = read_modelica_circuit(DATA / f"{stem}.json",
-                                                             substeps=r)
+        model, state, drivers, names = read_modelica_circuit(DATA / f"{stem}.json", substeps=r)
         assert names.dynamic
-        torch.testing.assert_close(names.times[:data.shape[0]], torch.as_tensor(data[:, 0]),
-                                   rtol=0, atol=1e-12)
-        runs.append(simulate_circuit(model, state, drivers, names,
-                                     times=names.times[:data.shape[0]]))
+        torch.testing.assert_close(
+            names.times[: data.shape[0]], torch.as_tensor(data[:, 0]), rtol=0, atol=1e-12
+        )
+        runs.append(
+            simulate_circuit(model, state, drivers, names, times=names.times[: data.shape[0]])
+        )
     best = extrapolate(*runs, order=2)
     stats = {}
     for j, h in enumerate(head[1:], start=1):
@@ -250,16 +283,27 @@ def _dynamic(stem: str, rows: int | None, pair: tuple[int, int]) -> dict:
         scale = max(float(np.abs(full[:, j]).max()), ATOL_ALGEBRAIC)
         mine = names.value(best, h).numpy()[1:]
         fine = names.value(runs[1], h).numpy()[1:]
-        s = _check(stem, h, data[1:, 0], mine, data[1:, j], scale=scale,
-                   bound=PARITY_BOUNDS.get(stem, {}).get(h, PARITY_RTOL))
+        s = _check(
+            stem,
+            h,
+            data[1:, 0],
+            mine,
+            data[1:, j],
+            scale=scale,
+            bound=PARITY_BOUNDS.get(stem, {}).get(h, PARITY_RTOL),
+        )
         s["own_error"] = float(np.abs(mine - fine).max() / scale)
         stats[h] = s
     return stats
 
 
-@pytest.mark.parametrize("stem", [
-    pytest.param(s, marks=pytest.mark.slow) if s != "Analog.Examples.CompareTransformers"
-    else s for s in DYNAMIC])
+@pytest.mark.parametrize(
+    "stem",
+    [
+        pytest.param(s, marks=pytest.mark.slow) if s != "Analog.Examples.CompareTransformers" else s
+        for s in DYNAMIC
+    ],
+)
 def test_dynamic_parity_on_the_first_rows(stem):
     _dynamic(stem, PARITY_ROWS[stem], PARITY_SUBSTEPS[stem])
 

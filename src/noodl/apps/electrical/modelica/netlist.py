@@ -109,16 +109,30 @@ _LINE_RTOL = 1e-12
 _TWO_PIN = ("p", "n")
 _FOUR_PIN = ("p1", "n1", "p2", "n2")
 _ANALOG_PINS = {
-    "ground": ("p",), "resistor": _TWO_PIN, "capacitor": _TWO_PIN, "inductor": _TWO_PIN,
-    "diode": _TWO_PIN, "voltage_source": _TWO_PIN, "mutual_inductance": _FOUR_PIN,
+    "ground": ("p",),
+    "resistor": _TWO_PIN,
+    "capacitor": _TWO_PIN,
+    "inductor": _TWO_PIN,
+    "diode": _TWO_PIN,
+    "voltage_source": _TWO_PIN,
+    "mutual_inductance": _FOUR_PIN,
     "ideal_transformer": _FOUR_PIN,
 }
 # The Boolean parameters the netlist reads; a value other than true or false refuses the
 # component (`_declared_problems`), a missing one takes its Modelica default.
-_FLAGS = ("useHeatPort", "useTemperatureDependency", "use_T", "use_C", "considerMagnetization",
-          "ground_DC")
-_THERMAL_PORTS = {"thermal_conductor": ("port_a", "port_b"), "heat_capacitor": ("port",),
-                  "fixed_temperature": ("port",)}
+_FLAGS = (
+    "useHeatPort",
+    "useTemperatureDependency",
+    "use_T",
+    "use_C",
+    "considerMagnetization",
+    "ground_DC",
+)
+_THERMAL_PORTS = {
+    "thermal_conductor": ("port_a", "port_b"),
+    "heat_capacitor": ("port",),
+    "fixed_temperature": ("port",),
+}
 _TWO_TERMINALS = ("terminal_n", "terminal_p")
 # Connector name -> kind, for the MBL roles.
 _MBL_CONNECTORS = {
@@ -208,17 +222,17 @@ def _heat_enabled(comp: CircuitComponent, role: str) -> str | None:
 def _connectors(comp: CircuitComponent, role: str) -> dict[str, str]:
     """Connector name -> kind (`"pin"`, `"dc"`, `"ac"`, `"heat"`)."""
     if role in _ANALOG_PINS:
-        kinds = {pin: "pin" for pin in _ANALOG_PINS[role]}
+        kinds = dict.fromkeys(_ANALOG_PINS[role], "pin")
         if role in ("resistor", "diode"):
             kinds["heatPort"] = "heat"
         return kinds
     if role in _THERMAL_PORTS:
-        return {port: "heat" for port in _THERMAL_PORTS[role]}
+        return dict.fromkeys(_THERMAL_PORTS[role], "heat")
     if role == "wire":
         dom = schema.domain(role, comp.cls)
         if dom == "analog":
             return {"p": "pin", "n": "pin"}
-        return {t: dom for t in _TWO_TERMINALS}
+        return dict.fromkeys(_TWO_TERMINALS, dom)
     return dict(_MBL_CONNECTORS[role])
 
 
@@ -263,8 +277,10 @@ def _line_problems(comp: CircuitComponent) -> list[str]:
     if missing:
         return [f"{where}: parameter(s) {', '.join(missing)} missing"]
     if not comp.derived:
-        return [f"{where}: the simulated inner-line values ('derived') are missing, so the "
-                f"line rule cannot be checked"]
+        return [
+            f"{where}: the simulated inner-line values ('derived') are missing, so the "
+            f"line rule cannot be checked"
+        ]
     problems = []
     for k in keys:
         expected = p[k] / 3 if one_phase else p[k]
@@ -273,8 +289,10 @@ def _line_problems(comp: CircuitComponent) -> list[str]:
         if got is None:
             problems.append(f"{where}: simulated line.{k} is missing")
         elif abs(got - expected) > _LINE_RTOL * max(abs(got), abs(expected)):
-            problems.append(f"{where}: simulated line.{k} = {got!r} differs from the class "
-                            f"rule {rule} = {expected!r}")
+            problems.append(
+                f"{where}: simulated line.{k} = {got!r} differs from the class "
+                f"rule {rule} = {expected!r}"
+            )
     return problems
 
 
@@ -309,8 +327,10 @@ def _temperature_problems(comp: CircuitComponent) -> list[str]:
     key = "T" if "T" in p else "TCable" if "TCable" in p else None
     if key is None or p[key] == p["T_ref"]:
         return []
-    return [f"{comp.name} ({comp.cls}): {key} = {p[key]!r} differs from T_ref = "
-            f"{p['T_ref']!r}; a resistance off its reference temperature is not supported"]
+    return [
+        f"{comp.name} ({comp.cls}): {key} = {p[key]!r} differs from T_ref = "
+        f"{p['T_ref']!r}; a resistance off its reference temperature is not supported"
+    ]
 
 
 def _component_problems(comp: CircuitComponent, role: str | None) -> list[str]:
@@ -328,32 +348,38 @@ def _component_problems(comp: CircuitComponent, role: str | None) -> list[str]:
     if comp.cls.startswith("Buildings.Electrical."):
         for key in ("mode", "modelMode"):
             if str(p.get(key, "")).endswith("FixedZ_dynamic"):
-                problems.append(f"{where}: {key} = {p[key]}: dynamic phasor models are not "
-                                f"supported")
+                problems.append(
+                    f"{where}: {key} = {p[key]}: dynamic phasor models are not supported"
+                )
         if _flag(p, "use_T"):
             problems.append(f"{where}: temperature-dependent cables (use_T) are not supported")
         if _flag(p, "useHeatPort"):
-            problems.append(f"{where}: heat ports of MBL components are not supported "
-                            f"(useHeatPort = true)")
+            problems.append(
+                f"{where}: heat ports of MBL components are not supported (useHeatPort = true)"
+            )
         else:
             problems += _temperature_problems(comp)
-    if (role == "diode" and _flag(p, "useHeatPort")
-            and not _flag(p, "useTemperatureDependency")):
-        problems.append(f"{where}: a heat port on a diode without temperature dependency "
-                        f"(useHeatPort = true, useTemperatureDependency = false) is not "
-                        f"supported")
+    if role == "diode" and _flag(p, "useHeatPort") and not _flag(p, "useTemperatureDependency"):
+        problems.append(
+            f"{where}: a heat port on a diode without temperature dependency "
+            f"(useHeatPort = true, useTemperatureDependency = false) is not "
+            f"supported"
+        )
     if role == "ideal_transformer" and _flag(p, "considerMagnetization"):
         problems.append(f"{where}: considerMagnetization = true is not supported")
     if role == "ac_dc_converter" and not _flag(p, "ground_DC"):
-        problems.append(f"{where}: the DC side's conductor 2 must be grounded "
-                        f"(ground_DC = true), found ground_DC = {p.get('ground_DC')!r}")
+        problems.append(
+            f"{where}: the DC side's conductor 2 must be grounded "
+            f"(ground_DC = true), found ground_DC = {p.get('ground_DC')!r}"
+        )
     if not problems and comp.cls in schema.LINES:
         problems += _line_problems(comp)
     return problems
 
 
-def _floating_thermal_nodes(devices: list[Device], fixed: dict, thermal_names: list[str]
-                            ) -> list[str]:
+def _floating_thermal_nodes(
+    devices: list[Device], fixed: dict, thermal_names: list[str]
+) -> list[str]:
     """The thermal nodes whose part of the thermal network (joined by thermal conductors)
     holds neither a fixed temperature nor a heat capacitor: their temperature is not
     determined (in a steady solve a heat capacitor alone would not fix it either, but a
@@ -374,8 +400,10 @@ def _floating_thermal_nodes(devices: list[Device], fixed: dict, thermal_names: l
     floating = [thermal_names[k] for k in range(len(thermal_names)) if find(k) not in held]
     if not floating:
         return []
-    return [f"the thermal network is floating at {', '.join(floating)}: no fixed temperature "
-            f"and no heat capacitor holds the temperature there; add a FixedTemperature"]
+    return [
+        f"the thermal network is floating at {', '.join(floating)}: no fixed temperature "
+        f"and no heat capacitor holds the temperature there; add a FixedTemperature"
+    ]
 
 
 def raise_problems(problems: Iterable[str]) -> None:
@@ -408,8 +436,11 @@ def build(doc: CircuitDoc, *, omit: Iterable[str] = ()) -> Netlist:
     names = {c.name for c in doc.components}
     problems += [f"omit: no component named {o!r}" for o in sorted(omit - names)]
     components = [c for c in doc.components if c.name not in omit]
-    connections = [(a, b) for a, b in doc.connections
-                   if a.partition(".")[0] not in omit and b.partition(".")[0] not in omit]
+    connections = [
+        (a, b)
+        for a, b in doc.connections
+        if a.partition(".")[0] not in omit and b.partition(".")[0] not in omit
+    ]
     signal_names = {s.name for s in doc.signals}
 
     # roles and per-component refusals
@@ -431,23 +462,27 @@ def build(doc: CircuitDoc, *, omit: Iterable[str] = ()) -> Netlist:
         for comp in active:
             role, where = roles[comp.name], f"{comp.name} ({comp.cls})"
             if schema.domain(role, comp.cls) == "analog" and role != "ground":
-                problems.append(f"{where}: Modelica.Electrical.Analog components cannot be "
-                                f"part of a phasor (AC) model")
+                problems.append(
+                    f"{where}: Modelica.Electrical.Analog components cannot be "
+                    f"part of a phasor (AC) model"
+                )
             if role == "dc_rc_line" and _flag(comp.parameters, "use_C"):
-                problems.append(f"{where}: a DC line with capacitance (use_C = true) cannot "
-                                f"be part of a phasor (AC) model")
+                problems.append(
+                    f"{where}: a DC line with capacitance (use_C = true) cannot "
+                    f"be part of a phasor (AC) model"
+                )
             if role == "ac_source":
                 frequencies[comp.name] = float(comp.parameters["f"])
         distinct = set(frequencies.values())
-        refused_sources = any(c.name not in roles and schema.ROLES.get(c.cls) == "ac_source"
-                              for c in components)
+        refused_sources = any(
+            c.name not in roles and schema.ROLES.get(c.cls) == "ac_source" for c in components
+        )
         if not frequencies:
-            if not refused_sources:     # a refused source is reported already
+            if not refused_sources:  # a refused source is reported already
                 problems.append("phasor (AC) model: no AC source sets the frequency")
         elif len(distinct) > 1:
             listed = ", ".join(f"{n} at {f!r} Hz" for n, f in frequencies.items())
-            problems.append(f"phasor (AC) model: AC sources at different frequencies "
-                            f"({listed})")
+            problems.append(f"phasor (AC) model: AC sources at different frequencies ({listed})")
         else:
             frequency = distinct.pop()
 
@@ -482,9 +517,11 @@ def build(doc: CircuitDoc, *, omit: Iterable[str] = ()) -> Netlist:
 
     connected_heat: set[str] = set()
     for a, b in connections:
-        if any(e.partition(".")[0] in signal_names and e.partition(".")[0] not in by_name
-               for e in (a, b)):
-            continue    # signal wiring: carried by the signals' drives
+        if any(
+            e.partition(".")[0] in signal_names and e.partition(".")[0] not in by_name
+            for e in (a, b)
+        ):
+            continue  # signal wiring: carried by the signals' drives
         ends = []
         for end in (a, b):
             inst, _, connector = end.partition(".")
@@ -496,21 +533,22 @@ def build(doc: CircuitDoc, *, omit: Iterable[str] = ()) -> Netlist:
                 continue
             role = roles.get(inst)
             if role is None or role == "observer":
-                ends.append(None)       # refused (reported) or ignored
+                ends.append(None)  # refused (reported) or ignored
                 continue
             kind = _connectors(comp, role).get(connector)
             if kind is None:
-                problems.append(f"connection {a} -- {b}: {end} is not a connector of "
-                                f"{comp.cls}")
+                problems.append(f"connection {a} -- {b}: {end} is not a connector of {comp.cls}")
             elif connector == "heatPort" and not _heat_enabled(comp, role):
-                kind = None     # a connect to a disabled conditional connector is removed
+                kind = None  # a connect to a disabled conditional connector is removed
             ends.append(None if kind is None else (end, kind))
         if None in ends:
             continue
         (ea, ka), (eb, kb) = ends
         if ka != kb:
-            problems.append(f"connection {a} -- {b}: {_KIND_TEXT[ka]} {ea} cannot connect to "
-                            f"{_KIND_TEXT[kb]} {eb}")
+            problems.append(
+                f"connection {a} -- {b}: {_KIND_TEXT[ka]} {ea} cannot connect to "
+                f"{_KIND_TEXT[kb]} {eb}"
+            )
             continue
         if ka == "dc":
             for xa, xb in zip(_dc(ea), _dc(eb), strict=True):
@@ -524,11 +562,14 @@ def build(doc: CircuitDoc, *, omit: Iterable[str] = ()) -> Netlist:
         role = roles[comp.name]
         flag = _heat_enabled(comp, role)
         if role in ("resistor", "diode") and flag and f"{comp.name}.heatPort" not in connected_heat:
-            problems.append(f"{comp.name}.heatPort: the heat port is enabled ({flag} = true) "
-                            f"but not connected")
+            problems.append(
+                f"{comp.name}.heatPort: the heat port is enabled ({flag} = true) but not connected"
+            )
         if role == "dc_source" and uf.find(("pin", f"{comp.name}.n")) != uf.find(REFERENCE):
-            problems.append(f"{comp.name}.n: the DC source's pin n must be connected to a "
-                            f"Ground (its terminal voltage is absolute)")
+            problems.append(
+                f"{comp.name}.n: the DC source's pin n must be connected to a "
+                f"Ground (its terminal voltage is absolute)"
+            )
 
     # node numbering, in the order the devices' ports first reach a node
     electrical: dict[tuple, int] = {uf.find(REFERENCE): 0}
@@ -550,26 +591,37 @@ def build(doc: CircuitDoc, *, omit: Iterable[str] = ()) -> Netlist:
         if role in ("ground", "wire"):
             continue
         thermal_role = role in _THERMAL_ROLES
-        table, labels = (thermal, thermal_names) if thermal_role else (electrical,
-                                                                         electrical_names)
+        table, labels = (thermal, thermal_names) if thermal_role else (electrical, electrical_names)
         nodes = {k: number(e, table, labels) for k, e in device_elements[comp.name].items()}
         heat = heat_elements.get(comp.name)
         heat_node = None if heat is None else number(heat, thermal, thermal_names)
-        devices.append(Device(name=comp.name, cls=comp.cls, role=role,
-                              parameters=dict(comp.parameters), nodes=nodes,
-                              heat_node=heat_node, initial=dict(comp.initial),
-                              derived=dict(comp.derived)))
+        devices.append(
+            Device(
+                name=comp.name,
+                cls=comp.cls,
+                role=role,
+                parameters=dict(comp.parameters),
+                nodes=nodes,
+                heat_node=heat_node,
+                initial=dict(comp.initial),
+                derived=dict(comp.derived),
+            )
+        )
         if role == "dc_rc_line" and _flag(comp.parameters, "use_C") and nodes["c2"] != 0:
-            problems.append(f"{comp.name} ({comp.cls}): with use_C = true the line's "
-                            f"conductor 2 must be connected to the reference (node 0), found "
-                            f"{labels[nodes['c2']]}")
+            problems.append(
+                f"{comp.name} ({comp.cls}): with use_C = true the line's "
+                f"conductor 2 must be connected to the reference (node 0), found "
+                f"{labels[nodes['c2']]}"
+            )
         if role == "fixed_temperature":
             t = float(comp.parameters["T"])
             t = t + 273.15 if comp.cls == _CELSIUS else t
             node = nodes["port"]
             if node in fixed:
-                problems.append(f"{fixed[node][0]} and {comp.name}: two fixed temperatures on "
-                                f"one thermal node ({thermal_names[node]})")
+                problems.append(
+                    f"{fixed[node][0]} and {comp.name}: two fixed temperatures on "
+                    f"one thermal node ({thermal_names[node]})"
+                )
             else:
                 fixed[node] = (comp.name, t)
 
@@ -577,13 +629,18 @@ def build(doc: CircuitDoc, *, omit: Iterable[str] = ()) -> Netlist:
     raise_problems(problems)
 
     def lookup(table: dict) -> dict[str, int]:
-        return {_text(e): table[uf.find(e)] for e in uf.parent
-                if e != REFERENCE and uf.find(e) in table}
+        return {
+            _text(e): table[uf.find(e)] for e in uf.parent if e != REFERENCE and uf.find(e) in table
+        }
 
     return Netlist(
-        node_names=tuple(electrical_names), node_of=lookup(electrical),
-        thermal_names=tuple(thermal_names), thermal_of=lookup(thermal),
-        devices=tuple(devices), phasor=phasor, frequency=frequency,
+        node_names=tuple(electrical_names),
+        node_of=lookup(electrical),
+        thermal_names=tuple(thermal_names),
+        thermal_of=lookup(thermal),
+        devices=tuple(devices),
+        phasor=phasor,
+        frequency=frequency,
         signals=_kept_signals(doc.signals, omit),
         fixed_temperatures={node: t for node, (_, t) in fixed.items()},
         omitted=frozenset(omit),

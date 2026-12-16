@@ -31,8 +31,12 @@ def build(coupling: str):
     net.add_edge("ambient", "B", kind="airpath", z_path=1.8, Cd=0.6, area=0.05)
     el = orifice_law_from_edges(net, "airpath")
     model = build_model(
-        net, air_laws=[el], heads=[Stack.from_network(net, "airpath")], coupling=coupling,
-        iterate_tol={"thermal": 0.01}, iterate_max=50,
+        net,
+        air_laws=[el],
+        heads=[Stack.from_network(net, "airpath")],
+        coupling=coupling,
+        iterate_tol={"thermal": 0.01},
+        iterate_max=50,
     )
     sources = torch.zeros(net.n, dtype=F64)
     sources[net.node_index("A")] = 1000.0
@@ -42,7 +46,7 @@ def build(coupling: str):
 def run(coupling: str, dt: float, hours: float = 24.0) -> dict:
     net, model, state, sources = build(coupling)
     t_list, TA, TB, door = [], [], [], []
-    for k in range(int(round(hours * 3600.0 / dt))):
+    for k in range(round(hours * 3600.0 / dt)):
         t = (k + 1) * dt
         T_amb = T_O + 6.0 * math.sin(2.0 * math.pi * (t - 9.0 * 3600.0) / 86400.0)
         drivers = {
@@ -60,9 +64,7 @@ def run(coupling: str, dt: float, hours: float = 24.0) -> dict:
 
 def main() -> None:
     results = {
-        f"{c}_{int(dt)}": run(c, dt)
-        for c in ("pingpong", "iterate")
-        for dt in (3600.0, 600.0)
+        f"{c}_{int(dt)}": run(c, dt) for c in ("pingpong", "iterate") for dt in (3600.0, 600.0)
     }
     out = Path(__file__).with_suffix(".json")
     out.write_text(json.dumps(results, indent=1))

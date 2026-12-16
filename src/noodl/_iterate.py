@@ -45,23 +45,27 @@ def _coupling_advice(model: Model, problem: _ModelPasses) -> str:
     """The part of `_iterate`'s non-convergence message that says WHY: the measured
     contraction of the passes, and when they diverge what to use instead."""
     c = problem.contraction
-    if c != c:                                      # fewer than two judged passes
+    if c != c:  # fewer than two judged passes
         return ""
     text = f"; measured contraction per pass {c:.3g}"
     newton = problem.newton
     if newton is not None and newton.active:
-        return text + (f" (Newton steps from pass {newton.switched_at})"
-                       if newton.switched_at is not None else " (Newton steps)")
+        return text + (
+            f" (Newton steps from pass {newton.switched_at})"
+            if newton.switched_at is not None
+            else " (Newton steps)"
+        )
     finite = [x for x in problem.scaled_changes if x == x and x != float("inf")]
     # Stagnation: the passes last improved on their smallest change 10 or more passes ago
     # and are now well above it -- cycling or wandering, which a short-window contraction
     # below 1 can hide.
     best = min(range(len(finite)), key=finite.__getitem__) if finite else 0
-    moved_away = bool(finite) and (len(finite) - 1 - best >= 10
-                                   and finite[-1] > 2.0 * finite[best])
+    moved_away = bool(finite) and (len(finite) - 1 - best >= 10 and finite[-1] > 2.0 * finite[best])
     if moved_away:
-        text += (f" (the last change is {finite[-1] / finite[best]:.3g} times the smallest, "
-                 f"reached {len(finite) - 1 - best} passes earlier)")
+        text += (
+            f" (the last change is {finite[-1] / finite[best]:.3g} times the smallest, "
+            f"reached {len(finite) - 1 - best} passes earlier)"
+        )
     if c >= 1.0 or moved_away:
         text += (
             f" -- the passes DIVERGE or cycle rather than converge: the layers named in "
@@ -71,8 +75,10 @@ def _coupling_advice(model: Model, problem: _ModelPasses) -> str:
             f"the coupled state instead ('auto' switches to them once the passes diverge)"
         )
     elif c > 0.9:
-        text += (" -- converging slowly: raise iterate_max, or use "
-                 "iterate_acceleration='auto' or 'newton'")
+        text += (
+            " -- converging slowly: raise iterate_max, or use "
+            "iterate_acceleration='auto' or 'newton'"
+        )
     return text
 
 
@@ -86,8 +92,19 @@ class _ModelPasses:
     the loop.
     """
 
-    def __init__(self, model: Model, state: State, drivers: Drivers, dt, pass_kwargs: dict,
-                 *, t, boundary_transfers, warm_start: bool, raises_on_limit: bool) -> None:
+    def __init__(
+        self,
+        model: Model,
+        state: State,
+        drivers: Drivers,
+        dt,
+        pass_kwargs: dict,
+        *,
+        t,
+        boundary_transfers,
+        warm_start: bool,
+        raises_on_limit: bool,
+    ) -> None:
         self.model = model
         self.state = state
         self.drivers = drivers
@@ -105,13 +122,19 @@ class _ModelPasses:
         self.fallbacks: dict[str, int] = {}
         self.anderson = (
             _AndersonHistory(model, model.iterate_memory)
-            if model.iterate_acceleration == "anderson" else None
+            if model.iterate_acceleration == "anderson"
+            else None
         )
         self.newton = (
-            _NewtonCoupling(model, self._primal_run, model._unsolved,
-                            auto=model.iterate_acceleration == "auto",
-                            jac_run=self._jac_run)
-            if model.iterate_acceleration in ("newton", "auto") else None
+            _NewtonCoupling(
+                model,
+                self._primal_run,
+                model._unsolved,
+                auto=model.iterate_acceleration == "auto",
+                jac_run=self._jac_run,
+            )
+            if model.iterate_acceleration in ("newton", "auto")
+            else None
         )
         # Per judged pass, the largest change over the named layers in units of each
         # layer's tolerance (the measure `contraction` and the "auto" switch read), and
@@ -124,8 +147,14 @@ class _ModelPasses:
         """One pass for the Newton step's own evaluations: `run` without touching
         `produced`, which belongs to the loop's passes."""
         new, diag, _ = self.model._pass(
-            z, self.drivers, self.dt, self.pass_kwargs, step_from=self.state, t=self.t,
-            boundary_transfers=self.boundary_transfers, warm_start=self.warm_start,
+            z,
+            self.drivers,
+            self.dt,
+            self.pass_kwargs,
+            step_from=self.state,
+            t=self.t,
+            boundary_transfers=self.boundary_transfers,
+            warm_start=self.warm_start,
         )
         return new, diag
 
@@ -137,8 +166,14 @@ class _ModelPasses:
         kw["differentiable"] = True
         kw["on_failure"] = "raise"
         new, diag, _ = self.model._pass(
-            z, self.drivers, self.dt, kw, step_from=self.state, t=self.t,
-            boundary_transfers=self.boundary_transfers, warm_start=self.warm_start,
+            z,
+            self.drivers,
+            self.dt,
+            kw,
+            step_from=self.state,
+            t=self.t,
+            boundary_transfers=self.boundary_transfers,
+            warm_start=self.warm_start,
         )
         return new, diag
 
@@ -150,8 +185,14 @@ class _ModelPasses:
 
     def run(self, z: State) -> tuple[State, dict]:
         new, diag, _ = self.model._pass(
-            z, self.drivers, self.dt, self.pass_kwargs, step_from=self.state, t=self.t,
-            boundary_transfers=self.boundary_transfers, produced=self.produced,
+            z,
+            self.drivers,
+            self.dt,
+            self.pass_kwargs,
+            step_from=self.state,
+            t=self.t,
+            boundary_transfers=self.boundary_transfers,
+            produced=self.produced,
             warm_start=self.warm_start,
         )
         return new, diag
@@ -164,8 +205,7 @@ class _ModelPasses:
         new, diag = out
         return z, ({k: v.detach() for k, v in new.items()}, detached(diag))
 
-    def judge(self, z: State, out: tuple[State, dict], *,
-              needs_adjoint: bool) -> Verdict | None:
+    def judge(self, z: State, out: tuple[State, dict], *, needs_adjoint: bool) -> Verdict | None:
         model = self.model
         new, diag = out
         _add_fallbacks(self.fallbacks, _fallbacks(model, (diag,)))
@@ -231,22 +271,28 @@ class _ModelPasses:
         converged = ok
         scaled = max(
             [float((change[name] / tol).max()) for name, tol in model.iterate_tol.items()]
-            + [float((change[f"{name}.q"] / tol).max())
-               for name, tol in model.iterate_flow_tol.items()]
+            + [
+                float((change[f"{name}.q"] / tol).max())
+                for name, tol in model.iterate_flow_tol.items()
+            ]
         )
         if inner_failed is not None and bool(inner_failed.any()):
             scaled = float("inf")
         self.scaled_changes.append(scaled)
         self.batch = tuple(converged.shape)
-        if (self.newton is not None and scaled != float("inf")
-                and (self.best is None or scaled < self.best[0])):
+        if (
+            self.newton is not None
+            and scaled != float("inf")
+            and (self.best is None or scaled < self.best[0])
+        ):
             self.best = (scaled, new, z)
         # Every instance not converged was fed a state within the tolerances of the
         # previous pass's and its potential solve failed again: the next pass would repeat
         # it. The step is going to raise anyway, so it raises now rather than after
         # `iterate_max` passes of `max_iter` iterations.
         stop_early = bool(
-            stalled is not None and bool(stalled.any())
+            stalled is not None
+            and bool(stalled.any())
             and bool((converged | stalled).all())
             and (needs_adjoint or self.raises_on_limit)
         )
@@ -259,10 +305,11 @@ class _ModelPasses:
         newton = self.newton
         if newton is not None and verdict is not None:
             if not newton.active and (
-                    _diverging(self.scaled_changes)
-                    or self.scaled_changes[-1] == float("inf")
-                    or (len(self.scaled_changes) > 5 and self.contraction >= 1.0)
-                    or len(self.scaled_changes) + 1 >= model.iterate_max // 2):
+                _diverging(self.scaled_changes)
+                or self.scaled_changes[-1] == float("inf")
+                or (len(self.scaled_changes) > 5 and self.contraction >= 1.0)
+                or len(self.scaled_changes) + 1 >= model.iterate_max // 2
+            ):
                 # "auto": the relaxed passes diverge, stopped shrinking, or will not finish
                 # within half the budget: Newton from here on, from the best pass so far.
                 newton.active = True
@@ -271,11 +318,16 @@ class _ModelPasses:
                     _, base, best_z = self.best
                 else:
                     base, best_z = (prev if prev is not None else new), z
-                fed = newton.step(base, {k: best_z.get(k, base[k]) for k in newton.keys},
-                                  self.batch)
+                fed = newton.step(
+                    base, {k: best_z.get(k, base[k]) for k in newton.keys}, self.batch
+                )
             elif newton.active:
-                fed = newton.step(new, {k: z.get(k, new[k]) for k in newton.keys},
-                                  self.batch, converged=verdict.converged)
+                fed = newton.step(
+                    new,
+                    {k: z.get(k, new[k]) for k in newton.keys},
+                    self.batch,
+                    converged=verdict.converged,
+                )
             else:
                 fed = None
             if fed is not None:
@@ -286,7 +338,7 @@ class _ModelPasses:
         if prev is not None:
             for name in model.transport:
                 if self.anderson is not None and name in self.anderson.mixed_transport:
-                    continue        # Anderson-mixed below
+                    continue  # Anderson-mixed below
                 key = f"{name}.x"
                 fed[key] = prev[key] + w * (new[key] - prev[key])
             if self.anderson is None:
@@ -298,7 +350,8 @@ class _ModelPasses:
             # The named Kirchhoff layers' `phi` and `q`, and the named conduction-only
             # transport layers' `x`, are Anderson-mixed instead (`_AndersonHistory`), from
             # pass 1 on; advective transport layers stay relaxed.
-            fed.update(self.anderson.mix(
-                z, new, w, verdict.converged if verdict is not None else None))
+            fed.update(
+                self.anderson.mix(z, new, w, verdict.converged if verdict is not None else None)
+            )
         self.prev = new
         return fed

@@ -54,21 +54,24 @@ THREADS              1
 """
 
 
-def _model(offsets="DEPTH", minutes=5, junctions=(), outfalls=(), conduits=(), inflows=(),
-           extra=""):
+def _model(
+    offsets="DEPTH", minutes=5, junctions=(), outfalls=(), conduits=(), inflows=(), extra=""
+):
     """An SI dynamic-wave .inp from its sections' data lines."""
     text = HEADER.format(offsets=offsets, minutes=minutes)
     text += "[JUNCTIONS]\n" + "\n".join(junctions) + "\n\n"
     text += "[OUTFALLS]\n" + "\n".join(outfalls) + "\n\n"
     text += "[CONDUITS]\n" + "\n".join(c[0] for c in conduits) + "\n\n"
     text += "[XSECTIONS]\n" + "\n".join(c[1] for c in conduits) + "\n\n"
-    text += "[INFLOWS]\n" + "\n".join(f"{n} FLOW \"\" FLOW 1.0 1.0 {q}" for n, q in inflows)
+    text += "[INFLOWS]\n" + "\n".join(f'{n} FLOW "" FLOW 1.0 1.0 {q}' for n, q in inflows)
     return text + "\n\n" + extra
 
 
 def _conduit(name, a, b, length, in_off=0, out_off=0, diameter=0.3):
-    return (f"{name} {a} {b} {length} 0.013 {in_off} {out_off} 0 0",
-            f"{name} CIRCULAR {diameter} 0 0 0 1")
+    return (
+        f"{name} {a} {b} {length} 0.013 {in_off} {out_off} 0 0",
+        f"{name} CIRCULAR {diameter} 0 0 0 1",
+    )
 
 
 def _swmm(tmp_path, text):
@@ -79,8 +82,12 @@ def _swmm(tmp_path, text):
     with pyswmm.Simulation(str(inp), str(tmp_path / "m.rpt"), str(tmp_path / "m.out")) as sim:
         conn = {link.linkid: link.connections for link in pyswmm.Links(sim)}
         for _ in sim:
-            rows.append(({link.linkid: link.flow for link in pyswmm.Links(sim)},
-                         {node.nodeid: node.depth for node in pyswmm.Nodes(sim)}))
+            rows.append(
+                (
+                    {link.linkid: link.flow for link in pyswmm.Links(sim)},
+                    {node.nodeid: node.depth for node in pyswmm.Nodes(sim)},
+                )
+            )
         assert str(sim.engine_version) == "5.2.4"
     report = (tmp_path / "m.rpt").read_text()
     not_converging = float(re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", report)[1])
@@ -92,16 +99,20 @@ def _assert_parity(tmp_path, text, **build):
     """noodl against SWMM on `text` over every step; returns the noodl history, model."""
     rows, conn = _swmm(tmp_path, text)
     net, _, _ = read_swmm_inp(tmp_path / "m.inp")
-    model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX,
-                                        **build)
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=len(rows),
-                                    record=("water.phi", "water.q"))
+    model, state, drivers = build_model(
+        net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX, **build
+    )
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=len(rows), record=("water.phi", "water.q")
+    )
     hyd = model.dynamic_wave
     nodes = list(hyd.junction_names) + list(hyd.outfall_names)
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
     names = list(model.net.nodes)
-    ends = {n: (names[int(u)], names[int(v)])
-            for n, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)}
+    ends = {
+        n: (names[int(u)], names[int(v)])
+        for n, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)
+    }
     for k, (flows, depths) in enumerate(rows):
         y = hist["water.phi"][k, idx] - hyd.node_invert[idx]
         for j, node in enumerate(nodes):
@@ -110,7 +121,8 @@ def _assert_parity(tmp_path, text, **build):
             sign = 1.0 if tuple(conn[link]) == ends[link] else -1.0
             ref = sign * flows[link]
             assert abs(hist["water.q"][k, i].item() - ref) <= (
-                TOL_FLOW_REL * abs(ref) + TOL_FLOW_ABS), (k, link)
+                TOL_FLOW_REL * abs(ref) + TOL_FLOW_ABS
+            ), (k, link)
     return hist, model, rows
 
 
@@ -123,14 +135,17 @@ def test_negative_conduit_offsets_match_swmm(tmp_path, offsets):
         offsets=offsets,
         junctions=["J1 12.0 3 0 0 0", "J2 11.0 3 0 0 0"],
         outfalls=["O 10.0 FREE"],
-        conduits=[_conduit("C1", "J1", "J2", 100, 11.7 if deep else -0.3, 10.98 if deep else 0),
-                  _conduit("C2", "J2", "O", 100, 10.9 if deep else 0, 9.8 if deep else -0.2)],
-        inflows=[("J1", 0.03)])
+        conduits=[
+            _conduit("C1", "J1", "J2", 100, 11.7 if deep else -0.3, 10.98 if deep else 0),
+            _conduit("C2", "J2", "O", 100, 10.9 if deep else 0, 9.8 if deep else -0.2),
+        ],
+        inflows=[("J1", 0.03)],
+    )
     (tmp_path / "m.inp").write_text(text)
     net, _, _ = read_swmm_inp(tmp_path / "m.inp")
     assert all(p.inlet_offset == 0.0 == p.outlet_offset for p in net.pipes)
     hist, model, _ = _assert_parity(tmp_path, text)
-    assert hist["water.q"][-1].max().item() > 1e-3           # water moved
+    assert hist["water.q"][-1].max().item() > 1e-3  # water moved
 
 
 def test_a_junction_without_links_and_a_group_without_an_outfall_match_swmm(tmp_path):
@@ -143,11 +158,12 @@ def test_a_junction_without_links_and_a_group_without_an_outfall_match_swmm(tmp_
         junctions=["J1 5.0 3 0 0 0", "JX 5.0 1 0 0 0", "JA 6.0 3 0 0 0", "JB 5.5 3 0 0 0"],
         outfalls=["O 4.0 FREE"],
         conduits=[_conduit("C1", "J1", "O", 80), _conduit("CA", "JA", "JB", 60)],
-        inflows=[("J1", 0.02), ("JX", 0.01), ("JA", 0.005)])
+        inflows=[("J1", 0.02), ("JX", 0.01), ("JA", 0.005)],
+    )
     hist, model, rows = _assert_parity(tmp_path, text)
     last = rows[-1][1]
-    assert last["JX"] == pytest.approx(1.0, abs=1e-9)        # full and flooding
-    assert last["JB"] > 0.05                                  # the dead end collects water
+    assert last["JX"] == pytest.approx(1.0, abs=1e-9)  # full and flooding
+    assert last["JB"] > 0.05  # the dead end collects water
 
 
 def test_a_timeseries_outfall_takes_its_stage_from_the_file(tmp_path):
@@ -160,7 +176,8 @@ def test_a_timeseries_outfall_takes_its_stage_from_the_file(tmp_path):
         outfalls=["O 4.0 TIMESERIES Tide"],
         conduits=[_conduit("C1", "J1", "J2", 100), _conduit("C2", "J2", "O", 100)],
         inflows=[("J1", 0.02)],
-        extra="[TIMESERIES]\nTide 0:00 3.5\nTide 0:02 4.2\nTide 0:04 5.1\n")
+        extra="[TIMESERIES]\nTide 0:00 3.5\nTide 0:02 4.2\nTide 0:04 5.1\n",
+    )
     hist, model, _ = _assert_parity(tmp_path, text)
     stage = model.dynamic_wave.outfall_stage(360.0, model.outfall_stage)
     assert stage.tolist() == pytest.approx([5.1])

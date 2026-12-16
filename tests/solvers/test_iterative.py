@@ -100,8 +100,10 @@ def test_pcg_jacobi_reduces_iterations_versus_none():
     result_none = pcg(op, b, preconditioner=None)
     n_jacobi = int(result_jacobi.iterations)
     n_none = int(result_none.iterations)
-    print(f"jacobi iterations={n_jacobi} (converged={bool(result_jacobi.converged)}), "
-          f"none iterations={n_none} (converged={bool(result_none.converged)})")
+    print(
+        f"jacobi iterations={n_jacobi} (converged={bool(result_jacobi.converged)}), "
+        f"none iterations={n_none} (converged={bool(result_none.converged)})"
+    )
     assert bool(result_jacobi.converged)
     assert n_jacobi < n_none, f"jacobi={n_jacobi} none={n_none}"
     assert n_jacobi == 1
@@ -337,9 +339,7 @@ def _pinned_pcg_system() -> tuple[GraphLaplacianOperator, torch.Tensor]:
     gen = torch.Generator().manual_seed(20260913)
     slopes = 0.5 + torch.rand(3, 5, generator=gen, dtype=torch.float64)
     b = torch.randn(3, 5, generator=gen, dtype=torch.float64)
-    op = GraphLaplacianOperator(
-        src, tgt, slopes, 5, interior_of_node, boundary_mask=boundary_mask
-    )
+    op = GraphLaplacianOperator(src, tgt, slopes, 5, interior_of_node, boundary_mask=boundary_mask)
     return op, b
 
 
@@ -494,8 +494,10 @@ def test_pcg_results_are_pinned():
     result_mid = pcg(op, b, rtol=1e-10, max_iter=3)
     _assert_pinned(result_mid.x, x_mid_pinned)
     torch.testing.assert_close(
-        result_mid.residual, residual_mid_pinned,
-        rtol=_NORM_ULP_RTOL if _EXACT else _PLATFORM_RTOL, atol=0,
+        result_mid.residual,
+        residual_mid_pinned,
+        rtol=_NORM_ULP_RTOL if _EXACT else _PLATFORM_RTOL,
+        atol=0,
     )
     assert result_mid.iterations.tolist() == [3, 3, 3]
     assert result_mid.converged.tolist() == [False, False, False]
@@ -557,9 +559,7 @@ class _NoSparseFormOperator(_SparseTestOperator):
         return None
 
 
-def _diag_spread_system(
-    seed: int, m: int = 8, batch: int | None = None, scale: float = 0.1
-):
+def _diag_spread_system(seed: int, m: int = 8, batch: int | None = None, scale: float = 0.1):
     """`A = D + scale * R`, `D` log-spaced 1e-3..1e3 (a large diagonal spread), `R` random
     and nonsymmetric. At the default `m`/`scale` this is mild
     enough for gmres to converge within its default `restart=30` regardless of
@@ -831,8 +831,9 @@ def test_gmres_early_exit_gradcheck():
     (list-based Arnoldi/Givens/back-sub storage without in-place mutation)."""
     g = torch.Generator().manual_seed(23)
     n = 6
-    A = torch.eye(n, dtype=torch.float64) + 0.005 * torch.randn(n, n, generator=g,
-                                                                dtype=torch.float64)
+    A = torch.eye(n, dtype=torch.float64) + 0.005 * torch.randn(
+        n, n, generator=g, dtype=torch.float64
+    )
     b = torch.randn(n, generator=g, dtype=torch.float64)
 
     # Confirm the solve actually exits early well before restart=20 (and even before n=6).
@@ -843,8 +844,7 @@ def test_gmres_early_exit_gradcheck():
     assert counter.matvecs == int(probe.iterations) + 2
 
     def f(A_):
-        return gmres(DenseOperator(A_, symmetric=False), b, restart=20, max_iter=20,
-                     rtol=1e-10).x
+        return gmres(DenseOperator(A_, symmetric=False), b, restart=20, max_iter=20, rtol=1e-10).x
 
     A_leaf = A.clone().requires_grad_(True)
     assert torch.autograd.gradcheck(f, (A_leaf,), eps=1e-6, atol=1e-5)
@@ -857,12 +857,16 @@ def test_jacobi_preconditioner_guards_zero_diagonal_without_nan():
     res_g = gmres(DenseOperator(A_perm, symmetric=False), b, preconditioner="jacobi", rtol=1e-12)
     assert bool(res_g.converged)
     assert torch.isfinite(res_g.x).all()
-    torch.testing.assert_close(res_g.x, torch.tensor([3.0, 2.0], dtype=torch.float64),
-                               rtol=1e-10, atol=1e-12)
+    torch.testing.assert_close(
+        res_g.x, torch.tensor([3.0, 2.0], dtype=torch.float64), rtol=1e-10, atol=1e-12
+    )
 
     A_zero = torch.tensor([[0.0, 0.0], [0.0, 2.0]], dtype=torch.float64)
-    res_p = pcg(DenseOperator(A_zero, symmetric=True), torch.tensor([1.0, 2.0],
-                dtype=torch.float64), preconditioner="jacobi")
+    res_p = pcg(
+        DenseOperator(A_zero, symmetric=True),
+        torch.tensor([1.0, 2.0], dtype=torch.float64),
+        preconditioner="jacobi",
+    )
     assert not bool(res_p.converged)
     assert torch.isfinite(res_p.x).all()
     assert torch.isfinite(res_p.residual).all()

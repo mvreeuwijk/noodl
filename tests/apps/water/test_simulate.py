@@ -34,12 +34,23 @@ def _net1(**changes):
 def test_pattern_factor_follows_pattern_start_and_step():
     """EPANET's pattern period `p = (t + Pstart) / Pstep` (integer seconds, `hydraul.c`,
     `demands`), the multiplier `F[p mod length]`; no pattern is 1."""
-    net = WaterNetwork(junctions=(Junction("J", 0.0),), reservoirs=(Reservoir("R", 1.0),),
-                       pipes=(WaterPipe("P", "R", "J", 1.0, 0.1, 100.0),),
-                       patterns={"A": (1.0, 2.0, 3.0)}, pattern_timestep=3600.0,
-                       pattern_start=1800.0)
-    assert [pattern_factor(net, "A", t) for t in (0, 1799, 1800, 5399, 5400, 9000, 12600)] \
-        == [1.0, 1.0, 2.0, 2.0, 3.0, 1.0, 2.0]
+    net = WaterNetwork(
+        junctions=(Junction("J", 0.0),),
+        reservoirs=(Reservoir("R", 1.0),),
+        pipes=(WaterPipe("P", "R", "J", 1.0, 0.1, 100.0),),
+        patterns={"A": (1.0, 2.0, 3.0)},
+        pattern_timestep=3600.0,
+        pattern_start=1800.0,
+    )
+    assert [pattern_factor(net, "A", t) for t in (0, 1799, 1800, 5399, 5400, 9000, 12600)] == [
+        1.0,
+        1.0,
+        2.0,
+        2.0,
+        3.0,
+        1.0,
+        2.0,
+    ]
     assert pattern_factor(net, None, 5400.0) == 1.0
 
 
@@ -58,8 +69,7 @@ def test_report_times_follow_report_start_and_step():
     sparse = water_run(model)
     torch.testing.assert_close(sparse.time, torch.arange(7200, 86401, 7200, dtype=F64))
     rows = [int(t // 3600) for t in sparse.time.tolist()]
-    torch.testing.assert_close(sparse.tank_level[:-1], hourly.tank_level[rows[:-1]], rtol=0,
-                               atol=0)
+    torch.testing.assert_close(sparse.tank_level[:-1], hourly.tank_level[rows[:-1]], rtol=0, atol=0)
     torch.testing.assert_close(sparse.tank_level, hourly.tank_level[rows], rtol=0, atol=1e-4)
     torch.testing.assert_close(sparse.head, hourly.head[rows], rtol=0, atol=1e-4)
     assert sparse.head.shape == (12, len(model.node_names))
@@ -79,13 +89,19 @@ def _patterned_network(pattern_start=0.0, control=1800.0, report=7200.0):
         junctions=(Junction("J", 0.0, 0.01, "D"),),
         reservoirs=(Reservoir("R", 50.0),),
         tanks=(Tank("T", 30.0, 5.0, 0.0, 20.0, 10.0),),
-        pipes=(WaterPipe("P1", "R", "J", 500.0, 0.3, 100.0),
-               WaterPipe("P2", "J", "T", 500.0, 0.3, 100.0),
-               WaterPipe("P3", "R", "T", 500.0, 0.2, 100.0)),
+        pipes=(
+            WaterPipe("P1", "R", "J", 500.0, 0.3, 100.0),
+            WaterPipe("P2", "J", "T", 500.0, 0.3, 100.0),
+            WaterPipe("P3", "R", "T", 500.0, 0.2, 100.0),
+        ),
         patterns={"D": (1.0, 3.0, 0.5, 2.0)},
         controls=(Control("P3", CLOSED, None, "time", value=control),),
-        hydraulic_timestep=3600.0, pattern_timestep=3600.0, report_timestep=report,
-        pattern_start=pattern_start, duration=4 * 3600.0)
+        hydraulic_timestep=3600.0,
+        pattern_timestep=3600.0,
+        report_timestep=report,
+        pattern_start=pattern_start,
+        duration=4 * 3600.0,
+    )
 
 
 def _demand_factors(out):
@@ -132,11 +148,9 @@ def test_the_run_solves_every_whole_step_to_the_duration_past_the_last_report():
     on_grid = water_run(net1, duration=82800.0, quality=False).energy
     assert short["times"][-2:] == [79200.0, 81690.0]
     on_line = float(off_grid.utilisation[0]) / 100.0 * 82000.0
-    assert on_line == pytest.approx(float(on_grid.utilisation[0]) / 100.0 * 82800.0,
-                                    rel=1e-12)
+    assert on_line == pytest.approx(float(on_grid.utilisation[0]) / 100.0 * 82800.0, rel=1e-12)
     assert on_line == pytest.approx(46264.0, rel=1e-12)
-    torch.testing.assert_close(off_grid.average_power, on_grid.average_power, rtol=1e-12,
-                               atol=0.0)
+    torch.testing.assert_close(off_grid.average_power, on_grid.average_power, rtol=1e-12, atol=0.0)
 
 
 def test_pattern_start_shifts_the_pattern_as_epanet_does():
@@ -164,13 +178,13 @@ def test_a_speed_pattern_drives_the_pump_and_zero_stops_it():
         pumps=(Pump("PU", "R", "J", "C", speed_pattern="S"),),
         curves={"C": ((0.02, 40.0),)},
         patterns={"S": (1.0, 0.0, 0.8, 1.2)},
-        duration=3 * 3600.0)
+        duration=3 * 3600.0,
+    )
     model, _, _ = build_model(net)
     out = water_run(model)
     pump = model.link_names.index("PU")
     assert out.status[:, pump].tolist() == [OPEN, CLOSED, OPEN, OPEN]
-    torch.testing.assert_close(out.setting[:, pump], torch.tensor([1.0, 0.0, 0.8, 1.2],
-                                                                  dtype=F64))
+    torch.testing.assert_close(out.setting[:, pump], torch.tensor([1.0, 0.0, 0.8, 1.2], dtype=F64))
     assert abs(float(out.flow[1, pump])) <= ZERO_FLOW
     assert float(out.flow[3, pump]) > float(out.flow[2, pump]) > 0.0
 
@@ -180,14 +194,17 @@ def test_a_reservoir_head_pattern_moves_the_head():
         junctions=(Junction("J", 0.0, 0.005),),
         reservoirs=(Reservoir("R", 50.0, "H"),),
         pipes=(WaterPipe("P1", "R", "J", 300.0, 0.3, 100.0),),
-        patterns={"H": (1.0, 0.9, 1.1)}, duration=2 * 3600.0)
+        patterns={"H": (1.0, 0.9, 1.1)},
+        duration=2 * 3600.0,
+    )
     model, _, _ = build_model(net)
     out = water_run(model)
     r = model.node_names.index("R")
     torch.testing.assert_close(out.head[:, r], torch.tensor([50.0, 45.0, 55.0], dtype=F64))
     j = model.node_names.index("J")
-    torch.testing.assert_close(out.head[:, j] - out.head[:, r],
-                               out.head[0, j] - out.head[0, r] + torch.zeros(3, dtype=F64))
+    torch.testing.assert_close(
+        out.head[:, j] - out.head[:, r], out.head[0, j] - out.head[0, r] + torch.zeros(3, dtype=F64)
+    )
     torch.testing.assert_close(out.pressure[:, r], torch.tensor([0.0, -5.0, 5.0], dtype=F64))
 
 
@@ -233,7 +250,7 @@ def test_batched_run_equals_single_runs(monkeypatch):
         diagnostics: dict = {}
         singles.append(water_run(model, drivers=drivers, diagnostics=diagnostics))
         times.append(diagnostics["times"])
-    assert times[0] != times[1]                      # the pumps switch at different times
+    assert times[0] != times[1]  # the pumps switch at different times
     model, drivers = _net1_controls_by_multiplier(multipliers)
     diagnostics = {}
     batch = water_run(model, drivers=drivers, diagnostics=diagnostics)
@@ -263,11 +280,22 @@ def _ruled_tank():
         pipes=(WaterPipe("P1", "J", "T", 400.0, 0.25, 100.0),),
         pumps=(Pump("PU", "R", "J", "C"),),
         curves={"C": ((0.025, 65.0),)},
-        rules=(Rule("STOP", (Premise("IF", "NODE", "T", "LEVEL", ">", 6.0),),
-                    (Action("PU", "STATUS", CLOSED),), ()),
-               Rule("FILL", (Premise("IF", "NODE", "T", "LEVEL", "<", 3.0),),
-                    (Action("PU", "STATUS", OPEN),), ())),
-        duration=12 * 3600.0)
+        rules=(
+            Rule(
+                "STOP",
+                (Premise("IF", "NODE", "T", "LEVEL", ">", 6.0),),
+                (Action("PU", "STATUS", CLOSED),),
+                (),
+            ),
+            Rule(
+                "FILL",
+                (Premise("IF", "NODE", "T", "LEVEL", "<", 3.0),),
+                (Action("PU", "STATUS", OPEN),),
+                (),
+            ),
+        ),
+        duration=12 * 3600.0,
+    )
 
 
 def test_a_rule_acting_in_one_instance_ends_the_batchs_step(monkeypatch):
@@ -284,14 +312,16 @@ def test_a_rule_acting_in_one_instance_ends_the_batchs_step(monkeypatch):
     times = []
     for m in multipliers:
         diagnostics: dict = {}
-        water_run(model, drivers={**drivers, "water.sources": base * m},
-                  diagnostics=diagnostics)
+        water_run(model, drivers={**drivers, "water.sources": base * m}, diagnostics=diagnostics)
         times.append(diagnostics["times"])
     assert 3240.0 in times[0] and 3240.0 not in times[1]
     assert 33840.0 in times[1] and 33840.0 not in times[0]
     diagnostics = {}
-    batch = water_run(model, drivers={**drivers, "water.sources": torch.stack(
-        [base * m for m in multipliers])}, diagnostics=diagnostics)
+    batch = water_run(
+        model,
+        drivers={**drivers, "water.sources": torch.stack([base * m for m in multipliers])},
+        diagnostics=diagnostics,
+    )
     shared = diagnostics["times"]
     # instance 0.8's STOP at 3240 s ends the step for both; instance 1.6's FILL and STOP,
     # moved by that extra boundary, end it at 28440 s and 33480 s
@@ -299,8 +329,9 @@ def test_a_rule_acting_in_one_instance_ends_the_batchs_step(monkeypatch):
     _forced(monkeypatch, shared)
     for k, m in enumerate(multipliers):
         diagnostics = {}
-        alone = water_run(model, drivers={**drivers, "water.sources": base * m},
-                          diagnostics=diagnostics)
+        alone = water_run(
+            model, drivers={**drivers, "water.sources": base * m}, diagnostics=diagnostics
+        )
         assert diagnostics["times"] == shared
         torch.testing.assert_close(alone.tank_level, batch.tank_level[k], rtol=0, atol=1e-9)
         assert alone.status.tolist() == batch.status[k].tolist()
@@ -312,11 +343,16 @@ def test_the_run_owns_the_time_driver():
         junctions=(Junction("J", 0.0, 0.002),),
         reservoirs=(Reservoir("R", 50.0),),
         tanks=(Tank("T", 40.0, 5.0, 0.0, 20.0, 10.0),),
-        pipes=(WaterPipe("P1", "R", "J", 500.0, 0.3, 130.0),
-               WaterPipe("P2", "J", "T", 100.0, 0.3, 130.0)),
+        pipes=(
+            WaterPipe("P1", "R", "J", 500.0, 0.3, 130.0),
+            WaterPipe("P2", "J", "T", 100.0, 0.3, 130.0),
+        ),
         controls=(Control("P2", CLOSED, None, "time", value=600.0),),
-        hydraulic_timestep=3600.0, report_timestep=600.0, pattern_timestep=3600.0,
-        duration=1800.0)
+        hydraulic_timestep=3600.0,
+        report_timestep=600.0,
+        pattern_timestep=3600.0,
+        duration=1800.0,
+    )
     model, _, drivers = build_model(net)
     out = water_run(model, drivers={**drivers, "water.time": torch.tensor(5000.0)})
     p2 = model.link_names.index("P2")
@@ -338,7 +374,9 @@ def test_pressure_driven_demand_follows_its_pattern():
         junctions=(Junction("J", 0.0, 0.01, "D"),),
         reservoirs=(Reservoir("R", 30.0),),
         pipes=(WaterPipe("P1", "R", "J", 300.0, 0.3, 100.0),),
-        patterns={"D": (1.0, 2.0)}, duration=3600.0)
+        patterns={"D": (1.0, 2.0)},
+        duration=3600.0,
+    )
     model, _, _ = build_model(net, pda=True, p_min=0.0, p_req=10.0)
     out = water_run(model)
     torch.testing.assert_close(out.demand[:, 0], torch.tensor([0.01, 0.02], dtype=F64))
@@ -351,9 +389,12 @@ def _closure_net():
         junctions=(Junction("J", 0.0, 0.002),),
         reservoirs=(Reservoir("R", 50.0),),
         tanks=(Tank("T", 40.0, 5.0, 0.0, 20.0, 10.0),),
-        pipes=(WaterPipe("P1", "R", "J", 500.0, 0.3, 130.0),
-               WaterPipe("P2", "J", "T", 100.0, 0.3, 130.0)),
-        controls=(Control("P2", CLOSED, None, "time", value=600.0),))
+        pipes=(
+            WaterPipe("P1", "R", "J", 500.0, 0.3, 130.0),
+            WaterPipe("P2", "J", "T", 100.0, 0.3, 130.0),
+        ),
+        controls=(Control("P2", CLOSED, None, "time", value=600.0),),
+    )
 
 
 def test_the_control_closure_follows_every_driver_it_reads():
@@ -369,14 +410,17 @@ def test_the_control_closure_follows_every_driver_it_reads():
     first = closure(state, {**drivers, "water.reservoir_head": heads})
     second = closure(state, {**drivers, "water.reservoir_head": heads * 1.5})
     assert float(second["water.phi_boundary"][0]) == pytest.approx(
-        1.5 * float(first["water.phi_boundary"][0]), rel=1e-12)
+        1.5 * float(first["water.phi_boundary"][0]), rel=1e-12
+    )
     # the time as a plain number: before 600 s the control has not fired, after it has
     early = closure(state, {**drivers, "water.time": 5.0})
     late = closure(state, {**drivers, "water.time": 600.0})
     assert float(early["water.link_status"][1]) == OPEN
     assert float(late["water.link_status"][1]) == CLOSED
-    assert closure(state, {**drivers, "water.time": 600.0})["water.link_status"].tolist() \
+    assert (
+        closure(state, {**drivers, "water.time": 600.0})["water.link_status"].tolist()
         == late["water.link_status"].tolist()
+    )
     # an input that requires grad is not kept alive by the remembered answer
     leaf = heads.clone().requires_grad_(True)
     scaled = leaf * 2.0
@@ -439,8 +483,9 @@ def test_quality_leaves_the_hydraulics_unchanged():
             continue
         mine, theirs = getattr(on, field.name), getattr(off, field.name)
         if field.name == "energy":
-            pairs = [(getattr(mine, f.name), getattr(theirs, f.name))
-                     for f in dataclasses.fields(mine)]
+            pairs = [
+                (getattr(mine, f.name), getattr(theirs, f.name)) for f in dataclasses.fields(mine)
+            ]
         else:
             pairs = [(mine, theirs)]
         for a, b in pairs:

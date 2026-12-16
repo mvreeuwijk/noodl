@@ -71,20 +71,20 @@ from noodl.elements.table import (
 )
 from noodl.elements.upstream import UpstreamDensityPowerLaw
 
-# Reference-model aliases (the imports marked `# noqa: F401  (alias)`) are importable from
+# Reference-model aliases (the imports marked `(alias)` above) are importable from
 # here but kept out of `__all__`: an alias is named in its target's docstring, not catalogued.
 __all__ = [
     "AffinityFan",
     "AirDuct",
     "AirMedium",
     "Conductance",
+    "ConstitutiveLaw",
     "CubicSplineFlow",
     "Damper",
     "DoorCompartment",
     "DoorCompartmentHead",
     "DoorPortStream",
     "Duct",
-    "ConstitutiveLaw",
     "DuctTerminal",
     "FanCurve",
     "FixedFlow",

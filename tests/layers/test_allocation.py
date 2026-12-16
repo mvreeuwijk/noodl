@@ -63,9 +63,7 @@ def test_construction_rejects_non_positive_tau(tau):
     s_max = torch.full((net.n,), 10.0, dtype=F64)
     c_arc = torch.full((2,), 1.0, dtype=F64)
     with pytest.raises(ValueError, match="tau must be > 0"):
-        AllocatedFlowLayer(
-            net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="smooth", tau=tau
-        )
+        AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="smooth", tau=tau)
 
 
 def test_construction_rejects_n_passes_below_one():
@@ -90,9 +88,7 @@ def test_construction_rejects_wrong_preference_shape():
     c_arc = torch.full((2,), 1.0, dtype=F64)
     bad_preference = torch.full((3,), 1.0, dtype=F64)  # 3 edges, network has 2
     with pytest.raises(ValueError, match="preference has trailing size"):
-        AllocatedFlowLayer(
-            net, "cap", "link", s_max=s_max, c_arc=c_arc, preference=bad_preference
-        )
+        AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc, preference=bad_preference)
 
 
 def test_construction_rejects_non_positive_preference():
@@ -104,7 +100,11 @@ def test_construction_rejects_non_positive_preference():
     c_arc = torch.full((2,), 1.0, dtype=F64)
     with pytest.raises(ValueError, match="preference must be > 0"):
         AllocatedFlowLayer(
-            net, "cap", "link", s_max=s_max, c_arc=c_arc,
+            net,
+            "cap",
+            "link",
+            s_max=s_max,
+            c_arc=c_arc,
             preference=torch.tensor([0.0, 1.0], dtype=F64),
         )
 
@@ -251,8 +251,12 @@ def test_model_refuses_allocation_layer_as_a_transport_flow_owner_by_name():
     cap = AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc)
     # B and C are the active interior of the "link" edges once A is the boundary.
     spec = TransportLayer(
-        net, "spec", capacity=torch.tensor([50.0, 50.0], dtype=F64), flow_kind="link",
-        boundary=["A"], scheme="backward_euler",
+        net,
+        "spec",
+        capacity=torch.tensor([50.0, 50.0], dtype=F64),
+        flow_kind="link",
+        boundary=["A"],
+        scheme="backward_euler",
     )
     model = Model(net, {"cap": cap, "spec": spec})
     assert model.flow_layer_of["spec"] == "cap"  # the ownership scan really does pick it
@@ -276,9 +280,7 @@ def test_model_refuses_residuals_for_a_model_owning_a_allocation_layer():
     net = _chain_net()
     s_max = torch.full((net.n,), 100.0, dtype=F64)
     c_arc = torch.full((2,), 10.0, dtype=F64)
-    model = Model(net, {"cap": AllocatedFlowLayer(
-        net, "cap", "link", s_max=s_max, c_arc=c_arc
-    )})
+    model = Model(net, {"cap": AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc)})
     with pytest.raises(ValueError, match="residuals"):
         model.residuals({"cap.s": torch.zeros(net.n, dtype=F64)}, {})
 
@@ -314,7 +316,12 @@ def test_step_shares_scarce_receiver_headroom_by_preference():
     # preference order matches edge insertion: A->B, A->C, B->D, C->D
     preference = torch.tensor([1.0, 1.0, 2.0, 1.0], dtype=F64)  # B->D favoured 2:1
     layer = AllocatedFlowLayer(
-        net, "cap", "link", s_max=s_max, c_arc=c_arc, preference=preference,
+        net,
+        "cap",
+        "link",
+        s_max=s_max,
+        c_arc=c_arc,
+        preference=preference,
         n_passes=5,
     )
     s0 = torch.zeros(net.n, dtype=F64)
@@ -433,9 +440,7 @@ def test_smooth_mode_is_differentiable_through_requests():
     net = _chain_net()
     s_max = torch.full((net.n,), 100.0, dtype=F64)
     c_arc = torch.full((2,), 1.5, dtype=F64)
-    layer = AllocatedFlowLayer(
-        net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="smooth", tau=0.1
-    )
+    layer = AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="smooth", tau=0.1)
     r = torch.tensor([5.0, 5.0], dtype=F64, requires_grad=True)
     _, f = layer.step(torch.zeros(net.n, dtype=F64), {"cap.requests": r}, dt=1.0)
     f.sum().backward()
@@ -486,9 +491,7 @@ def test_projection_mode_converges_to_hard_clip_as_it_gets_tighter():
     drivers = {"cap.requests": torch.tensor([5.0, 5.0], dtype=F64)}
     hard = AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="hard")
     _, f_hard = hard.step(torch.zeros(net.n, dtype=F64), drivers, dt=1.0)
-    projection = AllocatedFlowLayer(
-        net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="projection"
-    )
+    projection = AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="projection")
     _, f_proj = projection.step(torch.zeros(net.n, dtype=F64), drivers, dt=1.0)
     assert torch.allclose(f_proj, f_hard, atol=1e-4)
 
@@ -497,9 +500,7 @@ def test_projection_mode_is_differentiable_through_requests():
     net = _chain_net()
     s_max = torch.full((net.n,), 100.0, dtype=F64)
     c_arc = torch.full((2,), 1.5, dtype=F64)
-    layer = AllocatedFlowLayer(
-        net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="projection"
-    )
+    layer = AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="projection")
     r = torch.tensor([5.0, 5.0], dtype=F64, requires_grad=True)
     _, f = layer.step(torch.zeros(net.n, dtype=F64), {"cap.requests": r}, dt=1.0)
     f.sum().backward()
@@ -514,8 +515,14 @@ def test_gradcheck_smooth_and_projection_on_diamond():
     preference = torch.full((4,), 1.0, dtype=F64)
     for mode, kwargs in (("smooth", {"tau": 0.1}), ("projection", {})):
         layer = AllocatedFlowLayer(
-            net, "cap", "link", s_max=s_max, c_arc=c_arc, preference=preference,
-            mode=mode, **kwargs,
+            net,
+            "cap",
+            "link",
+            s_max=s_max,
+            c_arc=c_arc,
+            preference=preference,
+            mode=mode,
+            **kwargs,
         )
 
         def f_of_r(r, layer=layer):
@@ -587,7 +594,12 @@ def test_projection_mode_sharing_is_nan_free_under_random_fixtures():
         )
         preference = torch.rand(4, generator=generator, dtype=F64) * 2 + 0.5
         layer = AllocatedFlowLayer(
-            net, "cap", "link", s_max=s_max, c_arc=c_arc, preference=preference,
+            net,
+            "cap",
+            "link",
+            s_max=s_max,
+            c_arc=c_arc,
+            preference=preference,
             mode="projection",
         )
 
@@ -610,9 +622,7 @@ def test_model_steps_allocation_layer_end_to_end():
     drivers = {"cap.requests": torch.tensor([2.0, 2.0], dtype=F64)}
     new_state = model.step(state, drivers, dt=1.0)
     assert torch.allclose(new_state["cap.q"], torch.tensor([2.0, 2.0], dtype=F64))
-    assert torch.allclose(
-        new_state["cap.s"], torch.tensor([-2.0, 0.0, 2.0], dtype=F64)
-    )
+    assert torch.allclose(new_state["cap.s"], torch.tensor([-2.0, 0.0, 2.0], dtype=F64))
 
 
 def test_clip_projection_matches_box_clamp():
@@ -623,9 +633,7 @@ def test_clip_projection_matches_box_clamp():
     net = _chain_net()
     s_max = torch.full((net.n,), 100.0, dtype=F64)
     c_arc = torch.full((2,), 1.5, dtype=F64)
-    layer = AllocatedFlowLayer(
-        net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="projection"
-    )
+    layer = AllocatedFlowLayer(net, "cap", "link", s_max=s_max, c_arc=c_arc, mode="projection")
     r = torch.tensor([0.5, 2.0, -1.0], dtype=F64)
     headroom = torch.tensor([1.0, 1.0, 1.0], dtype=F64)
     c_arc3 = torch.tensor([10.0, 10.0, 10.0], dtype=F64)
@@ -638,14 +646,17 @@ def test_allocation_rejects_negative_or_nan_c_arc_and_bad_dt():
     net = _chain_net()
     s_max = torch.full((net.n,), 10.0, dtype=F64)
     with pytest.raises(ValueError, match="c_arc must be >= 0"):
-        AllocatedFlowLayer(net, "cap", "link", s_max=s_max,
-                           c_arc=torch.tensor([-1.0, 2.0], dtype=F64))
+        AllocatedFlowLayer(
+            net, "cap", "link", s_max=s_max, c_arc=torch.tensor([-1.0, 2.0], dtype=F64)
+        )
     with pytest.raises(ValueError, match="c_arc must be >= 0"):
-        AllocatedFlowLayer(net, "cap", "link", s_max=s_max,
-                           c_arc=torch.tensor([float("nan"), 2.0], dtype=F64))
+        AllocatedFlowLayer(
+            net, "cap", "link", s_max=s_max, c_arc=torch.tensor([float("nan"), 2.0], dtype=F64)
+        )
 
-    layer = AllocatedFlowLayer(net, "cap", "link", s_max=s_max,
-                               c_arc=torch.tensor([2.0, 2.0], dtype=F64))
+    layer = AllocatedFlowLayer(
+        net, "cap", "link", s_max=s_max, c_arc=torch.tensor([2.0, 2.0], dtype=F64)
+    )
     s0 = torch.zeros(net.n, dtype=F64)
     drv = {"cap.requests": torch.tensor([1.0, 1.0], dtype=F64)}
     for bad_dt in (0.0, -1.0, float("nan"), float("inf")):

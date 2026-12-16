@@ -72,7 +72,8 @@ def test_flatten_twice_is_identical_and_reflects_edits():
     n2, _ = b.flatten()
     assert n1.nodes == n2.nodes and n1.edges == n2.edges and n1.aliases == n2.aliases
     assert [dict(n1.graph.nodes[n]) for n in n1.nodes] == [
-        dict(n2.graph.nodes[n]) for n in n2.nodes]
+        dict(n2.graph.nodes[n]) for n in n2.nodes
+    ]
     b.add(zone("C", volume=10.0))
     n3, _ = b.flatten()
     assert n3.nodes == ["A.air", "B.air", "C.air"]
@@ -97,11 +98,11 @@ def test_connects_are_transitive():
     A = b.add(zone("A", volume=1.0))
     l1, l2 = b.add(link("l1")), b.add(link("l2"))
     b.connect(A.ports.air, l1.ports.a)
-    b.connect(l1.ports.a, l2.ports.a)       # l2.a reaches A only through l1.a
-    b.connect(l1.ports.b, l2.ports.b)       # a junction of two terminals
+    b.connect(l1.ports.a, l2.ports.a)  # l2.a reaches A only through l1.a
+    b.connect(l1.ports.b, l2.ports.b)  # a junction of two terminals
     net, _ = b.flatten()
     assert net.aliases["l2.a"] == "A.air"
-    assert net.nodes == ["A.air", "l1.b"]   # the junction is named by its first terminal
+    assert net.nodes == ["A.air", "l1.b"]  # the junction is named by its first terminal
 
 
 def test_terminal_junction_is_named_by_the_outermost_terminal():
@@ -121,7 +122,7 @@ def test_terminal_junction_is_named_by_the_outermost_terminal():
     b.connect(f.ports.w, A.ports.air)
     b.connect(f2.ports.z, A.ports.air)
     net, _ = b.flatten()
-    assert "j" in net.nodes                 # depth 0 beats f.l1.b and f2.l2.a
+    assert "j" in net.nodes  # depth 0 beats f.l1.b and f2.l2.a
     assert net.graph.nodes["j"] == {"position": (0.0, 0.0, 0.0)}  # no attributes
 
 
@@ -149,7 +150,7 @@ def test_terminal_used_by_a_parent_edge_is_kept():
     d = b.add(link("d"))
     b.connect(A.ports.air, d.ports.a)
     b.add_node("n")
-    b.add_edge(d.ports.b, "n", kind="airpath", name="onward")   # d.b is in use, not closed
+    b.add_edge(d.ports.b, "n", kind="airpath", name="onward")  # d.b is in use, not closed
     net, _ = b.flatten()
     assert net.nodes == ["n", "A.air", "d.b"]
     assert [net.graph.edges[e]["name"] for e in net.edges] == ["onward", "d.path"]
@@ -238,7 +239,7 @@ def test_lone_terminal_is_dropped_with_its_edges():
     b = Component("b")
     A = b.add(zone("A", volume=1.0))
     d = b.add(link("d"))
-    b.connect(A.ports.air, d.ports.a)      # d.b is never connected: a closed door
+    b.connect(A.ports.air, d.ports.a)  # d.b is never connected: a closed door
     net, names = b.flatten()
     assert net.nodes == ["A.air"]
     assert net.b == 0
@@ -255,8 +256,9 @@ def test_nodes_are_contiguous_per_component_in_tree_order():
             room.add_node("air")
             room.add_node("wall")
     net, _ = b.flatten()
-    assert net.nodes == [f"{f}.{r}.{n}" for f in ("f1", "f2") for r in ("r1", "r2")
-                         for n in ("air", "wall")]
+    assert net.nodes == [
+        f"{f}.{r}.{n}" for f in ("f1", "f2") for r in ("r1", "r2") for n in ("air", "wall")
+    ]
 
 
 def test_name_map_resolve():
@@ -274,8 +276,13 @@ def plans(draw):
     floors = []
     for _ in range(draw(st.integers(1, 3))):
         n = draw(st.integers(1, 4))
-        floors.append((n, draw(st.lists(st.booleans(), min_size=n - 1, max_size=n - 1)),
-                       draw(st.lists(st.booleans(), min_size=n, max_size=n))))
+        floors.append(
+            (
+                n,
+                draw(st.lists(st.booleans(), min_size=n - 1, max_size=n - 1)),
+                draw(st.lists(st.booleans(), min_size=n, max_size=n)),
+            )
+        )
     stairs = draw(st.lists(st.booleans(), min_size=len(floors) - 1, max_size=len(floors) - 1))
     return floors, stairs
 
@@ -310,8 +317,9 @@ def build(floors, stairs):
     return b, n_nodes, n_edges
 
 
-@settings(max_examples=60, deadline=None,
-          suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(
+    max_examples=60, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
 @given(plans())
 def test_random_buildings_flatten_consistently(plan):
     b, n_nodes, n_edges = build(*plan)
@@ -330,12 +338,12 @@ def test_random_buildings_flatten_consistently(plan):
 
 def test_representative_prefers_the_shallower_terminal_over_an_earlier_deeper_one():
     b = Component("b")
-    f = b.add(Component("f"))                 # first child: l1's terminal b is depth 2
+    f = b.add(Component("f"))  # first child: l1's terminal b is depth 2
     l1 = f.add(link("l1"))
     r = f.add(zone("r", volume=1.0))
-    f.connect(r.ports.air, l1.ports.a)        # keeps the edge: l1.a is a real room
+    f.connect(r.ports.air, l1.ports.a)  # keeps the edge: l1.a is a real room
     f.expose(x=l1.ports.b)
-    g = b.add(Component("g"))                 # later child: its terminal t is depth 1
+    g = b.add(Component("g"))  # later child: its terminal t is depth 1
     g.add_terminal("t")
     g.expose("t")
     b.connect(f.ports.x, g.ports.t)

@@ -240,7 +240,11 @@ def _auto_sparse_triplet(op, b: Tensor):
 
 
 def transport_solver_kwargs(
-    linear_solver: str, batch_size: int, *, op=None, rhs: Tensor | None = None,
+    linear_solver: str,
+    batch_size: int,
+    *,
+    op=None,
+    rhs: Tensor | None = None,
     layer_name: str = "transport",
 ) -> dict:
     """The keywords ``solve`` should see for a transport layer's ``linear_solver``:

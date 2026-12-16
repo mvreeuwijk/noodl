@@ -46,18 +46,21 @@ from noodl.apps.street_aq.chemistry import (
 DT = torch.float64
 FIXTURE = Path(__file__).resolve().parents[1] / "data" / "street" / "sirane_chemistry"
 KELVIN = 273.15
-HALF_UG = 0.005            # ug/m3: SIRANE prints concentrations to 0.01
-HALF_T = 0.05              # K: the printed ground temperature, to 0.1
-HALF_VM = 0.005            # L/mol: the printed molar volume, to 0.01
-HALF_ELEVATION = 0.0005    # deg: the printed solar elevation, to 0.001
+HALF_UG = 0.005  # ug/m3: SIRANE prints concentrations to 0.01
+HALF_T = 0.05  # K: the printed ground temperature, to 0.1
+HALF_VM = 0.005  # L/mol: the printed molar volume, to 0.01
+HALF_ELEVATION = 0.0005  # deg: the printed solar elevation, to 0.001
 
 
 @functools.lru_cache(maxsize=1)
 def _hours():
     with open(FIXTURE / "hours.csv", newline="") as handle:
         rows = list(csv.DictReader(handle))
-    columns = {key: torch.tensor([float(r[key]) for r in rows], dtype=DT)
-               for key in rows[0] if key != "set"}
+    columns = {
+        key: torch.tensor([float(r[key]) for r in rows], dtype=DT)
+        for key in rows[0]
+        if key != "set"
+    }
     columns["set"] = [r["set"] for r in rows]
     return columns
 
@@ -79,6 +82,7 @@ def _elevation(h, latitude):
 
 
 # ------------------------------------------------------------------------------ per hour
+
 
 def test_the_solar_elevation_matches_to_print_precision(record_property):
     h = _hours()
@@ -103,8 +107,9 @@ def test_k1_matches_every_printed_value(record_property):
     daytime = int((~night).sum())
     record_property("daytime_hours", daytime)
     record_property("k1_mismatches", int(miss.sum()))
-    record_property("max_rel_k1_diff_daytime",
-                    float(((k1 - printed) / printed)[~night].abs().max()))
+    record_property(
+        "max_rel_k1_diff_daytime", float(((k1 - printed) / printed)[~night].abs().max())
+    )
     assert daytime > 300
     assert int(miss.sum()) == 0
 
@@ -132,6 +137,7 @@ def test_k3_matches_every_printed_value(record_property):
 
 # ----------------------------------------------------------------------------- per point
 
+
 def _predict(deck, hour, k3_scale=1.0):
     """SIRANE's chemistry values, via the `preset="sirane"` split, over the rounding
     envelope of the printed inputs: returns the chemistry values printed by SIRANE
@@ -141,29 +147,40 @@ def _predict(deck, hour, k3_scale=1.0):
     printed = torch.tensor([hour["chemistry"][k] for k in keys], dtype=DT)
     passive = torch.tensor([hour["passive"][k] for k in keys], dtype=DT)
     background = torch.tensor(deck["background_NO2_NO_O3"], dtype=DT)
-    k1 = j_no2_elevation_cloud(_elevation({key: torch.tensor(float(hour[key]), dtype=DT)
-                                  for key in ("day_of_year", "hour", "minute")},
-                                 deck["latitude_deg"]), hour["cloud_octas"])
+    k1 = j_no2_elevation_cloud(
+        _elevation(
+            {
+                key: torch.tensor(float(hour[key]), dtype=DT)
+                for key in ("day_of_year", "hour", "minute")
+            },
+            deck["latitude_deg"],
+        ),
+        hour["cloud_octas"],
+    )
     t_g = hour["temperature_ground_C"] + KELVIN
     v_m = hour["molar_volume_L"]
     predictions = []
-    for d_no2, d_no, d_t, d_v in itertools.product((-HALF_UG, 0.0, HALF_UG),
-                                                   (-HALF_UG, 0.0, HALF_UG),
-                                                   (-HALF_T, 0.0, HALF_T),
-                                                   (-HALF_VM, 0.0, HALF_VM)):
+    for d_no2, d_no, d_t, d_v in itertools.product(
+        (-HALF_UG, 0.0, HALF_UG),
+        (-HALF_UG, 0.0, HALF_UG),
+        (-HALF_T, 0.0, HALF_T),
+        (-HALF_VM, 0.0, HALF_VM),
+    ):
         state = torch.zeros(len(keys), 3, dtype=DT)
         state[:, 0] = passive[:, 0] + d_no2
         state[:, 1] = passive[:, 1] + d_no
-        state = (state + background) * 1e-9                          # kg/m3
-        drivers = {"J_NO2": k1 / k3_scale,
-                   "temperature": torch.tensor(t_g + d_t, dtype=DT),
-                   "molar_volume": torch.tensor((v_m + d_v) * 1e-3, dtype=DT)}
+        state = (state + background) * 1e-9  # kg/m3
+        drivers = {
+            "J_NO2": k1 / k3_scale,
+            "temperature": torch.tensor(t_g + d_t, dtype=DT),
+            "molar_volume": torch.tensor((v_m + d_v) * 1e-3, dtype=DT),
+        }
         predictions.append(reaction.apply(state, None, drivers) * 1e9)
     return printed, torch.stack(predictions)
 
 
 def _central(predictions):
-    return predictions[len(predictions) // 2]        # every offset zero
+    return predictions[len(predictions) // 2]  # every offset zero
 
 
 def test_the_split_reproduces_every_chemistry_value(record_property):
@@ -177,8 +194,7 @@ def test_the_split_reproduces_every_chemistry_value(record_property):
             ok = ((printed >= low - 1e-9) & (printed <= high + 1e-9)).all(dim=-1)
             total += int(ok.numel())
             inside += int(ok.sum())
-            worst_central = max(worst_central,
-                                float((_central(pred) - printed).abs().max()))
+            worst_central = max(worst_central, float((_central(pred) - printed).abs().max()))
     record_property("points_reproduced", f"{inside}/{total}")
     record_property("max_abs_diff_central_ug_m3", worst_central)
     assert total == 176
@@ -196,7 +212,7 @@ def test_the_paper_prefactor_fails_every_daytime_point(record_property):
     daytime = hits = 0
     for deck in _decks():
         for hour in deck["hours"]:
-            if hour["k1_per_s"] < 1e-3:              # floor-dominated hours
+            if hour["k1_per_s"] < 1e-3:  # floor-dominated hours
                 continue
             printed, pred = _predict(deck, hour, k3_scale=0.1)
             low = pred.min(dim=0).values - HALF_UG
@@ -224,15 +240,21 @@ def test_the_floor_is_what_sets_the_night():
     deck = next(d for d in _decks() if d["case"] == "night")
     hour = deck["hours"][0]
     printed, pred = _predict(deck, hour)
-    unfloored = photostationary_for_streets(("no2", "no", "o3"), preset="sirane",
-                                            floor_ppb=0.0)
+    unfloored = photostationary_for_streets(("no2", "no", "o3"), preset="sirane", floor_ppb=0.0)
     keys = sorted(hour["chemistry"])
     passive = torch.tensor([hour["passive"][k] + [0.0] for k in keys], dtype=DT)
     state = (passive + torch.tensor(deck["background_NO2_NO_O3"], dtype=DT)) * 1e-9
-    titrated = unfloored.apply(state, None, {
-        "J_NO2": torch.tensor(0.0, dtype=DT),
-        "temperature": torch.tensor(hour["temperature_ground_C"] + KELVIN, dtype=DT),
-    }) * 1e9
+    titrated = (
+        unfloored.apply(
+            state,
+            None,
+            {
+                "J_NO2": torch.tensor(0.0, dtype=DT),
+                "temperature": torch.tensor(hour["temperature_ground_C"] + KELVIN, dtype=DT),
+            },
+        )
+        * 1e9
+    )
     assert float((_central(pred) - printed).abs().max()) < 0.012
     assert float((titrated - printed).abs().max()) > 1.0
     assert math.isclose(float(titrated[:, 2].min()), 0.0, abs_tol=1e-6)

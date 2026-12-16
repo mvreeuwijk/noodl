@@ -78,8 +78,13 @@ class Occupancy(_DayTypeCycle[OccupancyDay]):
     _KIND = "Occupancy"
     _DAY = "occupancy day"
 
-    def __init__(self, day_schedules: Sequence[OccupancyDay],
-                 day_types: Sequence[int] = (1,) * N_DAY_TYPES, *, name: str = "") -> None:
+    def __init__(
+        self,
+        day_schedules: Sequence[OccupancyDay],
+        day_types: Sequence[int] = (1,) * N_DAY_TYPES,
+        *,
+        name: str = "",
+    ) -> None:
         super().__init__(day_schedules, day_types, name=name)
 
     @property
@@ -96,17 +101,19 @@ class Occupancy(_DayTypeCycle[OccupancyDay]):
         day, tod = self._day_and_time(t, calendar, left=left)
         return day.zone_at(tod, left=left)
 
-    def segments(self, t0: float, t1: float, calendar: Calendar
-                 ) -> list[tuple[float, float, Hashable | None]]:
+    def segments(
+        self, t0: float, t1: float, calendar: Calendar
+    ) -> list[tuple[float, float, Hashable | None]]:
         """(a, b, zone) for every piece of (t0, t1] (s since the start) spent in one zone, in
         time order; cut at every move and every midnight."""
         t0, t1 = float(t0), float(t1)
         if not t1 > t0:
-            raise ValueError(f"Occupancy {self.name!r}: segments need t1 > t0, got "
-                             f"({t0}, {t1})")
+            raise ValueError(f"Occupancy {self.name!r}: segments need t1 > t0, got ({t0}, {t1})")
         cuts = [t0, *self.breakpoints(t0, t1, calendar), t1]
-        return [(a, b, self.zone_at(a, calendar, left=False))
-                for a, b in zip(cuts, cuts[1:], strict=False)]
+        return [
+            (a, b, self.zone_at(a, calendar, left=False))
+            for a, b in zip(cuts, cuts[1:], strict=False)
+        ]
 
 
 def _zone_nodes(occupancy: Occupancy, net, what: str) -> dict[Hashable, int]:
@@ -189,18 +196,28 @@ class Occupant:
     multiplier that is not one finite number is refused, naming the occupant.
     """
 
-    def __init__(self, occupancy: Occupancy, *, generation=None, multiplier=1.0,
-                 schedules=None, name: str = "occupant", description: str = "") -> None:
+    def __init__(
+        self,
+        occupancy: Occupancy,
+        *,
+        generation=None,
+        multiplier=1.0,
+        schedules=None,
+        name: str = "occupant",
+        description: str = "",
+    ) -> None:
         self.occupancy, self.name, self.description = occupancy, str(name), str(description)
         self.generation = {
             str(k): _scalar_rate(v, f"Occupant {self.name!r}: the generation of {str(k)!r}")
-            for k, v in dict(generation or {}).items()}
+            for k, v in dict(generation or {}).items()
+        }
         self.multiplier = _scalar_rate(multiplier, f"Occupant {self.name!r}: the multiplier")
         self.schedules = dict(schedules or {})
         extra = sorted(set(self.schedules) - set(self.generation))
         if extra:
-            raise ValueError(f"Occupant {self.name!r}: schedules for {extra}, which it does "
-                             f"not generate")
+            raise ValueError(
+                f"Occupant {self.name!r}: schedules for {extra}, which it does not generate"
+            )
 
     def __repr__(self) -> str:
         return f"Occupant({self.name!r}, generation={sorted(self.generation)})"
@@ -224,9 +241,12 @@ class _Stacked:
 
     def value(self, t: float, calendar: Calendar) -> Tensor:
         one = torch.ones((), dtype=F64)
-        return torch.stack([one if s is None else
-                            torch.as_tensor(s.value(t, calendar), dtype=F64).reshape(())
-                            for s in self.signals])
+        return torch.stack(
+            [
+                one if s is None else torch.as_tensor(s.value(t, calendar), dtype=F64).reshape(())
+                for s in self.signals
+            ]
+        )
 
     def breakpoints(self, lo: float, hi: float, calendar: Calendar) -> list[float]:
         pts: set[float] = set()
@@ -247,12 +267,20 @@ def occupant_inputs(occupants: Sequence[Occupant], net) -> list[Input]:
     for occ in occupants:
         if not occ.generation:
             continue
-        out.append(Input(Presence(occ.occupancy, net, name=occ.name), occ.presence_key,
-                         name=f"{occ.name} location"))
+        out.append(
+            Input(
+                Presence(occ.occupancy, net, name=occ.name),
+                occ.presence_key,
+                name=f"{occ.name} location",
+            )
+        )
         if occ.schedules:
             signals = [occ.schedules.get(s) for s in occ.generation]
-            out.append(Input(_Stacked(signals), occ.multiplier_key,
-                             name=f"{occ.name} generation schedules"))
+            out.append(
+                Input(
+                    _Stacked(signals), occ.multiplier_key, name=f"{occ.name} generation schedules"
+                )
+            )
     return out
 
 
@@ -296,8 +324,9 @@ class OccupantGeneration:
     generate into. Occupants who generate nothing are ignored.
     """
 
-    def __init__(self, occupants: Sequence[Occupant], *, layer,
-                 species: Sequence[str] | None = None) -> None:
+    def __init__(
+        self, occupants: Sequence[Occupant], *, layer, species: Sequence[str] | None = None
+    ) -> None:
         _refuse_repeated_names(occupants, "OccupantGeneration")
         self.layer = layer
         self.species = self._species(layer, species)
@@ -305,15 +334,19 @@ class OccupantGeneration:
         for o in self.occupants:
             unknown = sorted(set(o.generation) - set(self.species))
             if unknown:
-                raise KeyError(f"OccupantGeneration: occupant {o.name!r} generates {unknown}, "
-                               f"which layer {layer.name!r} does not carry (species "
-                               f"{self.species})")
+                raise KeyError(
+                    f"OccupantGeneration: occupant {o.name!r} generates {unknown}, "
+                    f"which layer {layer.name!r} does not carry (species "
+                    f"{self.species})"
+                )
             _occupant_nodes(o, layer, "OccupantGeneration", "emit into")
-        self._columns = [torch.tensor([self.species.index(s) for s in o.generation])
-                         for o in self.occupants]
+        self._columns = [
+            torch.tensor([self.species.index(s) for s in o.generation]) for o in self.occupants
+        ]
         self.key = f"{layer.name}.sources"
-        self.inputs = tuple(k for o in self.occupants
-                            for k in (o.presence_key, o.multiplier_key)) + (self.key,)
+        self.inputs = tuple(
+            k for o in self.occupants for k in (o.presence_key, o.multiplier_key)
+        ) + (self.key,)
         self.outputs = (self.key,)
         self.output_units = {self.key: layer.source_unit}
 
@@ -322,16 +355,21 @@ class OccupantGeneration:
         named = None if layer.species_names is None else list(layer.species_names)
         if species is None:
             if named is None:
-                raise ValueError(f"OccupantGeneration: layer {layer.name!r} names no species; "
-                                 f"give them with species=[...], in the layer's order")
+                raise ValueError(
+                    f"OccupantGeneration: layer {layer.name!r} names no species; "
+                    f"give them with species=[...], in the layer's order"
+                )
             return named
         given = [str(s) for s in species]
         if named is not None and given != named:
-            raise ValueError(f"OccupantGeneration: species {given} differ from layer "
-                             f"{layer.name!r}'s {named}")
+            raise ValueError(
+                f"OccupantGeneration: species {given} differ from layer {layer.name!r}'s {named}"
+            )
         if len(given) != layer.n_species:
-            raise ValueError(f"OccupantGeneration: layer {layer.name!r} carries "
-                             f"{layer.n_species} species, got the names {given}")
+            raise ValueError(
+                f"OccupantGeneration: layer {layer.name!r} carries "
+                f"{layer.n_species} species, got the names {given}"
+            )
         return given
 
     def __repr__(self) -> str:
@@ -344,10 +382,15 @@ class OccupantGeneration:
         for o in self.occupants:
             specs[o.presence_key] = dict(
                 description=f"fraction of the step occupant {o.name!r} spends at each node",
-                unit="-", over="nodes")
+                unit="-",
+                over="nodes",
+            )
             specs[o.multiplier_key] = dict(
-                description=f"schedule multiplier of each species occupant {o.name!r} "
-                            f"generates", unit="-", over=list(o.generation), required=False)
+                description=f"schedule multiplier of each species occupant {o.name!r} generates",
+                unit="-",
+                over=list(o.generation),
+                required=False,
+            )
         return specs
 
     def __call__(self, state, drivers):
@@ -357,8 +400,10 @@ class OccupantGeneration:
             try:
                 presence = torch.as_tensor(drivers[o.presence_key], dtype=F64)
             except KeyError as exc:
-                raise KeyError(f"OccupantGeneration: driver {o.presence_key!r} is missing; "
-                               f"simulate writes it from occupant_inputs(...)") from exc
+                raise KeyError(
+                    f"OccupantGeneration: driver {o.presence_key!r} is missing; "
+                    f"simulate writes it from occupant_inputs(...)"
+                ) from exc
             rate = torch.stack(list(o.generation.values())) * o.multiplier
             mult = drivers.get(o.multiplier_key)
             if mult is not None:
@@ -369,5 +414,4 @@ class OccupantGeneration:
             total = g if total is None else total + g
         if total is None:
             return {}
-        return {self.key: _add_sources(drivers.get(self.key), total, own_axis=True,
-                                       n_species=K)}
+        return {self.key: _add_sources(drivers.get(self.key), total, own_axis=True, n_species=K)}

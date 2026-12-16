@@ -51,8 +51,9 @@ def _num(path, line: InpLine, text: str, what: str) -> float:
         _fail(path, line, f"{what} must be a number, got {text!r}")
 
 
-def read_rdii(sections: dict, path, *, nodes: set[str], gages: set[str], us: bool,
-              ignore: bool) -> Rdii | None:
+def read_rdii(
+    sections: dict, path, *, nodes: set[str], gages: set[str], us: bool, ignore: bool
+) -> Rdii | None:
     """The `Rdii` of `[HYDROGRAPHS]` and `[RDII]` in `sections` (the file `path`), or ``None``
     when the file has neither. `nodes` are the names of all nodes, `gages` those of all
     ``[RAINGAGES]``, `us` whether the file's area unit is acres (else hectares) and `ignore`
@@ -70,20 +71,28 @@ def read_rdii(sections: dict, path, *, nodes: set[str], gages: set[str], us: boo
         canon.setdefault(toks[0].upper(), toks[0])
     gage_names = {g.upper(): g for g in gages}
     node_names = {n.upper(): n for n in nodes}
-    order = list(canon.values())                                    # SWMM's UH numbering
+    order = list(canon.values())  # SWMM's UH numbering
     sets = {name: UnitHydrographSet.blank(name) for name in order}
     for line, toks in hyd_lines:
         name = canon[toks[0].upper()]
         s = sets[name]
         if len(toks) == 2:
             if toks[1].upper() not in gage_names:
-                _fail(path, line, f"unit hydrograph {name!r} names the rain gage {toks[1]!r}, "
-                                  f"which has no [RAINGAGES] entry")
+                _fail(
+                    path,
+                    line,
+                    f"unit hydrograph {name!r} names the rain gage {toks[1]!r}, "
+                    f"which has no [RAINGAGES] entry",
+                )
             sets[name] = UnitHydrographSet(name, gage_names[toks[1].upper()], s.responses)
             continue
         if len(toks) < 6:
-            _fail(path, line, "a unit hydrograph line needs a name, month, response and "
-                              "R, T and K (or a name and a rain gage)")
+            _fail(
+                path,
+                line,
+                "a unit hydrograph line needs a name, month, response and "
+                "R, T and K (or a name and a rain gage)",
+            )
         up = toks[1].upper()
         if up[:3] in MONTH_NAMES:
             month: int | None = MONTH_NAMES.index(up[:3]) + 1
@@ -91,24 +100,36 @@ def read_rdii(sections: dict, path, *, nodes: set[str], gages: set[str], us: boo
             month = None
         else:
             _fail(path, line, f"the month must be JAN to DEC or ALL, got {toks[1]!r}")
-        kind = next((i for i, word in enumerate(RESPONSES) if toks[2].upper().startswith(word)),
-                    None)
-        if kind is None:                                # the older three-triangle line
+        kind = next(
+            (i for i, word in enumerate(RESPONSES) if toks[2].upper().startswith(word)), None
+        )
+        if kind is None:  # the older three-triangle line
             if len(toks) < 11:
-                _fail(path, line, "a unit hydrograph line needs a response (SHORT, MEDIUM or "
-                                  "LONG) and R, T and K, or nine numbers and three more for "
-                                  "the abstraction")
+                _fail(
+                    path,
+                    line,
+                    "a unit hydrograph line needs a response (SHORT, MEDIUM or "
+                    "LONG) and R, T and K, or nine numbers and three more for "
+                    "the abstraction",
+                )
             p = [_num(path, line, toks[i + 2], "a unit hydrograph parameter") for i in range(9)]
-            ia = [_num(path, line, toks[i + 11], "an initial abstraction")
-                  if len(toks) > i + 11 else 0.0 for i in range(3)]
+            ia = [
+                _num(path, line, toks[i + 11], "an initial abstraction")
+                if len(toks) > i + 11
+                else 0.0
+                for i in range(3)
+            ]
             for k in range(3):
                 s = s.with_response(
-                    UnitHydrograph(p[3 * k], p[3 * k + 1], p[3 * k + 2], *ia), k, month)
+                    UnitHydrograph(p[3 * k], p[3 * k + 1], p[3 * k + 2], *ia), k, month
+                )
             sets[name] = s
             continue
         x = [_num(path, line, toks[i + 3], "a unit hydrograph parameter") for i in range(3)]
-        ia = [_num(path, line, toks[i + 6], "an initial abstraction")
-              if len(toks) > i + 6 else 0.0 for i in range(3)]
+        ia = [
+            _num(path, line, toks[i + 6], "an initial abstraction") if len(toks) > i + 6 else 0.0
+            for i in range(3)
+        ]
         sets[name] = s.with_response(UnitHydrograph(x[0], x[1], x[2], *ia), kind, month)
 
     inflows: dict[str, RdiiInflow] = {}
@@ -118,14 +139,18 @@ def read_rdii(sections: dict, path, *, nodes: set[str], gages: set[str], us: boo
         if toks[0].upper() not in node_names:
             _fail(path, line, f"[RDII] names the node {toks[0]!r}, which is not a node")
         if toks[1].upper() not in canon:
-            _fail(path, line, f"[RDII] names the unit hydrograph {toks[1]!r}, which has no "
-                              f"[HYDROGRAPHS] entry")
+            _fail(
+                path,
+                line,
+                f"[RDII] names the unit hydrograph {toks[1]!r}, which has no [HYDROGRAPHS] entry",
+            )
         area = _num(path, line, toks[2], "the sewer area")
         if area < 0.0:
             _fail(path, line, f"the sewer area {toks[2]!r} is negative")
         node = node_names[toks[0].upper()]
         inflows[node] = RdiiInflow(
-            node, canon[toks[1].upper()], area / UCF_LANDAREA[0 if us else 1] * LCF * LCF)
+            node, canon[toks[1].upper()], area / UCF_LANDAREA[0 if us else 1] * LCF * LCF
+        )
     result = Rdii(tuple(sets[n] for n in order), tuple(inflows.values()), ignore)
     if inflows and not ignore:
         try:
@@ -137,5 +162,6 @@ def read_rdii(sections: dict, path, *, nodes: set[str], gages: set[str], us: boo
                 raise ValueError(
                     f"{path}: unit hydrograph {s.name!r} has no rain gage line "
                     f"(`{s.name} <gage>` in [HYDROGRAPHS]); SWMM would read the first gage of "
-                    f"the file, which is not modelled")
+                    f"the file, which is not modelled"
+                )
     return result

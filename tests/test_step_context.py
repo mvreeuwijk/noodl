@@ -23,8 +23,9 @@ def _net_and_layer(scheme="backward_euler"):
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("zone", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.0]), flow_kind="flow",
-                           boundary=["ambient"], scheme=scheme)
+    layer = TransportLayer(
+        net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"], scheme=scheme
+    )
     return net, layer
 
 
@@ -60,13 +61,19 @@ def _drivers():
 def test_an_integrating_closure_receives_the_step_interval_once_per_step():
     net, layer = _net_and_layer()
     clock = Clock()
-    model = Model(net, {"c": layer}, closures=[clock], coupling="iterate",
-                  iterate_tol={"c": 1e-14}, iterate_max=10)
+    model = Model(
+        net,
+        {"c": layer},
+        closures=[clock],
+        coupling="iterate",
+        iterate_tol={"c": 1e-14},
+        iterate_max=10,
+    )
     state = {"c.x": _t([1.0]), "clock.t": _t(0.0)}
     new = model.step(state, _drivers(), 7.0)
-    assert new["clock.t"].item() == pytest.approx(7.0)      # once per step, whatever the pass count
+    assert new["clock.t"].item() == pytest.approx(7.0)  # once per step, whatever the pass count
     assert all(isinstance(c, StepContext) and c.dt == 7.0 for c in clock.calls)
-    assert len(clock.calls) >= 2                              # iterate took more than one pass
+    assert len(clock.calls) >= 2  # iterate took more than one pass
 
 
 def test_two_different_intervals_advance_by_two_different_amounts():

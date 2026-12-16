@@ -30,6 +30,7 @@ prints something else.
 
 ```bash
 ruff check .
+ruff format --check .
 pytest
 python -m mkdocs build --strict
 ```
@@ -40,8 +41,8 @@ A push to a branch runs only the `branch` job, which takes a few minutes for mos
 
 | Workflow / job | Runs on | What it runs |
 | --- | --- | --- |
-| `tests` / `branch` | every push to a branch other than `main`; Linux, Python 3.12 | `ruff check .`, the core tests, and the tests of every application the branch changed relative to `main` (`.github/scripts/select_tests.py`, the table in `AGENTS.md`); no coverage |
-| `tests` / `test` | pull requests, pushes to `main`, manual runs; Linux, Python 3.12 | `ruff check .` and the full default suite (`-m "not slow"`) with coverage |
+| `tests` / `branch` | every push to a branch other than `main`; Linux, Python 3.12 | `ruff check .`, `ruff format --check .`, the core tests, and the tests of every application the branch changed relative to `main` (`.github/scripts/select_tests.py`, the table in `AGENTS.md`); no coverage |
+| `tests` / `test` | pull requests, pushes to `main`, manual runs; Linux, Python 3.12 | `ruff check .`, `ruff format --check .`, and the full default suite (`-m "not slow"`) with coverage |
 | `tests` / `minimum-versions` | pull requests, pushes to `main`; Linux, Python 3.11, torch 2.2, numpy 1.26 | the core subset from `AGENTS.md`, installed with `.[test]` (not `.[dev]`: the `reference` extra's `wntr` needs numpy>=2.2.6) |
 | `tests` / `wheel-smoke` | pull requests, pushes to `main`; Linux | builds the wheel, installs it in a clean venv and imports every application outside the source tree |
 | `tests` / `windows` | pull requests, pushes to `main`; Windows, Python 3.12 | the core subset, then every test in `tests/verification/test_contam_parity.py`, `slow` ones included, with `pip install .[contam]` (the `contamxpy` wheel exists for Windows only, so this is the only place the CONTAM parity tests run) |

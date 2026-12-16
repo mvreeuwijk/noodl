@@ -30,13 +30,20 @@ class _P:
     slope: float
 
 
-MANHOLES = [_M("J1", 12.0, 0.05), _M("J2", 12.0, 0.08), _M("J5", 11.0, 0.03),
-            _M("J3", 10.0), _M("J4", 9.0)]
-PIPES = [_P("C1", "J1", "J3", 200, 0.30, 0.013, 0.010),
-         _P("C2", "J2", "J3", 200, 0.30, 0.013, 0.010),
-         _P("C4", "J5", "J4", 200, 0.30, 0.013, 0.010),
-         _P("C3", "J3", "J4", 200, 0.45, 0.013, 0.005),
-         _P("C5", "J4", "Outfall", 200, 0.45, 0.013, 0.005)]
+MANHOLES = [
+    _M("J1", 12.0, 0.05),
+    _M("J2", 12.0, 0.08),
+    _M("J5", 11.0, 0.03),
+    _M("J3", 10.0),
+    _M("J4", 9.0),
+]
+PIPES = [
+    _P("C1", "J1", "J3", 200, 0.30, 0.013, 0.010),
+    _P("C2", "J2", "J3", 200, 0.30, 0.013, 0.010),
+    _P("C4", "J5", "J4", 200, 0.30, 0.013, 0.010),
+    _P("C3", "J3", "J4", 200, 0.45, 0.013, 0.005),
+    _P("C5", "J4", "Outfall", 200, 0.45, 0.013, 0.005),
+]
 
 
 def _network():
@@ -72,9 +79,7 @@ def test_tree_flow_is_the_net_upstream_inflow():
     """Every pipe carries the sum of the inflows above it, exactly."""
     closure = SewerHydraulics(_network(), PIPES, MANHOLES)
     out = closure({}, _drivers())
-    assert out["sewer.q"].tolist() == pytest.approx(
-        [0.05, 0.08, 0.03, 0.13, 0.16], abs=1e-15
-    )
+    assert out["sewer.q"].tolist() == pytest.approx([0.05, 0.08, 0.03, 0.13, 0.16], abs=1e-15)
 
 
 def test_depths_and_velocities_match_the_geometry():
@@ -91,10 +96,22 @@ def test_depths_and_velocities_match_the_geometry():
 def test_every_driver_the_conventions_name_is_written():
     closure = SewerHydraulics(_network(), PIPES, MANHOLES)
     out = closure({}, _drivers())
-    for key in ("sewer.q", "sewer.h", "sewer.v", "sewer.A_air", "sewer.D_h", "sewer.T",
-                "sewer.d_m", "sewer.R_h", "sewer.V_wet", "sewer.V_air",
-                "water_quality.q", "water_quality.capacity", "air_quality.capacity",
-                "rho_air_nodes"):
+    for key in (
+        "sewer.q",
+        "sewer.h",
+        "sewer.v",
+        "sewer.A_air",
+        "sewer.D_h",
+        "sewer.T",
+        "sewer.d_m",
+        "sewer.R_h",
+        "sewer.V_wet",
+        "sewer.V_air",
+        "water_quality.q",
+        "water_quality.capacity",
+        "air_quality.capacity",
+        "rho_air_nodes",
+    ):
         assert key in out, key
         assert torch.isfinite(out[key]).all(), key
     assert out["sewer.q"].shape == (5,)
@@ -140,9 +157,14 @@ def test_negative_inflow_is_refused_naming_the_manhole():
 def test_a_wrong_shaped_inflow_is_refused():
     closure = SewerHydraulics(_network(), PIPES, MANHOLES)
     with pytest.raises(ValueError, match="FULL node order"):
-        closure({}, {"inflow": torch.zeros(5, dtype=F64),
-                     "T_head": torch.tensor(293.15, dtype=F64),
-                     "T_amb": torch.tensor(283.15, dtype=F64)})
+        closure(
+            {},
+            {
+                "inflow": torch.zeros(5, dtype=F64),
+                "T_head": torch.tensor(293.15, dtype=F64),
+                "T_amb": torch.tensor(283.15, dtype=F64),
+            },
+        )
 
 
 def test_storage_without_a_declared_dt_is_now_allowed():
@@ -188,10 +210,15 @@ def test_storage_without_its_state_is_refused():
 
 def test_gradients_flow_through_the_whole_closure():
     closure = SewerHydraulics(_network(), PIPES, MANHOLES)
-    inflow = torch.tensor([0.05, 0.08, 0.03, 0.0, 0.0, 0.0, 0.0], dtype=F64,
-                          requires_grad=True)
-    out = closure({}, {"inflow": inflow, "T_head": torch.tensor(293.15, dtype=F64),
-                       "T_amb": torch.tensor(283.15, dtype=F64)})
+    inflow = torch.tensor([0.05, 0.08, 0.03, 0.0, 0.0, 0.0, 0.0], dtype=F64, requires_grad=True)
+    out = closure(
+        {},
+        {
+            "inflow": inflow,
+            "T_head": torch.tensor(293.15, dtype=F64),
+            "T_amb": torch.tensor(283.15, dtype=F64),
+        },
+    )
     out["sewer.h"].sum().backward()
     assert torch.isfinite(inflow.grad).all()
     assert float(inflow.grad[0]) > 0.0
@@ -217,12 +244,18 @@ def test_storage_sweep_is_vectorised_and_bit_identical_to_the_pinned_values():
         out = closure(state, _drivers(), ctx)
         state = {"sewer.H": out["sewer.H"]}
     assert out["sewer.q"].tolist() == [
-        0.049996631074511494, 0.07999480508352401, 0.029996753614541634,
-        0.1299788909045441, 0.15994840443943728,
+        0.049996631074511494,
+        0.07999480508352401,
+        0.029996753614541634,
+        0.1299788909045441,
+        0.15994840443943728,
     ]
     assert out["sewer.H"].tolist() == [
-        0.15300087431334175, 0.20809111295985105, 0.11471647324658035,
-        0.2629005273481634, 0.30262765439830236,
+        0.15300087431334175,
+        0.20809111295985105,
+        0.11471647324658035,
+        0.2629005273481634,
+        0.30262765439830236,
     ]
 
 
@@ -257,9 +290,7 @@ def test_storage_surcharge_batched_names_only_the_surcharging_instance():
         "T_head": torch.tensor(293.15, dtype=F64),
         "T_amb": torch.tensor(283.15, dtype=F64),
     }
-    with pytest.raises(
-        ValueError, match=r"surcharge at manhole\(s\) \['J1'\] instance\(s\) \[1\]"
-    ):
+    with pytest.raises(ValueError, match=r"surcharge at manhole\(s\) \['J1'\] instance\(s\) \[1\]"):
         closure(state, drivers, StepContext(dt=60.0))
 
 
@@ -291,11 +322,17 @@ def test_storage_gradients_are_finite_through_a_dry_branch():
         closure.diameter = closure.diameter.clone().requires_grad_(True)
         closure.roughness = closure.roughness.clone().requires_grad_(True)
         closure.slope = closure.slope.clone().requires_grad_(True)
-        inflow = torch.tensor([0.05, 0.08, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=F64,
-                              requires_grad=True)
+        inflow = torch.tensor([0.05, 0.08, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=F64, requires_grad=True)
         state = {"sewer.H": torch.zeros(5, dtype=F64)}
-        out = closure(state, {"inflow": inflow, "T_head": torch.tensor(293.15, dtype=F64),
-                              "T_amb": torch.tensor(283.15, dtype=F64)}, StepContext(dt=60.0))
+        out = closure(
+            state,
+            {
+                "inflow": inflow,
+                "T_head": torch.tensor(293.15, dtype=F64),
+                "T_amb": torch.tensor(283.15, dtype=F64),
+            },
+            StepContext(dt=60.0),
+        )
         grads = torch.autograd.grad(
             out[target].sum(),
             [inflow, closure.diameter, closure.roughness, closure.slope],
@@ -368,11 +405,19 @@ def test_a_two_component_forest_steps_and_each_component_keeps_its_own_inflow():
     own inflow, independent of the other component's."""
     net = _forest()
     manholes = [_M("A", 10.0, 0.05), _M("B", 8.0, 0.03)]
-    pipes = [_P("PA", "A", "OutA", 100.0, 0.30, 0.013, 0.01),
-             _P("PB", "B", "OutB", 100.0, 0.30, 0.013, 0.01)]
+    pipes = [
+        _P("PA", "A", "OutA", 100.0, 0.30, 0.013, 0.01),
+        _P("PB", "B", "OutB", 100.0, 0.30, 0.013, 0.01),
+    ]
     closure = SewerHydraulics(net, pipes, manholes)
     inflow = torch.zeros(4, dtype=F64)
     inflow[0], inflow[1] = 0.05, 0.03
-    out = closure({}, {"inflow": inflow, "T_head": torch.tensor(293.15, dtype=F64),
-                       "T_amb": torch.tensor(283.15, dtype=F64)})
+    out = closure(
+        {},
+        {
+            "inflow": inflow,
+            "T_head": torch.tensor(293.15, dtype=F64),
+            "T_amb": torch.tensor(283.15, dtype=F64),
+        },
+    )
     assert out["sewer.q"].tolist() == pytest.approx([0.05, 0.03], abs=1e-15)

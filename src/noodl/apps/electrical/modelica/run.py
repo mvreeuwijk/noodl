@@ -42,9 +42,15 @@ STEADY_ATOL = 1e-12
 STEADY_RTOL = 1e-14
 
 
-def simulate_circuit(model: Model, state: State, drivers: Mapping[str, Tensor],
-                     names: CircuitNames, *, times: Sequence[float] | Tensor | None = None,
-                     **solve_kwargs) -> dict[str, Tensor]:
+def simulate_circuit(
+    model: Model,
+    state: State,
+    drivers: Mapping[str, Tensor],
+    names: CircuitNames,
+    *,
+    times: Sequence[float] | Tensor | None = None,
+    **solve_kwargs,
+) -> dict[str, Tensor]:
     """The circuit's history at `times` (default `names.times`; each must be a time of
     `names.grid`, increasing; a single time may be a scalar): `"time"` `(T,)` (the grid times
     found, a new tensor) and every `".phi"`, `".q"`, `".x"` and `".storage_flow"` state entry
@@ -81,8 +87,15 @@ def simulate_circuit(model: Model, state: State, drivers: Mapping[str, Tensor],
             # the heat layer's rule on the other steps; `march` takes the restarts itself
             options[THERMAL] = {**options.get(THERMAL, {}), "scheme": "trapezoidal"}
         out = model.march(
-            state, drivers, grid[: want[-1] + 1], restarts=names.restarts,
-            drivers_at=lambda t0, t1: step_drivers(drivers, grid, t1), record=want,
-            layer_options=options or None, scheme="trapezoidal", **kwargs)
+            state,
+            drivers,
+            grid[: want[-1] + 1],
+            restarts=names.restarts,
+            drivers_at=lambda t0, t1: step_drivers(drivers, grid, t1),
+            record=want,
+            layer_options=options or None,
+            scheme="trapezoidal",
+            **kwargs,
+        )
     out["time"] = grid[want].clone()
     return out

@@ -140,8 +140,13 @@ finite gradient.
 ```python
 from noodl.apps.building_physics import AirThroughFilter, Species, UVGIFilter
 
-lamp = UVGIFilter(design_survival=0.1, design_velocity=2.5, design_mass_flow=0.1,
-                  design_rate_constant=0.5, output_coefficients=[50, 0, 1, 0, 0])
+lamp = UVGIFilter(
+    design_survival=0.1,
+    design_velocity=2.5,
+    design_mass_flow=0.1,
+    design_rate_constant=0.5,
+    output_coefficients=[50, 0, 1, 0, 0],
+)
 bug = Species("bug", uv_susceptibility=0.2)
 air = AirThroughFilter(mass_flow=0.1, temperature=293.15, density=1.2041)
 print(round(lamp.efficiency([bug], air).item(), 4))
@@ -153,11 +158,13 @@ print(round(lamp.efficiency([bug], air).item(), 4))
 
 ```python
 from noodl.apps.building_physics import (
-    ConstantEfficiencyFilter, FilterSeries, ParticleFilter, Species,
+    ConstantEfficiencyFilter,
+    FilterSeries,
+    ParticleFilter,
+    Species,
 )
 
-merv = ParticleFilter([0.3e-6, 0.5e-6, 1e-6, 2e-6, 3e-6, 5e-6],
-                      [0.1, 0.1, 0.4, 0.65, 0.8, 0.8])
+merv = ParticleFilter([0.3e-6, 0.5e-6, 1e-6, 2e-6, 3e-6, 5e-6], [0.1, 0.1, 0.4, 0.65, 0.8, 0.8])
 gas = Species("sarin", molar_mass=140.09)
 pm = Species("pm", mean_diameter=1.5e-6, effective_density=1000.0)
 both = FilterSeries([ConstantEfficiencyFilter({"sarin": 0.3}), merv])
@@ -181,17 +188,23 @@ refused by name.
 
 ```python
 from noodl.apps.building_physics import (
-    Calendar, Occupancy, OccupancyDay, Presence, project_to_model, read_prj,
+    Calendar,
+    Occupancy,
+    OccupancyDay,
+    Presence,
+    project_to_model,
+    read_prj,
 )
 
 model, state, drivers = project_to_model(read_prj("valThreeZonesWthCtm-UseApi.prj"))
-visit = OccupancyDay([0.0, 8 * 3600.0, 8 * 3600.0 + 120.0, 17 * 3600.0, 86400.0],
-                     [None, "one", "two", None, None])
+visit = OccupancyDay(
+    [0.0, 8 * 3600.0, 8 * 3600.0 + 120.0, 17 * 3600.0, 86400.0], [None, "one", "two", None, None]
+)
 away = OccupancyDay([0.0, 86400.0], [None, None])
 # day type 1 Sunday, 2-6 weekdays, 7 Saturday, 8-12 holidays
 occupancy = Occupancy([visit, away], day_types=[2, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2])
 presence = Presence(occupancy, model.net, name="visitor")
-calendar = Calendar(start_day_type=2)                       # a Monday
+calendar = Calendar(start_day_type=2)  # a Monday
 step = presence.step_mean(8 * 3600.0, 8 * 3600.0 + 300.0, calendar)
 print({n: round(v, 2) for n, v in zip(model.net.nodes, step.tolist()) if v})
 ```
@@ -216,17 +229,29 @@ as a zero-volume plenum. Add the closure before the model's first run.
 import torch
 
 from noodl.apps.building_physics import (
-    Occupancy, OccupancyDay, Occupant, OccupantGeneration, occupant_inputs, project_to_model,
-    read_prj, simulate,
+    Occupancy,
+    OccupancyDay,
+    Occupant,
+    OccupantGeneration,
+    occupant_inputs,
+    project_to_model,
+    read_prj,
+    simulate,
 )
 
 model, state, drivers = project_to_model(read_prj("valThreeZonesWthCtm-UseApi.prj"))
-day = OccupancyDay([0.0, 450.0, 86400.0], ["one", "two", "two"])    # moves at 00:07:30
+day = OccupancyDay([0.0, 450.0, 86400.0], ["one", "two", "two"])  # moves at 00:07:30
 staff = Occupant(Occupancy([day]), generation={"sarin": 1e-6}, multiplier=2.0, name="staff")
 model.closures.append(OccupantGeneration([staff], layer=model.transport["species"]))
-out = simulate(model, state, drivers, torch.arange(4, dtype=torch.float64) * 300.0,
-               inputs=occupant_inputs([staff], model.net), land_on_breakpoints=False)
-print([f"{x:.3e}" for x in out["species.x"][-1, :, 0].tolist()])   # zones one, two, three
+out = simulate(
+    model,
+    state,
+    drivers,
+    torch.arange(4, dtype=torch.float64) * 300.0,
+    inputs=occupant_inputs([staff], model.net),
+    land_on_breakpoints=False,
+)
+print([f"{x:.3e}" for x in out["species.x"][-1, :, 0].tolist()])  # zones one, two, three
 ```
 
 ```text
@@ -278,13 +303,18 @@ member and generates nothing:
 
 ```python
 from noodl.apps.building_physics import (
-    Calendar, Occupancy, Occupant, cumulative_exposure, occupant_exposure, wells_riley,
+    Calendar,
+    Occupancy,
+    Occupant,
+    cumulative_exposure,
+    occupant_exposure,
+    wells_riley,
 )
 
-calendar = Calendar()                       # the run above starts 1 January 00:00
+calendar = Calendar()  # the run above starts 1 January 00:00
 visitor = Occupant(Occupancy([day]), name="visitor")
 e = occupant_exposure(out, visitor, model, calendar=calendar)
-print(f"{cumulative_exposure(e, out['time'])[-1, 0].item():.3e}")    # kg/kg s
+print(f"{cumulative_exposure(e, out['time'])[-1, 0].item():.3e}")  # kg/kg s
 print(f"{wells_riley(1, 10 / 3600, 0.5 / 3600, 0.1, 8 * 3600.0).item():.4f}")
 ```
 
@@ -332,14 +362,16 @@ Continuing the run above, whose three zones of 300, 600 and 900 m³ are in serie
 
 ```python
 from noodl.apps.building_physics import (
-    building_air_change_rate, local_mean_age, zone_air_change_rate,
+    building_air_change_rate,
+    local_mean_age,
+    zone_air_change_rate,
 )
 
-age = local_mean_age(out, model)                          # s, (N, n_i): every row of the run
-print([f"{a / 3600:.3f}" for a in age[-1].tolist()])     # h, zones one, two, three
-rate, zones = zone_air_change_rate(out, model)            # 1/h, (N, n_z)
+age = local_mean_age(out, model)  # s, (N, n_i): every row of the run
+print([f"{a / 3600:.3f}" for a in age[-1].tolist()])  # h, zones one, two, three
+rate, zones = zone_air_change_rate(out, model)  # 1/h, (N, n_z)
 print(zones, [f"{r:.3f}" for r in rate[-1].tolist()])
-print(f"{building_air_change_rate(out, model)[-1].item():.4f}")   # 1/h
+print(f"{building_air_change_rate(out, model)[-1].item():.4f}")  # 1/h
 ```
 
 ```text
@@ -369,10 +401,10 @@ from noodl.apps.building_physics import (
 project = read_prj("occupants_three_zone.prj")
 out = simulate_project(project)
 model, _, _ = project_to_model(project)
-total = cumulative_exposure(out["exposure"], out["time"])[-1, :, 0]   # kg/kg s, per occupant
+total = cumulative_exposure(out["exposure"], out["time"])[-1, :, 0]  # kg/kg s, per occupant
 print([f"{v:.2e}" for v in total.tolist()])
-print([f"{v:.3g}" for v in (local_mean_age(out, model)[-1] / 3600).tolist()])   # h
-print(f"{building_air_change_rate(out, model)[-1].item():.3g}")                 # 1/h
+print([f"{v:.3g}" for v in (local_mean_age(out, model)[-1] / 3600).tolist()])  # h
+print(f"{building_air_change_rate(out, model)[-1].item():.3g}")  # 1/h
 ```
 
 ```text

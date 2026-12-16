@@ -22,8 +22,8 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import torch  # noqa: E402
+import matplotlib.pyplot as plt
+import torch
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "data"
@@ -32,26 +32,53 @@ F64 = torch.float64
 
 # role -> (light, dark), the palette of scripts/make_dark_figures.py
 THEMES = {
-    "light": {"bg": "#F7F9FA", "ink": "#1E3A52", "muted": "#7C8A99", "line": "#DCE3E8",
-              "a": "#17A398", "b": "#C2703D", "tint": "#D8F0ED"},
-    "dark": {"bg": "#262A33", "ink": "#E3EAF0", "muted": "#A3AFBC", "line": "#4A525E",
-             "a": "#2EC4B6", "b": "#E68F57", "tint": "#1E4541"},
+    "light": {
+        "bg": "#F7F9FA",
+        "ink": "#1E3A52",
+        "muted": "#7C8A99",
+        "line": "#DCE3E8",
+        "a": "#17A398",
+        "b": "#C2703D",
+        "tint": "#D8F0ED",
+    },
+    "dark": {
+        "bg": "#262A33",
+        "ink": "#E3EAF0",
+        "muted": "#A3AFBC",
+        "line": "#4A525E",
+        "a": "#2EC4B6",
+        "b": "#E68F57",
+        "tint": "#1E4541",
+    },
 }
 
 
 def style(theme: dict) -> None:
-    plt.rcParams.update({
-        "figure.facecolor": theme["bg"], "axes.facecolor": theme["bg"],
-        "savefig.facecolor": theme["bg"], "axes.edgecolor": theme["line"],
-        "axes.labelcolor": theme["ink"], "text.color": theme["ink"],
-        "xtick.color": theme["muted"], "ytick.color": theme["muted"],
-        "grid.color": theme["line"], "grid.linewidth": 0.8, "axes.grid": True,
-        "axes.spines.top": False, "axes.spines.right": False,
-        "font.size": 10, "axes.titlesize": 10, "axes.titleweight": "normal",
-        "legend.frameon": False, "lines.linewidth": 2.0,
-        "svg.fonttype": "none", "svg.hashsalt": "noodl",
-        "font.family": "sans-serif",
-    })
+    plt.rcParams.update(
+        {
+            "figure.facecolor": theme["bg"],
+            "axes.facecolor": theme["bg"],
+            "savefig.facecolor": theme["bg"],
+            "axes.edgecolor": theme["line"],
+            "axes.labelcolor": theme["ink"],
+            "text.color": theme["ink"],
+            "xtick.color": theme["muted"],
+            "ytick.color": theme["muted"],
+            "grid.color": theme["line"],
+            "grid.linewidth": 0.8,
+            "axes.grid": True,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "font.size": 10,
+            "axes.titlesize": 10,
+            "axes.titleweight": "normal",
+            "legend.frameon": False,
+            "lines.linewidth": 2.0,
+            "svg.fonttype": "none",
+            "svg.hashsalt": "noodl",
+            "font.family": "sans-serif",
+        }
+    )
 
 
 def save(fig, name: str, theme_name: str) -> None:
@@ -85,9 +112,12 @@ def natural_ventilation() -> dict:
     net.add_edge("ambient", "B", kind="airpath", z_path=0.2, Cd=0.6, area=0.05)
     net.add_edge("ambient", "B", kind="airpath", z_path=1.8, Cd=0.6, area=0.05)
     model = build_model(
-        net, air_laws=[orifice_law_from_edges(net, "airpath")],
+        net,
+        air_laws=[orifice_law_from_edges(net, "airpath")],
         heads=[Stack.from_network(net, "airpath")],
-        coupling="iterate", iterate_tol={"thermal": 0.01}, iterate_max=50,
+        coupling="iterate",
+        iterate_tol={"thermal": 0.01},
+        iterate_max=50,
     )
     state = initial_state(model)
     heater = torch.zeros(net.n, dtype=F64)
@@ -97,9 +127,11 @@ def natural_ventilation() -> dict:
     for k in range(144):
         t = (k + 1) * dt
         outdoor = t_mean + 6.0 * math.sin(2.0 * math.pi * (t - 9.0 * 3600.0) / 86400.0)
-        drivers = {"air.phi_boundary": torch.zeros(1, dtype=F64),
-                   "thermal.x_boundary": torch.tensor([outdoor], dtype=F64),
-                   "thermal.sources": heater}
+        drivers = {
+            "air.phi_boundary": torch.zeros(1, dtype=F64),
+            "thermal.x_boundary": torch.tensor([outdoor], dtype=F64),
+            "thermal.sources": heater,
+        }
         state = model.step(state, drivers, dt)
         hours.append(t / 3600.0)
         a.append(float(state["thermal.x"][0]) - 273.15)
@@ -110,10 +142,12 @@ def natural_ventilation() -> dict:
 
 
 def draw_natural_ventilation(data: dict, theme: dict):
-    fig, (top, bottom) = plt.subplots(2, 1, sharex=True, figsize=(7.0, 4.6),
-                                      height_ratios=(3, 1.4), layout="constrained")
-    top.plot(data["hours"], data["outdoor"], color=theme["muted"], lw=1.5, ls="--",
-             label="outdoors")
+    fig, (top, bottom) = plt.subplots(
+        2, 1, sharex=True, figsize=(7.0, 4.6), height_ratios=(3, 1.4), layout="constrained"
+    )
+    top.plot(
+        data["hours"], data["outdoor"], color=theme["muted"], lw=1.5, ls="--", label="outdoors"
+    )
     top.plot(data["hours"], data["A"], color=theme["b"], label="room A (heated)")
     top.plot(data["hours"], data["B"], color=theme["a"], label="room B")
     top.set_ylabel("temperature (°C)")
@@ -150,8 +184,13 @@ def calibrate_demands() -> dict:
         h = heads(dict(zip(unknown, demands, strict=True)))
         return (((torch.stack([h[s] for s in sensors]) - target) * 1000.0) ** 2).sum()
 
-    optimiser = torch.optim.LBFGS([guess], max_iter=50, tolerance_grad=1e-14,
-                                  tolerance_change=1e-16, line_search_fn="strong_wolfe")
+    optimiser = torch.optim.LBFGS(
+        [guess],
+        max_iter=50,
+        tolerance_grad=1e-14,
+        tolerance_change=1e-16,
+        line_search_fn="strong_wolfe",
+    )
     trace = [([1000 * float(g) for g in guess], float(misfit(guess)))]
 
     def closure():
@@ -197,8 +236,10 @@ def water_day() -> dict:
     for scale in (0.8, 1.0, 1.2):
         scaled = {**drivers, "water.sources": drivers["water.sources"] * scale}
         run = water_run(model, drivers=scaled, quality=False)
-        series[scale] = ([float(t) / 3600.0 for t in run.time],
-                         [float(x) for x in run.tank_level[:, 0]])
+        series[scale] = (
+            [float(t) / 3600.0 for t in run.time],
+            [float(x) for x in run.tank_level[:, 0]],
+        )
     return series
 
 
@@ -225,8 +266,11 @@ def sewer_sulfide() -> dict:
     hours, history = [], []
     for step in range(60):
         factor = 1.0 + 0.25 * math.sin(2.0 * math.pi * (step * dt / 3600.0) / 8.0)
-        step_drivers = {**drivers, "inflow": base * factor,
-                        "bod_in": torch.where(base > 0, 0.30 * factor, 0.0 * base)}
+        step_drivers = {
+            **drivers,
+            "inflow": base * factor,
+            "bod_in": torch.where(base > 0, 0.30 * factor, 0.0 * base),
+        }
         state = model.step(state, step_drivers, dt)
         history.append([float(v) for v in to_ppm(state["air_quality.x"], drivers["T_head"])])
         hours.append((step + 1) * dt / 3600.0)
@@ -239,8 +283,12 @@ def draw_sewer_sulfide(data: dict, theme: dict):
     if theme is THEMES["dark"]:
         colours[4] = "#B39DDB"
     for i, label in enumerate(data["labels"]):
-        ax.plot(data["hours"], [row[i] for row in data["ppm"]], color=colours[i],
-                label=f"manhole {label}")
+        ax.plot(
+            data["hours"],
+            [row[i] for row in data["ppm"]],
+            color=colours[i],
+            label=f"manhole {label}",
+        )
     ax.set_xlabel("time (h)")
     ax.set_ylabel("headspace H₂S (ppm)")
     ax.set_xlim(0, 5)
@@ -256,15 +304,19 @@ def street_release() -> dict:
     street = model.refs.street
     n = 24
     angle = torch.arange(n, dtype=F64) * (2 * math.pi / n)
-    drivers = initial_drivers(model, values={
-        street.boundary_concentration: {"atmosphere": 0.0},
-        street.sources: {"11": 1.0e-3},
-        "U_ref": torch.full((n,), 3.0, dtype=F64), "theta_w": angle,
-        "h_abl": torch.full((n,), 1000.0, dtype=F64),
-    })
+    drivers = initial_drivers(
+        model,
+        values={
+            street.boundary_concentration: {"atmosphere": 0.0},
+            street.sources: {"11": 1.0e-3},
+            "U_ref": torch.full((n,), 3.0, dtype=F64),
+            "theta_w": angle,
+            "h_abl": torch.full((n,), 1000.0, dtype=F64),
+        },
+    )
     state = {key: value.expand(n, *value.shape).clone() for key, value in state.items()}
     solved = model.steady(state, drivers)
-    ug = (solved[street.concentration] * 1e9)
+    ug = solved[street.concentration] * 1e9
     segments = [((net.x[s.u], net.y[s.u]), (net.x[s.v], net.y[s.v])) for s in net.streets]
     return {"segments": segments, "ug": ug.tolist()}
 
@@ -278,8 +330,12 @@ def draw_street_release(data: dict, theme: dict):
     norm = LogNorm(vmin=1.0, vmax=4000.0)
     for ax, degrees in zip(axes, (0, 45, 90), strict=True):
         values = data["ug"][degrees // 15]
-        lc = LineCollection(data["segments"], linewidths=6, capstyle="round",
-                            colors=[cmap(norm(max(v, 1.0))) for v in values])
+        lc = LineCollection(
+            data["segments"],
+            linewidths=6,
+            capstyle="round",
+            colors=[cmap(norm(max(v, 1.0))) for v in values],
+        )
         ax.add_collection(lc)
         ax.set_xlim(-130, 230)
         ax.set_ylim(-130, 260)
@@ -287,8 +343,12 @@ def draw_street_release(data: dict, theme: dict):
         ax.set_axis_off()
         ax.set_title(f"wind toward {degrees}°", color=theme["ink"])
         rad = math.radians(degrees)
-        ax.annotate("", xy=(-90 + 35 * math.cos(rad), 190 + 35 * math.sin(rad)),
-                    xytext=(-90, 190), arrowprops={"arrowstyle": "-|>", "color": theme["muted"]})
+        ax.annotate(
+            "",
+            xy=(-90 + 35 * math.cos(rad), 190 + 35 * math.sin(rad)),
+            xytext=(-90, 190),
+            arrowprops={"arrowstyle": "-|>", "color": theme["muted"]},
+        )
     sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
     bar = fig.colorbar(sm, ax=axes, shrink=0.8, pad=0.02)
     bar.set_label("concentration (µg/m³)")
@@ -315,29 +375,51 @@ def street_building() -> dict:
     y = {"n0": 40.0, "n1": 30.0, "n2": 40.0, "n3": 0.0}
     spec = [("r1", "n0", "n1"), ("r2", "n1", "n2"), ("r3", "n3", "n1")]
     net = StreetNetwork(
-        streets=[Street(n, a, b, math.hypot(x[b] - x[a], y[b] - y[a]), 2.0, 3.0)
-                 for n, a, b in spec], x=x, y=y)
+        streets=[
+            Street(n, a, b, math.hypot(x[b] - x[a], y[b] - y[a]), 2.0, 3.0) for n, a, b in spec
+        ],
+        x=x,
+        y=y,
+    )
     street_model, street_state, street_drivers = build_street(net, species=("nox",), z_ref=10.0)
     graph = street_model.net
     emissions = torch.zeros(graph.n, dtype=F64)
     for s in net.streets:
         emissions[graph.node_index(s.name)] = 1.0e-7
     street_drivers = {
-        **street_drivers, "street.x_boundary": torch.full((1,), 2.0e-8, dtype=F64),
-        "street.sources": emissions, "U_ref": torch.tensor(2.5, dtype=F64),
-        "theta_w": torch.tensor(0.0, dtype=F64), "h_abl": torch.tensor(1200.0, dtype=F64)}
+        **street_drivers,
+        "street.x_boundary": torch.full((1,), 2.0e-8, dtype=F64),
+        "street.sources": emissions,
+        "U_ref": torch.tensor(2.5, dtype=F64),
+        "theta_w": torch.tensor(0.0, dtype=F64),
+        "h_abl": torch.tensor(1200.0, dtype=F64),
+    }
     street_state = {"street.x": torch.zeros(3, dtype=F64)}
     building = project_to_model(read_prj(work / "valThreeZonesWthCtm-UseApi.prj"))
     link = ValueLink(
-        from_model="street", from_key="street.x", from_index=street_index(street_model)["r2"],
-        to_model="building", to_key="species.x_boundary", to_index=0,
-        convert=CONCENTRATION_TO_MASS_FRACTION, two_way=True)
-    wind = [DriverAlias(source=("street", "U_ref"), targets=(("building", "V_met", None),)),
-            DriverAlias(source=("street", "theta_w"),
-                        targets=(("building", "theta_w", MATH_RAD_TO_COMPASS_DEG),))]
+        from_model="street",
+        from_key="street.x",
+        from_index=street_index(street_model)["r2"],
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
+        convert=CONCENTRATION_TO_MASS_FRACTION,
+        two_way=True,
+    )
+    wind = [
+        DriverAlias(source=("street", "U_ref"), targets=(("building", "V_met", None),)),
+        DriverAlias(
+            source=("street", "theta_w"),
+            targets=(("building", "theta_w", MATH_RAD_TO_COMPASS_DEG),),
+        ),
+    ]
     city, state, drivers = union(
         {"street": (street_model, street_state, street_drivers), "building": building},
-        shared=[link, *wind], substeps={"building": 6}, iterate_rtol=1e-8, iterate_max=50)
+        shared=[link, *wind],
+        substeps={"building": 6},
+        iterate_rtol=1e-8,
+        iterate_max=50,
+    )
     ratios = []
     for _ in range(6):
         state = city.step(state, drivers, dt=3600.0)
@@ -350,8 +432,13 @@ def draw_street_building(data: dict, theme: dict):
     fig, ax = plt.subplots(figsize=(7.0, 3.4), layout="constrained")
     colours = [theme["a"], theme["b"], theme["ink"]]
     for i in range(3):
-        ax.plot(data["hours"], [r[i] for r in data["ratios"]], color=colours[i], marker="o",
-                label=f"zone {i + 1}")
+        ax.plot(
+            data["hours"],
+            [r[i] for r in data["ratios"]],
+            color=colours[i],
+            marker="o",
+            label=f"zone {i + 1}",
+        )
     ax.axhline(1.0, color=theme["muted"], lw=1.0, ls="--")
     ax.set_xlabel("time (h)")
     ax.set_ylabel("indoor / street concentration")
@@ -373,8 +460,9 @@ FIGURES = {
 def main(names: list[str]) -> int:
     unknown = sorted(set(names) - set(FIGURES))
     if unknown:
-        print(f"unknown figure(s): {', '.join(unknown)}; known: {', '.join(FIGURES)}",
-              file=sys.stderr)
+        print(
+            f"unknown figure(s): {', '.join(unknown)}; known: {', '.join(FIGURES)}", file=sys.stderr
+        )
         return 1
     here = os.getcwd()
     for name in names or FIGURES:

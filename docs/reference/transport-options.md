@@ -14,15 +14,17 @@ $$
 from noodl.layers.transport import TransportLayer
 
 layer = TransportLayer(
-    net, "thermal",
-    capacity=heat_capacities,       # per ACTIVE INTERIOR node
+    net,
+    "thermal",
+    capacity=heat_capacities,  # per ACTIVE INTERIOR node
     flow_kind=("airpath", "door"),  # one or several advecting kinds
     boundary=["ambient"],
     n_species=1,
-    conduction_kind="wall",         # optional diffusive edges: one kind or a tuple of kinds
+    conduction_kind="wall",  # optional diffusive edges: one kind or a tuple of kinds
     conductance=ua,
-    scheme="exact",                 # 'exact' | 'backward_euler' | 'trapezoidal'
-    quantity="temperature", unit="K",
+    scheme="exact",  # 'exact' | 'backward_euler' | 'trapezoidal'
+    quantity="temperature",
+    unit="K",
 )
 ```
 
@@ -228,9 +230,11 @@ is any object with `apply(x, dt, drivers)` returning the new state:
 ```py
 from noodl.layers.reaction import Reaction
 
+
 class Source(Reaction):
     def apply(self, x, dt, drivers=None):
         return x + dt * drivers["generation"]
+
 
 model = Model(net, layers, reactions=[("species", Source())])
 ```
@@ -265,11 +269,13 @@ for one node's headroom.
 from noodl.layers.allocation import AllocatedFlowLayer
 
 layer = AllocatedFlowLayer(
-    net, "cap", kind="link",
-    s_max=storage_ceilings,   # per node, full node order; inf for unbounded
-    c_arc=arc_capacities,     # per edge
-    preference=weights,       # optional sharing weights, strictly positive
-    mode="hard",              # 'hard' | 'smooth' | 'projection'
+    net,
+    "cap",
+    kind="link",
+    s_max=storage_ceilings,  # per node, full node order; inf for unbounded
+    c_arc=arc_capacities,  # per edge
+    preference=weights,  # optional sharing weights, strictly positive
+    mode="hard",  # 'hard' | 'smooth' | 'projection'
     n_passes=5,
 )
 

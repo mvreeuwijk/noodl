@@ -42,8 +42,10 @@ def test_sirane_routing_is_munich_s_worked_two_in_two_out_example():
     )
     mixing = routing_matrix(flux_in, flux_out, junction_routing="perfect_mixing")
     torch.testing.assert_close(
-        mixing, torch.tensor([[30.0 / 7.0, 40.0 / 7.0], [12.0 / 7.0, 16.0 / 7.0]], dtype=DT),
-        rtol=1e-14, atol=0,
+        mixing,
+        torch.tensor([[30.0 / 7.0, 40.0 / 7.0], [12.0 / 7.0, 16.0 / 7.0]], dtype=DT),
+        rtol=1e-14,
+        atol=0,
     )
     # The two models are unambiguously different, which is the point of the test.
     assert float((sirane - mixing).abs().max()) > 1.0
@@ -61,12 +63,16 @@ def test_routing_matrix_reproduces_both_marginals_exactly(model):
 
 def test_zero_rows_do_not_move_the_other_entries():
     """A zero entry anywhere in either ordered marginal leaves the rest of F alone."""
-    a = routing_matrix(torch.tensor([10.0, 4.0], dtype=DT),
-                       torch.tensor([6.0, 8.0], dtype=DT),
-                       junction_routing="non_crossing_streamlines")
-    b = routing_matrix(torch.tensor([10.0, 0.0, 4.0], dtype=DT),
-                       torch.tensor([6.0, 0.0, 8.0], dtype=DT),
-                       junction_routing="non_crossing_streamlines")
+    a = routing_matrix(
+        torch.tensor([10.0, 4.0], dtype=DT),
+        torch.tensor([6.0, 8.0], dtype=DT),
+        junction_routing="non_crossing_streamlines",
+    )
+    b = routing_matrix(
+        torch.tensor([10.0, 0.0, 4.0], dtype=DT),
+        torch.tensor([6.0, 0.0, 8.0], dtype=DT),
+        junction_routing="non_crossing_streamlines",
+    )
     torch.testing.assert_close(b[[0, 2]][:, [0, 2]], a, rtol=0, atol=1e-14)
 
 
@@ -91,36 +97,40 @@ def test_routing_matrix_is_differentiable_in_the_fluxes():
         plus[i] += step
         minus[i] -= step
         central = (
-            routing_matrix(plus, flux_out.detach(),
-                           junction_routing="non_crossing_streamlines")[0, 1]
-            - routing_matrix(minus, flux_out.detach(),
-                             junction_routing="non_crossing_streamlines")[0, 1]
+            routing_matrix(plus, flux_out.detach(), junction_routing="non_crossing_streamlines")[
+                0, 1
+            ]
+            - routing_matrix(minus, flux_out.detach(), junction_routing="non_crossing_streamlines")[
+                0, 1
+            ]
         ) / (2.0 * step)
         assert abs(float(grad[i]) - float(central)) < 1e-6
 
 
 def test_node_closure_matches_munich_both_ways():
     # Exporting node: P_in = [10, 4], P_out = [6, 5] -> P0 = +3, alpha0 = 3/14.
-    p_in, p_out, to_atm, from_atm = node_closure(
-        torch.tensor([10.0, 4.0, -6.0, -5.0], dtype=DT)
+    p_in, p_out, to_atm, from_atm = node_closure(torch.tensor([10.0, 4.0, -6.0, -5.0], dtype=DT))
+    torch.testing.assert_close(
+        to_atm,
+        torch.tensor([2.142857142857143, 0.8571428571428571, 0.0, 0.0], dtype=DT),
+        rtol=1e-13,
+        atol=0,
     )
     torch.testing.assert_close(
-        to_atm, torch.tensor([2.142857142857143, 0.8571428571428571, 0.0, 0.0], dtype=DT),
-        rtol=1e-13, atol=0,
-    )
-    torch.testing.assert_close(
-        p_in, torch.tensor([7.857142857142858, 3.142857142857143, 0.0, 0.0], dtype=DT),
-        rtol=1e-13, atol=0,
+        p_in,
+        torch.tensor([7.857142857142858, 3.142857142857143, 0.0, 0.0], dtype=DT),
+        rtol=1e-13,
+        atol=0,
     )
     assert float(from_atm.abs().max()) == 0.0
     torch.testing.assert_close(p_in.sum(), p_out.sum(), rtol=1e-14, atol=0)
     # The mirror case, an importing node: P_in = [4, 2], P_out = [6, 5] -> alpha0 = 5/11.
-    p_in2, p_out2, to2, from2 = node_closure(
-        torch.tensor([4.0, 2.0, -6.0, -5.0], dtype=DT)
-    )
+    p_in2, p_out2, to2, from2 = node_closure(torch.tensor([4.0, 2.0, -6.0, -5.0], dtype=DT))
     torch.testing.assert_close(
-        from2, torch.tensor([0.0, 0.0, 2.727272727272727, 2.2727272727272725], dtype=DT),
-        rtol=1e-13, atol=0,
+        from2,
+        torch.tensor([0.0, 0.0, 2.727272727272727, 2.2727272727272725], dtype=DT),
+        rtol=1e-13,
+        atol=0,
     )
     assert float(to2.abs().max()) == 0.0
     torch.testing.assert_close(p_in2.sum(), p_out2.sum(), rtol=1e-14, atol=0)
@@ -142,12 +152,19 @@ def test_node_closure_is_one_sided_and_survives_an_empty_junction():
 
 @pytest.mark.parametrize(
     "n, expected",
-    [(2, 0.431928), (3, 1.013848), (4, 0.995837), (5, 0.990866), (6, 0.986315),
-     (7, 0.982560), (8, 0.979509), (9, 0.977016), (10, 0.974953)],
+    [
+        (2, 0.431928),
+        (3, 1.013848),
+        (4, 0.995837),
+        (5, 0.990866),
+        (6, 0.986315),
+        (7, 0.982560),
+        (8, 0.979509),
+        (9, 0.977016),
+        (10, 0.974953),
+    ],
 )
-def test_munich_quadrature_weights_are_unnormalised_exactly_as_munich_leaves_them(
-    n, expected
-):
+def test_munich_quadrature_weights_are_unnormalised_exactly_as_munich_leaves_them(n, expected):
     """The rectangle rule on a truncated +-2 sigma range with both endpoints at full
     weight does not sum to one, and reproducing that is the point: normalising it would put
     a uniform few-percent bias between this model and MUNICH."""
@@ -181,8 +198,9 @@ def test_direction_offsets_handle_a_batch_with_different_sample_counts():
     assert abs(float(weights[1].sum()) - 0.431928) < 1e-6
     assert float(weights[1, 2]) == 0.0 and float(weights[1, 3]) == 0.0
     # Row 2 is below two degrees: MUNICH skips the averaging entirely.
-    torch.testing.assert_close(weights[2], torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=DT),
-                               rtol=0, atol=0)
+    torch.testing.assert_close(
+        weights[2], torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=DT), rtol=0, atol=0
+    )
     torch.testing.assert_close(offsets[2], torch.zeros(4, dtype=DT), rtol=0, atol=0)
 
 
@@ -195,18 +213,21 @@ def test_none_and_gauss_schemes():
     offsets, weights = direction_offsets("gauss_hermite", sigma, n_theta=5)
     assert offsets.shape == (2, 5)
     # Gauss-Hermite weights ARE normalised -- that is the whole difference from "munich".
-    torch.testing.assert_close(weights.sum(-1), torch.ones(2, dtype=DT),
-                               rtol=1e-13, atol=0)
-    torch.testing.assert_close(
-        (weights * offsets**2).sum(-1), sigma**2, rtol=1e-12, atol=0
-    )
+    torch.testing.assert_close(weights.sum(-1), torch.ones(2, dtype=DT), rtol=1e-13, atol=0)
+    torch.testing.assert_close((weights * offsets**2).sum(-1), sigma**2, rtol=1e-12, atol=0)
     with pytest.raises(ValueError, match="direction_averaging='gauss_hermite' needs n_theta"):
         direction_offsets("gauss_hermite", sigma)
-    with pytest.raises(ValueError, match=r"\('none', 'exact_gaussian', 'rectangle_rule', "
-                                         r"'gauss_hermite'\), got 'rectangle'"):
+    with pytest.raises(
+        ValueError,
+        match=r"\('none', 'exact_gaussian', 'rectangle_rule', "
+        r"'gauss_hermite'\), got 'rectangle'",
+    ):
         direction_offsets("rectangle", sigma)
-    with pytest.raises(ValueError, match=r"direction_averaging='exact_gaussian' needs the junction "
-                                         r"geometry"):
+    with pytest.raises(
+        ValueError,
+        match=r"direction_averaging='exact_gaussian' needs the junction "
+        r"geometry",
+    ):
         direction_offsets("exact_gaussian", sigma)
 
 
@@ -222,26 +243,31 @@ def test_sirane_samples_are_one_per_interval_between_switch_angles():
     # gets one sample at the mean and a zero-weight pad.
     assert offsets.shape == weights.shape == (2, 2)
     below = 0.5 * math.erfc(2.0 / math.sqrt(2.0))
-    torch.testing.assert_close(weights[0], torch.tensor([below, 1.0 - below], dtype=DT),
-                               rtol=1e-14, atol=0)
-    torch.testing.assert_close(weights[1], torch.tensor([1.0, 0.0], dtype=DT),
-                               rtol=0, atol=0)
+    torch.testing.assert_close(
+        weights[0], torch.tensor([below, 1.0 - below], dtype=DT), rtol=1e-14, atol=0
+    )
+    torch.testing.assert_close(weights[1], torch.tensor([1.0, 0.0], dtype=DT), rtol=0, atol=0)
     # Midpoints of the window-clipped intervals [-8 sigma, -0.1] and [-0.1, 8 sigma].
-    torch.testing.assert_close(offsets[0], torch.tensor([-0.25, 0.15], dtype=DT),
-                               rtol=1e-14, atol=1e-15)
+    torch.testing.assert_close(
+        offsets[0], torch.tensor([-0.25, 0.15], dtype=DT), rtol=1e-14, atol=1e-15
+    )
     assert float(offsets[1, 0]) == 0.0
     # Every junction's weights sum to one, whatever its number of switches in reach.
-    torch.testing.assert_close(weights.sum(-1), torch.ones(2, dtype=DT), rtol=1e-15,
-                               atol=0)
+    torch.testing.assert_close(weights.sum(-1), torch.ones(2, dtype=DT), rtol=1e-15, atol=0)
     # No spread: one sample at the mean for every junction.
-    offsets, weights = exact_gaussian_direction_samples(theta, torch.zeros(2, dtype=DT),
-                                                slot_angle, slot_active)
+    offsets, weights = exact_gaussian_direction_samples(
+        theta, torch.zeros(2, dtype=DT), slot_angle, slot_active
+    )
     assert offsets.shape == (2, 1)
     torch.testing.assert_close(weights, torch.ones(2, 1, dtype=DT), rtol=0, atol=0)
-    with pytest.raises(ValueError, match=r"direction_averaging='exact_gaussian' needs "
-                                         r"0 <= sigma_theta < pi/4"):
-        exact_gaussian_direction_samples(theta, torch.full((2,), 0.8, dtype=DT), slot_angle,
-                                 slot_active)
+    with pytest.raises(
+        ValueError,
+        match=r"direction_averaging='exact_gaussian' needs "
+        r"0 <= sigma_theta < pi/4",
+    ):
+        exact_gaussian_direction_samples(
+            theta, torch.full((2,), 0.8, dtype=DT), slot_angle, slot_active
+        )
 
 
 def test_sirane_samples_never_cross_a_switch_of_the_next_turn():
@@ -255,7 +281,7 @@ def test_sirane_samples_never_cross_a_switch_of_the_next_turn():
     offsets, weights = exact_gaussian_direction_samples(theta, sigma, slot_angle, slot_active)
     assert bool((offsets.abs() < math.pi).all())
 
-    def pattern(phi):                                   # the in/out classification
+    def pattern(phi):  # the in/out classification
         return (torch.cos(phi[..., None] - slot_angle[0]) < 0).to(DT)
 
     # The averaged classification against a fine rectangle rule over (-pi, pi): they
@@ -279,9 +305,12 @@ def test_order_slots_sorts_and_rotates_at_most_once():
 
 
 def test_routing_matrix_names_an_unknown_model():
-    with pytest.raises(ValueError, match=r"routing_matrix: junction_routing must be one of "
-                                         r"\('non_crossing_streamlines', 'perfect_mixing'\), "
-                                         r"got 'soulhac'"):
+    with pytest.raises(
+        ValueError,
+        match=r"routing_matrix: junction_routing must be one of "
+        r"\('non_crossing_streamlines', 'perfect_mixing'\), "
+        r"got 'soulhac'",
+    ):
         routing_matrix(torch.ones(2, dtype=DT), torch.ones(2, dtype=DT), junction_routing="soulhac")
 
 
@@ -303,28 +332,38 @@ def _flows_fixture() -> tuple[Network, StreetGeometry]:
     # per street, exactly as `StreetNetwork.junctions` walks it.
     graph.add_edge("s1", "s2", kind="route", junction=1, slot_a=0, slot_b=1)
     graph.add_edge("s2", "s1", kind="route", junction=1, slot_a=1, slot_b=0)
-    graph.add_edge("s1", "atmosphere", kind="vent", junction=0, slot=0, street=0,
-                   end="u", direction="out")
-    graph.add_edge("atmosphere", "s1", kind="vent", junction=0, slot=0, street=0,
-                   end="u", direction="in")
-    graph.add_edge("s1", "atmosphere", kind="vent", junction=1, slot=0, street=0,
-                   end="v", direction="out")
-    graph.add_edge("atmosphere", "s1", kind="vent", junction=1, slot=0, street=0,
-                   end="v", direction="in")
-    graph.add_edge("s2", "atmosphere", kind="vent", junction=1, slot=1, street=1,
-                   end="u", direction="out")
-    graph.add_edge("atmosphere", "s2", kind="vent", junction=1, slot=1, street=1,
-                   end="u", direction="in")
-    graph.add_edge("s2", "atmosphere", kind="vent", junction=2, slot=0, street=1,
-                   end="v", direction="out")
-    graph.add_edge("atmosphere", "s2", kind="vent", junction=2, slot=0, street=1,
-                   end="v", direction="in")
+    graph.add_edge(
+        "s1", "atmosphere", kind="vent", junction=0, slot=0, street=0, end="u", direction="out"
+    )
+    graph.add_edge(
+        "atmosphere", "s1", kind="vent", junction=0, slot=0, street=0, end="u", direction="in"
+    )
+    graph.add_edge(
+        "s1", "atmosphere", kind="vent", junction=1, slot=0, street=0, end="v", direction="out"
+    )
+    graph.add_edge(
+        "atmosphere", "s1", kind="vent", junction=1, slot=0, street=0, end="v", direction="in"
+    )
+    graph.add_edge(
+        "s2", "atmosphere", kind="vent", junction=1, slot=1, street=1, end="u", direction="out"
+    )
+    graph.add_edge(
+        "atmosphere", "s2", kind="vent", junction=1, slot=1, street=1, end="u", direction="in"
+    )
+    graph.add_edge(
+        "s2", "atmosphere", kind="vent", junction=2, slot=0, street=1, end="v", direction="out"
+    )
+    graph.add_edge(
+        "atmosphere", "s2", kind="vent", junction=2, slot=0, street=1, end="v", direction="in"
+    )
     graph.add_edge("s1", "atmosphere", kind="exchange", street=0, direction="out")
     graph.add_edge("atmosphere", "s1", kind="exchange", street=0, direction="in")
     graph.add_edge("s2", "atmosphere", kind="exchange", street=1, direction="out")
     graph.add_edge("atmosphere", "s2", kind="exchange", street=1, direction="in")
     geometry = StreetGeometry(
-        names=names, u=["a", "b"], v=["b", "c"],
+        names=names,
+        u=["a", "b"],
+        v=["b", "c"],
         length=torch.tensor([100.0, 100.0], dtype=DT),
         width=torch.tensor([20.0, 20.0], dtype=DT),
         height=torch.tensor([20.0, 20.0], dtype=DT),
@@ -350,16 +389,25 @@ def test_street_flows_resolves_kappa_by_formulation():
     assert make(roof_wind="canopy_log_law").kappa == KAPPA_041
     assert make(canyon_wind="exponential_profile", kappa=0.38).kappa == 0.38
     assert make(preset="munich").kappa == KAPPA_041
-    assert make(preset="munich", canyon_wind="bessel_profile",
-                roof_exchange="turbulent_velocity").kappa == KAPPA_040
+    assert (
+        make(
+            preset="munich", canyon_wind="bessel_profile", roof_exchange="turbulent_velocity"
+        ).kappa
+        == KAPPA_040
+    )
 
 
 def _street_layer(net, kinds) -> TransportLayer:
     """The transport layer `build_model` builds, with `flow_kinds` as given."""
     return TransportLayer(
-        net, "street", capacity=torch.tensor([40000.0, 40000.0], dtype=DT),
-        flow_kind=kinds, boundary=["atmosphere"], scheme="backward_euler",
-        quantity="concentration", unit="kg/m3",
+        net,
+        "street",
+        capacity=torch.tensor([40000.0, 40000.0], dtype=DT),
+        flow_kind=kinds,
+        boundary=["atmosphere"],
+        scheme="backward_euler",
+        quantity="concentration",
+        unit="kg/m3",
     )
 
 
@@ -369,22 +417,37 @@ def test_street_flows_refuses_an_unknown_option_at_construction():
     constructs the closure, not later at the first `steady`/`solve` call that happens to
     read the bad attribute."""
     net, geometry = _flows_fixture()
-    with pytest.raises(ValueError, match=r"StreetFlows: stability must be one of "
-                                        r"\('neutral', 'monin_obukhov'\), got 'impaq'"):
+    with pytest.raises(
+        ValueError,
+        match=r"StreetFlows: stability must be one of "
+        r"\('neutral', 'monin_obukhov'\), got 'impaq'",
+    ):
         StreetFlows(net, None, geometry, stability="impaq")
-    with pytest.raises(ValueError, match=r"StreetFlows: roof_exchange must be one of "
-                                        r"\('turbulent_velocity', 'aspect_ratio_scaled'\), "
-                                        r"got 'impaq'"):
+    with pytest.raises(
+        ValueError,
+        match=r"StreetFlows: roof_exchange must be one of "
+        r"\('turbulent_velocity', 'aspect_ratio_scaled'\), "
+        r"got 'impaq'",
+    ):
         StreetFlows(net, None, geometry, roof_exchange="impaq")
-    with pytest.raises(ValueError, match=r"StreetFlows: junction_routing must be one of "
-                                        r"\('non_crossing_streamlines', 'perfect_mixing'\), "
-                                        r"got 'impaq'"):
+    with pytest.raises(
+        ValueError,
+        match=r"StreetFlows: junction_routing must be one of "
+        r"\('non_crossing_streamlines', 'perfect_mixing'\), "
+        r"got 'impaq'",
+    ):
         StreetFlows(net, None, geometry, junction_routing="impaq")
-    with pytest.raises(ValueError, match=r"StreetFlows: direction_spread must be one of "
-                                        r"\('driver', 'turbulence_intensity'\), got 'x'"):
+    with pytest.raises(
+        ValueError,
+        match=r"StreetFlows: direction_spread must be one of "
+        r"\('driver', 'turbulence_intensity'\), got 'x'",
+    ):
         StreetFlows(net, None, geometry, direction_spread="x")
-    with pytest.raises(ValueError, match=r"StreetFlows: sigma_w_min must be finite and "
-                                        r">= 0, got -0.1"):
+    with pytest.raises(
+        ValueError,
+        match=r"StreetFlows: sigma_w_min must be finite and "
+        r">= 0, got -0.1",
+    ):
         StreetFlows(net, None, geometry, sigma_w_min=-0.1)
     with pytest.raises(ValueError, match=r"preset must be one of \('sirane', 'munich'\)"):
         StreetFlows(net, None, geometry, preset="impaq")
@@ -431,21 +494,35 @@ def test_high_degree_junction_is_walked_in_munich_s_bearing_order():
         y[name.lower()] = 100.0 * math.cos(math.radians(b))
         streets.append(Street(name, "hub", name.lower(), 100.0, width[name], 10.0))
     model, state, _ = build_model(
-        StreetNetwork(streets=streets, x=x, y=y), preset="munich",
-        direction_averaging="none", canyon_wind_min=5.0,
+        StreetNetwork(streets=streets, x=x, y=y),
+        preset="munich",
+        direction_averaging="none",
+        canyon_wind_min=5.0,
     )
     flows = model.closures[0]
-    out = flows(state, {
-        "U_ref": torch.tensor(0.01, dtype=DT), "theta_w": torch.tensor(
-            math.radians(20.0), dtype=DT), "h_abl": torch.tensor(1000.0, dtype=DT),
-    })
-    torch.testing.assert_close(out["street.u_canyon"].abs(),
-                               torch.full((6,), 5.0, dtype=DT), rtol=0, atol=1e-12)
+    out = flows(
+        state,
+        {
+            "U_ref": torch.tensor(0.01, dtype=DT),
+            "theta_w": torch.tensor(math.radians(20.0), dtype=DT),
+            "h_abl": torch.tensor(1000.0, dtype=DT),
+        },
+    )
+    torch.testing.assert_close(
+        out["street.u_canyon"].abs(), torch.full((6,), 5.0, dtype=DT), rtol=0, atol=1e-12
+    )
     route = model.net.edge_index("route").tolist()
     q = out["street.q"][: len(route)]
-    got = {(model.net.edges[col][0], model.net.edges[col][1]): float(v)
-           for col, v in zip(route, q.tolist(), strict=True)}
-    want = {("F", "A"): 50.0, ("F", "B"): 100.0, ("F", "C"): 1350.0 / 11.0,
-            ("E", "C"): 300.0 / 11.0, ("E", "D"): 200.0}
+    got = {
+        (model.net.edges[col][0], model.net.edges[col][1]): float(v)
+        for col, v in zip(route, q.tolist(), strict=True)
+    }
+    want = {
+        ("F", "A"): 50.0,
+        ("F", "B"): 100.0,
+        ("F", "C"): 1350.0 / 11.0,
+        ("E", "C"): 300.0 / 11.0,
+        ("E", "D"): 200.0,
+    }
     for pair, value in got.items():
         assert value == pytest.approx(want.get(pair, 0.0), rel=1e-12, abs=1e-9), pair

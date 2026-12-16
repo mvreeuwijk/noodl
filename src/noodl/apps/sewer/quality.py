@@ -191,9 +191,13 @@ class LateralLoads:
     def species_columns(self) -> dict[str, dict[str, int]]:
         """`{water layer: {species: column}}`, the species named by the `<species>_in` key
         each column reads; checked against the layer's `species_names` at construction."""
-        return {self.water_layer: {
-            key[: -len("_in")]: col for col, key in self.columns.items()
-            if key.endswith("_in") and len(key) > len("_in")}}
+        return {
+            self.water_layer: {
+                key[: -len("_in")]: col
+                for col, key in self.columns.items()
+                if key.endswith("_in") and len(key) > len("_in")
+            }
+        }
 
     def __call__(self, state, drivers) -> dict[str, Tensor]:
         inflow = _need(drivers, "inflow")
@@ -268,9 +272,7 @@ class SulfideGeneration(Reaction):
         self.m_prime = float(m_prime)
         self.m_loss = float(m_loss)
         self.k_bod = float(k_bod)
-        self.out_pipe = (
-            None if out_pipe is None else torch.as_tensor(out_pipe, dtype=torch.long)
-        )
+        self.out_pipe = None if out_pipe is None else torch.as_tensor(out_pipe, dtype=torch.long)
         # When given (the `build_model` builder passes both), `T_water` is
         # resolved through the shared `resolve_nodal_driver` helper (0-d / full-node /
         # trailing-singleton); when either is omitted (the direct unit tests'
@@ -296,10 +298,16 @@ class SulfideGeneration(Reaction):
         drivers = drivers or {}
         reduced = False
         if self.n_species is not None:
-            n = (int(self.manhole_idx.numel()) if self.manhole_idx is not None
-                 else x.shape[-2] if self.n_species > 1 else x.shape[-1])
-            x, reduced = layout.as_stacked(x, n, self.n_species, name="water_quality.x",
-                                           where="SulfideGeneration")
+            n = (
+                int(self.manhole_idx.numel())
+                if self.manhole_idx is not None
+                else x.shape[-2]
+                if self.n_species > 1
+                else x.shape[-1]
+            )
+            x, reduced = layout.as_stacked(
+                x, n, self.n_species, name="water_quality.x", where="SulfideGeneration"
+            )
         n_species = x.shape[-1]
         if not (0 <= self.bod < n_species) or not (
             self.sulfide is None or 0 <= self.sulfide < n_species
@@ -316,16 +324,26 @@ class SulfideGeneration(Reaction):
         t_water = _need(drivers, "T_water")
         if self.manhole_idx is not None and self.n_nodes is not None:
             t_water = resolve_nodal_driver(
-                t_water, self.manhole_idx, self.n_nodes,
-                key="T_water", name="apps.sewer.SulfideGeneration",
+                t_water,
+                self.manhole_idx,
+                self.n_nodes,
+                key="T_water",
+                name="apps.sewer.SulfideGeneration",
             )
         bod = x[..., self.bod]
         out = x.clone()
         if self.sulfide is not None:
             sulfide = x[..., self.sulfide]
             d_sulfide = sulfide_rate(
-                bod, sulfide, t_water, radius, slope, velocity, depth,
-                m_prime=self.m_prime, m_loss=self.m_loss,
+                bod,
+                sulfide,
+                t_water,
+                radius,
+                slope,
+                velocity,
+                depth,
+                m_prime=self.m_prime,
+                m_loss=self.m_loss,
             )
             out[..., self.sulfide] = torch.clamp(sulfide + dt * d_sulfide, min=0.0)
         d_bod = bod_rate(bod, t_water, k_bod=self.k_bod)
@@ -376,16 +394,21 @@ class H2STransfer:
         self.sulfide = int(sulfide)
         self.water_layer = water_layer
         self.air_layer = air_layer
-        self.out_pipe = (
-            None if out_pipe is None else torch.as_tensor(out_pipe, dtype=torch.long)
-        )
+        self.out_pipe = None if out_pipe is None else torch.as_tensor(out_pipe, dtype=torch.long)
         # the columns this closure addresses by index, checked against the layer's
         # species_names at construction (`contracts.check_species_columns`)
         self.species_columns = {self.water_layer: {"sulfide": self.sulfide}}
         self.inputs = (
-            f"{self.water_layer}.x", f"{self.air_layer}.x",
-            f"{self.water_layer}.sources", f"{self.air_layer}.sources",
-            "sewer.V_wet", "sewer.q_slope", "sewer.v", "sewer.d_m", "T_head", "pH",
+            f"{self.water_layer}.x",
+            f"{self.air_layer}.x",
+            f"{self.water_layer}.sources",
+            f"{self.air_layer}.sources",
+            "sewer.V_wet",
+            "sewer.q_slope",
+            "sewer.v",
+            "sewer.d_m",
+            "T_head",
+            "pH",
         )
         self.outputs = (f"{self.water_layer}.sources", f"{self.air_layer}.sources")
         self.output_units = {
@@ -418,32 +441,33 @@ class H2STransfer:
         velocity = _gather(_need(drivers, "sewer.v"), self.out_pipe)
         depth = _gather(_need(drivers, "sewer.d_m"), self.out_pipe)
         t_head = resolve_nodal_driver(
-            _need(drivers, "T_head"), self.manhole_idx, self.n_nodes,
-            key="T_head", name="H2STransfer",
+            _need(drivers, "T_head"),
+            self.manhole_idx,
+            self.n_nodes,
+            key="T_head",
+            name="H2STransfer",
         )
         ph = resolve_nodal_driver(
-            _need(drivers, "pH"), self.manhole_idx, self.n_nodes,
-            key="pH", name="H2STransfer",
+            _need(drivers, "pH"),
+            self.manhole_idx,
+            self.n_nodes,
+            key="pH",
+            name="H2STransfer",
         )
         kla = kla_h2s(slope, velocity, depth)
         free = free_fraction(ph)
         henry = henry_h2s(t_head)
-        flux = two_film_flux(
-            water[..., self.sulfide], gas, volume, kla, free, henry
-        )
+        flux = two_film_flux(water[..., self.sulfide], gas, volume, kla, free, henry)
         batch = flux.shape[:-1]
         water_sources = torch.zeros(batch + (self.n_nodes, n_species), dtype=F64)
         water_sources = water_sources.index_add(
             -2,
             self.manhole_idx,
-            torch.nn.functional.one_hot(
-                torch.tensor(self.sulfide), n_species
-            ).to(F64) * (-flux).unsqueeze(-1),
+            torch.nn.functional.one_hot(torch.tensor(self.sulfide), n_species).to(F64)
+            * (-flux).unsqueeze(-1),
         )
         air_sources = torch.zeros(batch + (self.n_nodes,), dtype=F64)
-        air_sources = air_sources.index_add(
-            -1, self.manhole_idx, flux * (M_H2S / M_S)
-        )
+        air_sources = air_sources.index_add(-1, self.manhole_idx, flux * (M_H2S / M_S))
         existing_water = drivers.get(f"{self.water_layer}.sources")
         if existing_water is not None:
             water_sources = water_sources + torch.as_tensor(existing_water, dtype=F64)

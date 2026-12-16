@@ -16,6 +16,7 @@ Single instance, single species: every function here takes an UNBATCHED `"street
 (shape `(n,)`) and an unbatched `"street.x"` (shape `(n_i,)`); a batch axis or more than one
 species is rejected loudly rather than silently misaddressed.
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -24,7 +25,7 @@ import torch
 
 from noodl.apps.street_aq.network import StreetNetwork, street_index
 
-Q_INHALATION = 0.571 / 3600.0   # m3/s per person: 0.571 m3/h (Li et al. 2023, section 2.3)
+Q_INHALATION = 0.571 / 3600.0  # m3/s per person: 0.571 m3/h (Li et al. 2023, section 2.3)
 
 
 def street_population(net: StreetNetwork, *, n_total: float) -> torch.Tensor:
@@ -34,8 +35,9 @@ def street_population(net: StreetNetwork, *, n_total: float) -> torch.Tensor:
     return float(n_total) * hl / hl.sum()
 
 
-def total_exposure(concentration: torch.Tensor, population: torch.Tensor,
-                    *, q: float = Q_INHALATION) -> torch.Tensor:
+def total_exposure(
+    concentration: torch.Tensor, population: torch.Tensor, *, q: float = Q_INHALATION
+) -> torch.Tensor:
     """Population-weighted inhaled dose rate, `sum_i q p_i c_i`: breathing rate `q` times
     each street's population `p_i` times its concentration `c_i`."""
     return (q * population * concentration).sum()
@@ -69,23 +71,25 @@ def _emissions(model, drivers, streets):
     return cols, base
 
 
-def exposure_reduction_adjoint(model, state, drivers, *, population, streets: Sequence[str],
-                                delta_fraction: float = 0.1):
+def exposure_reduction_adjoint(
+    model, state, drivers, *, population, streets: Sequence[str], delta_fraction: float = 0.1
+):
     """Exposure reduction from cutting each listed street's emission by
     `delta_fraction` of their mean, to first order, from ONE steady solve and one
     backward pass (the adjoint); compare `exposure_reduction_forward`."""
     cols, base = _emissions(model, drivers, streets)
     q = base[cols].detach().clone().requires_grad_(True)
     sources = base.detach().clone()
-    sources = sources.scatter(0, cols, q)          # keeps the graph to q
+    sources = sources.scatter(0, cols, q)  # keeps the graph to q
     e_tot = _steady_exposure(model, state, drivers, population, streets, sources)
     (grad,) = torch.autograd.grad(e_tot, q)
     delta_q = delta_fraction * q.detach().mean()
     return delta_q * grad, {"solves": 1, "backward": 1}
 
 
-def exposure_reduction_forward(model, state, drivers, *, population, streets: Sequence[str],
-                                delta_fraction: float = 0.1):
+def exposure_reduction_forward(
+    model, state, drivers, *, population, streets: Sequence[str], delta_fraction: float = 0.1
+):
     """The same exposure reductions as `exposure_reduction_adjoint`, by brute force:
     one steady solve per street with that street's emission cut (`len(streets) + 1`
     solves, no linearisation)."""

@@ -107,9 +107,7 @@ class PowerNetwork:
                 raise ValueError(f"duplicate bus id {bus.id} (bus {k})")
             seen.add(bus.id)
             if bus.kind not in BUS_KINDS:
-                raise ValueError(
-                    f"bus {bus.id}: kind {bus.kind!r} is not one of {BUS_KINDS}"
-                )
+                raise ValueError(f"bus {bus.id}: kind {bus.kind!r} is not one of {BUS_KINDS}")
         for k, br in enumerate(self.branches):
             for end in (br.from_bus, br.to_bus):
                 if end not in seen:

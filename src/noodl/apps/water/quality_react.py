@@ -58,6 +58,7 @@ def _wall_from_roughness(net, pipe, factor: float) -> float:
     diameter (in the file's units) is refused by name: at `e = d` EPANET divides by
     `log(1) = 0`."""
     from noodl.apps.water.inp import _US_UNITS  # the reader imports the network module
+
     if not (pipe.roughness > 0.0 and pipe.diameter > 0.0):
         return 0.0
     if net.headloss == "H-W":
@@ -71,7 +72,8 @@ def _wall_from_roughness(net, pipe, factor: float) -> float:
         raise ValueError(
             f"quality: ROUGHNESS CORRELATION on pipe {pipe.name!r}, whose Darcy-Weisbach "
             f"roughness is not below its diameter in the file's units (e/d = {ratio:g}): "
-            f"EPANET's adjustdata divides by |log(e/d)|, 0 at e = d")
+            f"EPANET's adjustdata divides by |log(e/d)|, 0 at e = d"
+        )
     return factor / abs(math.log(ratio))
 
 
@@ -96,8 +98,9 @@ def pipe_coefficients(net, quality) -> tuple[Tensor, Tensor]:
 def tank_coefficients(net, quality) -> Tensor:
     """Every tank's bulk coefficient (n_tanks, `net.tanks` order, SI per second): its own
     `[REACTIONS] TANK`, else the global BULK."""
-    return torch.tensor([quality.tank_bulk.get(t.name, quality.global_bulk) for t in net.tanks],
-                        dtype=F64)
+    return torch.tensor(
+        [quality.tank_bulk.get(t.name, quality.global_bulk) for t in net.tanks], dtype=F64
+    )
 
 
 def bulk_rate(c: Tensor, kb: Tensor, order: float, limit: float, tiny: float) -> Tensor:
@@ -135,8 +138,16 @@ def bulk_rate(c: Tensor, kb: Tensor, order: float, limit: float, tiny: float) ->
     return kb * potential
 
 
-def wall_coefficients(flow: Tensor, diameter: Tensor, length: Tensor, kw: Tensor, *,
-                      order: float, viscosity: float, diffusivity: float) -> Tensor:
+def wall_coefficients(
+    flow: Tensor,
+    diameter: Tensor,
+    length: Tensor,
+    kw: Tensor,
+    *,
+    order: float,
+    viscosity: float,
+    diffusivity: float,
+) -> Tensor:
     """Every pipe's wall rate coefficient `Rc`
     from its `flow` (m3/s as EPANET's quality reads it, 0 on a closed link), `diameter` and
     `length` (m) and wall coefficient `kw`, for the wall `order` (0 or 1), the kinematic
@@ -161,8 +172,10 @@ def wall_coefficients(flow: Tensor, diameter: Tensor, length: Tensor, kw: Tensor
     re_safe = torch.where(re >= 1.0, re, 1.0)
     y = diameter / length * re_safe * sc
     sh = torch.where(
-        turbulent, 0.0149 * re_safe**0.88 * sc**0.333,
-        torch.where(laminar, 3.65 + 0.0668 * y / (1.0 + 0.04 * y**0.667), 2.0))
+        turbulent,
+        0.0149 * re_safe**0.88 * sc**0.333,
+        torch.where(laminar, 3.65 + 0.0668 * y / (1.0 + 0.04 * y**0.667), 2.0),
+    )
     kf = sh * diffusivity / diameter
     if order == 0.0:
         return torch.where(kw != 0, kf, 0.0)
@@ -190,5 +203,14 @@ def wall_rate(c: Tensor, diameter: Tensor, kw: Tensor, rc: Tensor, *, order: flo
     return torch.where(diameter != 0, rate, 0.0)
 
 
-__all__ = ["BULK_TINY", "EPANET_LITRES_PER_M3", "L_PER_FT3", "WALL_BIG", "bulk_rate",
-           "pipe_coefficients", "tank_coefficients", "wall_coefficients", "wall_rate"]
+__all__ = [
+    "BULK_TINY",
+    "EPANET_LITRES_PER_M3",
+    "L_PER_FT3",
+    "WALL_BIG",
+    "bulk_rate",
+    "pipe_coefficients",
+    "tank_coefficients",
+    "wall_coefficients",
+    "wall_rate",
+]

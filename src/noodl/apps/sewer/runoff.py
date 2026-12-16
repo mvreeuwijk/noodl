@@ -107,11 +107,11 @@ _PGROW = -0.2
 _PSHRNK = -0.25
 _ERRCON = 1.89e-4
 #: swmm5.c ``Ucf``: (US, SI) divisors to feet, ft/s ...
-UCF_RAINFALL = (43200.0, 1097280.0)         # in/hr, mm/hr -> ft/s
-UCF_RAINDEPTH = (12.0, 304.8)               # in, mm -> ft
-UCF_EVAPRATE = (1036800.0, 26334720.0)      # in/day, mm/day -> ft/s
-UCF_LANDAREA = (2.2956e-5, 0.92903e-5)      # acres, hectares per ft2
-UCF_LENGTH = (1.0, 0.3048)                  # ft, m per ft
+UCF_RAINFALL = (43200.0, 1097280.0)  # in/hr, mm/hr -> ft/s
+UCF_RAINDEPTH = (12.0, 304.8)  # in, mm -> ft
+UCF_EVAPRATE = (1036800.0, 26334720.0)  # in/day, mm/day -> ft/s
+UCF_LANDAREA = (2.2956e-5, 0.92903e-5)  # acres, hectares per ft2
+UCF_LENGTH = (1.0, 0.3048)  # ft, m per ft
 #: gage.c `OneSecond` (days) in seconds.
 ONE_SECOND = 1.1574074e-5 * 86400.0
 #: SWMM's 60 s * ... `SECperDAY`.
@@ -210,8 +210,9 @@ class RainGage:
 
     def __post_init__(self) -> None:
         if self.kind not in RAIN_KINDS:
-            raise ValueError(f"rain gage {self.name!r}: kind must be one of {RAIN_KINDS}, "
-                             f"got {self.kind!r}")
+            raise ValueError(
+                f"rain gage {self.name!r}: kind must be one of {RAIN_KINDS}, got {self.kind!r}"
+            )
         if not self.interval > 0:
             raise ValueError(f"rain gage {self.name!r}: the recording interval must be > 0")
 
@@ -326,24 +327,29 @@ class Hydrology:
         if self.rdii is not None:
             for name in self.rdii.gage_names():
                 if name not in gages:
-                    raise ValueError(f"unit hydrograph set reads the rain gage {name!r}, "
-                                     f"which is not in `gages`")
+                    raise ValueError(
+                        f"unit hydrograph set reads the rain gage {name!r}, which is not in `gages`"
+                    )
         if len(set(names)) != len(names):
             raise ValueError("Hydrology: subcatchment names must be unique")
         for s in self.subcatchments:
             if s.gage not in gages:
-                raise ValueError(f"subcatchment {s.name!r} names the rain gage {s.gage!r}, "
-                                 f"which is not in `gages`")
+                raise ValueError(
+                    f"subcatchment {s.name!r} names the rain gage {s.gage!r}, "
+                    f"which is not in `gages`"
+                )
             if s.outlet_is_subcatchment and s.outlet not in names:
-                raise ValueError(f"subcatchment {s.name!r}: outlet {s.outlet!r} is not a "
-                                 f"subcatchment")
+                raise ValueError(
+                    f"subcatchment {s.name!r}: outlet {s.outlet!r} is not a subcatchment"
+                )
         if not self.total_duration > 0:
             raise ValueError("Hydrology: total_duration must be > 0 s")
 
     def outlet_nodes(self) -> tuple[str, ...]:
         """The nodes that receive runoff, in order of first appearance."""
-        return tuple(dict.fromkeys(s.outlet for s in self.subcatchments
-                                   if not s.outlet_is_subcatchment))
+        return tuple(
+            dict.fromkeys(s.outlet for s in self.subcatchments if not s.outlet_is_subcatchment)
+        )
 
     def with_duration(self, total_duration: float) -> Hydrology:
         """The same hydrology over `total_duration` s: SWMM cuts the last runoff step at the
@@ -351,10 +357,13 @@ class Hydrology:
         a prefix of a longer one in its last runoff step."""
         return dataclasses.replace(self, total_duration=float(total_duration))
 
-    def with_gradients(self, fields: Sequence[str] = ("area", "pct_imperv", "width", "slope"),
-                       subareas: Sequence[str] = ("n_imperv", "n_perv", "s_imperv", "s_perv"),
-                       infiltration: bool = True, only: Sequence[str] | None = None
-                       ) -> tuple[Hydrology, dict[str, torch.Tensor]]:
+    def with_gradients(
+        self,
+        fields: Sequence[str] = ("area", "pct_imperv", "width", "slope"),
+        subareas: Sequence[str] = ("n_imperv", "n_perv", "s_imperv", "s_perv"),
+        infiltration: bool = True,
+        only: Sequence[str] | None = None,
+    ) -> tuple[Hydrology, dict[str, torch.Tensor]]:
         """`(hydrology, leaves)`: this hydrology with the listed parameters of every
         subcatchment (or of the subcatchments `only` names) replaced by float64 leaf tensors
         that require gradients. `fields` are `Subcatchment` fields, `subareas` `Subareas`
@@ -375,13 +384,14 @@ class Hydrology:
                 continue
             changes = {f: leaf(f"{s.name}.{f}", getattr(s, f)) for f in fields}
             if s.subareas is not None:
-                sub = {f: leaf(f"{s.name}.subareas.{f}", getattr(s.subareas, f))
-                       for f in subareas}
+                sub = {f: leaf(f"{s.name}.subareas.{f}", getattr(s.subareas, f)) for f in subareas}
                 changes["subareas"] = dataclasses.replace(s.subareas, **sub)
             if infiltration and s.infiltration is not None:
-                inf = {f.name: leaf(f"{s.name}.infiltration.{f.name}",
-                                    getattr(s.infiltration, f.name))
-                       for f in dataclasses.fields(s.infiltration) if f.name != "modified"}
+                inf = {
+                    f.name: leaf(f"{s.name}.infiltration.{f.name}", getattr(s.infiltration, f.name))
+                    for f in dataclasses.fields(s.infiltration)
+                    if f.name != "modified"
+                }
                 changes["infiltration"] = dataclasses.replace(s.infiltration, **inf)
             new.append(dataclasses.replace(s, **changes))
         return dataclasses.replace(self, subcatchments=tuple(new)), leaves
@@ -414,8 +424,9 @@ def _rkck(y, dydx, h: float, derivs):
     return y_new, err
 
 
-def odesolve_integrate(y, x1: float, x2: float, eps: float, h1: float,
-                       derivs: Callable[[Number], Number]):
+def odesolve_integrate(
+    y, x1: float, x2: float, eps: float, h1: float, derivs: Callable[[Number], Number]
+):
     """Integrate ``dy/dx = derivs(y)`` from `x1` to `x2` with accuracy `eps` and the first step
     guess `h1`, by Cash-Karp Runge-Kutta with adaptive step control: SWMM's
     ``odesolve_integrate`` (odesolve.c:85) for one equation. Returns the new `y`; if the
@@ -430,11 +441,11 @@ def odesolve_integrate(y, x1: float, x2: float, eps: float, h1: float,
         if (x + h - x2) * (x + h - x1) > 0.0:
             h = x2 - x
         xold = x
-        while True:                                             # rkqs
+        while True:  # rkqs
             y_new, err = _rkck(y, dydx, h, derivs)
             errmax = abs(_val(err) / yscal) / eps
             if errmax > 1.0:
-                htemp = _SAFETY * h * errmax ** _PSHRNK
+                htemp = _SAFETY * h * errmax**_PSHRNK
                 if h >= 0:
                     h = htemp if htemp > 0.1 * h else 0.1 * h
                 else:
@@ -442,7 +453,7 @@ def odesolve_integrate(y, x1: float, x2: float, eps: float, h1: float,
                 if xold + h == xold:
                     return y_start
                 continue
-            hnext = _SAFETY * h * errmax ** _PGROW if errmax > _ERRCON else 5.0 * h
+            hnext = _SAFETY * h * errmax**_PGROW if errmax > _ERRCON else 5.0 * h
             x = x + h
             y = y_new
             break
@@ -500,8 +511,11 @@ class _HortonState:
                 fp = fa
             return max(0.0, fp)
         fa = irate + depth / tstep
-        return (self._modified(tstep, fa, f0, fmin, df, kd, kr) if self.modified
-                else self._classic(tstep, fa, f0, fmin, df, kd, kr))
+        return (
+            self._modified(tstep, fa, f0, fmin, df, kd, kr)
+            if self.modified
+            else self._classic(tstep, fa, f0, fmin, df, kd, kr)
+        )
 
     def _classic(self, tstep, fa, f0, fmin, df, kd, kr):
         fp = 0.0
@@ -542,8 +556,11 @@ class _HortonState:
                 fp = max(fp, 0.0)
                 self.fe = self.fe + fp * tstep
         elif kr > 0.0:
-            r = math.exp(-_val(kr) * tstep) if not isinstance(kr, torch.Tensor) \
+            r = (
+                math.exp(-_val(kr) * tstep)
+                if not isinstance(kr, torch.Tensor)
                 else torch.exp(-kr * tstep)
+            )
             tp = 1.0 - _exp(-kd * tp)
             tp = -_log(1.0 - r * tp) / kd
             if _val(fmax) > 0.0:
@@ -765,8 +782,9 @@ def _infiltration_state(p: Infiltration | None):
 class _GageState:
     """gage.c: the gage's position in its rainfall record. Dates are seconds since START."""
 
-    def __init__(self, gage: RainGage, used: bool, ignore: bool, rain_factor: Callable[[], float]
-                 ) -> None:
+    def __init__(
+        self, gage: RainGage, used: bool, ignore: bool, rain_factor: Callable[[], float]
+    ) -> None:
         self.gage = gage
         self.used = used
         self.co_gage: _GageState | None = None
@@ -775,7 +793,7 @@ class _GageState:
         self.rain_factor = rain_factor
         self.rain_accum = 0.0
         self.pos = 0
-        self.rainfall = 0.0               # user units / hr
+        self.rainfall = 0.0  # user units / hr
         self.start_date: float | None = None
         self.end_date = 0.0
         self.next_date: float | None = 0.0
@@ -889,9 +907,9 @@ class _Climate:
         self.ucf = UCF_EVAPRATE[0 if hyd.us_units else 1]
         self.start = hyd.start
         midnight = datetime.datetime.combine(hyd.start.date(), datetime.time())
-        self.start_date = -(hyd.start - midnight).total_seconds()      # StartDate
+        self.start_date = -(hyd.start - midnight).total_seconds()  # StartDate
         self.end = hyd.total_duration
-        self.rate = 0.0                  # ft/s
+        self.rate = 0.0  # ft/s
         self.recovery_factor = 1.0
         self.rain_factor = 1.0
         self.hydcon_factor = 1.0
@@ -979,8 +997,7 @@ class _Sub:
         if a is not None:
             self.n = [a.n_imperv, a.n_imperv, a.n_perv]
             self.d_store = [0.0, a.s_imperv / LCF, a.s_perv / LCF]
-            self.f_area = [frac * a.pct_zero / 100.0, frac * (1.0 - a.pct_zero / 100.0),
-                           1.0 - frac]
+            self.f_area = [frac * a.pct_zero / 100.0, frac * (1.0 - a.pct_zero / 100.0), 1.0 - frac]
             k = a.route_to
             if frac == 0.0 or frac == 1.0:
                 k = ROUTE_OUTLET
@@ -1042,7 +1059,8 @@ class RunoffModel:
                 self.climate.rain_factor = model.rain_factor
         self.gages = [
             _GageState(g, i in used, h.ignore_rainfall, lambda: self.climate.rain_factor)
-            for i, g in enumerate(h.gages)]
+            for i, g in enumerate(h.gages)
+        ]
         for sub, s in zip(self.subs, h.subcatchments, strict=True):
             sub.gage = gage_index[s.gage]
             if s.outlet_is_subcatchment:
@@ -1084,7 +1102,7 @@ class RunoffModel:
 
     def step(self) -> None:
         """Take one runoff step (runoff.c `runoff_execute`)."""
-        now = (self.new_ms + 1.0) / 1000.0                 # getDateTime(NewRunoffTime)
+        now = (self.new_ms + 1.0) / 1000.0  # getDateTime(NewRunoffTime)
         self.climate.set_state(now)
         self.is_raining = False
         for g in self.gages:
@@ -1100,7 +1118,7 @@ class RunoffModel:
             tstep = (self.total_ms - self.old_ms) / 1000.0
             self.new_ms = self.total_ms
         self.steps.append((self.old_ms / 1000.0, tstep))
-        for sub in self.subs:                              # subcatch_setOldState
+        for sub in self.subs:  # subcatch_setOldState
             sub.old_runoff = sub.new_runoff
             sub.inflow = [0.0, 0.0, 0.0]
         for sub in self.subs:
@@ -1141,29 +1159,33 @@ class RunoffModel:
             q1 = sub.runoff[_IMPERV0] * sub.f_area[_IMPERV0]
             q2 = sub.runoff[_IMPERV1] * sub.f_area[_IMPERV1]
             q = q1 + q2
-            sub.inflow[_PERV] = sub.inflow[_PERV] + q * (1.0 - sub.f_outlet[_IMPERV0]) \
-                / sub.f_area[_PERV]
-        if frac > 0.0 and sub.route_to[_PERV] == ROUTE_IMPERVIOUS and \
-                sub.f_area[_IMPERV1] > 0.0:
+            sub.inflow[_PERV] = (
+                sub.inflow[_PERV] + q * (1.0 - sub.f_outlet[_IMPERV0]) / sub.f_area[_PERV]
+            )
+        if frac > 0.0 and sub.route_to[_PERV] == ROUTE_IMPERVIOUS and sub.f_area[_IMPERV1] > 0.0:
             q = sub.runoff[_PERV]
-            sub.inflow[_IMPERV1] = sub.inflow[_IMPERV1] + q * (1.0 - sub.f_outlet[_PERV]) \
-                * sub.f_area[_PERV] / sub.f_area[_IMPERV1]
+            sub.inflow[_IMPERV1] = (
+                sub.inflow[_IMPERV1]
+                + q * (1.0 - sub.f_outlet[_PERV]) * sub.f_area[_PERV] / sub.f_area[_IMPERV1]
+            )
 
     def _month_factor(self, pattern: tuple[float, ...] | None) -> float | None:
         if pattern is None:
             return None
-        month = (self.hydrology.start
-                 + datetime.timedelta(seconds=(self.old_ms + 1.0) / 1000.0)).month
+        month = (
+            self.hydrology.start + datetime.timedelta(seconds=(self.old_ms + 1.0) / 1000.0)
+        ).month
         return pattern[month - 1]
 
     def _get_runoff(self, sub: _Sub, tstep: float, now: float):
         """subcatch_getRunoff: returns the area-averaged runoff before internal re-routing
         (ft/s); sets ``new_runoff`` (cfs)."""
         g = self.gages[sub.gage]
-        rainfall = g.rainfall / self.ucf_rain          # gage_getPrecip, no snow
+        rainfall = g.rainfall / self.ucf_rain  # gage_getPrecip, no snow
         sub.rainfall = rainfall
-        evap_rate = 0.0 if (self.hydrology.evaporation.dry_only and rainfall > 0.0) \
-            else self.climate.rate
+        evap_rate = (
+            0.0 if (self.hydrology.evaporation.dry_only and rainfall > 0.0) else self.climate.rate
+        )
         # infil_setInfilFactor
         self.env.hydcon = self.climate.hydcon_factor
         f = self._month_factor(sub.infil_pattern)
@@ -1211,7 +1233,7 @@ class RunoffModel:
         x_depth = sub.depth[i] - d_store
         if x_depth > ZERO:
             if sub.n[i] > 0.0:
-                runoff = alpha * x_depth ** MEXP
+                runoff = alpha * x_depth**MEXP
             else:
                 runoff = x_depth / t_runoff
                 sub.depth[i] = d_store
@@ -1235,10 +1257,12 @@ class RunoffModel:
                 depth = d_store
             tx_val = _val(tx)
             if alpha > 0.0 and tx_val > 0.0:
+
                 def derivs(d):
                     rx = d - d_store
-                    rx = 0.0 if rx < 0.0 else alpha * rx ** MEXP
+                    rx = 0.0 if rx < 0.0 else alpha * rx**MEXP
                     return ix - rx
+
                 depth = odesolve_integrate(depth, 0.0, tx_val, ODETOL, tx_val, derivs)
                 if isinstance(tx, torch.Tensor) and tx.requires_grad:
                     # the length of the interval depends on the parameters (the time left
@@ -1272,8 +1296,9 @@ class RunoffModel:
         span = self.new_ms - self.old_ms
         f = (routing_ms - self.old_ms) / span if span else 0.0
         f = min(max(f, 0.0), 1.0)
-        return [0.0 if s.area == 0.0 else (1.0 - f) * s.old_runoff + f * s.new_runoff
-                for s in self.subs]
+        return [
+            0.0 if s.area == 0.0 else (1.0 - f) * s.old_runoff + f * s.new_runoff for s in self.subs
+        ]
 
     def outflow_by_node(self, routing_ms: float) -> dict[str, Number]:
         """`{node: m3/s}` of the runoff at the routing time `routing_ms`, summed over the
@@ -1303,8 +1328,7 @@ class RunoffDriver:
         index = {n: i for i, n in enumerate(names)}
         missing = sorted(set(inflows.nodes) - set(index))
         if missing:
-            raise ValueError(f"RunoffInflows: node(s) {missing} are not among the model's "
-                             f"nodes")
+            raise ValueError(f"RunoffInflows: node(s) {missing} are not among the model's nodes")
         self.n = len(index)
         self.index = index
         h = inflows.hydrology
@@ -1319,8 +1343,7 @@ class RunoffDriver:
         if self.model is None:
             return {}
         start_ms = round(t * 1000.0, 6)
-        end_ms = round((t + step) * 1000.0, 6) if step is not None \
-            else start_ms + 1.0
+        end_ms = round((t + step) * 1000.0, 6) if step is not None else start_ms + 1.0
         self.model.advance_to(end_ms)
         flows = self.model.outflow_by_node(start_ms)
         return {n: q for n, q in flows.items() if n in self.runoff_nodes}
@@ -1357,15 +1380,24 @@ class RunoffInflows:
     `rdii_nodes`, which defaults to the nodes of ``hydrology.rdii``. The RDII of the file joins
     the runoff in the driver, whether or not the file has subcatchments."""
 
-    def __init__(self, hydrology: Hydrology, schedule: InflowSchedule | None = None,
-                 nodes: Sequence[str] | None = None,
-                 rdii_nodes: Sequence[str] | None = None) -> None:
+    def __init__(
+        self,
+        hydrology: Hydrology,
+        schedule: InflowSchedule | None = None,
+        nodes: Sequence[str] | None = None,
+        rdii_nodes: Sequence[str] | None = None,
+    ) -> None:
         self.hydrology = hydrology
         self.schedule = schedule
         runoff_nodes = tuple(nodes) if nodes is not None else hydrology.outlet_nodes()
         self._runoff_nodes = runoff_nodes
-        self._rdii_nodes = (tuple(rdii_nodes) if rdii_nodes is not None
-                            else hydrology.rdii.nodes if hydrology.rdii is not None else ())
+        self._rdii_nodes = (
+            tuple(rdii_nodes)
+            if rdii_nodes is not None
+            else hydrology.rdii.nodes
+            if hydrology.rdii is not None
+            else ()
+        )
         self._cached: tuple[RunoffDriver, float] | None = None
 
     @property
@@ -1377,14 +1409,17 @@ class RunoffInflows:
     def nodes(self) -> tuple[str, ...]:
         """The nodes that receive an inflow: the schedule's, then the subcatchment outlets."""
         sched = self.schedule.nodes if self.schedule is not None else ()
-        return tuple(dict.fromkeys(list(sched) + list(self._runoff_nodes)
-                                   + list(self._rdii_nodes)))
+        return tuple(dict.fromkeys(list(sched) + list(self._runoff_nodes) + list(self._rdii_nodes)))
 
     def with_duration(self, total_duration: float) -> RunoffInflows:
         """The same inflows with the hydrology cut at `total_duration` s (see
         `Hydrology.with_duration`)."""
-        return RunoffInflows(self.hydrology.with_duration(total_duration), self.schedule,
-                             self._runoff_nodes, self._rdii_nodes)
+        return RunoffInflows(
+            self.hydrology.with_duration(total_duration),
+            self.schedule,
+            self._runoff_nodes,
+            self._rdii_nodes,
+        )
 
     def driver(self, names: Sequence[str]) -> RunoffDriver:
         """``inflow(t, step)`` over the model's nodes `names`; see `RunoffDriver`."""
@@ -1408,7 +1443,19 @@ class RunoffInflows:
 
 
 __all__ = [
-    "Adjustments", "CurveNumber", "Evaporation", "GreenAmpt", "Horton", "Hydrology",
-    "RainGage", "RunoffDriver", "RunoffInflows", "RunoffModel", "Subareas", "Subcatchment",
-    "evaporation_can_be_positive", "odesolve_integrate", "SAMPLE_OFFSET",
+    "SAMPLE_OFFSET",
+    "Adjustments",
+    "CurveNumber",
+    "Evaporation",
+    "GreenAmpt",
+    "Horton",
+    "Hydrology",
+    "RainGage",
+    "RunoffDriver",
+    "RunoffInflows",
+    "RunoffModel",
+    "Subareas",
+    "Subcatchment",
+    "evaporation_can_be_positive",
+    "odesolve_integrate",
 ]

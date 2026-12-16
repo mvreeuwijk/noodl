@@ -64,9 +64,7 @@ def test_dp_flows_dflows_and_assemble_on_a_single_conductance_edge():
     net.add_node("z")
     net.add_edge("ambient", "z", kind="conduction")
     g = torch.tensor([2.0], dtype=torch.float64)
-    layer = KirchhoffLayer(
-        net, "cond", [Conductance(g, kind="conduction")], boundary=["ambient"]
-    )
+    layer = KirchhoffLayer(net, "cond", [Conductance(g, kind="conduction")], boundary=["ambient"])
 
     phi = torch.tensor([0.0, 3.0], dtype=torch.float64)  # ambient, z
     dp = layer.dp(phi, {})
@@ -90,9 +88,7 @@ def test_residual_and_jacobian_on_single_conductance_edge():
     net.add_node("z")
     net.add_edge("ambient", "z", kind="conduction")
     g = torch.tensor([2.0], dtype=torch.float64)
-    layer = KirchhoffLayer(
-        net, "cond", [Conductance(g, kind="conduction")], boundary=["ambient"]
-    )
+    layer = KirchhoffLayer(net, "cond", [Conductance(g, kind="conduction")], boundary=["ambient"])
 
     phi_b = torch.tensor([0.0], dtype=torch.float64)
     phi_i = torch.tensor([3.0], dtype=torch.float64)
@@ -113,9 +109,7 @@ def test_linear_init_solves_the_linear_system_exactly_for_conductance_network():
     net.add_node("z")
     net.add_edge("ambient", "z", kind="conduction")
     g = torch.tensor([2.0], dtype=torch.float64)
-    layer = KirchhoffLayer(
-        net, "cond", [Conductance(g, kind="conduction")], boundary=["ambient"]
-    )
+    layer = KirchhoffLayer(net, "cond", [Conductance(g, kind="conduction")], boundary=["ambient"])
 
     phi_b = torch.tensor([0.0], dtype=torch.float64)
     sources = torch.tensor([0.0, 1.0], dtype=torch.float64)
@@ -207,8 +201,10 @@ def test_batched_wind_driver_matches_looped_solves(two_zone_layer):
     phi, q = layer.solve(phi_b, {"zones.edge_head": wind}, None, differentiable=False)
 
     looped = torch.stack(
-        [layer.solve(phi_b[i], {"zones.edge_head": wind[i]}, None, differentiable=False)[1]
-         for i in range(50)]
+        [
+            layer.solve(phi_b[i], {"zones.edge_head": wind[i]}, None, differentiable=False)[1]
+            for i in range(50)
+        ]
     )
     torch.testing.assert_close(q, looped, atol=1e-8, rtol=1e-6)
 
@@ -251,9 +247,7 @@ def test_power_residual_is_zero_at_solution_with_interior_sources():
     net.add_node("z")
     net.add_edge("ambient", "z", kind="conduction")
     g = torch.tensor([2.0], dtype=torch.float64)
-    layer = KirchhoffLayer(
-        net, "cond", [Conductance(g, kind="conduction")], boundary=["ambient"]
-    )
+    layer = KirchhoffLayer(net, "cond", [Conductance(g, kind="conduction")], boundary=["ambient"])
 
     phi_b = torch.tensor([0.0], dtype=torch.float64)
     sources = torch.tensor([0.0, 1.0], dtype=torch.float64)  # ambient, z
@@ -288,7 +282,9 @@ def test_power_residual_is_zero_with_withdrawals_and_storage_flow():
     net.add_node("z")
     net.add_edge("ambient", "z", kind="conduction")
     layer = KirchhoffLayer(
-        net, "cond", [Conductance(torch.tensor([2.0], dtype=torch.float64), kind="conduction")],
+        net,
+        "cond",
+        [Conductance(torch.tensor([2.0], dtype=torch.float64), kind="conduction")],
         boundary=["ambient"],
         withdrawals=[LinearLeak([1], torch.tensor([0.5], dtype=torch.float64))],
         storage=[LinearStorage([1], torch.tensor([3.0], dtype=torch.float64))],
@@ -301,8 +297,15 @@ def test_power_residual_is_zero_with_withdrawals_and_storage_flow():
 
     # Transient step: includes both withdrawal and storage_flow power
     phi0 = torch.tensor([1.0, 0.5], dtype=torch.float64)
-    phi1, q1 = layer.solve(phi_b, {}, sources, dt=0.25, history=(phi0, None),
-                           scheme="backward_euler", differentiable=False)
+    phi1, q1 = layer.solve(
+        phi_b,
+        {},
+        sources,
+        dt=0.25,
+        history=(phi0, None),
+        scheme="backward_euler",
+        differentiable=False,
+    )
     sf = layer.storage_flows(phi1, {}, history=(phi0, None), dt=0.25, scheme="backward_euler")
     assert abs(layer.power_residual(phi1, q1, {}, sources, storage_flow=sf).item()) < 1e-12
     assert abs(layer.power_residual(phi1, q1, {}, sources).item()) > 1e-2
@@ -747,7 +750,8 @@ def _pipe_law():
     # rel=1e-9 tolerances the withdrawal tests below check against an independently
     # computed root.
     return PowerLaw(
-        torch.tensor(0.05, dtype=torch.float64), torch.tensor(0.54, dtype=torch.float64),
+        torch.tensor(0.05, dtype=torch.float64),
+        torch.tensor(0.54, dtype=torch.float64),
         kind="pipe",
     )
 
@@ -759,8 +763,12 @@ def _emitter_layer(coeff=0.02):
     net.add_edge("R", "J", kind="pipe")
     source = _Emitter(torch.tensor([0]), torch.tensor([coeff], dtype=torch.float64))
     layer = KirchhoffLayer(
-        net, "water", [_pipe_law()], boundary=["R"],
-        withdrawals=[source], linear_solver="direct",
+        net,
+        "water",
+        [_pipe_law()],
+        boundary=["R"],
+        withdrawals=[source],
+        linear_solver="direct",
     )
     return net, layer, source
 
@@ -786,7 +794,10 @@ def test_withdrawal_enters_the_residual_and_the_jacobian_diagonal():
     residual = layer.residual(phi[..., layer.interior], pb, {}, None)
     assert float(residual.detach().abs().max()) < 1e-10
     without = KirchhoffLayer(
-        layer.net, "bare", [_pipe_law()], boundary=["R"],
+        layer.net,
+        "bare",
+        [_pipe_law()],
+        boundary=["R"],
         linear_solver="direct",
     )
     dense = layer.jacobian(phi[..., layer.interior], pb, {})
@@ -833,9 +844,11 @@ def test_withdrawal_on_a_boundary_node_is_refused():
     net.add_edge("R", "J", kind="pipe")
     with pytest.raises(ValueError, match=r"acts at \['R'\]"):
         KirchhoffLayer(
-            net, "water", [_pipe_law()], boundary=["R"],
-            withdrawals=[_Emitter(torch.tensor([1]),
-                                   torch.tensor([0.02], dtype=torch.float64))],
+            net,
+            "water",
+            [_pipe_law()],
+            boundary=["R"],
+            withdrawals=[_Emitter(torch.tensor([1]), torch.tensor([0.02], dtype=torch.float64))],
         )
 
 
@@ -875,7 +888,11 @@ def test_grounding_counts_a_withdrawal_at_a_fixed_flow_only_node():
     elements = [FixedFlow(q0, kind="vent")]
     source = _LinearGround(torch.tensor([0]), 0.02)
     layer = KirchhoffLayer(
-        net, "test", elements, boundary=["R"], withdrawals=[source],
+        net,
+        "test",
+        elements,
+        boundary=["R"],
+        withdrawals=[source],
         linear_solver="direct",
     )
     pb = torch.tensor([10.0], dtype=torch.float64)
@@ -889,7 +906,11 @@ def test_grounding_counts_a_withdrawal_at_a_fixed_flow_only_node():
     # Without the fix (edge-only grounding), this same layer is refused: the FixedFlow edge
     # contributes a zero slope, so an edge-only check sees an ungrounded interior node.
     without_source = KirchhoffLayer(
-        net, "bare", elements, boundary=["R"], linear_solver="direct",
+        net,
+        "bare",
+        elements,
+        boundary=["R"],
+        linear_solver="direct",
     )
     with pytest.raises(RuntimeError, match="floating nodes"):
         without_source.solve(pb, {}, None, differentiable=False)
@@ -905,20 +926,26 @@ def test_a_network_grounded_only_by_withdrawals_is_certified_spd():
     net.add_node("B")
     net.add_edge("A", "B", kind="c")
     layer = KirchhoffLayer(
-        net, "test", [Conductance(torch.tensor([2.0], dtype=torch.float64), kind="c")],
-        withdrawals=[_LinearGround(torch.tensor([0]), 0.5),
-                      _LinearGround(torch.tensor([1]), 0.25)],
+        net,
+        "test",
+        [Conductance(torch.tensor([2.0], dtype=torch.float64), kind="c")],
+        withdrawals=[_LinearGround(torch.tensor([0]), 0.5), _LinearGround(torch.tensor([1]), 0.25)],
     )
     diag: dict = {}
-    phi, _ = layer.solve(torch.zeros(0, dtype=torch.float64), {},
-                         torch.tensor([1.0, 0.0], dtype=torch.float64),
-                         phi0=torch.zeros(2, dtype=torch.float64),  # one Newton step to run
-                         differentiable=False, atol=1e-14, rtol=1e-14, diagnostics=diag)
+    phi, _ = layer.solve(
+        torch.zeros(0, dtype=torch.float64),
+        {},
+        torch.tensor([1.0, 0.0], dtype=torch.float64),
+        phi0=torch.zeros(2, dtype=torch.float64),  # one Newton step to run
+        differentiable=False,
+        atol=1e-14,
+        rtol=1e-14,
+        diagnostics=diag,
+    )
     a, b = float(phi[0]), float(phi[1])
     # b = 2a/2.25 from B's row; A's row: 2(a - b) + 0.5a = 1.
     a_ref = 1.0 / (2.5 - 4.0 / 2.25)
-    assert a == pytest.approx(a_ref, rel=1e-12) and b == pytest.approx(2 * a_ref / 2.25,
-                                                                      rel=1e-12)
+    assert a == pytest.approx(a_ref, rel=1e-12) and b == pytest.approx(2 * a_ref / 2.25, rel=1e-12)
     assert diag["backend"] == "sparse_direct"
 
 
@@ -932,12 +959,20 @@ def test_two_withdrawals_on_one_node_sum_their_withdrawals():
     a = _Emitter(torch.tensor([0]), torch.tensor([0.02], dtype=torch.float64))
     b = _Emitter(torch.tensor([0]), torch.tensor([0.01], dtype=torch.float64))
     two = KirchhoffLayer(
-        net, "water", [_pipe_law()], boundary=["R"], withdrawals=[a, b],
+        net,
+        "water",
+        [_pipe_law()],
+        boundary=["R"],
+        withdrawals=[a, b],
         linear_solver="direct",
     )
     combined = _Emitter(torch.tensor([0]), torch.tensor([0.03], dtype=torch.float64))
     one = KirchhoffLayer(
-        net, "water", [_pipe_law()], boundary=["R"], withdrawals=[combined],
+        net,
+        "water",
+        [_pipe_law()],
+        boundary=["R"],
+        withdrawals=[combined],
         linear_solver="direct",
     )
     pb = torch.tensor([10.0], dtype=torch.float64)
@@ -957,7 +992,11 @@ def test_withdrawal_with_a_batched_parameter_solves_each_instance_independently(
     coeffs = torch.tensor([[0.01], [0.02], [0.04]], dtype=torch.float64)  # (3 instances, 1 node)
     source = _Emitter(torch.tensor([0]), coeffs)
     layer = KirchhoffLayer(
-        net, "water", [_pipe_law()], boundary=["R"], withdrawals=[source],
+        net,
+        "water",
+        [_pipe_law()],
+        boundary=["R"],
+        withdrawals=[source],
         linear_solver="direct",
     )
     pb = torch.tensor([10.0], dtype=torch.float64)
@@ -966,12 +1005,14 @@ def test_withdrawal_with_a_batched_parameter_solves_each_instance_independently(
     for i in range(3):
         single_source = _Emitter(torch.tensor([0]), coeffs[i])
         single_layer = KirchhoffLayer(
-            net, "water", [_pipe_law()], boundary=["R"], withdrawals=[single_source],
+            net,
+            "water",
+            [_pipe_law()],
+            boundary=["R"],
+            withdrawals=[single_source],
             linear_solver="direct",
         )
-        phi_i, q_i = single_layer.solve(
-            pb, {}, None, differentiable=False, atol=1e-13, rtol=1e-13
-        )
+        phi_i, q_i = single_layer.solve(pb, {}, None, differentiable=False, atol=1e-13, rtol=1e-13)
         torch.testing.assert_close(phi[i], phi_i, rtol=1e-9, atol=1e-12)
         torch.testing.assert_close(q[i], q_i, rtol=1e-9, atol=1e-12)
 
@@ -998,7 +1039,11 @@ def test_withdrawal_with_an_unregistered_grad_tensor_is_named_as_a_withdrawal():
     net.add_edge("R", "J", kind="pipe")
     source = _LeakyGradSource(torch.tensor([0]), 0.02)
     layer = KirchhoffLayer(
-        net, "water", [_pipe_law()], boundary=["R"], withdrawals=[source],
+        net,
+        "water",
+        [_pipe_law()],
+        boundary=["R"],
+        withdrawals=[source],
         linear_solver="direct",
     )
     pb = torch.tensor([10.0], dtype=torch.float64)
@@ -1019,8 +1064,11 @@ def test_law_for_returns_the_law_and_its_q_slice():
     net.add_edge("a", "b", kind="pipe")
     net.add_edge("b", "c", kind="valve")
     pipe = _pipe_law()
-    valve = PowerLaw(torch.tensor(0.03, dtype=torch.float64),
-                      torch.tensor(0.6, dtype=torch.float64), kind="valve")
+    valve = PowerLaw(
+        torch.tensor(0.03, dtype=torch.float64),
+        torch.tensor(0.6, dtype=torch.float64),
+        kind="valve",
+    )
     layer = KirchhoffLayer(net, "net", [pipe, valve], boundary=["a"])
 
     el, sl = layer.law_for("valve")
@@ -1041,13 +1089,19 @@ def test_withdrawals_default_to_empty_and_change_nothing():
     net.add_node("R")
     net.add_edge("R", "J", kind="pipe")
     layer = KirchhoffLayer(
-        net, "water", [_pipe_law()], boundary=["R"],
+        net,
+        "water",
+        [_pipe_law()],
+        boundary=["R"],
         linear_solver="direct",
     )
     phi, _ = layer.solve(
         torch.tensor([10.0], dtype=torch.float64),
-        {}, torch.tensor([-0.01, 0.0], dtype=torch.float64), differentiable=False,
-        atol=1e-13, rtol=1e-13,
+        {},
+        torch.tensor([-0.01, 0.0], dtype=torch.float64),
+        differentiable=False,
+        atol=1e-13,
+        rtol=1e-13,
     )
     assert float(phi[0]) == pytest.approx(10.0 - (0.01 / 0.05) ** (1.0 / 0.54), rel=1e-9)
 
@@ -1072,8 +1126,10 @@ def test_a_batched_head_on_one_kind_broadcasts_a_head_free_fixed_flow_kind():
     net.add_edge("a", "b", kind="airpath")
     net.add_edge("b", "amb", kind="airpath")
     net.add_edge("amb", "b", kind="fan")
-    elements = [PowerLaw(torch.full((3,), 0.02, dtype=f64), 0.6, kind="airpath"),
-                FixedFlow(torch.tensor([0.05], dtype=f64), kind="fan")]
+    elements = [
+        PowerLaw(torch.full((3,), 0.02, dtype=f64), 0.6, kind="airpath"),
+        FixedFlow(torch.tensor([0.05], dtype=f64), kind="fan"),
+    ]
     layer = KirchhoffLayer(net, "air", elements, boundary=["amb"])
     wind = torch.tensor([[3.0, 0.0, -1.0, 0.0], [8.0, 0.0, -2.0, 0.0]], dtype=f64)
     phi_b = torch.zeros(1, dtype=f64)
@@ -1081,6 +1137,7 @@ def test_a_batched_head_on_one_kind_broadcasts_a_head_free_fixed_flow_kind():
     _, q = layer.solve(phi_b, {"air.edge_head": wind}, None, differentiable=False, atol=1e-14)
     assert q.shape == (2, 4)
     for i in range(2):
-        _, qi = layer.solve(phi_b, {"air.edge_head": wind[i]}, None, differentiable=False,
-                            atol=1e-14)
+        _, qi = layer.solve(
+            phi_b, {"air.edge_head": wind[i]}, None, differentiable=False, atol=1e-14
+        )
         torch.testing.assert_close(q[i], qi, rtol=1e-10, atol=1e-14)

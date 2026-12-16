@@ -53,15 +53,15 @@ The relation between the flow through an edge and the potential difference acros
 | [`ChezyManning`](../api/water.md#noodl.apps.water.elements.ChezyManning) | ``h_L = R q^2 + m q^2`` with EPANET 2.2's Chezy-Manning resistance, in feet and cfs, |
 | [`CompositeDarcyWeisbach`](../api/water.md#noodl.apps.water.elements.CompositeDarcyWeisbach) | Composite Darcy-Weisbach pipe: Hagen-Poiseuille, Dunlop's cubic, then Swamee-Jain. |
 | [`ConstantPowerPump`](../api/water.md#noodl.apps.water.elements.ConstantPowerPump) | A pump that delivers a constant power: EPANET 2.2's ``CONST_HP`` pump (`[PUMPS]` ``POWER``). |
+| [`FlowControlValve`](../api/water.md#noodl.apps.water.elements.FlowControlValve) | A flow control valve (FCV), active: its flow is its setting (m^3/s), ``kappa (q - setting) = 0``, whatever the heads. |
 | [`FlowControlledPipe`](../api/water.md#noodl.apps.water.elements.FlowControlledPipe) | A pipe in its resistance form, ``dp = scale h(q)``, with the flow an unknown of the layer (`build_model`'s ``pipe_form="flow"``): ``pipe`` is the pipe's potential-form law (`HazenWilliams` or `CompositeDarcyWeisbach`), whose ``head_loss`` gives ``h``. |
 | [`FlowControlledPump`](../api/water.md#noodl.apps.water.elements.FlowControlledPump) | Every pump of a layer in its head-gain form, ``phi_discharge - phi_suction = gain(q)``, with the flow an unknown of the layer, as EPANET's and wntr's own solvers write it. |
-| [`FlowControlValve`](../api/water.md#noodl.apps.water.elements.FlowControlValve) | A flow control valve (FCV), active: its flow is its setting (m^3/s), ``kappa (q - setting) = 0``, whatever the heads. |
 | [`GeneralPurposeValve`](../api/water.md#noodl.apps.water.elements.GeneralPurposeValve) | A general purpose valve (GPV), as in EPANET 2.2. |
 | [`HazenWilliams`](../api/water.md#noodl.apps.water.elements.HazenWilliams) | ``h_L = K q^1.852 + m q^2`` with ``K = 10.666829500036 C^-1.852 d^-4.871 L``. |
-| [`PressureReducingValve`](../api/water.md#noodl.apps.water.elements.PressureReducingValve) | A pressure reducing valve (PRV): it holds the head at its END node at no more than ``Hset = elevation + setting`` (``elevation`` the end node's). |
-| [`PressureSustainingValve`](../api/water.md#noodl.apps.water.elements.PressureSustainingValve) | A pressure sustaining valve (PSV): it holds the head at its START node at no less than ``Hset = elevation + setting`` (``elevation`` the start node's). |
 | [`MinorLoss`](../api/water.md#noodl.apps.water.elements.MinorLoss) | ``h = m q \|q\|`` with ``m = K / (2 g A^2)``: any pure minor-loss link, in its potential form. |
 | [`PiecewisePumpCurve`](../api/water.md#noodl.apps.water.elements.PiecewisePumpCurve) | A pump on a curve of straight segments: EPANET 2.2's ``CUSTOM`` pump, every head curve that is neither one point nor three with the first at zero flow. |
+| [`PressureReducingValve`](../api/water.md#noodl.apps.water.elements.PressureReducingValve) | A pressure reducing valve (PRV): it holds the head at its END node at no more than ``Hset = elevation + setting`` (``elevation`` the end node's). |
+| [`PressureSustainingValve`](../api/water.md#noodl.apps.water.elements.PressureSustainingValve) | A pressure sustaining valve (PSV): it holds the head at its START node at no less than ``Hset = elevation + setting`` (``elevation`` the start node's). |
 | [`PumpCurve`](../api/water.md#noodl.apps.water.elements.PumpCurve) | A pump on a power-law curve, ``h_gain = w^2 (h0 - r (q/w)^n)``: EPANET 2.2's ``POWER_FUNC`` pump (fitted to one point, or three with the first at zero flow). |
 | [`ThrottleValve`](../api/water.md#noodl.apps.water.elements.ThrottleValve) | A throttle control valve (TCV), as in EPANET 2.2. |
 
@@ -110,28 +110,28 @@ Calculations and helpers.
 |---|---|
 | [`apply_rules`](../api/water.md#noodl.apps.water.network.apply_rules) | `(state, changed)`: `state` after the network's `[RULES]` are tested on it at `time` (s since the start) and the actions that stand are taken (EPANET 2.2's rule logic); `changed` says per instance whether any action was TAKEN, EPANET's action count, which asks for a new solve. |
 | [`bulk_rate`](../api/water.md#noodl.apps.water.quality_react.bulk_rate) | The bulk reaction rate (quality unit per s) at the concentration `c` for the coefficient `kb`, the reaction `order` and the limiting potential `limit` (`Climit`, quality unit). |
-| [`link_states`](../api/water.md#noodl.apps.water.network.link_states) | Every link's state in `state` (a solution), in `model.link_names` order, as the codes of `"water.status"` (`noodl.apps.water.controls`): `CLOSED` (0), `OPEN` (1) or `ACTIVE` (2). |
-| [`link_table`](../api/water.md#noodl.apps.water.report.link_table) | One row per link: flow (m3/s), head loss (m) and velocity (m/s); optionally to CSV. |
-| [`pressure_head`](../api/water.md#noodl.apps.water.report.pressure_head) | Pressure head (m) at every node: the solved head minus the node's elevation. |
 | [`composite_friction_factor`](../api/water.md#noodl.apps.water.elements.composite_friction_factor) | Composite friction factor for ``Re > 2000``: ``(f, df/dq)``. |
 | [`evaluate_rules`](../api/water.md#noodl.apps.water.rules.evaluate_rules) | The actions that stand after every rule is tested at `time`, in the order their links first appear: one per link. |
+| [`link_states`](../api/water.md#noodl.apps.water.network.link_states) | Every link's state in `state` (a solution), in `model.link_names` order, as the codes of `"water.status"` (`noodl.apps.water.controls`): `CLOSED` (0), `OPEN` (1) or `ACTIVE` (2). |
+| [`link_table`](../api/water.md#noodl.apps.water.report.link_table) | One row per link: flow (m3/s), head loss (m) and velocity (m/s); optionally to CSV. |
 | [`pattern_factor`](../api/water.md#noodl.apps.water.network.pattern_factor) | The multiplier of `pattern` (a `net.patterns` name; `None` is the constant 1) at `time` s since the start: EPANET's `F[p mod length]` with the pattern period `p = (t + Pstart) / Pstep` in whole seconds (`net.pattern_start`, `net.pattern_timestep`). |
 | [`pipe_coefficients`](../api/water.md#noodl.apps.water.quality_react.pipe_coefficients) | `(kb, kw)` (n_pipes, `net.pipes` order, SI per second) of every pipe, check-valve pipes included: its own `[REACTIONS] BULK` and `WALL`, else the global; a pipe without its own WALL under a nonzero ROUGHNESS CORRELATION takes `_wall_from_roughness`. |
 | [`power_curve`](../api/water.md#noodl.apps.water.network.power_curve) | `(h0, r, n)` of EPANET 2.2's power-function pump curve ``h = h0 - r q^n`` through  `points` (`(flow, head)` pairs): one point, or three with the first at zero flow . |
+| [`pressure_head`](../api/water.md#noodl.apps.water.report.pressure_head) | Pressure head (m) at every node: the solved head minus the node's elevation. |
 | [`quality_step`](../api/water.md#noodl.apps.water.quality.quality_step) | The quality time step (s) of `net`: the file's `QUALITY TIMESTEP` (`net.quality.quality_timestep`), else a tenth of the hydraulic step in whole seconds (`Hstep / 10`, the step after its pattern and report caps), and never longer than the hydraulic step. |
 | [`sort_nodes`](../api/water.md#noodl.apps.water.quality.sort_nodes) | The nodes `0 .. n_nodes - 1` (EPANET's indices less one) from upstream to downstream along the links `ends` (`(N1, N2)` per link, EPANET's link order) whose flow `direction` is +1, -1 or 0 (stagnant links are left out), and the number of cycles broken. |
+| [`take_actions`](../api/water.md#noodl.apps.water.rules.take_actions) | `(status, setting, changed)`: the links' status and setting (`(n_links,)`, in `link_names` order, of `link_kinds` `"PIPE"`, `"PUMP"` or `"VALVE"`) after `actions`, and whether any link changed. |
 | [`tank_coefficients`](../api/water.md#noodl.apps.water.quality_react.tank_coefficients) | Every tank's bulk coefficient (n_tanks, `net.tanks` order, SI per second): its own `[REACTIONS] TANK`, else the global BULK. |
 | [`tank_inflow`](../api/water.md#noodl.apps.water.network.tank_inflow) | Net inflow (m3/s) at every tank node: the flow into every tank's storage, `"water.storage_flow"`, which a solve writes (`KirchhoffLayer.storage_flows`). |
 | [`tank_levels`](../api/water.md#noodl.apps.water.network.tank_levels) | Every tank's level (m above its bottom) in `state`: its head less its bottom. |
-| [`take_actions`](../api/water.md#noodl.apps.water.rules.take_actions) | `(status, setting, changed)`: the links' status and setting (`(n_links,)`, in `link_names` order, of `link_kinds` `"PIPE"`, `"PUMP"` or `"VALVE"`) after `actions`, and whether any link changed. |
 | [`three_point_curve`](../api/water.md#noodl.apps.water.elements.three_point_curve) | EPANET's single-point pump-curve fit: ``(h0, r, n)`` for ``h = h0 - r q^n``. |
 | [`to_kilopascal`](../api/water.md#noodl.apps.water.report.to_kilopascal) | Metres of head -> kPa, at `rho = 998.2 kg/m3` and `g = 9.80665 m/s2`. |
 | [`twoloop`](../api/water.md#noodl.apps.water.network.twoloop) | The two-loop example network, in SI units. |
 | [`wall_coefficients`](../api/water.md#noodl.apps.water.quality_react.wall_coefficients) | Every pipe's wall rate coefficient `Rc` from its `flow` (m3/s as EPANET's quality reads it, 0 on a closed link), `diameter` and `length` (m) and wall coefficient `kw`, for the wall `order` (0 or 1), the kinematic `viscosity` and the chemical's `diffusivity` (m2/s); 0 where `kw` is 0. |
 | [`wall_rate`](../api/water.md#noodl.apps.water.quality_react.wall_rate) | The wall reaction rate (quality unit per s) at the concentration `c` of a pipe of `diameter` (m) with the wall coefficient `kw` and the rate coefficient `rc` (`wall_coefficients`). |
 | [`water_run`](../api/water.md#noodl.apps.water.simulate.water_run) | EPANET 2.2's extended-period hydraulic run of `model` (built with `tank_scheme="forward_euler"`, the default) from `state` (`initial_state(model)` when `None`) under `drivers` (`initial_drivers(model)` when `None`) for `duration` s (the network's `[TIMES] DURATION` when `None`); the results at the report times (`WaterResults`). |
-| [`water_step`](../api/water.md#noodl.apps.water.network.water_step) | One step of `dt` (s) of a model built with `tank_scheme="backward_euler"` or `"trapezoidal"`: `Model.step` with `water_steady`'s Newton defaults and pump check, the tank levels stepped implicitly (`LinearStorage`, `scheme` `"backward_euler"` or `"trapezoidal"`; trapezoidal needs a step-start state whose tank flows are solved, not the build's zeros). |
 | [`water_steady`](../api/water.md#noodl.apps.water.network.water_steady) | The quasi-steady state: one `Model.steady` with tight Newton tolerances. |
+| [`water_step`](../api/water.md#noodl.apps.water.network.water_step) | One step of `dt` (s) of a model built with `tank_scheme="backward_euler"` or `"trapezoidal"`: `Model.step` with `water_steady`'s Newton defaults and pump check, the tank levels stepped implicitly (`LinearStorage`, `scheme` `"backward_euler"` or `"trapezoidal"`; trapezoidal needs a step-start state whose tank flows are solved, not the build's zeros). |
 
 ## Constants and tables
 
@@ -144,6 +144,6 @@ Named values and option tables.
 | `DW_SI` | `0.0826` |
 | `EPANET_QCF` | table of 10 entries: `CFS`, `GPM`, `MGD`, `IMGD`, `AFD`, `LPS`, `LPM`, `MLD`, ... |
 | `FLOW_UNITS` | table of 10 entries: `CFS`, `GPM`, `MGD`, `IMGD`, `AFD`, `LPS`, `LPM`, `MLD`, ... |
-| `G` | `9.80665` |
 | `HW_SI` | `10.666829500036` |
 | `OPEN` | `1` |
+| `G` | `9.80665` |

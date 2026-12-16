@@ -28,15 +28,23 @@ class PrescribedTemperatureDensity:
 
     inputs = ("T", "P_ref")
 
-    def __init__(self, *, ambient_index: int, volumes: Tensor, capacity_nodes: Tensor | None,
-                 R: float = R_AIR, layer: str = "species") -> None:
+    def __init__(
+        self,
+        *,
+        ambient_index: int,
+        volumes: Tensor,
+        capacity_nodes: Tensor | None,
+        R: float = R_AIR,
+        layer: str = "species",
+    ) -> None:
         self.ambient_index = int(ambient_index)
         self.volumes = torch.as_tensor(volumes, dtype=F64)
         self.capacity_nodes = capacity_nodes
         self.R = float(R)
         self.capacity_key = f"{layer}.capacity"
         self.outputs = ("rho", "rho_amb") + (
-            (self.capacity_key,) if capacity_nodes is not None else ())
+            (self.capacity_key,) if capacity_nodes is not None else ()
+        )
         self.output_units = {"rho": "kg/m3", "rho_amb": "kg/m3"}
         if capacity_nodes is not None:
             self.output_units[self.capacity_key] = "kg"
@@ -45,10 +53,14 @@ class PrescribedTemperatureDensity:
     def input_specs(self) -> dict[str, dict]:
         """The node temperatures and barometric pressure this closure reads."""
         return {
-            "T": dict(description="air temperature at every node (zones and ambient)",
-                      unit="K", over="nodes"),
-            "P_ref": dict(description="barometric pressure (not corrected to sea level)",
-                          unit="Pa"),
+            "T": dict(
+                description="air temperature at every node (zones and ambient)",
+                unit="K",
+                over="nodes",
+            ),
+            "P_ref": dict(
+                description="barometric pressure (not corrected to sea level)", unit="Pa"
+            ),
         }
 
     def __call__(self, state, drivers):
@@ -84,15 +96,23 @@ class ZonePressureDensity:
     one step on a term of relative size |P_zone| / Pb.
     """
 
-    def __init__(self, Pb: float, *, layer: str = "air", capacity_key: str | None = None,
-                 capacity_nodes: Tensor | None = None, densities: bool = True) -> None:
+    def __init__(
+        self,
+        Pb: float,
+        *,
+        layer: str = "air",
+        capacity_key: str | None = None,
+        capacity_nodes: Tensor | None = None,
+        densities: bool = True,
+    ) -> None:
         self.Pb = float(Pb)
         self.densities = bool(densities)
         self.key = f"{layer}.phi"
         self.capacity_key = capacity_key
         self.capacity_nodes = capacity_nodes
         self.outputs = (("rho",) if self.densities else ()) + (
-            (self.capacity_key,) if self.capacity_key is not None else ())
+            (self.capacity_key,) if self.capacity_key is not None else ()
+        )
         self.inputs = (self.key, "P_ref") + self.outputs
         self.output_units: dict[str, str] = {}
         if self.densities:
@@ -166,4 +186,3 @@ class ZoneAirMassChange(NodeStorage):
             return torch.zeros_like(phi_nodes)
         slope = self.V / (self.R * drivers["T"][..., self.nodes])
         return slope.expand(torch.broadcast_shapes(slope.shape, phi_nodes.shape))
-

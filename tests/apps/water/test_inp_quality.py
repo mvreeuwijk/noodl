@@ -37,12 +37,29 @@ Duration 1
 """
 
 
-def _write(tmp_path, sections="", *, units="LPS", options="", times="", junctions=None,
-           tanks=_TANKS, pipes=_PIPES):
+def _write(
+    tmp_path,
+    sections="",
+    *,
+    units="LPS",
+    options="",
+    times="",
+    junctions=None,
+    tanks=_TANKS,
+    pipes=_PIPES,
+):
     path = tmp_path / "q.inp"
-    path.write_text(_BASE.format(
-        junctions=junctions or "J1 0 0\nJ2 0 0", units=units, options=options, times=times,
-        sections=sections, tanks=tanks, pipes=pipes))
+    path.write_text(
+        _BASE.format(
+            junctions=junctions or "J1 0 0\nJ2 0 0",
+            units=units,
+            options=options,
+            times=times,
+            sections=sections,
+            tanks=tanks,
+            pipes=pipes,
+        )
+    )
     return path
 
 
@@ -76,7 +93,8 @@ def test_net2_net3_ky10_modes():
 def test_a_file_without_quality_reads_mode_none(tmp_path):
     net = read_epanet_inp(_write(tmp_path))
     assert net.quality == WaterQuality(
-        node_order=("J1", "J2", "R1", "T1"), link_order=("P1", "P2", "P3", "PU1"))
+        node_order=("J1", "J2", "R1", "T1"), link_order=("P1", "P2", "P3", "PU1")
+    )
     assert "ignored_quality" not in net.notes
 
 
@@ -91,9 +109,13 @@ def test_the_chemical_keyword_keeps_epanets_default_units(tmp_path):
 
 
 def test_the_quality_options_are_not_unrecognised(tmp_path):
-    net = read_epanet_inp(_write(
-        tmp_path, options="Quality AGE\nTolerance 0.05\nDiffusivity 2\nTrials 40",
-        times="Quality Timestep 0:05\nStatistic NONE"))
+    net = read_epanet_inp(
+        _write(
+            tmp_path,
+            options="Quality AGE\nTolerance 0.05\nDiffusivity 2\nTrials 40",
+            times="Quality Timestep 0:05\nStatistic NONE",
+        )
+    )
     assert net.notes["unrecognised_options"] == "Trials 40"
     assert net.notes["unrecognised_times"] == "Statistic NONE"
     assert net.quality.tolerance == 0.05
@@ -112,10 +134,15 @@ def test_diffusivity_multiplier_actual_and_zero(tmp_path):
 def test_epanets_short_keywords_are_read(tmp_path):
     """`match` is a prefix test of `text.h`'s strings (`QUAL`, `DIFF`, `TOLER`, `GLOB`, `LIMIT`,
     `ROUG`), not of the full words."""
-    net = read_epanet_inp(_write(
-        tmp_path, "[REACTIONS]\nGLOB BULK -1\nGLOB WALL -2\nLIMIT POTENTIAL 0.5\n"
-        "ROUG CORRELATION 0.5\nORDER BULK 2",
-        options="QUAL AGE\nDIFF 2\nTOLER 0.5", times="QUAL TIMESTEP 0:10"))
+    net = read_epanet_inp(
+        _write(
+            tmp_path,
+            "[REACTIONS]\nGLOB BULK -1\nGLOB WALL -2\nLIMIT POTENTIAL 0.5\n"
+            "ROUG CORRELATION 0.5\nORDER BULK 2",
+            options="QUAL AGE\nDIFF 2\nTOLER 0.5",
+            times="QUAL TIMESTEP 0:10",
+        )
+    )
     quality = net.quality
     assert quality.mode == "AGE" and quality.tolerance == 0.5
     assert quality.diffusivity == 2 * DIFFUSIVITY_M2
@@ -158,13 +185,17 @@ def test_range_forms_are_numeric_or_lexicographic(tmp_path):
 
 
 def test_range_forms_for_links(tmp_path):
-    pipes = ("[PIPES]\n10 R1 J1 100 100 100\n11 J1 J2 100 100 100\n12 J2 T1 100 100 100\n"
-             "110 R1 J2 100 100 100\n")
+    pipes = (
+        "[PIPES]\n10 R1 J1 100 100 100\n11 J1 J2 100 100 100\n12 J2 T1 100 100 100\n"
+        "110 R1 J2 100 100 100\n"
+    )
     quality = _quality(tmp_path, "[REACTIONS]\nBULK 10 12 -1\nWALL 10x 11 -2", pipes=pipes)
     assert quality.pipe_bulk == {"10": -1 / 86400, "11": -1 / 86400, "12": -1 / 86400}
     assert quality.pipe_wall == {"10": -2 / 86400, "11": -2 / 86400}
-    pipes = ("[PIPES]\nA R1 J1 100 100 100\nAB J1 J2 100 100 100\nB J2 T1 100 100 100\n"
-             "BA R1 J2 100 100 100\n")
+    pipes = (
+        "[PIPES]\nA R1 J1 100 100 100\nAB J1 J2 100 100 100\nB J2 T1 100 100 100\n"
+        "BA R1 J2 100 100 100\n"
+    )
     quality = _quality(tmp_path, "[REACTIONS]\nBULK A B -1", pipes=pipes)
     assert set(quality.pipe_bulk) == {"A", "AB", "B"}
 
@@ -172,13 +203,15 @@ def test_range_forms_for_links(tmp_path):
 def test_range_forms_for_tanks(tmp_path):
     tanks = "[TANKS]\n10 0 2 0 4 10 0\n11 0 2 0 4 10 0\n110 0 2 0 4 10 0\n"
     pipes = _PIPES.replace("T1", "10")
-    quality = _quality(tmp_path, "[REACTIONS]\nTANK 10 12 -3\n[MIXING]\n11 FIFO",
-                       tanks=tanks, pipes=pipes)
+    quality = _quality(
+        tmp_path, "[REACTIONS]\nTANK 10 12 -3\n[MIXING]\n11 FIFO", tanks=tanks, pipes=pipes
+    )
     assert quality.tank_bulk == {"10": -3 / 86400, "11": -3 / 86400}
     assert quality.mixing == {"11": ("FIFO", 1.0)}
     tanks = "[TANKS]\nA 0 2 0 4 10 0\nAB 0 2 0 4 10 0\nBA 0 2 0 4 10 0\n"
-    quality = _quality(tmp_path, "[REACTIONS]\nTANK A B -3", tanks=tanks,
-                       pipes=_PIPES.replace("T1", "A"))
+    quality = _quality(
+        tmp_path, "[REACTIONS]\nTANK A B -3", tanks=tanks, pipes=_PIPES.replace("T1", "A")
+    )
     assert set(quality.tank_bulk) == {"A", "AB"}
 
 
@@ -186,12 +219,17 @@ def test_range_forms_for_tanks(tmp_path):
 def test_legacy_and_mass_sources(tmp_path):
     quality = _quality(tmp_path, "[SOURCES]\nJ1 2.5 PAT\nJ2 MASS 6 *")
     assert quality.sources == (
-        QualitySource("J1", "CONCEN", 2.5, "PAT"), QualitySource("J2", "MASS", 0.1, None))
+        QualitySource("J1", "CONCEN", 2.5, "PAT"),
+        QualitySource("J2", "MASS", 0.1, None),
+    )
     assert _quality(tmp_path, "[SOURCES]\nJ1 2.5").sources == (
-        QualitySource("J1", "CONCEN", 2.5, None),)
+        QualitySource("J1", "CONCEN", 2.5, None),
+    )
     typed = _quality(tmp_path, "[SOURCES]\nJ1 setpoint 3 PAT\nR1 FLOWPACED 1")
-    assert typed.sources == (QualitySource("J1", "SETPOINT", 3.0, "PAT"),
-                             QualitySource("R1", "FLOWPACED", 1.0, None))
+    assert typed.sources == (
+        QualitySource("J1", "SETPOINT", 3.0, "PAT"),
+        QualitySource("R1", "FLOWPACED", 1.0, None),
+    )
 
 
 # ------------------------------------------------------------------ reactions
@@ -206,8 +244,12 @@ def test_wall_units_follow_the_order_and_the_unit_system(tmp_path):
     for order in (0, 1):
         si = _quality(tmp_path, f"[REACTIONS]\nGLOBAL WALL 2\nORDER WALL {order}", units="LPS")
         assert si.global_wall == 2 / 86400
-    pipe = _quality(tmp_path, "[REACTIONS]\nWALL P1 4\nROUGHNESS CORRELATION 0.5\n"
-                    "LIMITING POTENTIAL 0.2\nORDER BULK 2\nORDER TANK 0", units="GPM")
+    pipe = _quality(
+        tmp_path,
+        "[REACTIONS]\nWALL P1 4\nROUGHNESS CORRELATION 0.5\n"
+        "LIMITING POTENTIAL 0.2\nORDER BULK 2\nORDER TANK 0",
+        units="GPM",
+    )
     assert pipe.pipe_wall == {"P1": pytest.approx(4 * FOOT / 86400, rel=1e-15)}
     assert pipe.roughness_correlation == pytest.approx(0.5 * FOOT / 86400, rel=1e-15)
     assert (pipe.limiting_potential, pipe.bulk_order, pipe.tank_order) == (0.2, 2.0, 0.0)
@@ -266,8 +308,9 @@ def test_a_refusal_names_the_file_and_line(tmp_path):
 
 def test_lines_epanet_ignores_are_recorded(tmp_path):
     base = read_epanet_inp(_write(tmp_path))
-    net = read_epanet_inp(_write(
-        tmp_path, "[MIXING]\nJ1 FIFO\n[REACTIONS]\nTANK J1 -1\nBULK PU1 -1\n"))
+    net = read_epanet_inp(
+        _write(tmp_path, "[MIXING]\nJ1 FIFO\n[REACTIONS]\nTANK J1 -1\nBULK PU1 -1\n")
+    )
     assert net.quality == base.quality
     recorded = net.notes["ignored_quality"]
     assert "J1 FIFO" in recorded and "TANK J1 -1" in recorded and "BULK PU1 -1" in recorded
@@ -299,9 +342,17 @@ def test_check_refuses_a_hand_built_quality_by_name(tmp_path):
     dataclasses.replace(net, quality=WaterQuality(initial={"J1": 1.0})).check()
 
 
-@pytest.mark.parametrize("line, seconds", [
-    ("QUAL FOO 10", 36000.0), ("Quality Timestep 5 MIN", 300.0), ("QUAL 0:10", 600.0),
-    ("Quality Timestep 0:10", 600.0), ("QUAL X Y 90 SEC", 90.0), ("QUAL 2", 7200.0)])
+@pytest.mark.parametrize(
+    "line, seconds",
+    [
+        ("QUAL FOO 10", 36000.0),
+        ("Quality Timestep 5 MIN", 300.0),
+        ("QUAL 0:10", 600.0),
+        ("Quality Timestep 0:10", 600.0),
+        ("QUAL X Y 90 SEC", 90.0),
+        ("QUAL 2", 7200.0),
+    ],
+)
 def test_the_quality_step_is_the_last_token_or_the_last_two(tmp_path, line, seconds):
     """`timedata` (`input3.c`) reads the value from the last token, or from the last two when
     the last is a unit, whatever words come between the keyword and it."""

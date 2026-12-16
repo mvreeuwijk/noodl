@@ -24,10 +24,16 @@ def test_the_fit_is_contamx_s_clamped_spline_between_straight_end_segments():
         assert ((c(u + h) - c(u - h)) / (2 * h)).item() == pytest.approx(slope, rel=1e-6)
 
 
-@pytest.mark.parametrize("dp, contamx", [
-    (0.03999975, 0.0009999938), (3.0384, 0.0699992), (5.988952, 0.1000001),
-    (8.737103, 0.1299993), (15.0, 0.17),
-])
+@pytest.mark.parametrize(
+    "dp, contamx",
+    [
+        (0.03999975, 0.0009999938),
+        (3.0384, 0.0699992),
+        (5.988952, 0.1000001),
+        (8.737103, 0.1299993),
+        (15.0, 0.17),
+    ],
+)
 def test_inside_its_points_the_curve_matches_contamx(dp, contamx):
     assert SplineCurve(X, Y)(dp).item() == pytest.approx(contamx, rel=2e-6)
 
@@ -72,7 +78,7 @@ def test_the_four_element_forms():
     dp = torch.tensor([8.0], dtype=F64)
     assert qsp.flow(dp, d).item() == pytest.approx(RHO[0].item() * fsp.flow(dp, d).item())
     assert qsp.flow(-dp, d).item() == pytest.approx(RHO[1].item() * fsp.flow(-dp, d).item())
-    root = _bisect(SplineCurve(Y, X), 8.0)           # the flow at which the curve gives 8 Pa
+    root = _bisect(SplineCurve(Y, X), 8.0)  # the flow at which the curve gives 8 Pa
     assert psf.flow(dp, d).item() == pytest.approx(root, rel=1e-10)
     assert psq.flow(dp, d).item() == pytest.approx(RHO[0].item() * root, rel=1e-10)
     mult = CubicSplineFlow(X, Y, multiplier=torch.tensor([3.0], dtype=F64), **kw)
@@ -83,8 +89,7 @@ def test_curves_contamx_would_refuse_are_refused():
     with pytest.raises(ValueError, match="at least four"):
         CubicSplineFlow([0.0, 1.0, 2.0], [0.0, 1.0, 2.0], src=[0], tgt=[1], kind="sp_4")
     with pytest.raises(ValueError, match=r"sp_4.*slope.*positive"):
-        CubicSplineFlow([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 1.0, 2.0], src=[0], tgt=[1],
-                        kind="sp_4")
+        CubicSplineFlow([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 1.0, 2.0], src=[0], tgt=[1], kind="sp_4")
     with pytest.raises(ValueError, match="increasing"):
         SplineCurve([0.0, 2.0, 1.0], [0.0, 1.0, 2.0])
 
@@ -93,8 +98,10 @@ OVERSHOOT_X = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
 OVERSHOOT_Y = [0.0, 10.0, 10.01, 10.02, 10.03, 40.0]
 
 
-@pytest.mark.parametrize("independent, x, y", [
-    ("pressure", OVERSHOOT_X, OVERSHOOT_Y), ("flow", OVERSHOOT_X, OVERSHOOT_Y)])
+@pytest.mark.parametrize(
+    "independent, x, y",
+    [("pressure", OVERSHOOT_X, OVERSHOOT_Y), ("flow", OVERSHOOT_X, OVERSHOOT_Y)],
+)
 def test_a_fit_that_overshoots_is_refused_though_every_segment_rises(independent, x, y):
     """Every segment rises, but the clamped spline between the interior points overshoots
     (above 11.5 and falling), so the inverse would have several roots."""

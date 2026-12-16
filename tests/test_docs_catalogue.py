@@ -33,7 +33,8 @@ def test_every_public_class_and_function_has_an_api_entry():
 
 def test_the_committed_catalogue_matches_the_code():
     stale = [
-        path.name for path, text in gen.generate().items()
+        path.name
+        for path, text in gen.generate().items()
         if not path.exists() or path.read_text(encoding="utf-8") != text
     ]
     assert stale == [], (
@@ -90,20 +91,25 @@ def test_every_documented_building_attribute_is_read_by_the_code():
     from noodl.apps.building_physics import EDGE_ATTRIBUTES, NODE_ATTRIBUTES
 
     src = ROOT / "src" / "noodl"
-    code = "".join(p.read_text(encoding="utf-8") for p in [
-        src / "heads.py", src / "refs.py", src / "apps" / "building_physics" / "thermal.py",
-        src / "apps" / "building_physics" / "elements.py",
-        src / "apps" / "building_physics" / "prj.py",
-        src / "apps" / "building_physics" / "components.py",
-        src / "apps" / "building_physics" / "ducts.py",
-        src / "apps" / "building_physics" / "air_handling.py",
-        src / "apps" / "building_physics" / "outputs.py",
-        src / "components" / "_flatten.py",
-    ])
+    code = "".join(
+        p.read_text(encoding="utf-8")
+        for p in [
+            src / "heads.py",
+            src / "refs.py",
+            src / "apps" / "building_physics" / "thermal.py",
+            src / "apps" / "building_physics" / "elements.py",
+            src / "apps" / "building_physics" / "prj.py",
+            src / "apps" / "building_physics" / "components.py",
+            src / "apps" / "building_physics" / "ducts.py",
+            src / "apps" / "building_physics" / "air_handling.py",
+            src / "apps" / "building_physics" / "outputs.py",
+            src / "components" / "_flatten.py",
+        ]
+    )
     names = list(NODE_ATTRIBUTES) + [a for kind in EDGE_ATTRIBUTES.values() for a in kind]
     unread = [n for n in names if not re.search(rf"[\"']{re.escape(n)}[\"']", code)]
     assert unread == []
-    page = gen.render(*[p for p in gen.PAGES if p[0] == "building_physics"][0])
+    page = gen.render(*next(p for p in gen.PAGES if p[0] == "building_physics"))
     assert "## Network attributes" in page and "`z_path`" in page and "`heat_capacity`" in page
     assert "NODE_ATTRIBUTES" not in page
 
@@ -132,7 +138,7 @@ def test_circuit_devices_are_components_and_waveforms_have_their_own_role():
     assert gen._role("VoltageSource", el.VoltageSource) == "component"
     assert gen._role("Sine", el.Sine) == "waveform"
     assert gen._role("PrescribedVoltage", el.PrescribedVoltage) == "law"
-    page = gen.render(*[p for p in gen.PAGES if p[0] == "electrical"][0])
+    page = gen.render(*next(p for p in gen.PAGES if p[0] == "electrical"))
     assert "## Waveforms" in page and "## Sources" not in page
 
 
@@ -147,9 +153,7 @@ def test_no_sphinx_roles_in_src_docstrings_or_catalogue():
     for path in sorted((ROOT / "src" / "noodl").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
-            if isinstance(
-                node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-            ):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                 doc = ast.get_docstring(node, clean=False)
                 if doc and (m := role_re.search(doc)):
                     found.append(f"{path.relative_to(ROOT).as_posix()}: {m.group(0)}")

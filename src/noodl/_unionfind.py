@@ -17,8 +17,9 @@ class UnionFind(Generic[T]):
     the order their first member was added, whichever item ends up the root.
     """
 
-    def __init__(self, items: Iterable[T] = (),
-                 *, keep_root: Callable[[T], bool] | None = None) -> None:
+    def __init__(
+        self, items: Iterable[T] = (), *, keep_root: Callable[[T], bool] | None = None
+    ) -> None:
         self.parent: dict[T, T] = {item: item for item in items}
         self._keep_root = keep_root
 

@@ -44,8 +44,11 @@ def main() -> None:
     # Vary f_i and the leak area 0.5x-1.5x of their defaults across the 8 instances.
     scale = torch.linspace(0.5, 1.5, n_instances, dtype=F64).unsqueeze(-1)
     model, state, drivers = build_model(
-        net, storage=True, dt_storage=60.0,
-        f_i=F_I_DEFAULT * scale, leak_area=8e-4 * scale,
+        net,
+        storage=True,
+        dt_storage=60.0,
+        f_i=F_I_DEFAULT * scale,
+        leak_area=8e-4 * scale,
     )
     # `SewerHydraulics._storage_sweep` derives `lateral` from `drivers["inflow"]` alone
     # (`lateral = inflow.index_select(-1, self.manhole_idx)`, hydraulics.py:185), so once
@@ -72,7 +75,8 @@ def main() -> None:
         factor = 1.0 + 0.25 * torch.sin(torch.tensor(2.0 * torch.pi * hour / 24.0))
         drivers["inflow"] = base_inflow * factor
         drivers["bod_in"] = torch.where(
-            base_inflow > 0, torch.full_like(base_inflow, 0.30 * float(factor)),
+            base_inflow > 0,
+            torch.full_like(base_inflow, 0.30 * float(factor)),
             torch.zeros_like(base_inflow),
         )
         state = model.step(state, drivers, 60.0)

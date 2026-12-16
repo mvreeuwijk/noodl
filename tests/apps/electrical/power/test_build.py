@@ -66,15 +66,17 @@ def test_enforce_q_limits_is_refused():
 def test_island_is_refused_naming_its_buses():
     net = four_bus()
     # bus 4 hangs on its transformer 3-4 (row 3) alone
-    cut = [dataclasses.replace(b, in_service=False) if k == 3 else b
-           for k, b in enumerate(net.branches)]
+    cut = [
+        dataclasses.replace(b, in_service=False) if k == 3 else b
+        for k, b in enumerate(net.branches)
+    ]
     with pytest.raises(ValueError, match=r"not connected to the slack bus.*\[4\]"):
         build_power_flow(dataclasses.replace(net, branches=tuple(cut)))
 
 
 def test_conflicting_voltage_setpoints_are_refused():
     net = four_bus()
-    second = Generator(2, 10.0, vm_set=1.03)                # a second generator on bus 2
+    second = Generator(2, 10.0, vm_set=1.03)  # a second generator on bus 2
     with pytest.raises(ValueError, match=r"bus 2.*1\.01.*1\.03"):
         build_power_flow(dataclasses.replace(net, generators=(*net.generators, second)))
 
@@ -82,15 +84,16 @@ def test_conflicting_voltage_setpoints_are_refused():
 def test_zero_impedance_branch_is_refused():
     net = four_bus()
     br = list(net.branches)
-    br[3] = dataclasses.replace(br[3], x=0.0)               # r is already 0 on 3-4
+    br[3] = dataclasses.replace(br[3], x=0.0)  # r is already 0 on 3-4
     with pytest.raises(ValueError, match=r"row 4 of the branch table \(from bus 3 to bus 4\)"):
         build_power_flow(dataclasses.replace(net, branches=tuple(br)))
 
 
 def test_infeasible_loading_raises_naming_the_layer():
     net = four_bus()
-    heavy = tuple(dataclasses.replace(ld, p_mw=10 * ld.p_mw, q_mvar=10 * ld.q_mvar)
-                  for ld in net.loads)
+    heavy = tuple(
+        dataclasses.replace(ld, p_mw=10 * ld.p_mw, q_mvar=10 * ld.q_mvar) for ld in net.loads
+    )
     model, state, drivers = build_power_flow(dataclasses.replace(net, loads=heavy))
     with pytest.raises(RuntimeError, match="KirchhoffLayer 'power'") as failure:
         solve_power_flow(model, state, drivers)
@@ -102,8 +105,9 @@ def test_infeasible_loading_raises_naming_the_layer():
 @pytest.mark.parametrize("bus, vm_set", [(1, 0.0), (2, -1.01)])
 def test_nonpositive_voltage_setpoint_is_refused(bus, vm_set):
     net = four_bus()
-    gens = tuple(dataclasses.replace(g, vm_set=vm_set) if g.bus == bus else g
-                 for g in net.generators)
+    gens = tuple(
+        dataclasses.replace(g, vm_set=vm_set) if g.bus == bus else g for g in net.generators
+    )
     with pytest.raises(ValueError, match=rf"bus {bus}: voltage setpoint {vm_set}.*positive"):
         build_power_flow(dataclasses.replace(net, generators=gens))
 
@@ -124,11 +128,14 @@ def test_a_singular_power_flow_system_gets_the_advice():
     assert failure.value.__cause__ is error
 
 
-@pytest.mark.parametrize("message", [
-    "KirchhoffLayer 'power': law 0 of kind 'load' declares dp_independent = True",
-    "KirchhoffLayer 'power_dc' solve: batch indices [0] failed to converge",
-    "solve: batch indices [0] failed to converge after 30 iterations",
-])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "KirchhoffLayer 'power': law 0 of kind 'load' declares dp_independent = True",
+        "KirchhoffLayer 'power_dc' solve: batch indices [0] failed to converge",
+        "solve: batch indices [0] failed to converge after 30 iterations",
+    ],
+)
 def test_other_runtime_errors_pass_through_unchanged(message):
     model, state, drivers = build_power_flow(four_bus())
     error = RuntimeError(message)
@@ -150,8 +157,10 @@ def test_voltage_sensitivity_to_load_matches_finite_differences():
 
     def vm_at(dp):
         extra = dp * net.base_mva
-        loads = tuple(dataclasses.replace(ld, p_mw=ld.p_mw + (extra if ld.bus == 3 else 0))
-                      for ld in net.loads)
+        loads = tuple(
+            dataclasses.replace(ld, p_mw=ld.p_mw + (extra if ld.bus == 3 else 0))
+            for ld in net.loads
+        )
         m, s, d = build_power_flow(dataclasses.replace(net, loads=loads))
         out = power_flow_solution(m, solve_power_flow(m, s, d, differentiable=False))
         return out.vm[[2, 3]]
@@ -168,8 +177,9 @@ def test_one_slack_bus_with_a_generator_is_required():
     two = tuple(dataclasses.replace(b, kind="slack") if b.id == 2 else b for b in net.buses)
     with pytest.raises(ValueError, match=r"exactly one slack bus, found 2: \[1, 2\]"):
         build_power_flow(dataclasses.replace(net, buses=two))
-    off = tuple(dataclasses.replace(g, in_service=False) if g.bus == 1 else g
-                for g in net.generators)
+    off = tuple(
+        dataclasses.replace(g, in_service=False) if g.bus == 1 else g for g in net.generators
+    )
     with pytest.raises(ValueError, match="slack bus 1 has no in-service generator"):
         build_power_flow(dataclasses.replace(net, generators=off))
 
@@ -177,12 +187,14 @@ def test_one_slack_bus_with_a_generator_is_required():
 def test_zero_reactance_is_refused_only_by_the_dc_check():
     net = four_bus()
     br = list(net.branches)
-    br[0] = dataclasses.replace(br[0], x=0.0)               # 1-2 keeps r = 0.01
+    br[0] = dataclasses.replace(br[0], x=0.0)  # 1-2 keeps r = 0.01
     net = dataclasses.replace(net, branches=tuple(br))
     assert check_power_network(net).branch_rows == tuple(range(4))
-    with pytest.raises(ValueError,
-                       match=r"row 1 of the branch table \(from bus 1 to bus 2\) "
-                             r"has zero reactance"):
+    with pytest.raises(
+        ValueError,
+        match=r"row 1 of the branch table \(from bus 1 to bus 2\) "
+        r"has zero reactance",
+    ):
         check_power_network(net, dc=True)
 
 
@@ -201,7 +213,7 @@ def test_branch_end_powers_close_the_power_balance():
     net = read_matpower(power_case("case9_features"))
     _, sol = _solve(net)
     losses = (sol.sf + sol.st).sum()
-    shunt = complex(0.05, -0.10) * sol.vm[4] ** 2           # Gs = 5 MW, Bs = 10 MVAr at bus 5
+    shunt = complex(0.05, -0.10) * sol.vm[4] ** 2  # Gs = 5 MW, Bs = 10 MVAr at bus 5
     load = complex(sum(ld.p_mw for ld in net.loads), sum(ld.q_mvar for ld in net.loads)) / 100
     generation = complex(sol.pg.sum(), sol.qg.sum())
     assert abs(generation - load - shunt - complex(losses)) < 1e-10
@@ -209,18 +221,20 @@ def test_branch_end_powers_close_the_power_balance():
 
 
 def test_coefficients_are_float64_whatever_the_default_dtype():
-    torch.set_default_dtype(torch.float32)      # the autouse fixture restores it
+    torch.set_default_dtype(torch.float32)  # the autouse fixture restores it
     model, sol = _solve(four_bus())
     branch, _ = model.kirchhoff[POWER_LAYER].law_for("branch")
     assert branch.r.dtype == torch.float64 and sol.vm.dtype == torch.float64
-    assert abs(sol.vm[3] - 1.0129223498697453) < 1e-9      # its value under float64
+    assert abs(sol.vm[3] - 1.0129223498697453) < 1e-9  # its value under float64
 
 
 def test_cut_off_slack_bus_leaves_the_rest_as_an_island():
     net = four_bus()
     # the slack bus 1 hangs on the lines 1-2 and 1-3 (rows 0 and 1)
-    cut = [dataclasses.replace(b, in_service=False) if k in (0, 1) else b
-           for k, b in enumerate(net.branches)]
+    cut = [
+        dataclasses.replace(b, in_service=False) if k in (0, 1) else b
+        for k, b in enumerate(net.branches)
+    ]
     with pytest.raises(ValueError, match=r"slack bus 1 .*\[2, 3, 4\]"):
         build_power_flow(dataclasses.replace(net, branches=tuple(cut)))
 

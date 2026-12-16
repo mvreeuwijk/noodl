@@ -43,20 +43,16 @@ def _validate(
         )
     if src.shape != tgt.shape:
         raise ValueError(
-            f"src and tgt must have the same shape, got {tuple(src.shape)} and "
-            f"{tuple(tgt.shape)}"
+            f"src and tgt must have the same shape, got {tuple(src.shape)} and {tuple(tgt.shape)}"
         )
     if interior_of_node.ndim != 1:
-        raise ValueError(
-            f"interior_of_node must be 1-D, got shape {tuple(interior_of_node.shape)}"
-        )
+        raise ValueError(f"interior_of_node must be 1-D, got shape {tuple(interior_of_node.shape)}")
     if boundary_mask.ndim != 1:
         raise ValueError(f"boundary_mask must be 1-D, got shape {tuple(boundary_mask.shape)}")
     n = interior_of_node.shape[0]
     if boundary_mask.shape[0] != n:
         raise ValueError(
-            f"boundary_mask has length {boundary_mask.shape[0]} but interior_of_node has "
-            f"length {n}"
+            f"boundary_mask has length {boundary_mask.shape[0]} but interior_of_node has length {n}"
         )
     b = src.shape[0]
     if slopes.shape[-1] != b:
@@ -188,13 +184,18 @@ def _certified(
         extra_sub = (
             None
             if extra_grounded is None
-            else extra_grounded.expand(
-                batch_shape + (extra_grounded.shape[-1],)
-            ).reshape(-1, extra_grounded.shape[-1])[idx]
+            else extra_grounded.expand(batch_shape + (extra_grounded.shape[-1],)).reshape(
+                -1, extra_grounded.shape[-1]
+            )[idx]
         )
         grounded_sub = _grounded(
-            src, tgt, slopes_sub, interior_of_node, boundary_mask,
-            atol=atol, extra_grounded=extra_sub,
+            src,
+            tgt,
+            slopes_sub,
+            interior_of_node,
+            boundary_mask,
+            atol=atol,
+            extra_grounded=extra_sub,
         )
         interior_mask = (interior_of_node >= 0).to(device=slopes.device)
         out = fast_ok.expand(batch_shape).reshape(-1).clone()
@@ -203,7 +204,12 @@ def _certified(
 
     interior_mask = (interior_of_node >= 0).to(device=slopes.device)
     grounded = _grounded(
-        src, tgt, slopes, interior_of_node, boundary_mask, atol=atol,
+        src,
+        tgt,
+        slopes,
+        interior_of_node,
+        boundary_mask,
+        atol=atol,
         extra_grounded=extra_grounded,
     )
     return (slopes >= 0).all(dim=-1) & grounded[..., interior_mask].all(dim=-1)
@@ -240,8 +246,14 @@ def spd_certificate(
     """
     _validate(src, tgt, slopes, interior_of_node, boundary_mask)
     return _certified(
-        src, tgt, slopes, interior_of_node, boundary_mask, atol=atol,
-        extra_grounded=extra_grounded, structurally_grounded=structurally_grounded,
+        src,
+        tgt,
+        slopes,
+        interior_of_node,
+        boundary_mask,
+        atol=atol,
+        extra_grounded=extra_grounded,
+        structurally_grounded=structurally_grounded,
     )
 
 
@@ -269,7 +281,12 @@ def spd_diagnosis(
     node_indices = torch.arange(interior_of_node.shape[0], device=slopes.device)
 
     grounded = _grounded(
-        src, tgt, slopes, interior_of_node, boundary_mask, atol=atol,
+        src,
+        tgt,
+        slopes,
+        interior_of_node,
+        boundary_mask,
+        atol=atol,
         extra_grounded=extra_grounded,
     )
     # The SAME condition `spd_certificate` applies, so an instance the certificate refuses

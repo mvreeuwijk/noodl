@@ -15,8 +15,9 @@ F64 = torch.float64
 def _setup():
     net, model, _, _ = build_ventilation("pingpong")
     th = model.refs.thermal
-    drivers = initial_drivers(model, values={th.x_boundary: {"ambient": 285.0},
-                                             th.sources: {"A": 1000.0}})
+    drivers = initial_drivers(
+        model, values={th.x_boundary: {"ambient": 285.0}, th.sources: {"A": 1000.0}}
+    )
     return net, model, initial_state(model), drivers
 
 
@@ -75,7 +76,7 @@ def test_custom_closure_keys_are_accepted_and_unread_ones_flagged_by_the_probe()
     drivers["gain_W"] = torch.tensor(800.0, dtype=F64)
     drivers["note"] = torch.tensor(1.0, dtype=F64)
     static = model.check(state, drivers)
-    assert static.ok and not static.warnings, str(static)   # custom keys are not rejected
+    assert static.ok and not static.warnings, str(static)  # custom keys are not rejected
     probed = model.check(state, drivers, dt=600.0, probe=True)
     assert probed.ok
     assert ("unused-key", "note") in _codes(probed)
@@ -109,10 +110,10 @@ def test_closures_sharing_a_repr_are_told_apart_by_identity():
     assert {"note_a", "note_b"} <= probed.closure_outputs
 
     n = len(base.closures)
-    clash = Model(net, base.layers,
-                  closures=[*base.closures, Note("note_a", 1.0), Note("note_a", 2.0)])
-    (issue,) = [i for i in clash.check(state, drivers).issues
-                if i.code == "overwritten-output"]
+    clash = Model(
+        net, base.layers, closures=[*base.closures, Note("note_a", 1.0), Note("note_a", 2.0)]
+    )
+    (issue,) = [i for i in clash.check(state, drivers).issues if i.code == "overwritten-output"]
     assert f"Note() (closure #{n + 1})" in issue.message
     assert f"Note() (closure #{n})" in issue.message
 
@@ -278,15 +279,18 @@ def test_conduction_only_layer_q_driver_gives_clear_message():
     net.add_node("wall")
     net.add_edge("ambient", "wall", kind="cond")
     heat = TransportLayer(
-        net, "heat", capacity=torch.tensor([10.0], dtype=F64), flow_kind=(),
-        boundary=["ambient"], conduction_kind="cond",
+        net,
+        "heat",
+        capacity=torch.tensor([10.0], dtype=F64),
+        flow_kind=(),
+        boundary=["ambient"],
+        conduction_kind="cond",
         conductance=torch.tensor([1.0], dtype=F64),
     )
     model = Model(net, {"heat": heat})
     report = model.check(
         {"heat.x": torch.tensor([290.0], dtype=F64)},
-        {"heat.x_boundary": torch.tensor([280.0], dtype=F64),
-         "heat.q": torch.zeros(1, dtype=F64)},
+        {"heat.x_boundary": torch.tensor([280.0], dtype=F64), "heat.q": torch.zeros(1, dtype=F64)},
     )
     (issue,) = [i for i in report.errors if i.key == "heat.q"]
     assert "conduction-only" in issue.message

@@ -46,6 +46,7 @@ def _gradcheck(layer, phi_b, drivers, sources, params=(), keys=(), eps=None, sol
     keywords (`dt`, `history`, `storage_flow`) for a layer with storage."""
     inputs = [*params, *(drivers[k] for k in keys), sources, phi_b]
     for i, x in enumerate(inputs):
+
         def f(x_, i=i):
             drv, src, pb = dict(drivers), sources, phi_b
             if len(params) <= i < len(params) + len(keys):
@@ -67,13 +68,22 @@ def _building():
     """ambient -> z1 -> z2 -> ambient with a learnable power law, z1 <-> z2 also through an
     open door (MBL's `DoorOpen`), and a wind head on the power-law edges."""
     air = medium("Buildings.Media.Air")
-    net = _net(["amb", "z1", "z2"], [("amb", "z1", "airpath"), ("z1", "z2", "airpath"),
-                                     ("z2", "amb", "airpath"), ("z1", "z2", "door")])
+    net = _net(
+        ["amb", "z1", "z2"],
+        [
+            ("amb", "z1", "airpath"),
+            ("z1", "z2", "airpath"),
+            ("z2", "amb", "airpath"),
+            ("z1", "z2", "door"),
+        ],
+    )
     law = PowerLaw(_t([0.010, 0.008, 0.012]), _t(0.65), learnable=True)
     door = OpenDoor(direction="ab", src=[1], tgt=[2], medium=air, kind="door")
     layer = KirchhoffLayer(net, "air", [law, door], boundary=["amb"])
-    drivers = {"air.edge_head": _t([12.0, 0.0, -3.0, 0.0], grad=True),
-               "T": _t([288.15, 295.15, 291.15])}
+    drivers = {
+        "air.edge_head": _t([12.0, 0.0, -3.0, 0.0], grad=True),
+        "T": _t([288.15, 295.15, 291.15]),
+    }
     return layer, law, drivers
 
 
@@ -91,15 +101,26 @@ def _water():
     from noodl.apps.water.demand import PressureDrivenDemand
     from noodl.apps.water.elements import HazenWilliams
 
-    net = _net(["R", "J1", "J2", "J3"], [("R", "J1", "pipe"), ("J1", "J2", "pipe"),
-                                         ("J1", "J3", "pipe"), ("J2", "J3", "pipe"),
-                                         ("R", "J3", "valve")])
-    pipes = HazenWilliams(_t([800.0, 400.0, 600.0, 300.0]), _t([0.3, 0.2, 0.2, 0.15]),
-                          _t([110.0, 120.0, 100.0, 130.0]), learnable=True)
-    valve = HazenWilliams(_t([50.0]), _t([0.1]), _t([100.0]), minor_loss=_t([4.0]),
-                          kind="valve")
-    demand = PressureDrivenDemand(torch.tensor([2, 3]), _t([0.02, 0.015]), _t([5.0, 8.0]),
-                                  p_min=0.0, p_req=30.0)
+    net = _net(
+        ["R", "J1", "J2", "J3"],
+        [
+            ("R", "J1", "pipe"),
+            ("J1", "J2", "pipe"),
+            ("J1", "J3", "pipe"),
+            ("J2", "J3", "pipe"),
+            ("R", "J3", "valve"),
+        ],
+    )
+    pipes = HazenWilliams(
+        _t([800.0, 400.0, 600.0, 300.0]),
+        _t([0.3, 0.2, 0.2, 0.15]),
+        _t([110.0, 120.0, 100.0, 130.0]),
+        learnable=True,
+    )
+    valve = HazenWilliams(_t([50.0]), _t([0.1]), _t([100.0]), minor_loss=_t([4.0]), kind="valve")
+    demand = PressureDrivenDemand(
+        torch.tensor([2, 3]), _t([0.02, 0.015]), _t([5.0, 8.0]), p_min=0.0, p_req=30.0
+    )
     layer = KirchhoffLayer(net, "water", [pipes, valve], boundary=["R"], withdrawals=[demand])
     drivers = {"water.edge_head": _t([3.0, 0.0, 0.0, 0.0, 0.0], grad=True)}
     return layer, pipes, drivers
@@ -112,8 +133,9 @@ def test_gradcheck_water_network():
     phi, _ = layer.solve(phi_b, drivers, sources, differentiable=True, **TIGHT)
     pressure = phi[2:] - _t([5.0, 8.0])
     assert bool(((pressure > 0.0) & (pressure < 30.0)).all())  # inside the demand curve
-    _gradcheck(layer, phi_b, drivers, sources, (pipes.roughness,), keys=("water.edge_head",),
-               eps={0: 1e-3})
+    _gradcheck(
+        layer, phi_b, drivers, sources, (pipes.roughness,), keys=("water.edge_head",), eps={0: 1e-3}
+    )
 
 
 # ---------------------------------------------------------------------------- sewer
@@ -124,21 +146,27 @@ def _sewer():
     for one."""
     from noodl.apps.sewer.dynwave import DynamicWaveConduit, JunctionStorage
 
-    net = _net(["J1", "J2", "J3", "O"], [("J1", "J2", "pipe"), ("J2", "J3", "pipe"),
-                                         ("J3", "O", "pipe")])
-    storage = JunctionStorage(torch.tensor([0, 1, 2]), bed=_t([0.0, -0.1, -0.2]),
-                              bed_area=1.0)
-    layer = KirchhoffLayer(net, "water", [DynamicWaveConduit()], boundary=["O"],
-                           storage=[storage], quantity="head")
+    net = _net(
+        ["J1", "J2", "J3", "O"], [("J1", "J2", "pipe"), ("J2", "J3", "pipe"), ("J3", "O", "pipe")]
+    )
+    storage = JunctionStorage(torch.tensor([0, 1, 2]), bed=_t([0.0, -0.1, -0.2]), bed_area=1.0)
+    layer = KirchhoffLayer(
+        net, "water", [DynamicWaveConduit()], boundary=["O"], storage=[storage], quantity="head"
+    )
     three = torch.ones(3, dtype=F64)
     drivers = {
         "water.flow_offset": _t([0.02, 0.03, 0.05], grad=True),
         "water.conveyance": _t([0.8, 1.1, 1.5], grad=True),
-        "water.normal_flow": three * float("inf"), "water.limited": 0.0 * three,
-        "water.slope_switch": 0.0 * three, "water.switch_drop": 0.0 * three,
-        "water.switch_slope": 0.0 * three, "water.flow_last": 0.0 * three,
-        "water.dry_upstream": 0.0 * three, "water.dry_downstream": 0.0 * three,
-        "water.storage_area": _t([3.0, 2.5, 4.0]), "water.head_start": _t([0.6, 0.5, 0.4]),
+        "water.normal_flow": three * float("inf"),
+        "water.limited": 0.0 * three,
+        "water.slope_switch": 0.0 * three,
+        "water.switch_drop": 0.0 * three,
+        "water.switch_slope": 0.0 * three,
+        "water.flow_last": 0.0 * three,
+        "water.dry_upstream": 0.0 * three,
+        "water.dry_downstream": 0.0 * three,
+        "water.storage_area": _t([3.0, 2.5, 4.0]),
+        "water.head_start": _t([0.6, 0.5, 0.4]),
         "water.net_inflow_start": _t([0.01, 0.0, -0.01]),
     }
     return layer, drivers
@@ -147,8 +175,11 @@ def _sewer():
 def _sewer_step() -> dict:
     """The solve keywords of a 10 s step of `_sewer`; its junction storage reads the step
     start from the drivers, not from `history` or `storage_flow`."""
-    return {"dt": 10.0, "history": (_t([0.6, 0.5, 0.4, 0.1]), None),
-            "storage_flow": _t([0.0, 0.0, 0.0])}
+    return {
+        "dt": 10.0,
+        "history": (_t([0.6, 0.5, 0.4, 0.1]), None),
+        "storage_flow": _t([0.0, 0.0, 0.0]),
+    }
 
 
 def test_gradcheck_sewer_network():
@@ -158,8 +189,14 @@ def test_gradcheck_sewer_network():
     phi_b = _t([0.1], grad=True)
     phi, _ = layer.solve(phi_b, drivers, sources, differentiable=True, **step, **TIGHT)
     assert bool((phi[:3] > _t([0.0, -0.1, -0.2])).all())  # above the beds: one smooth piece
-    _gradcheck(layer, phi_b, drivers, sources, keys=("water.flow_offset", "water.conveyance"),
-               solve_step=step)
+    _gradcheck(
+        layer,
+        phi_b,
+        drivers,
+        sources,
+        keys=("water.flow_offset", "water.conveyance"),
+        solve_step=step,
+    )
 
 
 # ---------------------------------------------------------------------------- the switch
@@ -190,17 +227,19 @@ def test_the_operator_uses_dflow_only_where_it_is_exact():
         rebuilt, drv, _, _, _ = fn.rebuild(fn.all_params)
         phi = layer.assemble(_t([3.0, 1.0]), phi_b)
         with torch.no_grad():
-            slopes = layer._dflows(phi, drv, LawContext(mode="dc"),
-                                   functools.partial(fn.call, rebuilt), adjoint=True)
+            slopes = layer._dflows(
+                phi, drv, LawContext(mode="dc"), functools.partial(fn.call, rebuilt), adjoint=True
+            )
             analytic = layer.dflows(phi, drivers)
         door = layer.kind_slice("door")
-        assert torch.equal(slopes[door], analytic[door])   # the door's dflow is exact
+        assert torch.equal(slopes[door], analytic[door])  # the door's dflow is exact
         airpath = layer.kind_slice("airpath")
         if exact:
             assert torch.equal(slopes[airpath], analytic[airpath])
         else:
-            torch.testing.assert_close(slopes[airpath], 0.5 * analytic[airpath], rtol=1e-14,
-                                       atol=0.0)
+            torch.testing.assert_close(
+                slopes[airpath], 0.5 * analytic[airpath], rtol=1e-14, atol=0.0
+            )
 
 
 def test_a_newton_aid_declared_inexact_keeps_correct_gradients():
@@ -224,9 +263,12 @@ def test_a_newton_aid_declared_exact_corrupts_the_gradient():
     phi = layer.solve(phi_b, drivers, sources, differentiable=True, **TIGHT)[0]
     (adjoint,) = torch.autograd.grad(phi[1], aided.C)
     h = 1e-7
-    central = torch.stack([
-        (potentials(C0 + h * e)[1] - potentials(C0 - h * e)[1]) / (2 * h)
-        for e in torch.eye(3, dtype=F64)])
+    central = torch.stack(
+        [
+            (potentials(C0 + h * e)[1] - potentials(C0 - h * e)[1]) / (2 * h)
+            for e in torch.eye(3, dtype=F64)
+        ]
+    )
     with pytest.raises(AssertionError):
         torch.testing.assert_close(adjoint, central, rtol=1e-4, atol=1e-8)
 
@@ -241,8 +283,11 @@ def test_a_solve_nothing_differentiable_reaches_is_the_primal_solve(network, mon
     phi_b = _t([25.0]) if network is _water else _t([0.1])
     sources = torch.zeros(layer._n_nodes, dtype=F64)
     step = _sewer_step() if network is _sewer else {}
-    params = [p for owner in (*layer._laws, *layer._withdrawals, *layer._storage)
-              for p in owner.parameters()]
+    params = [
+        p
+        for owner in (*layer._laws, *layer._withdrawals, *layer._storage)
+        for p in owner.parameters()
+    ]
     for p in params:
         p.requires_grad_(False)
     built: list = []
@@ -256,17 +301,28 @@ def test_a_solve_nothing_differentiable_reaches_is_the_primal_solve(network, mon
     out = {}
     for differentiable in (True, False):
         diag: dict = {}
-        out[differentiable] = layer.solve(phi_b, drivers, sources, diagnostics=diag,
-                                          differentiable=differentiable, **step,
-                                          **TIGHT), diag
+        out[differentiable] = (
+            layer.solve(
+                phi_b,
+                drivers,
+                sources,
+                diagnostics=diag,
+                differentiable=differentiable,
+                **step,
+                **TIGHT,
+            ),
+            diag,
+        )
     # `on_failure="return_primal"`: a differentiable solve nothing reaches is not
     # differentiated; it runs the primal Newton, with the closure check at every residual
     # (no `FunctionalLaws` built), or, under no_grad with a grad-requiring driver or owner
     # parameter, at the starting guess and at the root only (one `FunctionalLaws`, for
     # those two residuals). All are the primal solve bit for bit too.
     unread = {"unread": _t([1.0]).requires_grad_(True)}
-    cases = [("checked", {}, torch.enable_grad, None),
-             ("grad-requiring driver", unread, torch.no_grad, None)]
+    cases = [
+        ("checked", {}, torch.enable_grad, None),
+        ("grad-requiring driver", unread, torch.no_grad, None),
+    ]
     if params:
         cases.append(("grad-requiring parameter", {}, torch.no_grad, params[0]))
     for name, extra, mode, learnable in cases:
@@ -275,8 +331,18 @@ def test_a_solve_nothing_differentiable_reaches_is_the_primal_solve(network, mon
         if learnable is not None:
             learnable.requires_grad_(True)
         with mode():
-            out[name] = layer.solve(phi_b, {**drivers, **extra}, sources, diagnostics=diag,
-                                    on_failure="return_primal", **step, **TIGHT), diag
+            out[name] = (
+                layer.solve(
+                    phi_b,
+                    {**drivers, **extra},
+                    sources,
+                    diagnostics=diag,
+                    on_failure="return_primal",
+                    **step,
+                    **TIGHT,
+                ),
+                diag,
+            )
         if learnable is not None:
             learnable.requires_grad_(False)
         assert len(built) == (0 if name == "checked" else 1), name
@@ -294,13 +360,14 @@ def _mna_aided(exact: bool):
     from tests._circuit_laws import Source
 
     net = _net(["g", "a", "b"], [("a", "g", "source"), ("a", "b", "r"), ("b", "g", "load")])
-    aided = _AidedPowerLaw(_t([0.3]), _t(0.8), kind="load", dp_transition=1e-6,
-                           learnable=True)
+    aided = _AidedPowerLaw(_t([0.3]), _t(0.8), kind="load", dp_transition=1e-6, learnable=True)
     aided.exact_slope = exact
     layer = KirchhoffLayer(
-        net, "e", [Source(_t([1.0])), PowerLaw(_t([0.5]), _t(0.65), kind="r",
-                                               dp_transition=1e-6), aided],
-        boundary=["g"])
+        net,
+        "e",
+        [Source(_t([1.0])), PowerLaw(_t([0.5]), _t(0.65), kind="r", dp_transition=1e-6), aided],
+        boundary=["g"],
+    )
     assert layer.implicit_edges.numel() > 0
     return layer, aided
 
@@ -328,15 +395,15 @@ def test_mna_a_newton_aid_declared_exact_corrupts_the_gradient():
     h = 1e-7
     central = (potential(C0 + h) - potential(C0 - h)) / (2 * h)
     with pytest.raises(AssertionError):
-        torch.testing.assert_close(adjoint, central.reshape(adjoint.shape), rtol=1e-4,
-                                   atol=1e-8)
+        torch.testing.assert_close(adjoint, central.reshape(adjoint.shape), rtol=1e-4, atol=1e-8)
 
 
 # ---------------------------------------------------------------------------- return_primal
 @pytest.mark.parametrize("path", ["fast", "flow unknowns"])
 @pytest.mark.parametrize("mode", ["grad", "no_grad"])
 def test_return_primal_that_nothing_reaches_is_the_primal_newton_on_both_paths(
-        path, mode, monkeypatch):
+    path, mode, monkeypatch
+):
     """`on_failure="return_primal"` with nothing differentiable reaching the solve is the
     Newton of `differentiable=False` on either path, also for a law whose `dflow` is only a
     Newton aid (`exact_slope = False`): the same iterates on the law's own slope, so the
@@ -361,8 +428,9 @@ def test_return_primal_that_nothing_reaches_is_the_primal_newton_on_both_paths(
     monkeypatch.setattr(FunctionalLaws, "__init__", spy)
     tol = dict(atol=1e-10, rtol=0.0)
     diag_p: dict = {}
-    phi_p, q_p = layer.solve(phi_b, drivers, sources, diagnostics=diag_p,
-                             differentiable=False, **tol)
+    phi_p, q_p = layer.solve(
+        phi_b, drivers, sources, diagnostics=diag_p, differentiable=False, **tol
+    )
     # under grad mode nothing may require grad for nothing to reach the solve; under
     # no_grad the law's learnable parameter still does
     for owner in (*layer._laws, *layer._withdrawals, *layer._storage):
@@ -371,8 +439,9 @@ def test_return_primal_that_nothing_reaches_is_the_primal_newton_on_both_paths(
     aided.C.requires_grad_(mode == "no_grad")
     diag: dict = {}
     with torch.enable_grad() if mode == "grad" else torch.no_grad():
-        phi, q = layer.solve(phi_b, drivers, sources, diagnostics=diag,
-                             on_failure="return_primal", **tol)
+        phi, q = layer.solve(
+            phi_b, drivers, sources, diagnostics=diag, on_failure="return_primal", **tol
+        )
     # under no_grad one `FunctionalLaws` checks the residual at the start and at the root
     assert len(built) == (1 if mode == "no_grad" else 0)
     assert not phi.requires_grad and not q.requires_grad

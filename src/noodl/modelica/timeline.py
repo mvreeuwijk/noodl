@@ -25,8 +25,16 @@ from noodl.modelica.schema import Signal
 Tensor = torch.Tensor
 F64 = torch.float64
 
-__all__ = ["SERIES", "driver_grid", "experiment_times", "extrapolate", "grid_events",
-           "grid_index", "signal_events", "step_drivers"]
+__all__ = [
+    "SERIES",
+    "driver_grid",
+    "experiment_times",
+    "extrapolate",
+    "grid_events",
+    "grid_index",
+    "signal_events",
+    "step_drivers",
+]
 
 #: The prefix of a driver that holds a series over the driver grid.
 SERIES = "series:"
@@ -47,15 +55,13 @@ def experiment_times(experiment: Mapping) -> Tensor:
     interval = float(experiment.get("Interval", (stop - start) / 500.0))
     if not interval > 0.0 or stop < start:
         raise ModelicaImportError(
-            f"modelica: experiment needs StopTime >= StartTime and Interval > 0, got "
-            f"{experiment}"
+            f"modelica: experiment needs StopTime >= StartTime and Interval > 0, got {experiment}"
         )
-    n = int(round((stop - start) / interval))
+    n = round((stop - start) / interval)
     return start + interval * torch.arange(n + 1, dtype=F64)
 
 
-def signal_events(sigs: Iterable[Signal], lo: float, hi: float
-                  ) -> tuple[set[float], set[float]]:
+def signal_events(sigs: Iterable[Signal], lo: float, hi: float) -> tuple[set[float], set[float]]:
     """`(jumps, kinks)` of the source signals in `(lo, hi)` (`signals.events`); a signal
     that cannot be evaluated adds none here (it is refused by name when it is evaluated)."""
     jumps: set[float] = set()
@@ -116,7 +122,7 @@ def _nearest(grid: Tensor, times: Tensor) -> tuple[Tensor, Tensor]:
         pos = torch.searchsorted(grid, times.contiguous())
         hi = pos.clamp(max=m - 1)
         lo = (pos - 1).clamp(min=0)
-        lo = torch.searchsorted(grid, grid[lo])                        # first of equal entries
+        lo = torch.searchsorted(grid, grid[lo])  # first of equal entries
         d_hi = (times - grid[hi]).abs()
         d_lo = (times - grid[lo]).abs()
         pick_lo = (d_lo < d_hi) | ((d_lo == d_hi) & (lo < hi))
@@ -125,7 +131,7 @@ def _nearest(grid: Tensor, times: Tensor) -> tuple[Tensor, Tensor]:
     pos = torch.searchsorted(sorted_grid, times.contiguous())
     hi = pos.clamp(max=m - 1)
     lo = (pos - 1).clamp(min=0)
-    lo = torch.searchsorted(sorted_grid, sorted_grid[lo])          # first of equal entries
+    lo = torch.searchsorted(sorted_grid, sorted_grid[lo])  # first of equal entries
     d_hi = (times - sorted_grid[hi]).abs()
     d_lo = (times - sorted_grid[lo]).abs()
     pick_lo = (d_lo < d_hi) | ((d_lo == d_hi) & (order[lo] < order[hi]))
@@ -153,8 +159,11 @@ def step_drivers(drivers: Mapping[str, Tensor], grid: Tensor, t: float) -> dict[
     """`drivers` at grid time `t`: every `"series:<key>"` entry sliced into `<key>`, and the
     series entries themselves dropped. Raises `ValueError` if `t` is not on the grid."""
     out = {k: v for k, v in drivers.items() if not k.startswith(SERIES)}
-    series = {k[len(SERIES):]: v for k, v in drivers.items()
-              if k.startswith(SERIES) and k not in _GRID_KEYS}
+    series = {
+        k[len(SERIES) :]: v
+        for k, v in drivers.items()
+        if k.startswith(SERIES) and k not in _GRID_KEYS
+    }
     if not series:
         return out
     grid = torch.as_tensor(grid, dtype=F64)
@@ -192,8 +201,9 @@ def grid_index(grid: Tensor, times: Tensor, *, caller: str) -> list[int]:
     return out
 
 
-def extrapolate(coarse: Mapping[str, Tensor], fine: Mapping[str, Tensor],
-                order: int = 2) -> dict[str, Tensor]:
+def extrapolate(
+    coarse: Mapping[str, Tensor], fine: Mapping[str, Tensor], order: int = 2
+) -> dict[str, Tensor]:
     """Richardson extrapolation of two run histories on the same `"time"`s, `fine` with
     half the step of `coarse` (twice the `substeps`), of a method of order `order`:
     `fine + (fine - coarse)/(2**order - 1)` for every entry but `"time"`. For a symmetric
@@ -202,5 +212,5 @@ def extrapolate(coarse: Mapping[str, Tensor], fine: Mapping[str, Tensor],
     Raises `ValueError` when the two histories are not on the same times."""
     if not torch.equal(coarse["time"], fine["time"]):
         raise ValueError("extrapolate: the two histories are not on the same times")
-    f = 1.0 / (2 ** order - 1)
+    f = 1.0 / (2**order - 1)
     return {k: v if k == "time" else v + (v - coarse[k]) * f for k, v in fine.items()}

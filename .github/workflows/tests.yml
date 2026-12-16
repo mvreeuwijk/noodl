@@ -37,6 +37,7 @@ jobs:
           path: ~/.cache/noodl
           key: noodl-cache-${{ hashFiles('src/noodl/apps/electrical/power/cases.py') }}
       - run: ruff check .
+      - run: ruff format --check .
       - name: Select the tests
         id: select
         run: |
@@ -73,6 +74,7 @@ jobs:
           path: ~/.cache/noodl
           key: noodl-cache-${{ hashFiles('src/noodl/apps/electrical/power/cases.py') }}
       - run: ruff check .
+      - run: ruff format --check .
       # -rs lists every skipped test with its reason, so a reference comparison that
       # silently stopped running (missing engine, missing cache) is visible in the log.
       # NOODL_GOLDEN_EXACT is deliberately NOT set here: the golden file was recorded on another

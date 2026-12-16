@@ -48,8 +48,8 @@ import torch
 from noodl.elements import CubicSplineFlow, SplineCurve
 
 F64 = torch.float64
-dp = [0.0, 10.0, 25.0, 50.0, 100.0]                 # Pa
-flow = [0.0, 0.02, 0.035, 0.05, 0.07]               # kg/s
+dp = [0.0, 10.0, 25.0, 50.0, 100.0]  # Pa
+flow = [0.0, 0.02, 0.035, 0.05, 0.07]  # kg/s
 forward = CubicSplineFlow(dp, flow, src=[0], tgt=[1])
 inverted = CubicSplineFlow(flow, dp, independent="flow", src=[0], tgt=[1])
 at = torch.tensor([25.0, 75.0], dtype=F64)
@@ -99,10 +99,13 @@ with `hA` and `hB` the heights (m) of the zones' reference-pressure points above
 import torch
 from noodl.elements import FixedFlow, Scaled
 
-fan = Scaled(FixedFlow(torch.tensor([0.1], dtype=torch.float64), kind="fan"),
-             "flow_multiplier.fan")
-print(fan.flow(torch.zeros(1, dtype=torch.float64),
-               {"flow_multiplier.fan": torch.tensor([0.5], dtype=torch.float64)}))
+fan = Scaled(FixedFlow(torch.tensor([0.1], dtype=torch.float64), kind="fan"), "flow_multiplier.fan")
+print(
+    fan.flow(
+        torch.zeros(1, dtype=torch.float64),
+        {"flow_multiplier.fan": torch.tensor([0.5], dtype=torch.float64)},
+    )
+)
 ```
 
 ```text
@@ -116,17 +119,21 @@ import torch
 from noodl.elements import AffinityFan, FanCurve, PrescribedFlow
 
 F64 = torch.float64
-curve = FanCurve(torch.tensor([400.0, 0.0, -400.0, 0.0], dtype=F64),
-                 torch.tensor(1.0, dtype=F64), kind="fan")
+curve = FanCurve(
+    torch.tensor([400.0, 0.0, -400.0, 0.0], dtype=F64), torch.tensor(1.0, dtype=F64), kind="fan"
+)
 fan = AffinityFan(curve, src=[0], tgt=[1], rho_ref=1.2041, speed_key="fan_speed")
 drivers = {"rho": torch.full((2,), 1.2041, dtype=F64)}
-rise = torch.tensor([-100.0], dtype=F64)            # the fan works against 100 Pa
+rise = torch.tensor([-100.0], dtype=F64)  # the fan works against 100 Pa
 full = fan.flow(rise, {**drivers, "fan_speed": torch.tensor([1.0], dtype=F64)})
 slow = fan.flow(rise * 0.8**2, {**drivers, "fan_speed": torch.tensor([0.8], dtype=F64)})
 print(f"{full.item():.4f} kg/s at full speed, flow ratio {(slow / full).item():.3f} at 0.8")
 supply = PrescribedFlow("prescribed_flow.supply", kind="supply")
-print(supply.flow(torch.zeros(2, dtype=F64),
-                  {"prescribed_flow.supply": torch.tensor([0.1, 0.05], dtype=F64)}))
+print(
+    supply.flow(
+        torch.zeros(2, dtype=F64), {"prescribed_flow.supply": torch.tensor([0.1, 0.05], dtype=F64)}
+    )
+)
 ```
 
 ```text
@@ -150,8 +157,13 @@ import torch
 from noodl.elements import AirDuct
 
 F64 = torch.float64
-duct = AirDuct(torch.tensor([10.0], dtype=F64), torch.tensor([0.2], dtype=F64),
-               torch.tensor([9e-5], dtype=F64), src=[0], tgt=[1])
+duct = AirDuct(
+    torch.tensor([10.0], dtype=F64),
+    torch.tensor([0.2], dtype=F64),
+    torch.tensor([9e-5], dtype=F64),
+    src=[0],
+    tgt=[1],
+)
 drivers = {"rho": torch.full((2,), 1.204097, dtype=F64)}
 print(f"{duct.flow(torch.tensor([1.4536846], dtype=F64), drivers).item():.5f} kg/s")
 ```
@@ -168,7 +180,7 @@ from noodl.heads import DuctStack
 from noodl.elements import DuctTerminal, FixedVolumeFlow
 
 F64 = torch.float64
-rho = torch.tensor([1.2041, 1.1630], dtype=F64)       # 20 C and 30 C at node 0 and 1
+rho = torch.tensor([1.2041, 1.1630], dtype=F64)  # 20 C and 30 C at node 0 and 1
 drivers = {"rho": rho, "terminal_opening": torch.tensor([0.5], dtype=F64)}
 terminal = DuctTerminal(0.01, 1.0, src=[0], tgt=[1], opening_key="terminal_opening")
 print(f"{terminal.flow(torch.tensor([5.0], dtype=F64), drivers).item():.5f} kg/s")

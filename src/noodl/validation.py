@@ -97,9 +97,7 @@ class SetupReport:
         """Raise `ValueError` listing every error (and, with `strict`, every warning)."""
         bad = self.errors + self.warnings if strict else self.errors
         if bad:
-            raise ValueError(
-                "model setup check failed:\n" + "\n".join(f"  {i}" for i in bad)
-            )
+            raise ValueError("model setup check failed:\n" + "\n".join(f"  {i}" for i in bad))
         return self
 
     def __str__(self) -> str:
@@ -111,8 +109,16 @@ class SetupReport:
         if self.rows:
             head = ("key", "role", "required", "order", "expected", "unit", "given", "status")
             table = [head] + [
-                (r.key, r.role, r.required, r.ordering, str(r.expected), r.unit or "-",
-                 "-" if r.given is None else str(r.given), r.status)
+                (
+                    r.key,
+                    r.role,
+                    r.required,
+                    r.ordering,
+                    str(r.expected),
+                    r.unit or "-",
+                    "-" if r.given is None else str(r.given),
+                    r.status,
+                )
                 for r in self.rows
             ]
             widths = [max(len(row[c]) for row in table) for c in range(len(head))]
@@ -143,9 +149,15 @@ def _check_value(f: Field, key: str, value, origin: str, add, batches) -> str:
     """Check one value against its field: a tensor, of the field's trailing shape, zero on
     labels the layer does not solve for. Adds issues; returns the row status."""
     if not isinstance(value, Tensor):
-        add(Issue("error", "type",
-                  f"{key!r} {origin} as a {type(value).__name__}; the layers take a "
-                  f"torch.Tensor of trailing shape {f.trailing} ({f.ordering})", key))
+        add(
+            Issue(
+                "error",
+                "type",
+                f"{key!r} {origin} as a {type(value).__name__}; the layers take a "
+                f"torch.Tensor of trailing shape {f.trailing} ({f.ordering})",
+                key,
+            )
+        )
         return "BAD TYPE"
     try:
         k = f.trailing_dims(value)
@@ -154,19 +166,32 @@ def _check_value(f: Field, key: str, value, origin: str, add, batches) -> str:
         return "BAD SHAPE"
     batches.append((key, tuple(value.shape[: value.dim() - k])))
     if f.unit == "K" and bool((value.detach() < 150.0).any()):
-        add(Issue("warning", "value-range",
-                  f"{key!r} ({origin}) has a value below 150 K; the layer takes absolute "
-                  f"temperatures in kelvin, so a Celsius value here is a mistake", key))
+        add(
+            Issue(
+                "warning",
+                "value-range",
+                f"{key!r} ({origin}) has a value below 150 K; the layer takes absolute "
+                f"temperatures in kelvin, so a Celsius value here is a mistake",
+                key,
+            )
+        )
     if f.settable is not None and len(f.settable) < len(f.labels):
         bad = [
-            lab for lab, col in f.named(value.detach()).items()
+            lab
+            for lab, col in f.named(value.detach()).items()
             if lab not in f.settable and bool((col != 0).any())
         ]
         if bad:
-            add(Issue("error", "value-on-fixed-node",
-                      f"{key!r} ({origin}) is nonzero at {bad}, which layer {f.layer!r} "
-                      f"does not solve for (boundary or inactive); the value would be "
-                      f"refused or silently dropped", key))
+            add(
+                Issue(
+                    "error",
+                    "value-on-fixed-node",
+                    f"{key!r} ({origin}) is nonzero at {bad}, which layer {f.layer!r} "
+                    f"does not solve for (boundary or inactive); the value would be "
+                    f"refused or silently dropped",
+                    key,
+                )
+            )
             return "BAD VALUES"
     return "ok"
 
@@ -183,8 +208,10 @@ def _declared(model, attr: str) -> set[str]:
     """What the closures declare: `attr` is `"outputs"`, `"inputs"` or `"edge_kinds"`."""
     out: set[str] = set()
     for spec in _specs(model):
-        out.update({"outputs": spec.writes, "inputs": spec.reads,
-                    "edge_kinds": spec.edge_kinds}[attr] or ())
+        out.update(
+            {"outputs": spec.writes, "inputs": spec.reads, "edge_kinds": spec.edge_kinds}[attr]
+            or ()
+        )
     return out
 
 
@@ -196,7 +223,7 @@ def _check_units(model, specs, who, add) -> None:
     (`noodl.refs.normalize_unit`: "m3", "m^3" and "m³" agree); nothing is converted."""
     refs = model.refs
     fields = refs.fields()
-    reference: dict[str, tuple[str, str]] = {}      # key -> (unit, where it was declared)
+    reference: dict[str, tuple[str, str]] = {}  # key -> (unit, where it was declared)
     for key, f in fields.items():
         if isinstance(f, Field) and f.unit and f.layer is not None:
             reference[key] = (f.unit, f"layer {f.layer!r}'s field")
@@ -212,9 +239,15 @@ def _check_units(model, specs, who, add) -> None:
         ref = reference.get(key)
         if ref is None or units_agree(ref[0], unit):
             return
-        add(Issue("warning", "unit-mismatch",
-                  f"{who_} declares {kind} {key!r} in [{unit}], but {ref[1]} {key!r} has "
-                  f"unit [{ref[0]}]", key))
+        add(
+            Issue(
+                "warning",
+                "unit-mismatch",
+                f"{who_} declares {kind} {key!r} in [{unit}], but {ref[1]} {key!r} has "
+                f"unit [{ref[0]}]",
+                key,
+            )
+        )
 
     for origin, key, unit in input_unit_declarations(model):
         compare(origin, key, unit, "input")
@@ -223,8 +256,7 @@ def _check_units(model, specs, who, add) -> None:
             compare(f"closure {who(i)}", key, unit, "output")
     for key, f in fields.items():
         if isinstance(f, Field) and not f.unit:
-            add(Issue("info", "unit-undeclared",
-                      f"{f.role} field {key!r} has no unit", key))
+            add(Issue("info", "unit-undeclared", f"{f.role} field {key!r} has no unit", key))
 
 
 def _near_layer(model, prefix: str) -> list[str]:
@@ -232,8 +264,13 @@ def _near_layer(model, prefix: str) -> list[str]:
 
 
 def check_setup(
-    model, state: Mapping | None = None, drivers: Mapping | None = None, *,
-    dt: float | None = None, probe: bool = False, steady: bool = False,
+    model,
+    state: Mapping | None = None,
+    drivers: Mapping | None = None,
+    *,
+    dt: float | None = None,
+    probe: bool = False,
+    steady: bool = False,
     names=None,
 ) -> SetupReport:
     """Check `model` and, when given, `state` and `drivers`; return a `SetupReport`.
@@ -249,12 +286,21 @@ def check_setup(
     add = report.issues.append
     if names is not None:
         if names.net is not model.net:
-            add(Issue("warning", "names-mismatch",
-                      "names= was flattened into a different Network than this model's"))
+            add(
+                Issue(
+                    "warning",
+                    "names-mismatch",
+                    "names= was flattened into a different Network than this model's",
+                )
+            )
         for port in names.unconnected_ports:
-            add(Issue("info", "unconnected-port",
-                      f"port {port!r} is connected to nothing; it is closed "
-                      f"(no net flow through it)"))
+            add(
+                Issue(
+                    "info",
+                    "unconnected-port",
+                    f"port {port!r} is connected to nothing; it is closed (no net flow through it)",
+                )
+            )
     refs = model.refs
     known = refs.fields()
 
@@ -268,7 +314,7 @@ def check_setup(
     for layer in model.allocation.values():
         used.add(layer.kind)
     layer_kinds = set(used)
-    used |= _declared(model, "edge_kinds")   # kinds a closure works on itself
+    used |= _declared(model, "edge_kinds")  # kinds a closure works on itself
     net_kinds: dict[str, int] = {}
     for k in model.net.edge_kinds():
         net_kinds[k] = net_kinds.get(k, 0) + 1
@@ -277,11 +323,14 @@ def check_setup(
             # A near-miss of a kind a layer uses is most likely a typo; otherwise the
             # kind may be one a closure works on, so it is only noted.
             hint = difflib.get_close_matches(str(k), sorted(layer_kinds), 1, 0.75)
-            add(Issue(
-                "warning" if hint else "info", "unused-edge-kind",
-                f"edge kind {k!r} has {count} edge(s) but no layer of this model uses it"
-                + (f"; did a layer mean {hint[0]!r}?" if hint else ""),
-            ))
+            add(
+                Issue(
+                    "warning" if hint else "info",
+                    "unused-edge-kind",
+                    f"edge kind {k!r} has {count} edge(s) but no layer of this model uses it"
+                    + (f"; did a layer mean {hint[0]!r}?" if hint else ""),
+                )
+            )
 
     # --------------------------------------------------------------- closure ownership
     specs = _specs(model)
@@ -296,16 +345,27 @@ def check_setup(
     last_writer: dict[str, int] = {}
     for i, spec in enumerate(specs):
         if spec.writes is None and spec.reads is None:
-            add(Issue("info", "undeclared-closure",
-                      f"closure {spec.label} declares neither `inputs` nor `outputs`, so "
-                      f"the checks that need them (missing inputs, overwritten outputs) "
-                      f"cannot see it"))
+            add(
+                Issue(
+                    "info",
+                    "undeclared-closure",
+                    f"closure {spec.label} declares neither `inputs` nor `outputs`, so "
+                    f"the checks that need them (missing inputs, overwritten outputs) "
+                    f"cannot see it",
+                )
+            )
         for key in sorted(spec.writes or ()):
             if key in last_writer and key not in (spec.reads or ()):
-                add(Issue("warning", "overwritten-output",
-                          f"closure {who(i)} declares output {key!r} and replaces what "
-                          f"closure {who(last_writer[key])} wrote, without declaring it "
-                          f"among its `inputs`", key))
+                add(
+                    Issue(
+                        "warning",
+                        "overwritten-output",
+                        f"closure {who(i)} declares output {key!r} and replaces what "
+                        f"closure {who(last_writer[key])} wrote, without declaring it "
+                        f"among its `inputs`",
+                        key,
+                    )
+                )
             last_writer[key] = i
             head, dot, tail = key.rpartition(".")
             if dot and head in model.layers and key not in known:
@@ -313,12 +373,17 @@ def check_setup(
                 suffixes = {str(ref.fields[o]).rpartition(".")[2] for o in ref.inputs}
                 if tail not in suffixes:
                     hint = difflib.get_close_matches(tail, sorted(suffixes), 1, 0.6)
-                    add(Issue("warning" if hint else "info", "unknown-layer-key",
-                              f"closure {spec.label} declares output {key!r}, which is not a "
-                              f"driver key of layer {head!r} (its driver keys: "
-                              f"{sorted(str(ref.fields[o]) for o in ref.inputs)})"
-                              + (f"; did you mean {head + '.' + hint[0]!r}?" if hint else ""),
-                              key))
+                    add(
+                        Issue(
+                            "warning" if hint else "info",
+                            "unknown-layer-key",
+                            f"closure {spec.label} declares output {key!r}, which is not a "
+                            f"driver key of layer {head!r} (its driver keys: "
+                            f"{sorted(str(ref.fields[o]) for o in ref.inputs)})"
+                            + (f"; did you mean {head + '.' + hint[0]!r}?" if hint else ""),
+                            key,
+                        )
+                    )
 
     # ------------------------------------------------------------------------ units
     _check_units(model, specs, who, add)
@@ -329,8 +394,7 @@ def check_setup(
     closure_writers: dict = {}
     if probe:
         if state is None or drivers is None:
-            add(Issue("error", "probe-needs-inputs",
-                      "probe=True needs both state and drivers"))
+            add(Issue("error", "probe-needs-inputs", "probe=True needs both state and drivers"))
         else:
             probe_obj = _Probe()
             model._probe = probe_obj
@@ -341,11 +405,19 @@ def check_setup(
                     else:
                         model.step(dict(state), dict(drivers), dt)
             except Exception as exc:  # reported, not raised: the report is the product
-                hint = (" (probe=True without dt runs a steady solve; pass dt= to probe "
-                        "a time step)") if dt is None else ""
-                add(Issue("error", "probe-failed",
-                          f"one {'step' if dt else 'steady solve'} raised "
-                          f"{type(exc).__name__}: {exc}{hint}"))
+                hint = (
+                    (" (probe=True without dt runs a steady solve; pass dt= to probe a time step)")
+                    if dt is None
+                    else ""
+                )
+                add(
+                    Issue(
+                        "error",
+                        "probe-failed",
+                        f"one {'step' if dt else 'steady solve'} raised "
+                        f"{type(exc).__name__}: {exc}{hint}",
+                    )
+                )
             finally:
                 model._probe = None
             report.probed = True
@@ -354,14 +426,24 @@ def check_setup(
             report.closure_outputs = frozenset(map(str, probe_obj.closure_outputs))
             closure_values, closure_writers = probe_obj.closure_values, probe_obj.closure_writers
             for i, spec in enumerate(specs):
-                undeclared = sorted(
-                    probe_obj.closure_returned.get(id(spec.closure), set())
-                    - set(spec.writes or ()) - set(spec.state_keys)
-                ) if spec.writes is not None else []
+                undeclared = (
+                    sorted(
+                        probe_obj.closure_returned.get(id(spec.closure), set())
+                        - set(spec.writes or ())
+                        - set(spec.state_keys)
+                    )
+                    if spec.writes is not None
+                    else []
+                )
                 if undeclared:
-                    add(Issue("warning", "declared-vs-probed",
-                              f"closure {who(i)} returned {undeclared} during the probe "
-                              f"step, which it does not declare among its `outputs`"))
+                    add(
+                        Issue(
+                            "warning",
+                            "declared-vs-probed",
+                            f"closure {who(i)} returned {undeclared} during the probe "
+                            f"step, which it does not declare among its `outputs`",
+                        )
+                    )
     # Without a probe, learn what the closures write by evaluating them once as a QUERY --
     # the no-integration call `Model.initial_capacities` makes: no solve, no time step, and
     # an integrating closure evaluates its algebraic outputs without advancing.
@@ -376,9 +458,14 @@ def check_setup(
             report.closure_outputs = frozenset(map(str, query.closure_outputs))
             closure_values, closure_writers = query.closure_values, query.closure_writers
         except Exception as exc:
-            add(Issue("warning", "closure-query-failed",
-                      f"evaluating the closures at the given state raised "
-                      f"{type(exc).__name__}: {exc}"))
+            add(
+                Issue(
+                    "warning",
+                    "closure-query-failed",
+                    f"evaluating the closures at the given state raised "
+                    f"{type(exc).__name__}: {exc}",
+                )
+            )
         finally:
             model._probe = None
     produced = _declared(model, "outputs") | set(report.closure_outputs)
@@ -402,65 +489,121 @@ def check_setup(
             if data is not None and need:
                 if key in produced:
                     status = "from closure"
-                elif (f.role == "driver" and model.closures and not report.probed
-                      and not all_declared and key not in refs.inputs):
+                elif (
+                    f.role == "driver"
+                    and model.closures
+                    and not report.probed
+                    and not all_declared
+                    and key not in refs.inputs
+                ):
                     # (A declared input is read by the very closure, reaction, element or
                     # head term that declares it: nothing else will write it, so its absence is
                     # an error without a probe.)
                     status = "missing?"
-                    add(Issue("warning", "missing-input",
-                              f"{key!r} ({f.description}, {f.ordering}) is required and "
-                              f"was not given; fine only if a closure writes it "
-                              f"(check(..., probe=True) finds out)", key))
+                    add(
+                        Issue(
+                            "warning",
+                            "missing-input",
+                            f"{key!r} ({f.description}, {f.ordering}) is required and "
+                            f"was not given; fine only if a closure writes it "
+                            f"(check(..., probe=True) finds out)",
+                            key,
+                        )
+                    )
                 else:
                     status = "MISSING"
-                    add(Issue("error", "missing-input",
-                              f"{key!r} ({f.description}, {f.ordering}, trailing shape "
-                              f"{f.trailing}) is required and was not given", key))
+                    add(
+                        Issue(
+                            "error",
+                            "missing-input",
+                            f"{key!r} ({f.description}, {f.ordering}, trailing shape "
+                            f"{f.trailing}) is required and was not given",
+                            key,
+                        )
+                    )
         else:
             status = _check_value(f, key, value, "was given", add, batches)
         # A closure's output is what the layers actually receive: check it the same way,
         # whether it fills a key that was not given or overwrites one that was.
         if f.role == "driver" and key in closure_values:
             writer = closure_writers.get(key, "a closure")
-            status = _check_value(
-                f, key, closure_values[key], f"was written by {writer}", add, batches,
-            ) if status in ("ok", "not given", "from closure") else status
+            status = (
+                _check_value(
+                    f,
+                    key,
+                    closure_values[key],
+                    f"was written by {writer}",
+                    add,
+                    batches,
+                )
+                if status in ("ok", "not given", "from closure")
+                else status
+            )
             if status == "ok" and value is None:
                 status = "from closure"
             value = closure_values[key] if value is None else value
-        report.rows.append(InputRow(
-            key, f.role, f.layer, f.required, f.ordering, f.trailing, f.unit,
-            tuple(value.shape) if isinstance(value, Tensor) else None, status,
-        ))
+        report.rows.append(
+            InputRow(
+                key,
+                f.role,
+                f.layer,
+                f.required,
+                f.ordering,
+                f.trailing,
+                f.unit,
+                tuple(value.shape) if isinstance(value, Tensor) else None,
+                status,
+            )
+        )
     if len(batches) > 1:
         try:
             broadcast_shapes(*(b for _, b in batches))
         except (RuntimeError, ValueError):
-            add(Issue("error", "batch-shape",
-                      "batch shapes do not broadcast: "
-                      + ", ".join(f"{k}: {b}" for k, b in batches)))
+            add(
+                Issue(
+                    "error",
+                    "batch-shape",
+                    "batch shapes do not broadcast: " + ", ".join(f"{k}: {b}" for k, b in batches),
+                )
+            )
 
     if state is not None and not steady:
         for key in required_state_keys(model):
             f = known.get(key)
             if key not in state and not (isinstance(f, Field) and f.role == "state"):
-                add(Issue("error", "missing-state",
-                          f"closure-carried state {key!r} is required and was not given", key))
+                add(
+                    Issue(
+                        "error",
+                        "missing-state",
+                        f"closure-carried state {key!r} is required and was not given",
+                        key,
+                    )
+                )
         # Only for a transport layer this model HAS: an application closure may write
         # the capacity of a layer the model was built without. Caller-supplied `drivers`
         # keys count too (`Model.step` reads the step-start capacity from `state` either way).
         cap_keys = set(produced) | (set(map(str, drivers)) if drivers is not None else set())
-        for key in sorted(k for k in cap_keys if k.endswith(".capacity")
-                          and k.rpartition(".")[0] in model.transport):
+        for key in sorted(
+            k
+            for k in cap_keys
+            if k.endswith(".capacity") and k.rpartition(".")[0] in model.transport
+        ):
             if key not in state:
                 who_cap = "a closure writes" if key in produced else "drivers gives"
-                add(Issue("error", "missing-state",
-                          f"{who_cap} the driver {key!r}, so the step-start state "
-                          f"must carry it; build it with Model.initial_capacities", key))
+                add(
+                    Issue(
+                        "error",
+                        "missing-state",
+                        f"{who_cap} the driver {key!r}, so the step-start state "
+                        f"must carry it; build it with Model.initial_capacities",
+                        key,
+                    )
+                )
 
-    for role, data, reads in (("driver", drivers, report.driver_reads),
-                              ("state", state, report.state_reads)):
+    for role, data, reads in (
+        ("driver", drivers, report.driver_reads),
+        ("state", state, report.state_reads),
+    ):
         if data is None:
             continue
         for key in data:
@@ -471,20 +614,38 @@ def check_setup(
                 # the step-start state carries (`Model.initial_capacities`); a closure-carried
                 # driver key (e.g. "<layer>.sources" or "<layer>.q") is likewise valid in state.
                 if isinstance(f, Field) and f.role != role and not _both_roles(key, model, role):
-                    add(Issue("error", "wrong-dictionary",
-                              f"{key!r} is a {f.role} key but was given in the {role}s", key))
+                    add(
+                        Issue(
+                            "error",
+                            "wrong-dictionary",
+                            f"{key!r} is a {f.role} key but was given in the {role}s",
+                            key,
+                        )
+                    )
                 continue
             head, dot, tail = key.rpartition(".")
             if role == "driver" and head in model.transport and tail == "q":
                 owner = model.flow_layer_of[head]
                 if owner is not None:
-                    add(Issue("error", "two-flow-sources",
-                              f"{key!r} given, but layer {head!r} takes its flows from potential "
-                              f"layer {owner!r}", key))
+                    add(
+                        Issue(
+                            "error",
+                            "two-flow-sources",
+                            f"{key!r} given, but layer {head!r} takes its flows from potential "
+                            f"layer {owner!r}",
+                            key,
+                        )
+                    )
                 else:
-                    add(Issue("error", "unknown-layer-key",
-                              f"{key!r} given, but layer {head!r} is conduction-only "
-                              f"(flow_kinds is empty) and takes no branch flows", key))
+                    add(
+                        Issue(
+                            "error",
+                            "unknown-layer-key",
+                            f"{key!r} given, but layer {head!r} is conduction-only "
+                            f"(flow_kinds is empty) and takes no branch flows",
+                            key,
+                        )
+                    )
                 continue
             if report.probed and key in reads:
                 continue
@@ -496,30 +657,50 @@ def check_setup(
                 options = sorted(refs[head].inputs if role == "driver" else refs[head].state)
                 suffixes = [str(refs[head].fields[o]).rpartition(".")[2] for o in options]
                 hint = difflib.get_close_matches(tail, suffixes, 1, 0.6)
-                add(Issue("warning", "unknown-layer-key",
-                          f"{key!r} is not a {role} key of layer {head!r} (its {role} keys: "
-                          f"{sorted(str(refs[head].fields[o]) for o in options)})"
-                          + (f"; did you mean {head + '.' + hint[0]!r}?" if hint else "")
-                          + ("" if not report.probed else "; nothing read it"), key))
+                add(
+                    Issue(
+                        "warning",
+                        "unknown-layer-key",
+                        f"{key!r} is not a {role} key of layer {head!r} (its {role} keys: "
+                        f"{sorted(str(refs[head].fields[o]) for o in options)})"
+                        + (f"; did you mean {head + '.' + hint[0]!r}?" if hint else "")
+                        + ("" if not report.probed else "; nothing read it"),
+                        key,
+                    )
+                )
                 continue
             near = _near_layer(model, head) if dot else []
             if near:
-                add(Issue("warning", "unknown-layer-prefix",
-                          f"{key!r}: no layer {head!r}; did you mean {near[0] + '.' + tail!r}?",
-                          key))
+                add(
+                    Issue(
+                        "warning",
+                        "unknown-layer-prefix",
+                        f"{key!r}: no layer {head!r}; did you mean {near[0] + '.' + tail!r}?",
+                        key,
+                    )
+                )
                 continue
             if report.probed:
-                add(Issue("warning", "unused-key",
-                          f"{key!r} was given in the {role}s but nothing read it during the "
-                          f"probe step (a typo, or read only through a copy the probe cannot "
-                          f"see)", key))
+                add(
+                    Issue(
+                        "warning",
+                        "unused-key",
+                        f"{key!r} was given in the {role}s but nothing read it during the "
+                        f"probe step (a typo, or read only through a copy the probe cannot "
+                        f"see)",
+                        key,
+                    )
+                )
     for name, layer in model.layers.items():
         if layer._attributes_changed():
-            add(Issue(
-                "error", "attributes-changed",
-                f"layer {name!r}: a node or edge attribute of the network was edited "
-                f"after the layer was built; the layer and its laws copied the "
-                f"attributes then and do not see the edit. Build the laws, layers and "
-                f"model again",
-            ))
+            add(
+                Issue(
+                    "error",
+                    "attributes-changed",
+                    f"layer {name!r}: a node or edge attribute of the network was edited "
+                    f"after the layer was built; the layer and its laws copied the "
+                    f"attributes then and do not see the edit. Build the laws, layers and "
+                    f"model again",
+                )
+            )
     return report

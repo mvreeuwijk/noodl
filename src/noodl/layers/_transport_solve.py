@@ -14,8 +14,9 @@ from noodl.solvers.select import solve as _solve_operator
 # `symmetric = False`, so `TransposeOperator.spd_certificate()` returns None for them.
 
 
-def _reached_from(start: torch.Tensor, row: torch.Tensor, col: torch.Tensor,
-                  linked: torch.Tensor) -> torch.Tensor:
+def _reached_from(
+    start: torch.Tensor, row: torch.Tensor, col: torch.Tensor, linked: torch.Tensor
+) -> torch.Tensor:
     """`(B, m)` bool: per batch row, the indices reachable from `start` `(B, m)` along the
     edges `row[e] -> col[e]` that `linked[b, e]` keeps (`(B, nnz)`). One depth-first search
     per distinct `(start, linked)` pattern, on the host: O(m + nnz) each, whatever the depth
@@ -35,7 +36,7 @@ def _reached_from(start: torch.Tensor, row: torch.Tensor, col: torch.Tensor,
         stack = pattern[:m].nonzero().flatten().tolist()
         while stack:
             i = stack.pop()
-            for j in targets[bounds[i]:bounds[i + 1]]:
+            for j in targets[bounds[i] : bounds[i + 1]]:
                 if not seen[j]:
                     seen[j] = True
                     stack.append(j)
@@ -104,7 +105,8 @@ class _LinearSolve(torch.autograd.Function):
         with torch.no_grad():
             op, rhs = build_system(*params)
             resolved = (
-                {} if resolve_solver is None
+                {}
+                if resolve_solver is None
                 else resolve_solver(rhs.shape[:-1].numel(), op=op, rhs=rhs)
             )
             full_kwargs = {**resolved, **solver_kwargs}
@@ -112,8 +114,13 @@ class _LinearSolve(torch.autograd.Function):
             method = kwargs.pop("method", "auto")
             backend_out: dict = {}
             result = _solve_operator(
-                op, rhs, method=method, on_failure="raise", where=where,
-                backend_out=backend_out, **kwargs,
+                op,
+                rhs,
+                method=method,
+                on_failure="raise",
+                where=where,
+                backend_out=backend_out,
+                **kwargs,
             )
         if diagnostics is not None:
             diagnostics["linear"] = {
@@ -135,16 +142,16 @@ class _LinearSolve(torch.autograd.Function):
         x, params = saved[0], list(saved[1:])
 
         def adjoint_vector():
-            op = (
-                ctx.build_system(*params)[0]
-                if ctx.build_op is None
-                else ctx.build_op(*params)
-            )
+            op = ctx.build_system(*params)[0] if ctx.build_op is None else ctx.build_op(*params)
             kwargs = dict(ctx.solver_kwargs)
             method = kwargs.pop("method", "auto")
             return _solve_operator(
-                _TransposeView(op), grad_x, method=method, on_failure="raise",
-                where=f"{ctx.where} backward (adjoint)", **kwargs,
+                _TransposeView(op),
+                grad_x,
+                method=method,
+                on_failure="raise",
+                where=f"{ctx.where} backward (adjoint)",
+                **kwargs,
             ).x
 
         def residual(p):
@@ -155,8 +162,13 @@ class _LinearSolve(torch.autograd.Function):
 
 
 def _linear_solve(
-    build_system, where: str, *params,
-    build_op=None, resolve_solver=None, diagnostics: dict | None = None, **solver_kwargs,
+    build_system,
+    where: str,
+    *params,
+    build_op=None,
+    resolve_solver=None,
+    diagnostics: dict | None = None,
+    **solver_kwargs,
 ) -> torch.Tensor:
     return _LinearSolve.apply(
         build_system, build_op, where, resolve_solver, solver_kwargs, diagnostics, *params
@@ -169,9 +181,9 @@ def _recovered_only(x: torch.Tensor) -> SolveResult:
     solve, so every instance has converged in zero iterations with zero residual."""
     batch = x.shape[:-1]
     return SolveResult(
-        x=x, converged=torch.ones(batch, dtype=torch.bool, device=x.device),
+        x=x,
+        converged=torch.ones(batch, dtype=torch.bool, device=x.device),
         iterations=torch.zeros(batch, dtype=torch.int64, device=x.device),
         residual=torch.zeros(batch, dtype=x.dtype, device=x.device),
-        status=torch.full(batch, int(SolverStatus.CONVERGED), dtype=torch.int64,
-                          device=x.device),
+        status=torch.full(batch, int(SolverStatus.CONVERGED), dtype=torch.int64, device=x.device),
     )

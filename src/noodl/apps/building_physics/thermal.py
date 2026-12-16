@@ -101,11 +101,19 @@ def add_zone(net: Network | Component, zone: Zone, *, ambient="ambient") -> None
         net.add_edge(w.name, amb, kind="wall", ua=w.ua_ambient)
 
 
-def thermal_layer(net: Network, *, ambient="ambient", name: str = "thermal",
-                  flow_kinds=("airpath",), conduction_kind: str | Sequence[str] | None = None,
-                  c_p: float = CP_AIR,
-                  rho: float = RHO_0, scheme: str | None = None,
-                  fixed_temperature=(), storage_free: Sequence = ()) -> TransportLayer:
+def thermal_layer(
+    net: Network,
+    *,
+    ambient="ambient",
+    name: str = "thermal",
+    flow_kinds=("airpath",),
+    conduction_kind: str | Sequence[str] | None = None,
+    c_p: float = CP_AIR,
+    rho: float = RHO_0,
+    scheme: str | None = None,
+    fixed_temperature=(),
+    storage_free: Sequence = (),
+) -> TransportLayer:
     """The heat layer: capacity rho c_p V + heat_capacity per active interior node, carrier
     c_p on the flow kinds, conduction UA on `conduction_kind` edges (if any exist).
 
@@ -141,8 +149,9 @@ def thermal_layer(net: Network, *, ambient="ambient", name: str = "thermal",
     if conduction_kind is None:
         cond_kinds = ("wall",) if "wall" in present else ()
     else:
-        cond_kinds = ((conduction_kind,) if isinstance(conduction_kind, str)
-                      else tuple(conduction_kind))
+        cond_kinds = (
+            (conduction_kind,) if isinstance(conduction_kind, str) else tuple(conduction_kind)
+        )
         missing = [k for k in cond_kinds if k not in present]
         if missing:
             raise ValueError(
@@ -154,11 +163,11 @@ def thermal_layer(net: Network, *, ambient="ambient", name: str = "thermal",
     # is exactly what `TransportLayer` sizes its own interior with -- a wall-mass node has
     # conduction edges and no airpath edges, so conduction must be counted as a touch here
     # too or the capacity vector would be one entry short of the layer's rows.
-    interior, _ = active_interior(
-        net, kinds + cond_kinds, boundary
-    )
-    capacity = (rho * c_p * net.node_attr("volume", default=0.0)
-                + net.node_attr("heat_capacity", default=0.0))[interior]
+    interior, _ = active_interior(net, kinds + cond_kinds, boundary)
+    capacity = (
+        rho * c_p * net.node_attr("volume", default=0.0)
+        + net.node_attr("heat_capacity", default=0.0)
+    )[interior]
     free = set(net.canonical(list(storage_free))) if storage_free else set()
     bad = [
         net.nodes[i]
@@ -171,21 +180,41 @@ def thermal_layer(net: Network, *, ambient="ambient", name: str = "thermal",
             f"wall capacity){_STORAGE_FREE_HINT}"
         )
     return TransportLayer(
-        net, name, capacity=capacity, flow_kind=kinds, boundary=boundary, carrier=float(c_p),
+        net,
+        name,
+        capacity=capacity,
+        flow_kind=kinds,
+        boundary=boundary,
+        carrier=float(c_p),
         conduction_kind=(cond_kinds[0] if len(cond_kinds) == 1 else cond_kinds) or None,
-        conductance=(torch.cat([net.edge_attr("ua", k) for k in cond_kinds])
-                     if has_walls else None),
-        scheme=scheme, quantity="temperature", unit="K",
-        source_unit="W", capacity_unit="J/K", flow_unit="kg/s", conductance_unit="W/K",
+        conductance=(
+            torch.cat([net.edge_attr("ua", k) for k in cond_kinds]) if has_walls else None
+        ),
+        scheme=scheme,
+        quantity="temperature",
+        unit="K",
+        source_unit="W",
+        capacity_unit="J/K",
+        flow_unit="kg/s",
+        conductance_unit="W/K",
         storage_free=tuple(storage_free),
     )
 
 
-def species_layer(net: Network, *, ambient="ambient", name: str = "species",
-                  flow_kinds=("airpath",), rho: float | torch.Tensor = RHO_0,
-                  n_species: int = 1, scheme: str = "backward_euler",
-                  species_names=None, transmission=None, kinetics=None,
-                  storage_free: Sequence = ()) -> TransportLayer:
+def species_layer(
+    net: Network,
+    *,
+    ambient="ambient",
+    name: str = "species",
+    flow_kinds=("airpath",),
+    rho: float | torch.Tensor = RHO_0,
+    n_species: int = 1,
+    scheme: str = "backward_euler",
+    species_names=None,
+    transmission=None,
+    kinetics=None,
+    storage_free: Sequence = (),
+) -> TransportLayer:
     """Species as mass fractions with zone air mass rho V as capacity (CONTAM convention).
 
     `rho` is one density for every node or a full-node `(n,)` tensor of per-node densities
@@ -207,13 +236,26 @@ def species_layer(net: Network, *, ambient="ambient", name: str = "species",
         if c <= 0 and net.nodes[i] not in free
     ]
     if bad:
-        raise ValueError(f"species layer {name!r}: nodes {bad} have zero volume"
-                         f"{_STORAGE_FREE_HINT}")
+        raise ValueError(
+            f"species layer {name!r}: nodes {bad} have zero volume{_STORAGE_FREE_HINT}"
+        )
     return TransportLayer(
-        net, name, capacity=capacity, flow_kind=kinds, boundary=[ambient], n_species=n_species,
-        scheme=scheme, quantity="mass_fraction", unit="kg/kg", species_names=species_names,
-        source_unit="kg/s", capacity_unit="kg", flow_unit="kg/s",
-        transmission=transmission, kinetics=kinetics, storage_free=tuple(storage_free),
+        net,
+        name,
+        capacity=capacity,
+        flow_kind=kinds,
+        boundary=[ambient],
+        n_species=n_species,
+        scheme=scheme,
+        quantity="mass_fraction",
+        unit="kg/kg",
+        species_names=species_names,
+        source_unit="kg/s",
+        capacity_unit="kg",
+        flow_unit="kg/s",
+        transmission=transmission,
+        kinetics=kinetics,
+        storage_free=tuple(storage_free),
     )
 
 
@@ -262,9 +304,14 @@ class IdealGasDensity(_DensityClosure):
     @property
     def input_specs(self) -> dict[str, dict]:
         """The reference pressure this closure reads when given (`model.refs.inputs`)."""
-        return {"P_ref": dict(description=f"reference pressure of the ideal-gas density "
-                                          f"(default {self.P_ref:g} Pa)",
-                              unit="Pa", required=False)}
+        return {
+            "P_ref": dict(
+                description=f"reference pressure of the ideal-gas density "
+                f"(default {self.P_ref:g} Pa)",
+                unit="Pa",
+                required=False,
+            )
+        }
 
 
 class LinearDensity(_DensityClosure):
@@ -296,8 +343,9 @@ def _prescribed_only_nodes(net: Network, air_laws, air) -> list:
     return [n for n in net.nodes if n in prescribed and n not in other and n in interior]
 
 
-def check_flow_balanced(net: Network, air_laws, flow_balanced, *,
-                        where: str = "build_model") -> None:
+def check_flow_balanced(
+    net: Network, air_laws, flow_balanced, *, where: str = "build_model"
+) -> None:
     """Refuse a flow-balanced node that an edge touches whose law is not a
     `PrescribedFlow` (an air handler's): the airflow solve pins such a node at zero gauge
     pressure, so a pressure-dependent edge would let it absorb an imbalance silently, and a
@@ -317,7 +365,8 @@ def check_flow_balanced(net: Network, air_laws, flow_balanced, *,
                         f"{net.nodes[s]!r} -> {net.nodes[t]!r} of kind {el.kind!r}, whose "
                         f"law is a {type(el).__name__}; the airflow solve pins a "
                         f"flow-balanced node at zero gauge pressure, so only an air "
-                        f"handler's prescribed flows (PrescribedFlow) may touch it")
+                        f"handler's prescribed flows (PrescribedFlow) may touch it"
+                    )
 
 
 def check_head_order(closures: Sequence) -> None:
@@ -335,7 +384,7 @@ def check_head_order(closures: Sequence) -> None:
         reads = closure_spec(closure, index=i, owner="check_head_order").reads
         if reads is None:
             continue
-        for j, later in enumerate(closures[i + 1:], start=i + 1):
+        for j, later in enumerate(closures[i + 1 :], start=i + 1):
             written = closure_spec(later, index=j, owner="check_head_order").writes
             if written is None:
                 continue  # a closure that declares no outputs is not checked
@@ -348,15 +397,29 @@ def check_head_order(closures: Sequence) -> None:
                 )
 
 
-def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bool = True,
-                species: int | Sequence[str] = 0, density: str = "ideal_gas",
-                density_kwargs=None,
-                coupling: str = "pingpong", iterate_tol=None, iterate_max: int = 20,
-                iterate_acceleration: str | None = None,
-                thermal_scheme: str | None = None, species_scheme: str = "backward_euler",
-                flow_kinds=None, closures: Sequence = (), flow_balanced: Sequence = (),
-                storage_free: Sequence = (), controls: ControlNetwork | None = None,
-                return_inputs: bool = False):
+def build_model(
+    net: Network,
+    *,
+    air_laws,
+    heads,
+    ambient="ambient",
+    thermal: bool = True,
+    species: int | Sequence[str] = 0,
+    density: str = "ideal_gas",
+    density_kwargs=None,
+    coupling: str = "pingpong",
+    iterate_tol=None,
+    iterate_max: int = 20,
+    iterate_acceleration: str | None = None,
+    thermal_scheme: str | None = None,
+    species_scheme: str = "backward_euler",
+    flow_kinds=None,
+    closures: Sequence = (),
+    flow_balanced: Sequence = (),
+    storage_free: Sequence = (),
+    controls: ControlNetwork | None = None,
+    return_inputs: bool = False,
+):
     """Layers "air" (+ "thermal", + "species"), the density closure, one Model.
 
     Returns the `Model`; with `return_inputs=True`, `(model, state, drivers)` -- its
@@ -434,17 +497,28 @@ def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bo
             f"(the air laws' kinds are {list(law_kinds)}); a kind the air layer does "
             f"not solve carries no flow, so heat and species would silently not advect on it"
         )
-    air = KirchhoffLayer(net, "air", list(air_laws),
-                         boundary=[ambient, *flow_balanced], quantity="pressure", unit="Pa",
-                         flow_unit="kg/s", fallback=("linear_guess",))
-    air.node_hints.update(dict.fromkeys(_prescribed_only_nodes(net, air_laws, air),
-                                        "an air-handler plenum? pass flow_balanced= to "
-                                        "build_model"))
+    air = KirchhoffLayer(
+        net,
+        "air",
+        list(air_laws),
+        boundary=[ambient, *flow_balanced],
+        quantity="pressure",
+        unit="Pa",
+        flow_unit="kg/s",
+        fallback=("linear_guess",),
+    )
+    air.node_hints.update(
+        dict.fromkeys(
+            _prescribed_only_nodes(net, air_laws, air),
+            "an air-handler plenum? pass flow_balanced= to build_model",
+        )
+    )
     layers: dict = {"air": air}
     model_closures: list = [] if controls is None else [controls]
     if thermal:
-        th = thermal_layer(net, ambient=ambient, flow_kinds=kinds, scheme=thermal_scheme,
-                           storage_free=storage_free)
+        th = thermal_layer(
+            net, ambient=ambient, flow_kinds=kinds, scheme=thermal_scheme, storage_free=storage_free
+        )
         layers["thermal"] = th
         amb = net.node_index(ambient)
         kw = dict(density_kwargs or {})
@@ -465,8 +539,12 @@ def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bo
             )
         names = None if isinstance(species, numbers.Integral) else tuple(species)
         layers["species"] = species_layer(
-            net, ambient=ambient, flow_kinds=kinds, scheme=species_scheme,
-            n_species=int(species) if names is None else len(names), species_names=names,
+            net,
+            ambient=ambient,
+            flow_kinds=kinds,
+            scheme=species_scheme,
+            n_species=int(species) if names is None else len(names),
+            species_names=names,
             storage_free=storage_free,
         )
     heads = list(heads)
@@ -477,8 +555,15 @@ def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bo
     check_head_order(model_closures)
     if controls is not None:
         controls.resolve(net, layers)
-    model = Model(net, layers, closures=model_closures, coupling=coupling, iterate_tol=iterate_tol,
-                  iterate_max=iterate_max, iterate_acceleration=iterate_acceleration)
+    model = Model(
+        net,
+        layers,
+        closures=model_closures,
+        coupling=coupling,
+        iterate_tol=iterate_tol,
+        iterate_max=iterate_max,
+        iterate_acceleration=iterate_acceleration,
+    )
     template = initial_drivers(model)
     if controls is not None:
         template.update(controls.initial_drivers())
@@ -487,8 +572,7 @@ def build_model(net: Network, *, air_laws, heads, ambient="ambient", thermal: bo
         state = initial_state(model)
         if controls is not None:
             state.update(controls.initial_state())
-        drivers = {k: v.clone() if isinstance(v, torch.Tensor) else v
-                   for k, v in template.items()}
+        drivers = {k: v.clone() if isinstance(v, torch.Tensor) else v for k, v in template.items()}
         return model, state, drivers
     return model
 

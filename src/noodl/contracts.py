@@ -24,16 +24,16 @@ from typing import Any, Protocol, runtime_checkable
 from torch import Tensor
 
 __all__ = [
-    "StepContext",
-    "AlgebraicClosure",
-    "IntegratingClosure",
-    "ClosureAttribute",
     "CLOSURE_ATTRIBUTES",
+    "AlgebraicClosure",
+    "ClosureAttribute",
     "ClosureSpec",
-    "closure_spec",
+    "IntegratingClosure",
+    "StepContext",
     "call_closure",
-    "reaction_species_columns",
     "check_species_columns",
+    "closure_spec",
+    "reaction_species_columns",
 ]
 
 
@@ -79,7 +79,9 @@ class IntegratingClosure(Protocol):
     integrates: bool
 
     def __call__(
-        self, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor],
+        self,
+        state: Mapping[str, Tensor],
+        drivers: Mapping[str, Tensor],
         ctx: StepContext | None,
     ) -> Mapping[str, Tensor]: ...
 
@@ -98,59 +100,92 @@ class ClosureAttribute:
 
 CLOSURE_ATTRIBUTES: tuple[ClosureAttribute, ...] = (
     ClosureAttribute(
-        "integrates", "bool", None,
+        "integrates",
+        "bool",
+        None,
         "True: the closure advances state over the step and is called with a StepContext "
         "as a third argument; False: it only carries state that something else advances. "
         "Absent: an algebraic closure.",
-        "closure_spec; ClosureSpec.__call__"),
+        "closure_spec; ClosureSpec.__call__",
+    ),
     ClosureAttribute(
-        "state_keys", "tuple[str, ...]", (),
+        "state_keys",
+        "tuple[str, ...]",
+        (),
         "State keys the closure both reads and writes back on every call, copied from its "
         "return into the returned state. Needs `integrates` declared (True or False). "
         "One closure per key; never a layer's own state key.",
-        "Model (closure-carried state)"),
+        "Model (closure-carried state)",
+    ),
     ClosureAttribute(
-        "key_labels", "Mapping[str, tuple]", {},
+        "key_labels",
+        "Mapping[str, tuple]",
+        {},
         "Labels, in order, of the entries of an input or state key the closure declares, or "
         "a ready `noodl.refs.Field` for a key with a trailing layout of its own.",
-        "noodl.refs (LayerRefs)"),
+        "noodl.refs (LayerRefs)",
+    ),
     ClosureAttribute(
-        "inputs", "tuple[str, ...]", None,
+        "inputs",
+        "tuple[str, ...]",
+        None,
         "The state and driver keys the closure reads. Absent: undeclared.",
-        "noodl.validation (Model.check)"),
+        "noodl.validation (Model.check)",
+    ),
     ClosureAttribute(
-        "outputs", "tuple[str, ...]", None,
+        "outputs",
+        "tuple[str, ...]",
+        None,
         "The driver keys the closure writes. Absent: undeclared.",
-        "noodl.validation (Model.check); noodl.couple"),
+        "noodl.validation (Model.check); noodl.couple",
+    ),
     ClosureAttribute(
-        "input_specs", "Mapping[str, Field]", {},
+        "input_specs",
+        "Mapping[str, Field]",
+        {},
         "Field specifications of the keys the closure reads, each with its `unit`. Read "
         "lazily: a closure may compute it in a property.",
-        "noodl.refs (LayerRefs); noodl.validation (Model.check: unit-mismatch)"),
+        "noodl.refs (LayerRefs); noodl.validation (Model.check: unit-mismatch)",
+    ),
     ClosureAttribute(
-        "output_units", "Mapping[str, str]", {},
+        "output_units",
+        "Mapping[str, str]",
+        {},
         "{key: unit string} of the driver keys the closure writes (`outputs`) and of the state "
         "it carries (`state_keys`; the unit of the Field `key_labels` makes). Compared, "
         "after trivial respelling (`m3`, `m^3`, `m³`; `1`, `-`), with the unit of the "
         "layer field or declared input the key refers to; nothing is converted.",
-        "noodl.validation (Model.check: unit-mismatch)"),
+        "noodl.validation (Model.check: unit-mismatch)",
+    ),
     ClosureAttribute(
-        "edge_kinds", "tuple[str, ...]", (),
+        "edge_kinds",
+        "tuple[str, ...]",
+        (),
         "Edge kinds of the network the closure works on itself, so that no layer uses them.",
-        "noodl.validation (Model.check)"),
+        "noodl.validation (Model.check)",
+    ),
     ClosureAttribute(
-        "requires_coupling", "str | None", None,
+        "requires_coupling",
+        "str | None",
+        None,
         'Set to "iterate" when the closure is only correct inside the iterated coupling.',
-        "Model"),
+        "Model",
+    ),
     ClosureAttribute(
-        "reads_flows_of", "str | None", None,
+        "reads_flows_of",
+        "str | None",
+        None,
         "The Kirchhoff layer whose flows the closure reads (with requires_coupling).",
-        "Model"),
+        "Model",
+    ),
     ClosureAttribute(
-        "species_columns", "Mapping[str, Mapping[str, int]]", {},
+        "species_columns",
+        "Mapping[str, Mapping[str, int]]",
+        {},
         "{transport layer: {species name: column}} the closure addresses by index; checked "
         "against the layer's species_names at construction (check_species_columns).",
-        "Model; check_species_columns"),
+        "Model; check_species_columns",
+    ),
 )
 
 _SEQUENCE_ATTRIBUTES = ("inputs", "outputs", "state_keys", "edge_kinds")
@@ -187,7 +222,9 @@ class ClosureSpec:
         return getattr(self.closure, "input_specs", None) or {}
 
     def __call__(
-        self, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor],
+        self,
+        state: Mapping[str, Tensor],
+        drivers: Mapping[str, Tensor],
         ctx: StepContext | None = None,
     ) -> Mapping[str, Tensor]:
         """Call the closure: with `ctx` as a third argument if it integrates, with two
@@ -219,12 +256,18 @@ def _names(owner: str, label: str, attr: str, value: Any) -> tuple[str, ...]:
 
 
 def _species_columns(
-    owner: str, label: str, value: Any, kind: str = "closure",
+    owner: str,
+    label: str,
+    value: Any,
+    kind: str = "closure",
 ) -> dict[str, dict[str, int]]:
     ok = isinstance(value, Mapping) and all(
-        isinstance(layer, str) and isinstance(cols, Mapping) and all(
+        isinstance(layer, str)
+        and isinstance(cols, Mapping)
+        and all(
             isinstance(name, str) and isinstance(c, int) and not isinstance(c, bool)
-            for name, c in cols.items())
+            for name, c in cols.items()
+        )
         for layer, cols in value.items()
     )
     if not ok:
@@ -237,7 +280,8 @@ def _species_columns(
 
 def _output_units(owner: str, label: str, value: Any) -> dict[str, str]:
     ok = isinstance(value, Mapping) and all(
-        isinstance(k, str) and isinstance(u, str) for k, u in value.items())
+        isinstance(k, str) and isinstance(u, str) for k, u in value.items()
+    )
     if not ok:
         raise TypeError(
             f"{owner}: closure {label} declares output_units that is not {{key: unit}} with "
@@ -284,8 +328,7 @@ def closure_spec(closure: Callable, *, index: int, owner: str = "Model") -> Clos
     declared = getattr(closure, "integrates", None)
     if declared is not None and not isinstance(declared, bool):
         raise TypeError(
-            f"{owner}: closure {label} declares integrates={declared!r}; it must be True or "
-            f"False"
+            f"{owner}: closure {label} declares integrates={declared!r}; it must be True or False"
         )
     seq = {}
     for attr in _SEQUENCE_ATTRIBUTES:
@@ -346,7 +389,8 @@ def call_closure(
     an integrating closure, two otherwise. For callers outside `Model` that run a closure
     themselves; a bare closure is read with `closure_spec` first."""
     spec = (
-        closure_or_spec if isinstance(closure_or_spec, ClosureSpec)
+        closure_or_spec
+        if isinstance(closure_or_spec, ClosureSpec)
         else closure_spec(closure_or_spec, index=0)
     )
     return spec(state, drivers, ctx)

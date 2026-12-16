@@ -25,8 +25,9 @@ Tensor = torch.Tensor
 _ANDERSON_COND_MAX = 1.0e8
 
 
-def _anderson_mix(xs: Sequence[Tensor], gs: Sequence[Tensor],
-                  rs: Sequence[Tensor]) -> tuple[Tensor, Tensor]:
+def _anderson_mix(
+    xs: Sequence[Tensor], gs: Sequence[Tensor], rs: Sequence[Tensor]
+) -> tuple[Tensor, Tensor]:
     """Anderson type-II mixing (Walker & Ni 2011, undamped), per batch instance.
 
     `xs` are the fed states and `gs` the pass outputs, `(*batch, N)` each, oldest first and
@@ -54,7 +55,7 @@ def _anderson_mix(xs: Sequence[Tensor], gs: Sequence[Tensor],
     # it wakes slowed every later small elementwise op of the pass about threefold
     # (measured on the sewer dynamic wave).
     q_cols: list[Tensor] = []
-    r_cols: list[list[Tensor]] = []        # r_cols[j][i] = R[i, j], i < j
+    r_cols: list[list[Tensor]] = []  # r_cols[j][i] = R[i, j], i < j
     diags: list[Tensor] = []
     keeps: list[Tensor] = []
     running_max = torch.zeros(batch, dtype=r.dtype, device=r.device)
@@ -121,41 +122,53 @@ class _AndersonHistory:
 
     def __init__(self, model: Model, memory: int) -> None:
         self.layers = [
-            (name, torch.cat((model.kirchhoff[name].interior, model.kirchhoff[name].bound)),
-             float(tol), model.iterate_flow_tol[name])
-            for name, tol in model.iterate_tol.items() if name in model.kirchhoff
+            (
+                name,
+                torch.cat((model.kirchhoff[name].interior, model.kirchhoff[name].bound)),
+                float(tol),
+                model.iterate_flow_tol[name],
+            )
+            for name, tol in model.iterate_tol.items()
+            if name in model.kirchhoff
         ]
         self.keys = [f"{name}.{s}" for name, *_ in self.layers for s in ("phi", "q")]
         # The conduction-only transport layers (no flow kinds: a heat network, what a
         # Kirchhoff heat layer was) named in `iterate_tol`: their `x`, judged over every
         # entry, divided by their tolerance. Advective transport layers stay relaxed.
-        self.transport = [(name, float(tol)) for name, tol in model.iterate_tol.items()
-                          if name in model.transport and not model.transport[name].flow_kinds]
+        self.transport = [
+            (name, float(tol))
+            for name, tol in model.iterate_tol.items()
+            if name in model.transport and not model.transport[name].flow_kinds
+        ]
         self.mixed_transport = frozenset(name for name, _ in self.transport)
         self.keys += [f"{name}.x" for name, _ in self.transport]
         # The keys whose state has a species axis `(..., n_i, K)`, K > 1: flattened for
         # the mixing and restored to `(n_i, K)` afterwards.
-        self.species_shape = {f"{name}.x": (model.transport[name].n_i,
-                                            model.transport[name].n_species)
-                              for name, _ in self.transport
-                              if model.transport[name].n_species > 1}
+        self.species_shape = {
+            f"{name}.x": (model.transport[name].n_i, model.transport[name].n_species)
+            for name, _ in self.transport
+            if model.transport[name].n_species > 1
+        }
         self.memory = memory
         self.xs: list[Tensor] = []
         self.gs: list[Tensor] = []
         self.rs: list[Tensor] = []
 
-    def mix(self, fed: Mapping[str, Tensor], out: Mapping[str, Tensor], w: float,
-            converged: Tensor | None) -> State:
+    def mix(
+        self,
+        fed: Mapping[str, Tensor],
+        out: Mapping[str, Tensor],
+        w: float,
+        converged: Tensor | None,
+    ) -> State:
         """Record the pass that ran on `fed` and returned `out`; the next fed values of the
         mixed keys. `w` is the relaxation of the fallback step; `converged` (batch-shaped,
         or None before any verdict) marks the instances to hold at `fed`."""
         fed = {k: fed.get(k, out[k]) for k in self.keys}
         if self.species_shape:
             fed = {k: v.flatten(-2) if k in self.species_shape else v for k, v in fed.items()}
-            out = {k: out[k].flatten(-2) if k in self.species_shape else out[k]
-                   for k in self.keys}
-        batch = broadcast_shapes(
-            *(t.shape[:-1] for k in self.keys for t in (fed[k], out[k])))
+            out = {k: out[k].flatten(-2) if k in self.species_shape else out[k] for k in self.keys}
+        batch = broadcast_shapes(*(t.shape[:-1] for k in self.keys for t in (fed[k], out[k])))
         sizes = [out[k].shape[-1] for k in self.keys]
 
         def full(v: Tensor) -> Tensor:
@@ -178,7 +191,7 @@ class _AndersonHistory:
         r = judged([out[k] - fed[k] for k in self.keys], scale=True)
         for hist, v in ((self.xs, x), (self.gs, g), (self.rs, r)):
             hist.append(v)
-            del hist[:-(self.memory + 1)]
+            del hist[: -(self.memory + 1)]
         if len(self.xs) == 1:
             mixed = g
         else:

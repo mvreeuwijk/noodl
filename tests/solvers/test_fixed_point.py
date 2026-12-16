@@ -18,7 +18,7 @@ def test_scalar_contraction_started_at_its_fixed_point_returns_the_implicit_deri
 
     def pass_fn(z):
         y = 0.5 * z[0] + theta
-        return [y], [y]                       # identity read: z_next IS the output
+        return [y], [y]  # identity read: z_next IS the output
 
     (y,) = differentiate_fixed_point(z_star, pass_fn, where="scalar test")
     assert y.item() == pytest.approx(1.4)
@@ -36,7 +36,7 @@ def test_outputs_that_are_not_the_iterate_get_the_chain_rule_through_it():
 
     y, y2 = differentiate_fixed_point(z_star, pass_fn)
     (g,) = torch.autograd.grad(y2, (theta,))
-    assert g.item() == pytest.approx(2.0 * 1.4 * 2.0, rel=1e-10)   # d(y^2)/dtheta = 2 y dy/dtheta
+    assert g.item() == pytest.approx(2.0 * 1.4 * 2.0, rel=1e-10)  # d(y^2)/dtheta = 2 y dy/dtheta
 
 
 def test_linear_map_matches_the_closed_form_solve():
@@ -55,7 +55,7 @@ def test_linear_map_matches_the_closed_form_solve():
     (y,) = differentiate_fixed_point(z_star, pass_fn)
     w = torch.tensor([0.5, -1.0, 2.0], dtype=F64)
     (g,) = torch.autograd.grad((w * y).sum(), (theta,))
-    want = ((torch.linalg.solve(eye - J, B)).T @ w)
+    want = (torch.linalg.solve(eye - J, B)).T @ w
     torch.testing.assert_close(g, want, rtol=1e-10, atol=1e-12)
 
 
@@ -67,8 +67,8 @@ def test_several_interface_tensors_of_different_shapes():
     ]
 
     def pass_fn(z):
-        a = 0.5 * z[0] + theta                    # a* = 2 theta (per entry)
-        b = 0.25 * z[1] + theta                   # b* = 4/3 theta
+        a = 0.5 * z[0] + theta  # a* = 2 theta (per entry)
+        b = 0.25 * z[1] + theta  # b* = 4/3 theta
         return [a, b], [a, b]
 
     a, b = differentiate_fixed_point(z_star, pass_fn)
@@ -95,7 +95,7 @@ def test_nonlinear_coupled_map_matches_the_dense_implicit_solve():
             ]
         )
 
-    with torch.no_grad():                       # plain iteration to the fixed point
+    with torch.no_grad():  # plain iteration to the fixed point
         zs = torch.zeros(2, dtype=F64)
         for _ in range(400):
             zs = step(zs, theta)
@@ -115,7 +115,7 @@ def test_nonlinear_coupled_map_matches_the_dense_implicit_solve():
     a = torch.autograd.functional.jacobian(lambda q: step(q, theta.detach()), zs)
     c = torch.autograd.functional.jacobian(lambda t: step(zs, t), theta.detach())
     want = w @ torch.linalg.solve(eye - a, c)
-    assert float(torch.linalg.matrix_norm(a, ord=torch.inf)) < 1.0      # it is a contraction
+    assert float(torch.linalg.matrix_norm(a, ord=torch.inf)) < 1.0  # it is a contraction
     torch.testing.assert_close(g, want, rtol=1e-10, atol=1e-12)
 
 
@@ -141,13 +141,13 @@ def test_a_gauss_seidel_sweep_whose_outputs_feed_each_other():
         ]
 
     def pass_fn(z):
-        x = (z[1] + a) / 2.0            # sweep 1 reads the OLD y
-        y = (x + b) / 2.0               # sweep 2 reads the NEW x
+        x = (z[1] + a) / 2.0  # sweep 1 reads the OLD y
+        y = (x + b) / 2.0  # sweep 2 reads the NEW x
         return [x, y], [x, y]
 
     x, y = differentiate_fixed_point(z_star, pass_fn)
-    assert x.item() == pytest.approx(0.75)          # (2 * 1 + 0.25) / 3
-    assert y.item() == pytest.approx(0.5)           # (1 + 2 * 0.25) / 3
+    assert x.item() == pytest.approx(0.75)  # (2 * 1 + 0.25) / 3
+    assert y.item() == pytest.approx(0.5)  # (1 + 2 * 0.25) / 3
     gxa, gxb = torch.autograd.grad(x, (a, b), retain_graph=True)
     gya, gyb = torch.autograd.grad(y, (a, b))
     assert gxa.item() == pytest.approx(2.0 / 3.0, rel=1e-10)
@@ -173,14 +173,14 @@ def test_a_sliced_read_of_a_packed_state_output():
     def pass_fn(z):
         iface = M @ z[0] + b * theta
         packed = torch.cat([iface, (iface * iface).sum().reshape(1)])
-        return [packed], [packed[:2]]                 # non-identity read: a slice
+        return [packed], [packed[:2]]  # non-identity read: a slice
 
     (packed,) = differentiate_fixed_point(z_star, pass_fn)
     torch.testing.assert_close(packed[:2].detach(), z_star[0], rtol=0.0, atol=1e-15)
 
     w = torch.tensor([0.5, -1.0, 2.0], dtype=F64)
     (g,) = torch.autograd.grad((w * packed).sum(), (theta,))
-    dz = torch.linalg.solve(eye - M, b)               # d iface* / d theta
+    dz = torch.linalg.solve(eye - M, b)  # d iface* / d theta
     want = (w[:2] + 2.0 * w[2] * z_star[0]) @ dz
     torch.testing.assert_close(g, want, rtol=1e-10, atol=1e-12)
 
@@ -224,7 +224,7 @@ def test_an_interface_the_pass_never_updates_falls_back_to_the_single_pass_deriv
     y, out_held = differentiate_fixed_point([held], pass_fn)
     assert out_held.item() == pytest.approx(1.4)
     (g,) = torch.autograd.grad(y, (theta,))
-    assert g.item() == pytest.approx(1.4, rel=1e-10)          # 2 * theta, no implicit term
+    assert g.item() == pytest.approx(1.4, rel=1e-10)  # 2 * theta, no implicit term
 
 
 def test_a_held_interface_entry_handed_back_as_the_leaf_is_refused():
@@ -239,7 +239,7 @@ def test_a_held_interface_entry_handed_back_as_the_leaf_is_refused():
 
     def pass_fn(z):
         y = 0.5 * z[0] + theta * theta
-        return [y, z[0]], [z[0]]                              # NOT recomputed: a unit row
+        return [y, z[0]], [z[0]]  # NOT recomputed: a unit row
 
     y, _ = differentiate_fixed_point([held], pass_fn, where="held test")
     with pytest.raises(RuntimeError, match=r"held test.*adjoint.*did not converge"):
@@ -300,7 +300,12 @@ def test_the_non_convergence_message_is_identical_for_no_batch_shape_and_an_empt
             return [y], [y]
 
         (y,) = differentiate_fixed_point(
-            z_star, pass_fn, max_iter=1, rtol=1e-15, where="tiny map", batch_shape=batch_shape,
+            z_star,
+            pass_fn,
+            max_iter=1,
+            rtol=1e-15,
+            where="tiny map",
+            batch_shape=batch_shape,
         )
         with pytest.raises(RuntimeError) as excinfo:
             torch.autograd.grad(y.sum(), (theta,))
@@ -338,7 +343,7 @@ def test_under_no_grad_the_plain_outputs_come_back():
 
 
 def test_a_pass_that_does_not_depend_on_anything_differentiable_comes_back_plain():
-    theta = torch.tensor(0.7, dtype=F64)          # no grad anywhere
+    theta = torch.tensor(0.7, dtype=F64)  # no grad anywhere
 
     def pass_fn(z):
         y = 0.5 * z[0].detach() + theta
@@ -373,15 +378,18 @@ def test_a_mismatched_next_iterate_shape_is_refused_by_name():
         differentiate_fixed_point(z_star, pass_fn, where="shapes test")
 
 
-@pytest.mark.parametrize(("kwargs", "message"), [
-    ({"max_iter": 0}, r"knobs test: max_iter must be >= 1 when given, got 0"),
-    ({"restart": 0}, r"knobs test: restart must be >= 1 when given, got 0"),
-])
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"max_iter": 0}, r"knobs test: max_iter must be >= 1 when given, got 0"),
+        ({"restart": 0}, r"knobs test: restart must be >= 1 when given, got 0"),
+    ],
+)
 def test_out_of_range_solver_knobs_are_refused_at_call_time(kwargs, message):
     """At CALL time, not from inside `backward` where gmres would raise it: the traceback
     there points at an autograd engine frame, not at the caller that set the knob."""
 
-    def pass_fn(z):                                     # pragma: no cover - never reached
+    def pass_fn(z):  # pragma: no cover - never reached
         raise AssertionError("pass_fn must not run when a knob is out of range")
 
     with pytest.raises(ValueError, match=message):
@@ -424,6 +432,7 @@ def test_restart_is_passed_through_to_the_adjoint_gmres():
 
 # --------------------------------------------------------------------- batch_shape
 
+
 def _batched_scalar_contraction():
     """Four INDEPENDENT scalar contractions z_i = rho_i z_i + theta_i, distinct rho and
     theta per instance: z_i* = theta_i / (1 - rho_i), dz_i*/dtheta_i = 1/(1 - rho_i). The
@@ -442,7 +451,7 @@ def _batched_scalar_contraction():
         y = rho * z[0] + theta
         return [y], [y]
 
-    want_grad = 1.0 / (1.0 - rho)          # d y_i / d theta_i, elementwise
+    want_grad = 1.0 / (1.0 - rho)  # d y_i / d theta_i, elementwise
     return rho, theta, z_star, pass_fn, want_grad
 
 
@@ -455,7 +464,11 @@ def test_the_batched_adjoint_matches_the_flattened_one_and_the_closed_form():
 
     report: dict = {}
     (y_batched,) = differentiate_fixed_point(
-        z_star, pass_fn, where="batched test", batch_shape=(4,), report=report,
+        z_star,
+        pass_fn,
+        where="batched test",
+        batch_shape=(4,),
+        report=report,
     )
     assert report["batched"] is True
     (g_batched,) = torch.autograd.grad((w * y_batched).sum(), (theta,))
@@ -469,7 +482,11 @@ def test_the_batched_adjoint_matches_the_flattened_one_and_the_closed_form():
 
     report_flat: dict = {}
     (y_flat,) = differentiate_fixed_point(
-        z_star2, pass_fn_flat, where="flat test", batch_shape=None, report=report_flat,
+        z_star2,
+        pass_fn_flat,
+        where="flat test",
+        batch_shape=None,
+        report=report_flat,
     )
     assert report_flat["batched"] is False
     (g_flat,) = torch.autograd.grad((w * y_flat).sum(), (theta2,))
@@ -504,7 +521,10 @@ def test_the_batched_adjoint_solves_one_small_system_per_instance_not_one_big_on
     try:
         fp.gmres = capturing_gmres
         (y_batched,) = differentiate_fixed_point(
-            z_star, pass_fn, where="batched iters test", batch_shape=(4,),
+            z_star,
+            pass_fn,
+            where="batched iters test",
+            batch_shape=(4,),
         )
         torch.autograd.grad((w * y_batched).sum(), (theta,))
         assert len(captured) == 1
@@ -518,7 +538,10 @@ def test_the_batched_adjoint_solves_one_small_system_per_instance_not_one_big_on
             return [y], [y]
 
         (y_flat,) = differentiate_fixed_point(
-            z_star, pass_fn_flat, where="flat iters test", batch_shape=None,
+            z_star,
+            pass_fn_flat,
+            where="flat iters test",
+            batch_shape=None,
         )
         torch.autograd.grad((w * y_flat).sum(), (theta2,))
         assert len(captured) == 1
@@ -543,13 +566,17 @@ def test_a_mixed_interface_without_matching_leading_dims_falls_back_to_the_flatt
         phi_star = phi.detach() / (1.0 - 0.25)
 
     def pass_fn(z):
-        y = rho * z[0] + theta                 # shape (4,): carries the batch leading dim
-        s = 0.25 * z[1] + phi                   # shape (): shared across instances
+        y = rho * z[0] + theta  # shape (4,): carries the batch leading dim
+        s = 0.25 * z[1] + phi  # shape (): shared across instances
         return [y, s], [y, s]
 
     report: dict = {}
     y, s = differentiate_fixed_point(
-        [*z_star, phi_star], pass_fn, where="mixed test", batch_shape=(4,), report=report,
+        [*z_star, phi_star],
+        pass_fn,
+        where="mixed test",
+        batch_shape=(4,),
+        report=report,
     )
     assert report["batched"] is False
 
@@ -568,27 +595,31 @@ def test_a_per_instance_non_convergence_of_the_batched_adjoint_names_the_instanc
     converges instance 0 and strands instance 1, and the error must name instance 1, not
     "all".
     """
-    J_hard = torch.tensor(
-        [[0.3, 0.2, 0.0], [0.1, 0.4, 0.1], [0.0, 0.2, 0.5]], dtype=F64
-    )
-    J = torch.stack([torch.zeros(3, 3, dtype=F64), J_hard])          # (2, 3, 3)
-    theta = torch.tensor(
-        [[0.3, -0.2, 0.1], [0.3, -0.2, 0.1]], dtype=F64, requires_grad=True
-    )
+    J_hard = torch.tensor([[0.3, 0.2, 0.0], [0.1, 0.4, 0.1], [0.0, 0.2, 0.5]], dtype=F64)
+    J = torch.stack([torch.zeros(3, 3, dtype=F64), J_hard])  # (2, 3, 3)
+    theta = torch.tensor([[0.3, -0.2, 0.1], [0.3, -0.2, 0.1]], dtype=F64, requires_grad=True)
     with torch.no_grad():
         eye = torch.eye(3, dtype=F64)
-        z_star = [torch.stack([
-            theta.detach()[0],
-            torch.linalg.solve(eye - J_hard, theta.detach()[1]),
-        ])]
+        z_star = [
+            torch.stack(
+                [
+                    theta.detach()[0],
+                    torch.linalg.solve(eye - J_hard, theta.detach()[1]),
+                ]
+            )
+        ]
 
     def pass_fn(z):
         y = torch.einsum("bij,bj->bi", J, z[0]) + theta
         return [y], [y]
 
     (y,) = differentiate_fixed_point(
-        z_star, pass_fn, max_iter=1, rtol=1e-15,
-        where="batched non-convergence test", batch_shape=(2,),
+        z_star,
+        pass_fn,
+        max_iter=1,
+        rtol=1e-15,
+        where="batched non-convergence test",
+        batch_shape=(2,),
     )
     with pytest.raises(
         RuntimeError,

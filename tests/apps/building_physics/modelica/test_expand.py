@@ -27,19 +27,28 @@ def test_a_dynamic_column_becomes_a_volume_between_two_half_columns():
     assert top.parameters["densitySelection"].endswith("fromBottom")
     assert bot.parameters["densitySelection"].endswith("fromTop")
     pairs = {frozenset(c) for c in doc.connections}
-    for a, b in (("sha|colTop.port_a", "oriChiTop.port_a"),
-                 ("sha|colBot.port_b", "oriChiBot.port_b"),
-                 ("sha|colTop.port_b", "sha|vol.ports[2]"),
-                 ("sha|vol.ports[1]", "sha|colBot.port_a")):
+    for a, b in (
+        ("sha|colTop.port_a", "oriChiTop.port_a"),
+        ("sha|colBot.port_b", "oriChiBot.port_b"),
+        ("sha|colTop.port_b", "sha|vol.ports[2]"),
+        ("sha|vol.ports[1]", "sha|colBot.port_a"),
+    ):
         assert frozenset((a, b)) in pairs
 
 
 def test_a_dynamic_column_with_heat_transfer_is_refused():
     doc = schema.load(WITH_VOLUME)
-    comps = tuple(dataclasses.replace(c, parameters={**c.parameters, "use_HeatTransfer": True})
-                  if c.name == "sha" else c for c in doc.components)
-    with pytest.raises(ModelicaImportError, match=r"sha \(.*MediumColumnDynamic\): "
-                                                  r"use_HeatTransfer = true"):
+    comps = tuple(
+        dataclasses.replace(c, parameters={**c.parameters, "use_HeatTransfer": True})
+        if c.name == "sha"
+        else c
+        for c in doc.components
+    )
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"sha \(.*MediumColumnDynamic\): "
+        r"use_HeatTransfer = true",
+    ):
         expand.expand(dataclasses.replace(doc, components=comps))
 
 
@@ -48,10 +57,13 @@ def test_the_expanded_shaft_is_two_ordinary_column_paths():
     oriChiBot: from the room up through the bottom half column into the volume. Walking
     either path from its source, the half column's bottom port comes first: sign -1."""
     doc = expand.expand(schema.load(WITH_VOLUME))
-    doc = dataclasses.replace(            # without the controller, which is still refused
-        doc, signals=tuple(x for x in doc.signals if x.name != "con"),
-        connections=tuple(c for c in doc.connections
-                          if not (c[0].startswith("con.") or c[1].startswith("con."))))
+    doc = dataclasses.replace(  # without the controller, which is still refused
+        doc,
+        signals=tuple(x for x in doc.signals if x.name != "con"),
+        connections=tuple(
+            c for c in doc.connections if not (c[0].startswith("con.") or c[1].startswith("con."))
+        ),
+    )
     g = graph.build(doc)
     paths = {p.element.name: p for p in g.paths}
     top, bot = paths["oriChiTop"], paths["oriChiBot"]

@@ -32,5 +32,6 @@ def broadcast_shapes(*shapes) -> torch.Size:
             else:
                 raise RuntimeError(
                     f"Shape mismatch: objects cannot be broadcast to a single shape: "
-                    f"{tuple(shapes)}")
+                    f"{tuple(shapes)}"
+                )
     return torch.Size(out)

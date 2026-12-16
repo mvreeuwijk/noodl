@@ -26,22 +26,28 @@ def _elevation_by_hand(lat, n, hour):
     dec = math.radians(23.45 * math.sin(math.radians(360.0 * (284 + n) / 365.0)))
     w = math.radians(15.0 * (hour - 12.0))
     p = math.radians(lat)
-    return math.degrees(math.asin(math.sin(p) * math.sin(dec)
-                                  + math.cos(p) * math.cos(dec) * math.cos(w)))
+    return math.degrees(
+        math.asin(math.sin(p) * math.sin(dec) + math.cos(p) * math.cos(dec) * math.cos(w))
+    )
 
 
 # ------------------------------------------------------------------------ solar position
 
+
 def test_solar_elevation_follows_cooper_and_clock_time():
-    for lat, n, hour in ((51.49415, 171, 12.0), (51.49415, 80, 7.5), (0.0, 355, 18.0),
-                         (-33.9, 20, 9.25)):
-        assert abs(float(solar_elevation(lat, n, hour)) - _elevation_by_hand(lat, n, hour)) \
-            < 1e-12
+    for lat, n, hour in (
+        (51.49415, 171, 12.0),
+        (51.49415, 80, 7.5),
+        (0.0, 355, 18.0),
+        (-33.9, 20, 9.25),
+    ):
+        assert abs(float(solar_elevation(lat, n, hour)) - _elevation_by_hand(lat, n, hour)) < 1e-12
     # Solar noon on the day Cooper's declination is zero ((284 + n) / 365 = 1, n = 81):
     # the elevation is 90 - latitude, and it is symmetric about noon (no equation of time).
     assert abs(float(solar_elevation(51.5, 81, 12.0)) - 38.5) < 1e-10
-    torch.testing.assert_close(solar_elevation(51.5, 100, 9.0),
-                               solar_elevation(51.5, 100, 15.0), rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        solar_elevation(51.5, 100, 9.0), solar_elevation(51.5, 100, 15.0), rtol=1e-14, atol=0
+    )
 
 
 def test_solar_elevation_broadcasts_and_is_differentiable():
@@ -54,6 +60,7 @@ def test_solar_elevation_broadcasts_and_is_differentiable():
 
 
 # ------------------------------------------------------------------------------------ k1
+
 
 def test_k1_overhead_threshold_night_and_cloud():
     # Overhead, clear: 0.5699 / 60 = 9.50e-3 1/s.
@@ -92,6 +99,7 @@ def test_k1_is_differentiable_away_from_the_clip():
 
 # ------------------------------------------------------------------------------------ k3
 
+
 def test_k3_at_given_temperatures_and_in_ppb():
     for t in (263.15, 293.15, 308.15):
         assert abs(float(k_no_o3_soulhac2011(t)) / (1.325e6 * math.exp(-1430.0 / t)) - 1.0) < 1e-15
@@ -107,6 +115,7 @@ def test_k3_at_given_temperatures_and_in_ppb():
 
 # ---------------------------------------------------------------- the photostationary split
 
+
 def _eq31_ppb(no2b, nob, o3b, nox_d, zeta, k_ppb):
     """Soulhac et al. (2011) Eq. 31 in ppb, written out as SIRANE applies it."""
     b = k_ppb + o3b + nob + 2 * no2b + (1 + zeta) * nox_d
@@ -116,8 +125,11 @@ def _eq31_ppb(no2b, nob, o3b, nox_d, zeta, k_ppb):
 
 
 def _sirane_drivers(k1, t, v_m):
-    return {"J_NO2": torch.tensor(k1, dtype=DT), "temperature": torch.tensor(t, dtype=DT),
-            "molar_volume": torch.tensor(v_m, dtype=DT)}
+    return {
+        "J_NO2": torch.tensor(k1, dtype=DT),
+        "temperature": torch.tensor(t, dtype=DT),
+        "molar_volume": torch.tensor(v_m, dtype=DT),
+    }
 
 
 @pytest.mark.parametrize("k1", [6.0e-3, 1.0e-6, 0.0])
@@ -125,13 +137,12 @@ def test_the_sirane_closure_is_eq31_in_ppb_with_its_floor(k1):
     """Background plus passive NO/NO2 through the SIRANE closure equals Eq. 31 in ppb with
     K = max(k1/k3, 2 ppb); the three k1 values put K well above, just under and at the
     floor."""
-    t, v_l = 291.0, 23.95                                     # K, L/mol
+    t, v_l = 291.0, 23.95  # K, L/mol
     reaction = photostationary_for_streets(("no", "no2", "o3"), preset="sirane")
     assert reaction.floor_ppb == PHOTOSTATIONARY_FLOOR_PPB == 2.0
-    bg = {"no2": 40.0, "no": 15.0, "o3": 50.0}                # ug/m3
-    passive = {"no2": 12.0, "no": 55.0}                       # ug/m3, emissions only
-    ug = torch.tensor([[bg["no"] + passive["no"], bg["no2"] + passive["no2"], bg["o3"]]],
-                      dtype=DT)
+    bg = {"no2": 40.0, "no": 15.0, "o3": 50.0}  # ug/m3
+    passive = {"no2": 12.0, "no": 55.0}  # ug/m3, emissions only
+    ug = torch.tensor([[bg["no"] + passive["no"], bg["no2"] + passive["no2"], bg["o3"]]], dtype=DT)
     out = reaction.apply(ug * 1e-9, None, _sirane_drivers(k1, t, v_l * 1e-3)) * 1e9
 
     def ppb(value, species):
@@ -139,8 +150,14 @@ def test_the_sirane_closure_is_eq31_in_ppb_with_its_floor(k1):
 
     no2_d, no_d = ppb(passive["no2"], "no2"), ppb(passive["no"], "no")
     k_ppb = max(k1 / (float(k_no_o3_soulhac2011(t)) * 1e-6 / v_l), 2.0)
-    want = _eq31_ppb(ppb(bg["no2"], "no2"), ppb(bg["no"], "no"), ppb(bg["o3"], "o3"),
-                     no2_d + no_d, no2_d / (no2_d + no_d), k_ppb)
+    want = _eq31_ppb(
+        ppb(bg["no2"], "no2"),
+        ppb(bg["no"], "no"),
+        ppb(bg["o3"], "o3"),
+        no2_d + no_d,
+        no2_d / (no2_d + no_d),
+        k_ppb,
+    )
     back = [want[0] * 30.0 / v_l, want[1] * 46.0 / v_l, want[2] * 48.0 / v_l]
     torch.testing.assert_close(out[0], torch.tensor(back, dtype=DT), rtol=1e-12, atol=0)
 
@@ -157,8 +174,11 @@ def test_the_molar_volume_only_matters_through_the_floor():
     # Without the driver, the ideal-gas value at the temperature and 101325 Pa.
     no_vm = reaction.apply(x, None, {"J_NO2": 0.0, "temperature": 291.0})
     torch.testing.assert_close(
-        no_vm, reaction.apply(x, None, _sirane_drivers(0.0, 291.0, float(molar_volume(291.0)))),
-        rtol=0, atol=0)
+        no_vm,
+        reaction.apply(x, None, _sirane_drivers(0.0, 291.0, float(molar_volume(291.0)))),
+        rtol=0,
+        atol=0,
+    )
 
 
 def test_the_sirane_closure_conserves_nox_and_ox_and_is_differentiable():
@@ -169,8 +189,7 @@ def test_the_sirane_closure_conserves_nox_and_ox_and_is_differentiable():
 
     def split(xx, kk, tt):
         """In and out in ug/m3, so that gradcheck's finite steps are resolvable."""
-        drivers = {"J_NO2": kk, "temperature": tt,
-                   "molar_volume": torch.tensor(0.024, dtype=DT)}
+        drivers = {"J_NO2": kk, "temperature": tt, "molar_volume": torch.tensor(0.024, dtype=DT)}
         return reaction.apply(xx * 1e-9, None, drivers) * 1e9
 
     y = split(ug, k1, t)
@@ -185,26 +204,37 @@ def test_the_preset_is_named_and_sets_the_rate_and_the_floor():
     assert default.floor_ppb == PHOTOSTATIONARY_FLOOR_PPB and default.rate is k_no_o3_soulhac2011
     munich = photostationary_for_streets(("no", "no2", "o3"), preset="munich")
     assert munich.floor_ppb == 0.0 and munich.rate is k_no_o3_jpl2003
-    assert photostationary_for_streets(("no", "no2", "o3"), preset="sirane",
-                                       floor_ppb=0.0).floor_ppb == 0.0
+    assert (
+        photostationary_for_streets(("no", "no2", "o3"), preset="sirane", floor_ppb=0.0).floor_ppb
+        == 0.0
+    )
     mixed = photostationary_for_streets(("no", "no2", "o3"), no_o3_rate="jpl_2003")
     assert mixed.rate is k_no_o3_jpl2003 and mixed.floor_ppb == PHOTOSTATIONARY_FLOOR_PPB
-    custom = photostationary_for_streets(("no", "no2", "o3"), no_o3_rate=k_no_o3_soulhac2011,
-                                         preset="munich")
+    custom = photostationary_for_streets(
+        ("no", "no2", "o3"), no_o3_rate=k_no_o3_soulhac2011, preset="munich"
+    )
     assert custom.rate is k_no_o3_soulhac2011 and custom.floor_ppb == 0.0
-    with pytest.raises(ValueError, match=r"photostationary_for_streets: preset must be one "
-                                         r"of \('sirane', 'munich'\), got 'chapman'"):
+    with pytest.raises(
+        ValueError,
+        match=r"photostationary_for_streets: preset must be one "
+        r"of \('sirane', 'munich'\), got 'chapman'",
+    ):
         photostationary_for_streets(("no", "no2", "o3"), preset="chapman")
-    with pytest.raises(ValueError, match=r"no_o3_rate must be one of \('soulhac_2011', "
-                                         r"'jpl_2003'\) or a callable"):
+    with pytest.raises(
+        ValueError,
+        match=r"no_o3_rate must be one of \('soulhac_2011', "
+        r"'jpl_2003'\) or a callable",
+    ):
         photostationary_for_streets(("no", "no2", "o3"), no_o3_rate="arrhenius")
 
 
 def test_the_named_no_o3_rates_are_the_two_rate_functions():
     from noodl.apps.street_aq import chemistry
 
-    assert chemistry.NO_O3_RATES == {"soulhac_2011": k_no_o3_soulhac2011,
-                                     "jpl_2003": k_no_o3_jpl2003}
+    assert chemistry.NO_O3_RATES == {
+        "soulhac_2011": k_no_o3_soulhac2011,
+        "jpl_2003": k_no_o3_jpl2003,
+    }
 
 
 def test_the_reference_model_rate_names_are_the_same_functions():
@@ -217,20 +247,24 @@ def test_the_reference_model_rate_names_are_the_same_functions():
 
 # ------------------------------------------ the coupled steady state and post-processing
 
+
 def test_street_steady_equals_the_equilibrium_of_the_passive_steady_state():
     """Instantaneous chemistry conserving molar NOx and Ox, over transport that treats the
     three species alike: the coupled fixed point is the equilibrium applied street by
     street to the transport-only (passive plus background) steady state."""
     sn = StreetNetwork(
-        streets=[Street("s1", "a", "b", 100.0, 20.0, 20.0),
-                 Street("s2", "b", "c", 100.0, 20.0, 15.0),
-                 Street("s3", "b", "d", 80.0, 12.0, 18.0)],
+        streets=[
+            Street("s1", "a", "b", 100.0, 20.0, 20.0),
+            Street("s2", "b", "c", 100.0, 20.0, 15.0),
+            Street("s3", "b", "d", 80.0, 12.0, 18.0),
+        ],
         x={"a": 0.0, "b": 100.0, "c": 200.0, "d": 100.0},
         y={"a": 0.0, "b": 0.0, "c": 0.0, "d": 80.0},
     )
     reaction = photostationary_for_streets(("no", "no2", "o3"), preset="sirane")
-    model, state, _ = build_model(sn, species=("no", "no2", "o3"), chemistry=reaction,
-                                  pblh_floor=False)
+    model, state, _ = build_model(
+        sn, species=("no", "no2", "o3"), chemistry=reaction, pblh_floor=False
+    )
     net = model.net
     sources = torch.zeros(net.n, 3, dtype=DT)
     sources[net.node_index("s1"), 0] = 2.0e-3
@@ -239,12 +273,15 @@ def test_street_steady_equals_the_equilibrium_of_the_passive_steady_state():
     background = torch.tensor([[15e-9, 40e-9, 50e-9]], dtype=DT)
     for k1 in (6.0e-3, 0.0):
         drivers = {
-            "street.x_boundary": background, "street.sources": sources,
-            "U_ref": torch.tensor(3.0, dtype=DT), "theta_w": torch.tensor(0.4, dtype=DT),
+            "street.x_boundary": background,
+            "street.sources": sources,
+            "U_ref": torch.tensor(3.0, dtype=DT),
+            "theta_w": torch.tensor(0.4, dtype=DT),
             "h_abl": torch.tensor(800.0, dtype=DT),
             **_sirane_drivers(k1, 291.0, 0.0239),
         }
-        coupled = street_steady(model, state, drivers, reaction=reaction, tol=1e-20,
-                                max_iter=200)["street.x"]
+        coupled = street_steady(model, state, drivers, reaction=reaction, tol=1e-20, max_iter=200)[
+            "street.x"
+        ]
         post = reaction.apply(model.steady(state, drivers)["street.x"], None, drivers)
         torch.testing.assert_close(coupled, post, rtol=1e-11, atol=1e-22)

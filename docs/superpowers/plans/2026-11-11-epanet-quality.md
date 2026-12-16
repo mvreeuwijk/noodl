@@ -67,34 +67,35 @@
 @dataclass(frozen=True)
 class QualitySource:
     node: str
-    kind: str                 # "CONCEN" | "MASS" | "SETPOINT" | "FLOWPACED"
-    strength: float           # quality units; MASS: mass/s (the file's mass/min / 60)
+    kind: str  # "CONCEN" | "MASS" | "SETPOINT" | "FLOWPACED"
+    strength: float  # quality units; MASS: mass/s (the file's mass/min / 60)
     pattern: str | None = None
+
 
 @dataclass(frozen=True)
 class WaterQuality:
-    mode: str = "NONE"                    # "NONE" | "CHEMICAL" | "AGE" | "TRACE"
-    chemical: str = "Chemical"            # AGE "Age"; TRACE "Trace <node>"
-    units: str = "mg/L"                   # AGE "hrs"; TRACE "%"
+    mode: str = "NONE"  # "NONE" | "CHEMICAL" | "AGE" | "TRACE"
+    chemical: str = "Chemical"  # AGE "Age"; TRACE "Trace <node>"
+    units: str = "mg/L"  # AGE "hrs"; TRACE "%"
     trace_node: str | None = None
-    quality_timestep: float | None = None # s; None: hydraulic step // 10 (Task 3)
-    tolerance: float = 0.01               # Ctol, quality units (CHEMTOL = AGETOL)
-    diffusivity: float = DIFFUSIVITY_M2   # m2/s; 0 switches mass transfer off
+    quality_timestep: float | None = None  # s; None: hydraulic step // 10 (Task 3)
+    tolerance: float = 0.01  # Ctol, quality units (CHEMTOL = AGETOL)
+    diffusivity: float = DIFFUSIVITY_M2  # m2/s; 0 switches mass transfer off
     bulk_order: float = 1.0
-    wall_order: float = 1.0               # 0 or 1
+    wall_order: float = 1.0  # 0 or 1
     tank_order: float = 1.0
-    global_bulk: float = 0.0              # (quality unit)^(1-n)/s
-    global_wall: float = 0.0              # order 0 mass/m2/s, order 1 m/s
+    global_bulk: float = 0.0  # (quality unit)^(1-n)/s
+    global_wall: float = 0.0  # order 0 mass/m2/s, order 1 m/s
     pipe_bulk: dict[str, float] = field(default_factory=dict)
     pipe_wall: dict[str, float] = field(default_factory=dict)
     tank_bulk: dict[str, float] = field(default_factory=dict)
     limiting_potential: float = 0.0
-    roughness_correlation: float = 0.0    # the file's factor x the wall conversion
+    roughness_correlation: float = 0.0  # the file's factor x the wall conversion
     initial: dict[str, float] = field(default_factory=dict)
     sources: tuple[QualitySource, ...] = ()
-    mixing: dict[str, tuple[str, float]] = field(default_factory=dict)   # tank -> (model, fraction)
-    node_order: tuple[str, ...] = ()      # EPANET's node indices; () = builder's order
-    link_order: tuple[str, ...] = ()      # EPANET's link indices; () = pipes, pumps, valves
+    mixing: dict[str, tuple[str, float]] = field(default_factory=dict)  # tank -> (model, fraction)
+    node_order: tuple[str, ...] = ()  # EPANET's node indices; () = builder's order
+    link_order: tuple[str, ...] = ()  # EPANET's link indices; () = pipes, pumps, valves
 ```
 
 - `units.py`: `DIFFUSIVITY_FT2 = 1.3e-8` (`DIFFUS`), `DIFFUSIVITY_M2 = DIFFUSIVITY_FT2 * M_PER_FT**2`, `Q_STAGNANT_CFS = 0.005 / 448.831`, `LITRES_PER_M3 = 1000.0`.

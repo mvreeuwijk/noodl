@@ -126,7 +126,10 @@ print(results.tank_names, [round(x, 4) for x in results.tank_storage[:, 0].tolis
 balance = results.mass_balance
 print(sorted(balance.terms))
 print(float(balance.residual.abs().max()) < 1e-12)
-print(set(diagnostics["events"]) == set(EVENT_NAMES), tuple(diagnostics["events"]["demand_deficit"].shape))
+print(
+    set(diagnostics["events"]) == set(EVENT_NAMES),
+    tuple(diagnostics["events"]["demand_deficit"].shape),
+)
 print(round(float(balance.inflow[0, 0]), 4), round(float(balance.storage_change[0, 0]), 4))
 ```
 

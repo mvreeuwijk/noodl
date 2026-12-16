@@ -30,9 +30,9 @@ from noodl.couple import (
 F64 = torch.float64
 CONTAM_DIR = Path(__file__).resolve().parent.parent / "data" / "contam"
 BUILDING_PRJ = CONTAM_DIR / "valThreeZonesWthCtm-UseApi.prj"
-U_REF, THETA_W, H_ABL = 2.0, 0.0, 1200.0        # 2 m/s WEST wind (toward east), 1200 m ABL
-BACKGROUND = 2.0e-8                              # kg/m3 NOx, ~20 ug/m3
-EMISSION = 1.0e-7                                # kg/s per street
+U_REF, THETA_W, H_ABL = 2.0, 0.0, 1200.0  # 2 m/s WEST wind (toward east), 1200 m ABL
+BACKGROUND = 2.0e-8  # kg/m3 NOx, ~20 ug/m3
+EMISSION = 1.0e-7  # kg/s per street
 SHARED = "r2"
 
 
@@ -44,14 +44,20 @@ def _small_street_network() -> StreetNetwork:
     y = {"n0": 40.0, "n1": 30.0, "n2": 40.0, "n3": 0.0}
     spec = [("r1", "n0", "n1"), ("r2", "n1", "n2"), ("r3", "n3", "n1")]
     streets = [
-        Street(name, a, b, math.hypot(x[b] - x[a], y[b] - y[a]), 2.0, 3.0)
-        for name, a, b in spec
+        Street(name, a, b, math.hypot(x[b] - x[a], y[b] - y[a]), 2.0, 3.0) for name, a, b in spec
     ]
     return StreetNetwork(streets=streets, x=x, y=y)
 
 
-def _street(net: StreetNetwork, *, u_ref=U_REF, theta_w=THETA_W, h_abl=H_ABL,
-            background=BACKGROUND, emission=EMISSION):
+def _street(
+    net: StreetNetwork,
+    *,
+    u_ref=U_REF,
+    theta_w=THETA_W,
+    h_abl=H_ABL,
+    background=BACKGROUND,
+    emission=EMISSION,
+):
     """`(model, state, drivers)` with EVERY driver `StreetFlows` needs. `z_ref=10.0`: the
     street's reference wind is the 10 m wind the building's `V_met` also names."""
     model, state, drivers = street_network.build_model(net, species=("nox",), z_ref=10.0)
@@ -60,13 +66,15 @@ def _street(net: StreetNetwork, *, u_ref=U_REF, theta_w=THETA_W, h_abl=H_ABL,
     for street in net.streets:
         sources[graph.node_index(street.name)] = emission
     drivers = dict(drivers)
-    drivers.update({
-        "street.x_boundary": torch.tensor([background], dtype=F64),
-        "street.sources": sources,
-        "U_ref": torch.tensor(u_ref, dtype=F64),
-        "theta_w": torch.tensor(theta_w, dtype=F64),
-        "h_abl": torch.tensor(h_abl, dtype=F64),
-    })
+    drivers.update(
+        {
+            "street.x_boundary": torch.tensor([background], dtype=F64),
+            "street.sources": sources,
+            "U_ref": torch.tensor(u_ref, dtype=F64),
+            "theta_w": torch.tensor(theta_w, dtype=F64),
+            "h_abl": torch.tensor(h_abl, dtype=F64),
+        }
+    )
     # Start every segment at the street's OWN steady state for this forcing, so a coupled
     # step measures the building's effect and not the segment filling up from zero.
     state = model.steady(state, drivers)
@@ -81,18 +89,24 @@ def _building():
 def _link(street_model, segment: str) -> ValueLink:
     # `convert_back=None`: the feedback is a mass flux, kg/s on both sides.
     return ValueLink(
-        from_model="street", from_key="street.x",
+        from_model="street",
+        from_key="street.x",
         from_index=street_index(street_model)[segment],
-        to_model="building", to_key="species.x_boundary", to_index=0,
-        convert=CONCENTRATION_TO_MASS_FRACTION, two_way=True,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
+        convert=CONCENTRATION_TO_MASS_FRACTION,
+        two_way=True,
     )
 
 
 def _aliases() -> list[DriverAlias]:
     return [
         DriverAlias(source=("street", "U_ref"), targets=(("building", "V_met", None),)),
-        DriverAlias(source=("street", "theta_w"),
-                    targets=(("building", "theta_w", MATH_RAD_TO_COMPASS_DEG),)),
+        DriverAlias(
+            source=("street", "theta_w"),
+            targets=(("building", "theta_w", MATH_RAD_TO_COMPASS_DEG),),
+        ),
     ]
 
 
@@ -100,8 +114,9 @@ def _coupled(street_triple, building_triple, street_model, *, two_way=True, **kw
     link = _link(street_model, SHARED)
     if not two_way:
         link = dataclasses.replace(link, two_way=False)
-    return union({"street": street_triple, "building": building_triple},
-                 shared=[link, *_aliases()], **kwargs)
+    return union(
+        {"street": street_triple, "building": building_triple}, shared=[link, *_aliases()], **kwargs
+    )
 
 
 def test_small_street_shows_measurable_back_coupling_and_reports_it(record_property):
@@ -113,8 +128,12 @@ def test_small_street_shows_measurable_back_coupling_and_reports_it(record_prope
     building_triple = (building_model, building_state, building_drivers)
 
     coupled_model, state, drivers = _coupled(
-        street_triple, building_triple, street_model,
-        substeps={"building": 60}, iterate_rtol=1e-10, iterate_max=100,
+        street_triple,
+        building_triple,
+        street_model,
+        substeps={"building": 60},
+        iterate_rtol=1e-10,
+        iterate_max=100,
     )
     diag: dict = {}
     stepped = coupled_model.step(state, drivers, dt=3600.0, diagnostics=diag)
@@ -122,8 +141,11 @@ def test_small_street_shows_measurable_back_coupling_and_reports_it(record_prope
     # The same hour with the building NOT feeding back (one-way): the street is unaffected.
     # Identical forcing -- `union` and `step` both copy, so the triples are reusable as-is.
     loose, s1, d1 = _coupled(
-        street_triple, building_triple, street_model,
-        two_way=False, substeps={"building": 60},
+        street_triple,
+        building_triple,
+        street_model,
+        two_way=False,
+        substeps={"building": 60},
     )
     one_way = loose.step(s1, d1, dt=3600.0)
 
@@ -150,8 +172,10 @@ def test_the_wind_reaches_the_building_through_the_aliases():
     street_model = street_triple[0]
     _project, (building_model, building_state, building_drivers) = _building()
     coupled_model, state, drivers = _coupled(
-        street_triple, (building_model, building_state, building_drivers),
-        street_model, iterate_max=100,
+        street_triple,
+        (building_model, building_state, building_drivers),
+        street_model,
+        iterate_max=100,
     )
     # A DriverAlias is applied to the (copied) drivers at the start of every step; observe it
     # by spying on the building model's step.
@@ -184,8 +208,12 @@ def test_sequential_file_exchange_disagrees_with_the_coupled_result(record_prope
     street_triple = (street_model, street_state, street_drivers)
     building_triple = (building_model, building_state, building_drivers)
     coupled_model, state, drivers = _coupled(
-        street_triple, building_triple,
-        street_model, substeps={"building": 60}, iterate_rtol=1e-10, iterate_max=100,
+        street_triple,
+        building_triple,
+        street_model,
+        substeps={"building": 60},
+        iterate_rtol=1e-10,
+        iterate_max=100,
     )
     stepped = coupled_model.step(state, drivers, dt=3600.0)
 

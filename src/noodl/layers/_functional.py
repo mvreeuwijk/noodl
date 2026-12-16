@@ -120,8 +120,7 @@ class FunctionalLaws:
         start = step_start(step, history)
         self._starts = len(start)
         self._phasor = layer.phasor
-        self.all_params = (*param_tensors, *driver_tensors, sources_tensor, phi_boundary,
-                           *start)
+        self.all_params = (*param_tensors, *driver_tensors, sources_tensor, phi_boundary, *start)
         self.last = None
         self._rebuilt: list = []
 
@@ -136,8 +135,7 @@ class FunctionalLaws:
         `params` is in the returned value, never in a side effect, so a memo hit cannot hand
         back another call's step tensors."""
         for key, out in self._rebuilt:
-            if len(key) == len(params) and all(
-                    a is b for a, b in zip(key, params, strict=True)):
+            if len(key) == len(params) and all(a is b for a, b in zip(key, params, strict=True)):
                 return out
         out = self._rebuild(params)
         self._rebuilt = [(tuple(params), out), *self._rebuilt[:1]]
@@ -177,12 +175,14 @@ class FunctionalLaws:
                 ctx = self.layer._with_history(ctx, phi_prev, q_prev)
             if _stepping(step):
                 store = self.layer._storage_step(
-                    phi_prev, None if store.previous is None else params[k + 1])
+                    phi_prev, None if store.previous is None else params[k + 1]
+                )
             step = dataclasses.replace(step, ctx=ctx, storage=store)
         if self._phasor and step is not None:
             # the angular frequency from the threaded frequency driver
-            step = dataclasses.replace(step, ctx=dataclasses.replace(
-                step.ctx, omega=angular_frequency(self.layer, drv)))
+            step = dataclasses.replace(
+                step, ctx=dataclasses.replace(step.ctx, omega=angular_frequency(self.layer, drv))
+            )
         return rebuilt, drv, src, pb, step
 
     def call(self, rebuilt, i: int, args: tuple, kwargs: dict | None = None):
@@ -198,8 +198,10 @@ class FunctionalLaws:
 
         After `KirchhoffLayer._newton_differentiable` the last residual is at the root: it
         is Newton's last, or the threading check's at the root."""
-        wanted = torch.is_grad_enabled() and (x.requires_grad or any(
-            isinstance(t, torch.Tensor) and t.requires_grad for t in self.all_params))
+        wanted = torch.is_grad_enabled() and (
+            x.requires_grad
+            or any(isinstance(t, torch.Tensor) and t.requires_grad for t in self.all_params)
+        )
         if wanted:
             return None
         return self.last[1], self.last[2]
@@ -207,8 +209,9 @@ class FunctionalLaws:
     def residual_fn(self, x, *params):
         """The layer's residual (`KirchhoffLayer._residual`) with the threaded `params`."""
         rebuilt, drv, src, pb, step = self.rebuild(params)
-        r, phi, q = self.layer._residual(x, pb, drv, src, step,
-                                         functools.partial(self.call, rebuilt))
+        r, phi, q = self.layer._residual(
+            x, pb, drv, src, step, functools.partial(self.call, rebuilt)
+        )
         if not q.requires_grad:
             # the point, potentials and flows of the last graph-free residual
             # (`root_parts` returns them when no gradient is wanted)
@@ -220,8 +223,9 @@ class FunctionalLaws:
         `params`. It also builds the adjoint (`adjoint=True`): every law, withdrawal and
         storage whose slope is not its own exact one gives autograd."""
         rebuilt, drv, _, pb, step = self.rebuild(params)
-        return self.layer._operator(x, pb, drv, step, functools.partial(self.call, rebuilt),
-                                    adjoint=True)
+        return self.layer._operator(
+            x, pb, drv, step, functools.partial(self.call, rebuilt), adjoint=True
+        )
 
     @property
     def layer_slopes(self) -> bool:
@@ -243,10 +247,13 @@ def layer_slopes(layer) -> bool:
     cache = getattr(layer, "_layer_slopes", None)
     if cache is None or cache[0] != flags:
         value = not any(
-            not o.exact_slope and (
+            not o.exact_slope
+            and (
                 i >= n_owned
                 or (i < n_el and o._takes_ctx)
-                or _analytic(o, ConstitutiveLaw if i < n_el else NodeWithdrawal))
-            for i, o in enumerate(owners))
+                or _analytic(o, ConstitutiveLaw if i < n_el else NodeWithdrawal)
+            )
+            for i, o in enumerate(owners)
+        )
         cache = layer._layer_slopes = (flags, value)
     return cache[1]

@@ -153,9 +153,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = [
     "GROWING_DEFAULTS",
+    "IRRIGATION_TYPES",
     "NUTRIENT_POLLUTANTS",
     "STRUCTURE_DEFAULTS",
-    "IRRIGATION_TYPES",
     "CalendarDay",
     "ClimateSurface",
     "GardenSurface",

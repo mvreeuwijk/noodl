@@ -8,50 +8,68 @@ How to model a short release, or any cloud that passes in minutes, with Gaussian
 import math
 import torch
 from noodl.apps.street_aq import (
-    PuffOptions, PuffState, build_model, mass_in_streets, pending_roof_mass, puff_mass,
+    PuffOptions,
+    PuffState,
+    build_model,
+    mass_in_streets,
+    pending_roof_mass,
+    puff_mass,
     twelve_street_grid,
 )
 
 DT = torch.float64
 
-net, names = twelve_street_grid()               # 12 streets, L = 100 m, W = H = 20 m
-model, state, drivers = build_model(net, background="per_street", puffs=PuffOptions(
-    sigma_theta=math.radians(6.0),              # wind-direction spread, rad
-    n_releases=1,                               # one explicit above-roof release
-))
-c_bg = torch.zeros(12, dtype=DT)                # background above each roof, kg/m3
+net, names = twelve_street_grid()  # 12 streets, L = 100 m, W = H = 20 m
+model, state, drivers = build_model(
+    net,
+    background="per_street",
+    puffs=PuffOptions(
+        sigma_theta=math.radians(6.0),  # wind-direction spread, rad
+        n_releases=1,  # one explicit above-roof release
+    ),
+)
+c_bg = torch.zeros(12, dtype=DT)  # background above each roof, kg/m3
 drivers = {
     **drivers,
     "street.x_boundary": c_bg,
-    "u_star": torch.tensor(0.5, dtype=DT),      # friction velocity, m/s
-    "theta_w": torch.tensor(0.3, dtype=DT),     # rad CCW from east, blowing TOWARD
-    "h_abl": torch.tensor(800.0, dtype=DT),     # boundary-layer depth, m
+    "u_star": torch.tensor(0.5, dtype=DT),  # friction velocity, m/s
+    "theta_w": torch.tensor(0.3, dtype=DT),  # rad CCW from east, blowing TOWARD
+    "h_abl": torch.tensor(800.0, dtype=DT),  # boundary-layer depth, m
     "puff.release_xy": torch.tensor([[-150.0, 20.0]], dtype=DT),  # m
-    "puff.release_z": torch.tensor([30.0], dtype=DT),             # release height, m
-    "puff.release_rate": torch.tensor([3e-3], dtype=DT),          # kg/s
-    "puff.release_start": torch.tensor([12.0], dtype=DT),         # s
-    "puff.release_duration": torch.tensor([17.0], dtype=DT),      # s
+    "puff.release_z": torch.tensor([30.0], dtype=DT),  # release height, m
+    "puff.release_rate": torch.tensor([3e-3], dtype=DT),  # kg/s
+    "puff.release_start": torch.tensor([12.0], dtype=DT),  # s
+    "puff.release_duration": torch.tensor([17.0], dtype=DT),  # s
 }
 
 dt, c_ext, x = 5.0, [], []
-for k in range(80):                             # 400 s
+for k in range(80):  # 400 s
     state = model.step(state, drivers, dt, t=dt * k)
-    c_ext.append(state["puff.c_ext"])           # C_ext over step k, kg/m3
-    x.append(state["street.x"])                 # street concentration at its end, kg/m3
+    c_ext.append(state["puff.c_ext"])  # C_ext over step k, kg/m3
+    x.append(state["street.x"])  # street concentration at its end, kg/m3
 c_ext, x = torch.stack(c_ext), torch.stack(x)
 
-dose = x.sum(0) * dt                            # kg s/m3
+dose = x.sum(0) * dt  # kg s/m3
 s = int(dose.argmax())
 print(f"most exposed street {names[s]}: dose {float(dose[s]):.3g} kg s/m3")
-print(f"C_ext first above zero at t = {int((c_ext[:, s] > 0).nonzero()[0]) * dt:.0f} s, "
-      f"peaks at t = {int(c_ext[:, s].argmax()) * dt:.0f} s")
+print(
+    f"C_ext first above zero at t = {int((c_ext[:, s] > 0).nonzero()[0]) * dt:.0f} s, "
+    f"peaks at t = {int(c_ext[:, s].argmax()) * dt:.0f} s"
+)
 print(f"street concentration peaks at t = {(int(x[:, s].argmax()) + 1) * dt:.0f} s")
 
 # the mass budget: streets + puffs + left + dropped - drawn down + not yet emitted
 puff = PuffState.from_state(state)
 emitted, drawn = pending_roof_mass(model, state, c_bg)
-held = (mass_in_streets(model, state, c_bg) + puff_mass(puff) + puff.mass_out
-        + puff.mass_dropped - puff.mass_drawn_down + emitted - drawn)
+held = (
+    mass_in_streets(model, state, c_bg)
+    + puff_mass(puff)
+    + puff.mass_out
+    + puff.mass_dropped
+    - puff.mass_drawn_down
+    + emitted
+    - drawn
+)
 print(f"released {3e-3 * 17.0:.6f} kg, accounted for {float(held[0]):.6f} kg")
 ```
 
@@ -77,9 +95,8 @@ runs before the flow closure, and the puff closure is bound to the new model:
 from noodl.apps.street_aq.puff import PulseSource
 from noodl.model import Model
 
-pulsed = Model(model.net, model.layers, closures=[PulseSource(model.net, names),
-                                                  *model.closures])
-model.closures[-1].bind(pulsed)                 # the puff closure reads its wiring
+pulsed = Model(model.net, model.layers, closures=[PulseSource(model.net, names), *model.closures])
+model.closures[-1].bind(pulsed)  # the puff closure reads its wiring
 ```
 
 ## Options and drivers

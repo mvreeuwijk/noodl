@@ -22,8 +22,8 @@ from noodl.apps.sewer import read_swmm_inp, build_model, simulate_dynamic_wave
 
 net, _, _ = read_swmm_inp("inflow_dwf_dynwave.inp")
 model, state, drivers = build_model(net)
-state, hist = simulate_dynamic_wave(model, state, drivers, duration=60.0)     # uses the schedule
-inflow = net.inflows.driver(list(model.net.nodes))                          # inflow(t) -> (n,) m3/s
+state, hist = simulate_dynamic_wave(model, state, drivers, duration=60.0)  # uses the schedule
+inflow = net.inflows.driver(list(model.net.nodes))  # inflow(t) -> (n,) m3/s
 ```
 
 `simulate_dynamic_wave` takes the schedule when it is given no `inflow`; the function above is
@@ -92,7 +92,7 @@ from noodl.apps.sewer.runoff import RunoffModel
 net, _, _ = read_swmm_inp("runoff_horton_dynwave.inp")
 hydrology = net.hydrology
 runoff = RunoffModel(hydrology)
-runoff.advance_to(540_000.0)           # the runoff steps SWMM has taken by t = 540 s
+runoff.advance_to(540_000.0)  # the runoff steps SWMM has taken by t = 540 s
 print({name: round(float(q), 4) for name, q in runoff.runoff_m3s.items()})
 print(runoff.steps[:3], len(runoff.steps))
 ```
@@ -107,7 +107,7 @@ then the one-minute `WET_STEP`.) The routed run needs nothing more:
 
 ```py
 model, state, drivers = build_model(net)
-state, hist = simulate_dynamic_wave(model, state, drivers, duration=600.0)   # runoff is the inflow
+state, hist = simulate_dynamic_wave(model, state, drivers, duration=600.0)  # runoff is the inflow
 ```
 
 **Differentiability.** The runoff is plain arithmetic in which tensors flow, so every
@@ -121,12 +121,13 @@ by name, e.g. `"S1.area"`, `"S1.infiltration.f0"`); a `RunoffInflows` built from
 flow reaches the runoff parameters through the head solve's implicit differentiation:
 
 ```python
-h2, leaves = hydrology.with_gradients(fields=("area",), subareas=(), infiltration=False,
-                                      only=("S1",))
+h2, leaves = hydrology.with_gradients(
+    fields=("area",), subareas=(), infiltration=False, only=("S1",)
+)
 m = RunoffModel(h2)
 m.advance_to(540_000.0)
 m.runoff_m3s["S1"].backward()
-print(round(float(leaves["S1.area"].grad), 8))     # d runoff / d area, m3/s per m2
+print(round(float(leaves["S1.area"].grad), 8))  # d runoff / d area, m3/s per m2
 ```
 
 ```text
@@ -207,9 +208,9 @@ and `IGNORE_RAINFALL YES` give no RDII (the gages of the sets still count as use
 
 ```py
 net, _, _ = read_swmm_inp("rdii.inp")
-rdii = net.hydrology.rdii                  # sets, inflows (m2), ignore
-model = rdii.model(net.hydrology)          # SWMM's records, computed in order
-print(model.flows(1200.0))                 # {node: m3/s} of the routing step that starts at 1200 s
+rdii = net.hydrology.rdii  # sets, inflows (m2), ignore
+model = rdii.model(net.hydrology)  # SWMM's records, computed in order
+print(model.flows(1200.0))  # {node: m3/s} of the routing step that starts at 1200 s
 ```
 
 **Differentiability.** The response ratios R, the initial abstraction parameters and the sewershed

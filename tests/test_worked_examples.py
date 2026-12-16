@@ -52,7 +52,11 @@ def test_three_zone_exchange_matches_the_backward_euler_series():
 
     capacity = torch.tensor([10.0, 1.0, 2.0], dtype=F64)  # V for nodes 0, 1, 2
     layer = TransportLayer(
-        net, "species", capacity=capacity, flow_kind="flow", boundary=["amb"],
+        net,
+        "species",
+        capacity=capacity,
+        flow_kind="flow",
+        boundary=["amb"],
         scheme="backward_euler",
     )
 
@@ -75,9 +79,7 @@ def test_three_zone_exchange_matches_the_backward_euler_series():
             # would mean a sign/scheme convention difference worth investigating, not a
             # numerical artifact. Print both rows and the rate at the initial state.
             if not torch.allclose(got, want, rtol=1e-10, atol=1e-12):
-                rate0 = layer.rate(
-                    torch.tensor([0.0, 2.0, 1.0], dtype=F64), q, sources, x_boundary
-                )
+                rate0 = layer.rate(torch.tensor([0.0, 2.0, 1.0], dtype=F64), q, sources, x_boundary)
                 raise AssertionError(
                     f"BLOCKED: first-step mismatch. got={got.tolist()} "
                     f"want={want.tolist()} rate(x0)={rate0.tolist()}"
@@ -143,8 +145,14 @@ def test_quadratic_loop_matches_the_series_resistance_solution():
     want_q = abs(GOLD["quadratic_loop_a111"]["q"][1])
     want_dq_da0 = abs(GOLD["quadratic_loop_a111"]["dq_da"][1][0])
     torch.testing.assert_close(
-        q.abs().item(), want_q, rtol=1e-8, atol=0.0,
+        q.abs().item(),
+        want_q,
+        rtol=1e-8,
+        atol=0.0,
     )
     torch.testing.assert_close(
-        dq_da0.item(), want_dq_da0, rtol=1e-6, atol=0.0,
+        dq_da0.item(),
+        want_dq_da0,
+        rtol=1e-6,
+        atol=0.0,
     )

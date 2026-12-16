@@ -62,8 +62,9 @@ def _cat(parts: list[Tensor], like: Tensor) -> Tensor:
     if not parts:
         return torch.zeros(like.shape[:-1] + (0,), dtype=like.dtype, device=like.device)
     batch = broadcast_shapes(*(p.shape[:-1] for p in parts))
-    return torch.cat([p if p.shape[:-1] == batch else p.expand(batch + p.shape[-1:])
-                      for p in parts], dim=-1)
+    return torch.cat(
+        [p if p.shape[:-1] == batch else p.expand(batch + p.shape[-1:]) for p in parts], dim=-1
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -124,15 +125,19 @@ def flow_unknowns(layer) -> FlowUnknowns:
     w = 2 if layer.phasor else 1
     b = len(layer.cols)
     device = layer.net.device
-    f_parts = [torch.arange(s, e, device=device) for implicit, (s, e) in
-               zip(layer._implicit, layer._law_slices, strict=True) if implicit]
+    f_parts = [
+        torch.arange(s, e, device=device)
+        for implicit, (s, e) in zip(layer._implicit, layer._law_slices, strict=True)
+        if implicit
+    ]
     edges = torch.cat(f_parts) if f_parts else torch.zeros(0, dtype=torch.long, device=device)
     n_I = len(layer.interior)
     n_F = len(edges)
     f_index = torch.full((b,), -1, dtype=torch.long, device=device)
     f_index[edges] = torch.arange(n_F, device=device)
-    node = torch.stack([layer._interior_of_node[layer._src],
-                        layer._interior_of_node[layer._tgt]], dim=-1)   # (b, 2), -1 bound
+    node = torch.stack(
+        [layer._interior_of_node[layer._src], layer._interior_of_node[layer._tgt]], dim=-1
+    )  # (b, 2), -1 bound
 
     sgn = torch.tensor([1.0, -1.0], dtype=torch.float64, device=device)
     rows, cols, srcs, signs = [], [], [], []
@@ -140,11 +145,13 @@ def flow_unknowns(layer) -> FlowUnknowns:
 
     def ar(n: int) -> Tensor:
         return torch.arange(n, device=device)
+
     for el, implicit, (s, e) in zip(layer._laws, layer._implicit, layer._law_slices, strict=True):
         m = el.ports
         G = (e - s) // m
         g, k, l_, ck, cl, a, bb = torch.meshgrid(
-            ar(G), ar(m), ar(m), ar(w), ar(w), ar(2), ar(2), indexing="ij")
+            ar(G), ar(m), ar(m), ar(w), ar(w), ar(2), ar(2), indexing="ij"
+        )
         ek = s + g * m + k
         el_ = s + g * m + l_
         flat = (((g * m + k) * m + l_) * w + ck) * w + cl
@@ -215,9 +222,18 @@ def flow_unknowns(layer) -> FlowUnknowns:
         srcs.append(offset + idx)
         signs.append(torch.ones(n_I, dtype=torch.float64, device=device))
     return FlowUnknowns(
-        w=w, n_I=n_I, edges=edges, index=f_index, row=torch.cat(rows), col=torch.cat(cols),
-        src=torch.cat(srcs), sign=torch.cat(signs), one_slot=one_slot, node_slot=node_slot,
-        diag=diag)
+        w=w,
+        n_I=n_I,
+        edges=edges,
+        index=f_index,
+        row=torch.cat(rows),
+        col=torch.cat(cols),
+        src=torch.cat(srcs),
+        sign=torch.cat(signs),
+        one_slot=one_slot,
+        node_slot=node_slot,
+        diag=diag,
+    )
 
 
 # ----------------------------------------------------------------- phasor views
@@ -241,7 +257,7 @@ def to_complex(x: Tensor) -> Tensor:
 def split(u: FlowUnknowns, x: Tensor) -> tuple[Tensor, Tensor]:
     """`(phi_I, q_F)` of the unknown vector `x`, in the complex view on a phasor layer."""
     z = to_complex(x) if u.w == 2 else x
-    return z[..., : u.n_I], z[..., u.n_I:]
+    return z[..., : u.n_I], z[..., u.n_I :]
 
 
 def angular_frequency(layer, drivers) -> Tensor:
@@ -328,8 +344,7 @@ def first_failing(last: dict, newton_kwargs: dict) -> int:
     r = last["r"].reshape(-1, last["r"].shape[-1])
     if r.shape != r0.shape or r.shape[-1] == 0:
         return 0
-    atol, rtol = newton_tolerances(
-        r.dtype, newton_kwargs.get("atol"), newton_kwargs.get("rtol"))
+    atol, rtol = newton_tolerances(r.dtype, newton_kwargs.get("atol"), newton_kwargs.get("rtol"))
     norm0 = r0.abs().amax(dim=-1)
     norm = r.abs().amax(dim=-1)
     bad = torch.nonzero(~(norm < atol + rtol * norm0)).flatten()
@@ -341,13 +356,17 @@ def singular_error(layer, kinds, mode: str) -> SingularSystemError:
     `kinds`; at the initial point it also says that storage held at its initial value is
     itself a source, and where else to start."""
     initial = (
-        "; at the initial point (mode='initial') every dynamic law is held at its initial "
-        "value, so a capacitor acts as a voltage source at its v0 and an inductor as a "
-        "current source at its i0: a capacitor across a voltage source, or an inductor "
-        "in series with another or with a current source, makes it singular. Start the "
-        "transient from the operating point instead (mode='dc'; operating_point in the "
-        "electrical application)"
-    ) if mode == "initial" else ""
+        (
+            "; at the initial point (mode='initial') every dynamic law is held at its initial "
+            "value, so a capacitor acts as a voltage source at its v0 and an inductor as a "
+            "current source at its i0: a capacitor across a voltage source, or an inductor "
+            "in series with another or with a current source, makes it singular. Start the "
+            "transient from the operating point instead (mode='dc'; operating_point in the "
+            "electrical application)"
+        )
+        if mode == "initial"
+        else ""
+    )
     return SingularSystemError(
         f"KirchhoffLayer {layer.name!r}: the system of potentials and flow unknowns is "
         f"singular; check for a loop of ideal potential sources or a cut set of flow "

@@ -60,7 +60,7 @@ def test_the_two_directions_use_different_coefficients():
     el = _element(0.5)
     dp = torch.tensor([9.0], dtype=F64)
     q_pos, q_neg = el.flow(dp, _drivers()), el.flow(-dp, _drivers())
-    assert q_pos.item() > -q_neg.item()                      # denser air in: more mass flow
+    assert q_pos.item() > -q_neg.item()  # denser air in: more mass flow
     ratio = (RHO[0] / RHO[1]).sqrt().item()
     assert q_pos.item() / -q_neg.item() == pytest.approx(ratio, rel=1e-12)
 
@@ -155,9 +155,7 @@ def test_gradcheck_at_dp_zero_exactly_when_the_endpoints_share_a_density():
     el = _element(0.5)
     uniform = {"rho": torch.full((2,), RHO_REF, dtype=F64)}
     zero = torch.zeros(1, dtype=F64, requires_grad=True)
-    assert torch.autograd.gradcheck(
-        lambda x: el.flow(x, uniform), (zero,), eps=1e-6, atol=1e-6
-    )
+    assert torch.autograd.gradcheck(lambda x: el.flow(x, uniform), (zero,), eps=1e-6, atol=1e-6)
 
 
 def test_at_dp_zero_the_slope_jumps_but_the_backward_pass_stays_finite():
@@ -202,9 +200,7 @@ def test_gradcheck_flow_wrt_the_density_driver():
     el = _element(0.5)
     rho = RHO.clone().requires_grad_(True)
     dp = torch.tensor([-2.0, 2.0], dtype=F64)
-    assert torch.autograd.gradcheck(
-        lambda r: el.flow(dp, {"rho": r}), (rho,), eps=1e-6, atol=1e-6
-    )
+    assert torch.autograd.gradcheck(lambda r: el.flow(dp, {"rho": r}), (rho,), eps=1e-6, atol=1e-6)
 
 
 def test_gradcheck_flow_wrt_a_learnable_C():
@@ -367,7 +363,7 @@ def test_a_buoyant_two_orifice_stack_beats_the_uncorrected_law_in_both_direction
         [UpstreamDensityPowerLaw(C, n, src=src, tgt=tgt, m=0.5, rho_ref=RHO_REF)],
         boundary=["ambient"],
     )
-    heads = EdgeHeads(plain, [drive])      # the same edge order and name as `corrected`
+    heads = EdgeHeads(plain, [drive])  # the same edge order and name as `corrected`
     phi_b = torch.zeros(1, dtype=F64)
     for T_amb, expect_inflow in ((273.15, True), (313.15, False)):
         rho = 101325.0 / (287.055 * torch.tensor([T_amb, 293.15], dtype=F64))
@@ -420,8 +416,7 @@ def test_a_gradient_reaches_the_density_driver_through_a_differentiable_solve():
     rho0 = torch.tensor([1.2922, 1.2041], dtype=F64)
 
     def total(rho):
-        _, q = layer.solve(phi_b, {"rho": rho, **heads(None, {"rho": rho})}, atol=1e-13,
-                           rtol=1e-13)
+        _, q = layer.solve(phi_b, {"rho": rho, **heads(None, {"rho": rho})}, atol=1e-13, rtol=1e-13)
         return q[0]
 
     rho = rho0.clone().requires_grad_(True)

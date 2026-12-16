@@ -47,15 +47,19 @@ class Input:
         if index is not None and at is not None:
             raise ValueError(f"Input {name or key!r}: give index and at, not both")
         self.signal, self.key, self.name = signal, str(key), str(name)
-        if index is not None and (isinstance(index, numbers.Integral)
-                                  or (isinstance(index, Tensor) and index.ndim == 0)):
-            index = (index,)                # one position: a Python, numpy or torch integer
+        if index is not None and (
+            isinstance(index, numbers.Integral) or (isinstance(index, Tensor) and index.ndim == 0)
+        ):
+            index = (index,)  # one position: a Python, numpy or torch integer
         self.index = None if index is None else tuple(operator.index(i) for i in index)
         self.at = _labels(at)
 
     def __repr__(self) -> str:
-        where = f", index={self.index}" if self.index is not None else (
-            f", at={self.at}" if self.at is not None else "")
+        where = (
+            f", index={self.index}"
+            if self.index is not None
+            else (f", at={self.at}" if self.at is not None else "")
+        )
         return f"Input({self.name or self.signal!r} -> {self.key!r}{where})"
 
     def _label(self) -> str:
@@ -77,14 +81,18 @@ def bind_inputs(model, inputs: Sequence[Input]) -> list[Input]:
                 f"Input {inp._label()!r}: the model declares no input {inp.key!r}, so its "
                 f"labels {list(inp.at)} cannot be resolved; give positions with index="
             )
-        bound.append(Input(inp.signal, inp.key, index=[field.index(lab) for lab in inp.at],
-                           name=inp.name))
+        bound.append(
+            Input(inp.signal, inp.key, index=[field.index(lab) for lab in inp.at], name=inp.name)
+        )
     owners: dict[tuple[str, int | None], Input] = {}
     for inp in bound:
         slots = [None] if inp.index is None else list(inp.index)
         for slot in slots:
-            clash = [o for (k, s), o in owners.items()
-                     if k == inp.key and (s == slot or s is None or slot is None)]
+            clash = [
+                o
+                for (k, s), o in owners.items()
+                if k == inp.key and (s == slot or s is None or slot is None)
+            ]
             if clash:
                 raise ValueError(
                     f"inputs {clash[0]._label()!r} and {inp._label()!r} both write driver "
@@ -119,8 +127,14 @@ def scatter(base: Tensor | None, index: Sequence[int] | None, value: Tensor) -> 
     return out
 
 
-def apply_inputs(drivers: Mapping[str, Tensor], inputs: Sequence[Input], t: float,
-                 calendar: Calendar, *, t_start: float | None = None) -> dict[str, Tensor]:
+def apply_inputs(
+    drivers: Mapping[str, Tensor],
+    inputs: Sequence[Input],
+    t: float,
+    calendar: Calendar,
+    *,
+    t_start: float | None = None,
+) -> dict[str, Tensor]:
     """New drivers with every input's value at `t` written in (inputs bound first).
 
     A signal with a `step_mean(t0, t1, calendar)` method (an occupant's `Presence`) is
@@ -144,8 +158,9 @@ def apply_inputs(drivers: Mapping[str, Tensor], inputs: Sequence[Input], t: floa
     return out
 
 
-def input_breakpoints(inputs: Sequence[Input], lo: float, hi: float,
-                      calendar: Calendar) -> list[float]:
+def input_breakpoints(
+    inputs: Sequence[Input], lo: float, hi: float, calendar: Calendar
+) -> list[float]:
     """Every input's jumps and kinks in (lo, hi), merged and sorted."""
     pts: set[float] = set()
     for inp in inputs:

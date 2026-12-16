@@ -24,9 +24,7 @@ def _net() -> Network:
 
 
 def _layer(net: Network) -> KirchhoffLayer:
-    return KirchhoffLayer(
-        net, "heat", [Conductance(torch.tensor(1.0, dtype=F64))], boundary=["a"]
-    )
+    return KirchhoffLayer(net, "heat", [Conductance(torch.tensor(1.0, dtype=F64))], boundary=["a"])
 
 
 # ------------------------------------------------------------------ R08
@@ -52,9 +50,7 @@ def test_a_new_layer_over_the_changed_network_works():
     _layer(net)
     net.add_node("c")
     net.add_edge("b", "c", kind="conduction")
-    fresh = KirchhoffLayer(
-        net, "heat", [Conductance(torch.ones(2, dtype=F64))], boundary=["a"]
-    )
+    fresh = KirchhoffLayer(net, "heat", [Conductance(torch.ones(2, dtype=F64))], boundary=["a"])
     phi, q = fresh.solve(torch.ones(1, dtype=F64), differentiable=False)
     assert torch.allclose(phi, torch.ones(3, dtype=F64))
     assert q.shape == (2,)
@@ -272,9 +268,13 @@ def test_a_closure_is_refused_where_nothing_differentiable_reaches_the_solve():
     g = torch.tensor([2.0], dtype=F64, requires_grad=True)
     layer = KirchhoffLayer(_net(), "heat", [_BranchLaw(g, "closure")], boundary=["a"])
     with pytest.raises(ValueError, match="residual depends on a tensor"):
-        layer.solve(torch.zeros(1, dtype=F64), sources=torch.tensor([0.0, 3.0], dtype=F64),
-                    phi0=torch.zeros(1, dtype=F64), on_failure="return_primal",
-                    diagnostics={})
+        layer.solve(
+            torch.zeros(1, dtype=F64),
+            sources=torch.tensor([0.0, 3.0], dtype=F64),
+            phi0=torch.zeros(1, dtype=F64),
+            on_failure="return_primal",
+            diagnostics={},
+        )
 
 
 def test_a_registered_parameter_read_only_at_the_root_is_threaded():
@@ -283,8 +283,8 @@ def test_a_registered_parameter_read_only_at_the_root_is_threaded():
     law = _BranchLaw(torch.tensor([2.0], dtype=F64), "parameter")
     phi, q = _solve_from_zero(law)
     torch.testing.assert_close(phi, torch.tensor([0.0, 2.0], dtype=F64))
-    dq, = torch.autograd.grad(q.sum(), law.g, retain_graph=True)
-    dphi, = torch.autograd.grad(phi[1], law.g)
+    (dq,) = torch.autograd.grad(q.sum(), law.g, retain_graph=True)
+    (dphi,) = torch.autograd.grad(phi[1], law.g)
     torch.testing.assert_close(dq, torch.tensor([0.0], dtype=F64), rtol=0, atol=1e-12)
     torch.testing.assert_close(dphi, torch.tensor([-0.5], dtype=F64))
 
@@ -323,12 +323,17 @@ def test_a_closure_is_refused_on_the_mna_path_where_nothing_differentiable_reach
     layer = KirchhoffLayer(_net(), "heat", [_ImplicitBranchLaw(g)], boundary=["a"])
     sources = torch.tensor([0.0, 3.0], dtype=F64)
     with pytest.raises(ValueError, match="residual depends on a tensor"):
-        layer.solve(torch.zeros(1, dtype=F64), sources=sources, on_failure="return_primal",
-                    diagnostics={})
-    with torch.no_grad():        # as on the fast path, under no_grad too
+        layer.solve(
+            torch.zeros(1, dtype=F64), sources=sources, on_failure="return_primal", diagnostics={}
+        )
+    with torch.no_grad():  # as on the fast path, under no_grad too
         with pytest.raises(ValueError, match="residual depends on a tensor"):
-            layer.solve(torch.zeros(1, dtype=F64), sources=sources,
-                        on_failure="return_primal", diagnostics={})
+            layer.solve(
+                torch.zeros(1, dtype=F64),
+                sources=sources,
+                on_failure="return_primal",
+                diagnostics={},
+            )
 
 
 # ------------------------------------------------------------------ R08: old pickles
@@ -362,8 +367,8 @@ def test_the_cached_attribute_scan_sees_a_later_change(change):
     law = _ObjectLaw(holder.g)
     law.extra = []
     layer = KirchhoffLayer(_net(), "heat", [law], boundary=["a"])
-    _solve_unit_source(layer)                                  # clean: cached
-    _solve_unit_source(layer)                                  # served from the cache
+    _solve_unit_source(layer)  # clean: cached
+    _solve_unit_source(layer)  # served from the cache
     g = torch.tensor([3.0], dtype=F64, requires_grad=True)
     if change == "attribute":
         law.other = g
@@ -394,9 +399,13 @@ def test_the_closure_refusal_takes_the_primal_newton(monkeypatch):
     g = torch.tensor([2.0], dtype=F64, requires_grad=True)
     layer = KirchhoffLayer(_net(), "heat", [_BranchLaw(g, "closure")], boundary=["a"])
     with pytest.raises(ValueError, match="residual depends on a tensor"):
-        layer.solve(torch.zeros(1, dtype=F64), sources=torch.tensor([0.0, 3.0], dtype=F64),
-                    phi0=torch.zeros(1, dtype=F64), on_failure="return_primal",
-                    diagnostics={})
+        layer.solve(
+            torch.zeros(1, dtype=F64),
+            sources=torch.tensor([0.0, 3.0], dtype=F64),
+            phi0=torch.zeros(1, dtype=F64),
+            on_failure="return_primal",
+            diagnostics={},
+        )
     assert not built
 
 
@@ -433,15 +442,18 @@ def test_a_law_whose_module_call_is_not_its_flow_is_called_as_a_module(how):
     layer = KirchhoffLayer(_net(), "heat", [law], boundary=["a"])
     assert not layer._plain_calls()
     with pytest.raises(ValueError, match="residual depends on a tensor"):
-        layer.solve(torch.zeros(1, dtype=F64), sources=torch.tensor([0.0, 1.0], dtype=F64),
-                    on_failure="return_primal", diagnostics={})
+        layer.solve(
+            torch.zeros(1, dtype=F64),
+            sources=torch.tensor([0.0, 1.0], dtype=F64),
+            on_failure="return_primal",
+            diagnostics={},
+        )
 
 
 def _hooked_power_law(learnable=False):
     """`2 C dp |dp|^0.5`: a power law whose forward hook doubles its flow, on a heat layer
     a -> b with 3 into b. The root is the scaled law's, `phi_b = (3 / (2 C))^(1 / 1.5)`."""
-    law = PowerLaw(torch.tensor([1.0], dtype=F64), 1.5, kind="conduction",
-                   learnable=learnable)
+    law = PowerLaw(torch.tensor([1.0], dtype=F64), 1.5, kind="conduction", learnable=learnable)
     law.register_forward_hook(lambda module, args, out: 2.0 * out)
     return law, KirchhoffLayer(_net(), "heat", [law], boundary=["a"])
 
@@ -457,13 +469,24 @@ def test_a_hooked_law_is_solved_on_its_module_call_on_the_fast_path():
     the unhooked law (residual from `flow`), and the other two did not converge."""
     expected = 1.5 ** (1 / 1.5)
     out = {}
-    for name, kw in (("primal", {"differentiable": False}),
-                     ("return_primal", {"on_failure": "return_primal"}),
-                     ("differentiated", {})):
+    for name, kw in (
+        ("primal", {"differentiable": False}),
+        ("return_primal", {"on_failure": "return_primal"}),
+        ("differentiated", {}),
+    ):
         _, layer = _hooked_power_law()
         diag: dict = {}
-        out[name] = layer.solve(torch.zeros(1, dtype=F64), sources=HOOKED_SOURCES,
-                                diagnostics=diag, atol=1e-12, rtol=0.0, **kw), diag
+        out[name] = (
+            layer.solve(
+                torch.zeros(1, dtype=F64),
+                sources=HOOKED_SOURCES,
+                diagnostics=diag,
+                atol=1e-12,
+                rtol=0.0,
+                **kw,
+            ),
+            diag,
+        )
         assert bool(diag["converged"].all()), name
         assert float(out[name][0][0][1]) == pytest.approx(expected, rel=1e-12), name
     (phi_p, q_p), diag_p = out["primal"]
@@ -477,8 +500,7 @@ def test_the_gradient_through_a_hooked_law_is_the_module_calls():
     """The adjoint's Jacobian is the hooked law's slope too, so the gradient is that of the
     scaled root: `d phi_b / d C = -phi_b / (1.5 C)`."""
     law, layer = _hooked_power_law(learnable=True)
-    phi, _ = layer.solve(torch.zeros(1, dtype=F64), sources=HOOKED_SOURCES, atol=1e-12,
-                         rtol=0.0)
+    phi, _ = layer.solve(torch.zeros(1, dtype=F64), sources=HOOKED_SOURCES, atol=1e-12, rtol=0.0)
     phi[1].backward()
     expected = -(1.5 ** (1 / 1.5)) / 1.5
     assert float(law.C.grad) == pytest.approx(expected, rel=1e-10)
@@ -515,8 +537,9 @@ def _hooked_chain(law):
     law.register_forward_hook(lambda module, args, out: 2.0 * out)
     leak = _Leak([2], 0.5)
     leak.register_forward_hook(lambda module, args, out: 3.0 * out)
-    layer = KirchhoffLayer(_chain("conduction", "conduction"), "heat", [law],
-                           boundary=["a"], withdrawals=[leak])
+    layer = KirchhoffLayer(
+        _chain("conduction", "conduction"), "heat", [law], boundary=["a"], withdrawals=[leak]
+    )
     assert not layer._plain_calls()
     return layer
 
@@ -532,14 +555,14 @@ def test_the_public_residual_and_slopes_of_a_hooked_law_are_its_module_calls():
     Jacobian's transpose."""
     law = PowerLaw(torch.tensor([1.0], dtype=F64), 1.5, kind="conduction")
     layer = _hooked_chain(law)
-    phi, q = layer.solve(CHAIN_PB, sources=CHAIN_S, atol=1e-13, rtol=0.0,
-                         differentiable=False)
+    phi, q = layer.solve(CHAIN_PB, sources=CHAIN_S, atol=1e-13, rtol=0.0, differentiable=False)
     phi_i = phi[1:]
     r = layer.residual(phi_i, CHAIN_PB, {}, CHAIN_S)
     assert float(r.abs().max()) < 1e-12
     torch.testing.assert_close(layer.flows(phi, {}), q, rtol=1e-14, atol=0)
     J = torch.autograd.functional.jacobian(
-        lambda x: layer.residual(x, CHAIN_PB, {}, CHAIN_S), phi_i)
+        lambda x: layer.residual(x, CHAIN_PB, {}, CHAIN_S), phi_i
+    )
     torch.testing.assert_close(layer.jacobian(phi_i, CHAIN_PB, {}), J, rtol=1e-12, atol=0)
     dp = layer.dp(phi, {})
     slope = torch.autograd.functional.jacobian(lambda d: law(d, {}), dp).diagonal()
@@ -556,11 +579,9 @@ def test_a_differentiated_solve_returns_the_hooked_laws_flows():
     layer = _hooked_chain(law)
     phi, q = layer.solve(CHAIN_PB, sources=CHAIN_S, atol=1e-13, rtol=0.0)
     assert q.requires_grad
-    phi_p, q_p = layer.solve(CHAIN_PB, sources=CHAIN_S, atol=1e-13, rtol=0.0,
-                             differentiable=False)
+    phi_p, q_p = layer.solve(CHAIN_PB, sources=CHAIN_S, atol=1e-13, rtol=0.0, differentiable=False)
     torch.testing.assert_close(q.detach(), q_p, rtol=1e-12, atol=0)
-    torch.testing.assert_close(q.detach(), layer.flows(phi_p, {}).detach(), rtol=1e-12,
-                               atol=0)
+    torch.testing.assert_close(q.detach(), layer.flows(phi_p, {}).detach(), rtol=1e-12, atol=0)
 
 
 def test_the_linear_guess_of_a_hooked_linear_law_is_the_hooked_root():
@@ -568,10 +589,10 @@ def test_the_linear_guess_of_a_hooked_linear_law_is_the_hooked_root():
     the hooked law, its tangent taken from the module call (the doubled conductance and the
     tripled leak), not from its own `linear_init`."""
     layer = _hooked_chain(Conductance(torch.tensor([1.0], dtype=F64), kind="conduction"))
-    phi, _ = layer.solve(CHAIN_PB, sources=CHAIN_S, atol=1e-13, rtol=0.0,
-                         differentiable=False)
-    torch.testing.assert_close(layer.linear_init(CHAIN_PB, {}, CHAIN_S), phi[1:],
-                               rtol=1e-12, atol=0)
+    phi, _ = layer.solve(CHAIN_PB, sources=CHAIN_S, atol=1e-13, rtol=0.0, differentiable=False)
+    torch.testing.assert_close(
+        layer.linear_init(CHAIN_PB, {}, CHAIN_S), phi[1:], rtol=1e-12, atol=0
+    )
 
 
 class _CtxConductance(ConstitutiveLaw):
@@ -604,8 +625,7 @@ def test_the_public_linear_guess_is_differentiable_in_a_tangent_taken_by_autogra
     (grad,) = torch.autograd.grad(guess.sum(), G)
     assert float(grad) == pytest.approx(-3.0 / scale, rel=1e-12)
     # a solve takes the same tangent without a graph: its root is unchanged
-    phi, _ = layer.solve(torch.zeros(1, dtype=F64), sources=HOOKED_SOURCES,
-                         differentiable=False)
+    phi, _ = layer.solve(torch.zeros(1, dtype=F64), sources=HOOKED_SOURCES, differentiable=False)
     assert float(phi[1]) == pytest.approx(3.0 / scale, rel=1e-12)
 
 
@@ -626,8 +646,7 @@ def test_the_linear_guess_takes_a_hooked_laws_slope_per_instance():
     layer = KirchhoffLayer(_net(), "heat", [law], boundary=["a"])
     drivers = {"s": torch.tensor([[2.0], [3.0]], dtype=F64)}
     guess = layer.linear_init(torch.zeros(1, dtype=F64), drivers, HOOKED_SOURCES)
-    torch.testing.assert_close(guess, torch.tensor([[1.5], [1.0]], dtype=F64), rtol=1e-14,
-                               atol=0)
+    torch.testing.assert_close(guess, torch.tensor([[1.5], [1.0]], dtype=F64), rtol=1e-14, atol=0)
 
 
 def test_the_storage_ramp_settles_on_the_hooked_law(monkeypatch):
@@ -647,9 +666,16 @@ def test_the_storage_ramp_settles_on_the_hooked_law(monkeypatch):
 
     monkeypatch.setattr(fallback, "storage_ramp", spy)
     diag: dict = {}
-    layer.solve(torch.zeros(1, dtype=F64), sources=HOOKED_SOURCES, atol=1e-12, rtol=0.0,
-                max_iter=1, fallback=["storage_ramp"], differentiable=False,
-                diagnostics=diag)
+    layer.solve(
+        torch.zeros(1, dtype=F64),
+        sources=HOOKED_SOURCES,
+        atol=1e-12,
+        rtol=0.0,
+        max_iter=1,
+        fallback=["storage_ramp"],
+        differentiable=False,
+        diagnostics=diag,
+    )
     assert diag["fallback"] == "storage_ramp"
     assert float(seen["r"].abs().max()) < 1e-12
     # the hooked slope, 2 * 1.5 C sqrt(phi_b)
@@ -676,8 +702,7 @@ def _flow_unknowns_layer(C, R, *, hooked, learnable=False):
     if hooked:
         law.register_forward_hook(lambda module, args, out: 2.0 * out)
         res.register_forward_hook(lambda module, args, out: out - 0.5 * args[1])
-    layer = KirchhoffLayer(_chain("conduction", "loss"), "w", [law, res],
-                           boundary=["a", "c"])
+    layer = KirchhoffLayer(_chain("conduction", "loss"), "w", [law, res], boundary=["a", "c"])
     assert layer._unknowns is not None
     return law, layer
 
@@ -706,8 +731,7 @@ def test_a_flow_unknowns_layer_solves_a_hooked_law_on_its_module_call():
     for hooked, (C, R) in ((True, (1.0, 1.0)), (False, (2.0, 1.5))):
         _, layer = _flow_unknowns_layer(C, R, hooked=hooked)
         diag: dict = {}
-        phi, q = layer.solve(FU_PB, atol=1e-13, rtol=0.0, differentiable=False,
-                             diagnostics=diag)
+        phi, q = layer.solve(FU_PB, atol=1e-13, rtol=0.0, differentiable=False, diagnostics=diag)
         assert bool(diag["converged"].all())
         assert float(phi[1]) == pytest.approx(p, rel=1e-12)
         out[hooked] = phi, q, diag["newton_iterations"]
@@ -729,15 +753,22 @@ def test_the_public_slopes_and_linear_guess_of_a_hooked_flow_unknowns_layer():
     J = torch.autograd.functional.jacobian(residual, x)
     torch.testing.assert_close(layer.jacobian(x[:1], FU_PB, {}, q=q), J, rtol=1e-12, atol=0)
     g = torch.tensor([1.0, -0.5], dtype=F64)
-    torch.testing.assert_close(J.T @ layer.adjoint(x[:1], FU_PB, {}, g, q=q), g,
-                               rtol=1e-10, atol=1e-12)
+    torch.testing.assert_close(
+        J.T @ layer.adjoint(x[:1], FU_PB, {}, g, q=q), g, rtol=1e-10, atol=1e-12
+    )
     dp = float(phi[0] - phi[1])
-    torch.testing.assert_close(layer.dflows(phi, {}, q=q),
-                               torch.tensor([2.0 * 1.5 * dp ** 0.5, 1 / 1.5], dtype=F64),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        layer.dflows(phi, {}, q=q),
+        torch.tensor([2.0 * 1.5 * dp**0.5, 1 / 1.5], dtype=F64),
+        rtol=1e-12,
+        atol=0,
+    )
     _, plain = _flow_unknowns_layer(2.0, 1.5, hooked=False)
-    for a, b in zip(layer.linear_init(FU_PB, {}, None, q=True),
-                    plain.linear_init(FU_PB, {}, None, q=True), strict=True):
+    for a, b in zip(
+        layer.linear_init(FU_PB, {}, None, q=True),
+        plain.linear_init(FU_PB, {}, None, q=True),
+        strict=True,
+    ):
         torch.testing.assert_close(a, b, rtol=1e-12, atol=0)
 
 
@@ -772,6 +803,7 @@ def test_a_hook_that_makes_a_dp_independent_law_depend_on_dp_is_differentiated(k
     `dp`, and the slope is then the module call's by autograd (`0.25` here), not the
     declared zero: the hooked layer solves as the equivalent unhooked one, iteration for
     iteration."""
+
     def layer_of(hooked):
         net = Network(dtype=F64)
         net.add_node("a")
@@ -790,8 +822,14 @@ def test_a_hook_that_makes_a_dp_independent_law_depend_on_dp_is_differentiated(k
     for hooked in (True, False):
         layer = layer_of(hooked)
         diag: dict = {}
-        phi, _ = layer.solve(torch.zeros(1, dtype=F64), sources=HOOKED_SOURCES, atol=1e-13,
-                             rtol=0.0, diagnostics=diag, **kw)
+        phi, _ = layer.solve(
+            torch.zeros(1, dtype=F64),
+            sources=HOOKED_SOURCES,
+            atol=1e-13,
+            rtol=0.0,
+            diagnostics=diag,
+            **kw,
+        )
         assert bool(diag["converged"].all())
         out[hooked] = phi.detach(), diag["newton_iterations"]
         if hooked:
@@ -802,6 +840,7 @@ def test_a_hook_that_makes_a_dp_independent_law_depend_on_dp_is_differentiated(k
 
 def test_a_hooked_dp_independent_law_still_has_its_declaration_checked():
     """The declaration is still checked against the law's own `dflow`, hook or not."""
+
     class _Wrong(FixedFlow):
         def dflow(self, dp, drivers=None):
             return torch.ones_like(dp)
@@ -821,9 +860,13 @@ def test_the_storage_columns_are_taken_once_with_the_graph_of_the_step_start():
 
     from noodl.storage import LinearStorage
 
-    layer = KirchhoffLayer(_net(), "heat", [Conductance(torch.tensor([1.0], dtype=F64))],
-                           boundary=["a"],
-                           storage=[LinearStorage([1], torch.tensor([0.5], dtype=F64))])
+    layer = KirchhoffLayer(
+        _net(),
+        "heat",
+        [Conductance(torch.tensor([1.0], dtype=F64))],
+        boundary=["a"],
+        storage=[LinearStorage([1], torch.tensor([0.5], dtype=F64))],
+    )
     st = layer._storage[0]
     phi_prev = torch.tensor([0.0, 2.0], dtype=F64, requires_grad=True)
     step = layer._storage_step(phi_prev, None)

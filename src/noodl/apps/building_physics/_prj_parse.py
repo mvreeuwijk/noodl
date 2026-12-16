@@ -201,22 +201,23 @@ _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 _CONTAMINANT_MODES = {0: "none", 1: "steady", 2: "transient", 3: "cyclic"}
 _INTEGRATION = {0: "trapezoid", 1: "short_time_step", 2: "cvode"}
 _SHAPES = {0: "rectangular", 1: "trapezoidal"}
-_VARIABLE_PRESSURE = 1                  # the zone-flags bit of a zone whose pressure is solved
-_VARIABLE_CONTAMINANTS = 2              # ... and of a zone whose concentrations are solved
-_OUTSIDE_BUILDING_VOLUME = 16           # ... and of a zone left out of the building volume
+_VARIABLE_PRESSURE = 1  # the zone-flags bit of a zone whose pressure is solved
+_VARIABLE_CONTAMINANTS = 2  # ... and of a zone whose concentrations are solved
+_OUTSIDE_BUILDING_VOLUME = 16  # ... and of a zone left out of the building volume
+
 
 @dataclass
 class PrjElement:
     nr: int
     dtype: str
     name: str
-    data: list[list[float]]          # data lines, tokens as floats
+    data: list[list[float]]  # data lines, tokens as floats
 
 
 @dataclass
 class PrjPath:
     nr: int
-    from_zone: int                   # -1 = ambient
+    from_zone: int  # -1 = ambient
     to_zone: int
     element_nr: int
     z: float
@@ -225,26 +226,26 @@ class PrjPath:
     Ch: float
     azimuth: float
     profile_nr: int
-    edge_columns: list[int] = field(default_factory=list)   # columns of q for this path
-    schedule_nr: int = 0             # week schedule multiplying the flow; 0 = none
-    filter_nr: int = 0               # filter on the path (either flow direction); 0 = none
-    flags: int = 0                   # the path's flag bits (8..64: an air handler's paths)
-    ahs_nr: int = 0                  # the AHS of a supply or return point; 0 = none
-    design_flow: float = 0.0         # an AHS path's design flow (kg/s)
-    control_nr: int = 0              # control node acting as its schedule would; 0 = none
+    edge_columns: list[int] = field(default_factory=list)  # columns of q for this path
+    schedule_nr: int = 0  # week schedule multiplying the flow; 0 = none
+    filter_nr: int = 0  # filter on the path (either flow direction); 0 = none
+    flags: int = 0  # the path's flag bits (8..64: an air handler's paths)
+    ahs_nr: int = 0  # the AHS of a supply or return point; 0 = none
+    design_flow: float = 0.0  # an AHS path's design flow (kg/s)
+    control_nr: int = 0  # control node acting as its schedule would; 0 = none
 
 
 @dataclass
 class PrjTerminal:
     junction_nr: int
-    zone_nr: int                     # the zone the terminal opens into; -1 = ambient
-    edge_columns: list[int]          # its column of q
+    zone_nr: int  # the zone the terminal opens into; -1 = ambient
+    edge_columns: list[int]  # its column of q
 
 
 @dataclass
 class PrjSegment:
     nr: int
-    edge_columns: list[int]          # its column of q
+    edge_columns: list[int]  # its column of q
 
 
 @dataclass
@@ -252,12 +253,12 @@ class PrjSource:
     nr: int
     zone_nr: int
     element_nr: int
-    source_type: str                 # ccf | cut | eds | brs | prs | dvs | drs | plm | pkm
+    source_type: str  # ccf | cut | eds | brs | prs | dvs | drs | plm | pkm
     params: list[float]
     mult: float
-    species: int = 0                 # 0-based index of the source element's species
-    schedule_nr: int = 0             # week schedule multiplying the rate; 0 = none
-    control_nr: int = 0              # control node acting as its schedule would; 0 = none
+    species: int = 0  # 0-based index of the source element's species
+    schedule_nr: int = 0  # week schedule multiplying the rate; 0 = none
+    control_nr: int = 0  # control node acting as its schedule would; 0 = none
 
 
 @dataclass(frozen=True)
@@ -296,8 +297,11 @@ class RunControl:
 
     def steady_calendar(self) -> Calendar:
         """The calendar of the steady simulation: its day, time and day type."""
-        return Calendar(start_day=self.steady_day, start_time=self.steady_time % 86400.0,
-                        start_day_type=self.day_type)
+        return Calendar(
+            start_day=self.steady_day,
+            start_time=self.steady_time % 86400.0,
+            start_day_type=self.day_type,
+        )
 
 
 def _clock(hms: str) -> float:
@@ -347,7 +351,7 @@ class Project:
     g: float
     ambient_conditions: dict[str, float]
     profiles: dict[int, WindProfile]
-    x0: torch.Tensor                  # (n_zones, K)
+    x0: torch.Tensor  # (n_zones, K)
     sources: list[PrjSource]
     kinds: list[str]
     # CONTAM numbers zones; it does not promise they are 1..N in file order, and
@@ -412,8 +416,7 @@ class Project:
         building air change rate (measured): every zone without the "outside the building
         volume" flag (air handlers' plenums included), in zone order, then every duct
         junction."""
-        inside = [z for z in self.zones if not self.zone_flags.get(z, 0)
-                  & _OUTSIDE_BUILDING_VOLUME]
+        inside = [z for z in self.zones if not self.zone_flags.get(z, 0) & _OUTSIDE_BUILDING_VOLUME]
         return inside + list(self.junctions)
 
     def inputs_for(self, model) -> list[Input]:
@@ -423,8 +426,11 @@ class Project:
         if "species" in model.transport:
             return list(self.inputs)
         occupant_keys = {k for o in self.occupants for k in (o.presence_key, o.multiplier_key)}
-        return [i for i in self.inputs
-                if not i.key.startswith("species.") and i.key not in occupant_keys]
+        return [
+            i
+            for i in self.inputs
+            if not i.key.startswith("species.") and i.key not in occupant_keys
+        ]
 
     def path_flows(self, q: torch.Tensor) -> torch.Tensor:
         """Net mass flow per path in path-number order (a doorway sums its two edges).
@@ -477,8 +483,9 @@ class Project:
         """The named report nodes' values (ContamX's API outputs, in node order) from a
         history of the network's outputs `(..., n_blocks)`."""
         if self.control_plan is None:
-            raise ValueError("prj: the project has no control plan (no actuator and no named "
-                             "report node)")
+            raise ValueError(
+                "prj: the project has no control plan (no actuator and no named report node)"
+            )
         positions = [pos for _, pos in self.control_plan.outputs]
         return history[..., positions]
 
@@ -546,7 +553,7 @@ def _read_ambient_block(lines: _Lines) -> tuple[dict[str, float], int] | None:
         body, _, comment = lines.lines[lines.i].partition("!")
         tok = body.split()
         if len(tok) < 4 or not all(_is_number(t) for t in tok[:4]):
-            break                                   # a comment line, or the next block
+            break  # a comment line, or the next block
         lines.i += 1
         if _STEADY_LABEL in comment:
             if len(tok) < 6:
@@ -554,10 +561,15 @@ def _read_ambient_block(lines: _Lines) -> tuple[dict[str, float], int] | None:
                     f"prj: the {_STEADY_LABEL!r} line has no day type (field 5): "
                     f"{lines.lines[lines.i - 1].strip()!r}"
                 )
-            found = ({
-                "Ta": float(tok[0]), "Pb": float(tok[1]),
-                "Ws": float(tok[2]), "Wd": float(tok[3]),
-            }, int(tok[5]))
+            found = (
+                {
+                    "Ta": float(tok[0]),
+                    "Pb": float(tok[1]),
+                    "Ws": float(tok[2]),
+                    "Wd": float(tok[3]),
+                },
+                int(tok[5]),
+            )
     return found
 
 
@@ -610,11 +622,13 @@ def _read_run_control(lines: _Lines) -> tuple[dict[str, float], float, bool, Run
         if stripped == "-999":
             break
         body, _, comment = line.partition("!")
-        if not stripped.startswith("!") and ("weather file" in comment
-                                             or "contaminant file" in comment):
+        if not stripped.startswith("!") and (
+            "weather file" in comment or "contaminant file" in comment
+        ):
             name = body.strip()
             files["weather" if "weather file" in comment else "ambient"] = (
-                None if name.lower() == "null" else name)
+                None if name.lower() == "null" else name
+            )
             continue
         if not stripped.startswith("!"):
             continue
@@ -631,24 +645,37 @@ def _read_run_control(lines: _Lines) -> tuple[dict[str, float], float, bool, Run
             if mode not in (0, 1):
                 raise ValueError(
                     f"prj: the run control's airflow mode is {mode} (duct balancing, a "
-                    f"building airflow test or a pressurization test), which is unsupported")
+                    f"building airflow test or a pressurization test), which is unsupported"
+                )
             fields["transient_airflow"] = mode == 1
         elif stripped.startswith("!sim_mf"):
-            fields["contaminants"] = _code(_CONTAMINANT_MODES, lines.raw().split()[0],
-                                           "the contaminant simulation mode (sim_mf)")
+            fields["contaminants"] = _code(
+                _CONTAMINANT_MODES,
+                lines.raw().split()[0],
+                "the contaminant simulation mode (sim_mf)",
+            )
             for _ in range(3):
                 row = lines.raw()
                 if "(trace)" in row:
                     fields["integration_weight"] = float(row.split()[6])
         elif stripped.startswith("!mf_solver"):
-            fields["integration"] = _code(_INTEGRATION, lines.raw().split()[0],
-                                          "the contaminant integration method (mf_solver)")
+            fields["integration"] = _code(
+                _INTEGRATION,
+                lines.raw().split()[0],
+                "the contaminant integration method (mf_solver)",
+            )
         elif stripped.startswith("!date_st"):
             d = lines.raw().split()
-            fields.update(steady_day=_date(d[0]), steady_time=_clock(d[1]),
-                          start_day=_date(d[2]), start_time=_clock(d[3]),
-                          end_day=_date(d[4]), end_time=_clock(d[5]),
-                          time_step=_clock(d[6]), output_step=_clock(d[7]))
+            fields.update(
+                steady_day=_date(d[0]),
+                steady_time=_clock(d[1]),
+                start_day=_date(d[2]),
+                start_time=_clock(d[3]),
+                end_day=_date(d[4]),
+                end_time=_clock(d[5]),
+                time_step=_clock(d[6]),
+                output_step=_clock(d[7]),
+            )
     if ambient is None:
         raise ValueError(
             "prj: the run-control section has no 'Ta Pb Ws Wd' data line labelled "
@@ -701,7 +728,9 @@ def _warn_reverse_uvgi(flt) -> None:
         f"UVGI filter {flt.name!r}: air crosses it against its path's direction, where "
         f"ContamX applies a fixed UV dose of 1 J/m2 (efficiency 1 - exp(-k) for a species of "
         f"UV susceptibility k), not the Penn State model; noodl physics follows ContamX",
-        ContamCompatibilityWarning, stacklevel=2)
+        ContamCompatibilityWarning,
+        stacklevel=2,
+    )
 
 
 #: A step of a model with a UVGI filter has converged when the flows its `FilterTransmission`
@@ -724,38 +753,55 @@ def _warn_ignored_decay(species: list[Species]) -> None:
                 f"ignores a species' decay, so noodl does too. To model the decay, add a "
                 f"DepositionRateSink(node, rate) in each zone, or a KineticReaction with a "
                 f"negative coefficient of the species on itself.",
-                ContamCompatibilityWarning, stacklevel=3)
+                ContamCompatibilityWarning,
+                stacklevel=3,
+            )
 
 
 def _read_species(lines: _Lines, count: int, out: list[tuple[int, bool, Species]]) -> None:
     """`(number, simulated, Species)` per record; the name is the last field."""
     for _ in range(count):
         tok = lines.record()
-        description = lines.raw().strip()           # the species' description line
-        out.append((int(tok[0]), tok[1] == "1", Species(
-            tok[-1], molar_mass=float(tok[3]), mean_diameter=float(tok[4]),
-            effective_density=float(tok[5]), decay=float(tok[6]),
-            diffusivity=float(tok[7]), default_mass_fraction=float(tok[8]),
-            non_trace=tok[2] == "1", uv_susceptibility=float(tok[10]),
-            description=description)))
+        description = lines.raw().strip()  # the species' description line
+        out.append(
+            (
+                int(tok[0]),
+                tok[1] == "1",
+                Species(
+                    tok[-1],
+                    molar_mass=float(tok[3]),
+                    mean_diameter=float(tok[4]),
+                    effective_density=float(tok[5]),
+                    decay=float(tok[6]),
+                    diffusivity=float(tok[7]),
+                    default_mass_fraction=float(tok[8]),
+                    non_trace=tok[2] == "1",
+                    uv_susceptibility=float(tok[10]),
+                    description=description,
+                ),
+            )
+        )
     lines.expect_end("species")
 
 
-def _simulated_species(rows: list[tuple[int, bool, Species]],
-                       contaminants: list[int]) -> list[Species]:
+def _simulated_species(
+    rows: list[tuple[int, bool, Species]], contaminants: list[int]
+) -> list[Species]:
     """The simulated species in file order, which must be the contaminants list."""
     simulated = [nr for nr, sim, _ in rows if sim]
     if contaminants != simulated:
         raise ValueError(
             f"prj: the 'contaminants' section lists species {contaminants} but the species "
             f"section marks {simulated} as simulated; a contaminant list that differs from "
-            f"the simulated species in file order is unsupported")
+            f"the simulated species in file order is unsupported"
+        )
     out = []
     for nr, sim, sp in rows:
         if sim and sp.non_trace:
             raise ValueError(
                 f"prj: species {nr} ({sp.name!r}) is non-trace: it changes the air density, "
-                f"which noodl physics does not model (unsupported)")
+                f"which noodl physics does not model (unsupported)"
+            )
         if sim:
             out.append(sp)
     return out
@@ -768,7 +814,7 @@ def _read_reactions(lines: _Lines, count: int, out: dict[int, KineticReaction]) 
         tok = lines.record()
         nr, n_pairs = int(tok[0]), int(tok[1])
         name = tok[2] if len(tok) > 2 else ""
-        lines.raw()                                 # description (may be blank)
+        lines.raw()  # description (may be blank)
         coefficients: dict[tuple[str, str], float] = {}
         for _ in range(n_pairs):
             product, reactant, coef = lines.record()[:3]
@@ -777,7 +823,8 @@ def _read_reactions(lines: _Lines, count: int, out: dict[int, KineticReaction]) 
                 raise ValueError(
                     f"prj: kinetic reaction {nr} ({name!r}) gives the pair (product "
                     f"{product!r}, reactant {reactant!r}) twice; a repeated pair is "
-                    f"unsupported")
+                    f"unsupported"
+                )
             coefficients[pair] = float(coef)
         out[nr] = KineticReaction(coefficients, name=name)
     lines.expect_end("kinetic reactions")
@@ -792,31 +839,37 @@ _REFUSED_FILTERS = {
 _UVGI_VALUES = 14
 
 
-def _read_filter_elements(lines: _Lines, count: int,
-                          out: dict[int, tuple[str, str, list]]) -> None:
+def _read_filter_elements(lines: _Lines, count: int, out: dict[int, tuple[str, str, list]]) -> None:
     for _ in range(count):
         tok = lines.record()
         nr, ftype = int(tok[0]), tok[1]
         name = tok[7] if len(tok) > 7 else ""
-        lines.raw()                                 # description (may be blank)
+        lines.raw()  # description (may be blank)
         if ftype in ("cef", "pf0"):
             rows = [lines.record() for _ in range(int(lines.record()[0]))]
-            data = ([(r[0], float(r[1])) for r in rows] if ftype == "cef"
-                    else [(float(r[0]), float(r[1])) for r in rows])
+            data = (
+                [(r[0], float(r[1])) for r in rows]
+                if ftype == "cef"
+                else [(float(r[0]), float(r[1])) for r in rows]
+            )
             out[nr] = (ftype, name, data)
         elif ftype == "uv1":
             values: list[str] = []
             while len(values) < _UVGI_VALUES:
                 values += lines.record()
             if len(values) != _UVGI_VALUES:
-                raise ValueError(f"prj: UVGI filter element {nr} ({name!r}) needs "
-                                 f"{_UVGI_VALUES} values, got {len(values)} before the next "
-                                 f"line")
+                raise ValueError(
+                    f"prj: UVGI filter element {nr} ({name!r}) needs "
+                    f"{_UVGI_VALUES} values, got {len(values)} before the next "
+                    f"line"
+                )
             for i in (4, 12, 13):
                 if not values[i].lstrip("+-").isdigit():
-                    raise ValueError(f"prj: UVGI filter element {nr} ({name!r}): value "
-                                     f"{i + 1} must be an integer (ContamX refuses "
-                                     f"{values[i]!r})")
+                    raise ValueError(
+                        f"prj: UVGI filter element {nr} ({name!r}): value "
+                        f"{i + 1} must be an integer (ContamX refuses "
+                        f"{values[i]!r})"
+                    )
             out[nr] = (ftype, name, values)
         elif ftype == "spf":
             n = int(lines.record()[0])
@@ -826,8 +879,9 @@ def _read_filter_elements(lines: _Lines, count: int,
             out[nr] = (ftype, name, subs)
         else:
             why = _REFUSED_FILTERS.get(ftype, "an unknown filter type")
-            raise ValueError(f"prj: filter element {nr} ({name!r}) has type {ftype!r}, {why} "
-                             f"(unsupported)")
+            raise ValueError(
+                f"prj: filter element {nr} ({name!r}) has type {ftype!r}, {why} (unsupported)"
+            )
     lines.expect_end("filter elements")
 
 
@@ -837,11 +891,13 @@ def _read_filters(lines: _Lines, count: int, out: dict[int, int]) -> None:
         tok = lines.record()
         nr, element, n_sub = int(tok[0]), int(tok[1]), int(tok[2])
         for _ in range(n_sub):
-            row = lines.record()                    # `load nsload`
+            row = lines.record()  # `load nsload`
             if len(row) < 2:
-                raise ValueError(f"prj: filter {nr} needs the pair `load nsload` on one line "
-                                 f"for each sub-element, got {' '.join(row)!r} (ContamX "
-                                 f"refuses the split layout)")
+                raise ValueError(
+                    f"prj: filter {nr} needs the pair `load nsload` on one line "
+                    f"for each sub-element, got {' '.join(row)!r} (ContamX "
+                    f"refuses the split layout)"
+                )
             n_loads = int(row[1])
             for _ in range(n_loads):
                 lines.record()
@@ -849,19 +905,26 @@ def _read_filters(lines: _Lines, count: int, out: dict[int, int]) -> None:
     lines.expect_end("filters")
 
 
-def _filter_object(nr: int, elements: dict[int, tuple[str, str, list]],
-                   species: list[str], chain: tuple[int, ...] = ()):
+def _filter_object(
+    nr: int,
+    elements: dict[int, tuple[str, str, list]],
+    species: list[str],
+    chain: tuple[int, ...] = (),
+):
     """Filter element `nr` as a filter object (a super filter's stages recursively)."""
     try:
         ftype, name, data = elements[nr]
     except KeyError as exc:
-        raise KeyError(f"prj: filter element {nr} is not defined in the 'filter elements' "
-                       f"section") from exc
+        raise KeyError(
+            f"prj: filter element {nr} is not defined in the 'filter elements' section"
+        ) from exc
     if ftype == "cef":
         unknown = sorted(s for s, _ in data if s not in species)
         if unknown:
-            raise KeyError(f"prj: filter element {nr} ({name!r}) names species {unknown}, "
-                           f"which the project does not simulate")
+            raise KeyError(
+                f"prj: filter element {nr} ({name!r}) names species {unknown}, "
+                f"which the project does not simulate"
+            )
         return ConstantEfficiencyFilter(dict(data), name=name)
     if ftype == "pf0":
         try:
@@ -872,19 +935,27 @@ def _filter_object(nr: int, elements: dict[int, tuple[str, str, list]],
         v = [float(x) for x in data]
         age = int(data[4])
         if age not in (0, 1):
-            raise ValueError(f"prj: UVGI filter element {nr} ({name!r}): the age-model flag "
-                             f"must be 0 or 1, got {age}")
+            raise ValueError(
+                f"prj: UVGI filter element {nr} ({name!r}): the age-model flag "
+                f"must be 0 or 1, got {age}"
+            )
         try:
-            return UVGIFilter(design_survival=v[0], design_velocity=v[1],
-                              design_mass_flow=v[2], design_rate_constant=v[3],
-                              output_coefficients=v[5:10],
-                              age_coefficients=v[10:12] if age else None, name=name)
+            return UVGIFilter(
+                design_survival=v[0],
+                design_velocity=v[1],
+                design_mass_flow=v[2],
+                design_rate_constant=v[3],
+                output_coefficients=v[5:10],
+                age_coefficients=v[10:12] if age else None,
+                name=name,
+            )
         except ValueError as exc:
             raise ValueError(f"prj: filter element {nr}: {exc}") from exc
     if nr in chain:
         raise ValueError(f"prj: filter element {nr} ({name!r}) contains itself")
-    return FilterSeries([_filter_object(k, elements, species, (*chain, nr)) for k in data],
-                        name=name)
+    return FilterSeries(
+        [_filter_object(k, elements, species, (*chain, nr)) for k in data], name=name
+    )
 
 
 def _read_day_schedules(lines: _Lines, count: int, out: dict[int, DaySchedule]) -> None:
@@ -893,29 +964,43 @@ def _read_day_schedules(lines: _Lines, count: int, out: dict[int, DaySchedule]) 
         nr, npts, shape = int(tok[0]), int(tok[1]), int(tok[2])
         if shape not in _SHAPES:
             raise ValueError(f"prj: day schedule {nr} has shape {shape}; 0 or 1 expected")
-        lines.raw()                                 # description (may be blank)
+        lines.raw()  # description (may be blank)
         pts = [lines.record() for _ in range(npts)]
-        out[nr] = DaySchedule([_clock(p[0]) for p in pts], [float(p[1]) for p in pts],
-                              shape=_SHAPES[shape], name=tok[5] if len(tok) > 5 else "")
+        out[nr] = DaySchedule(
+            [_clock(p[0]) for p in pts],
+            [float(p[1]) for p in pts],
+            shape=_SHAPES[shape],
+            name=tok[5] if len(tok) > 5 else "",
+        )
     lines.expect_end("day-schedules")
 
 
-def _read_week_schedules(lines: _Lines, count: int, days: dict[int, DaySchedule],
-                         out: dict[int, WeekSchedule], units: dict[int, int]) -> None:
+def _read_week_schedules(
+    lines: _Lines,
+    count: int,
+    days: dict[int, DaySchedule],
+    out: dict[int, WeekSchedule],
+    units: dict[int, int],
+) -> None:
     """Week schedules by number, and each one's ContamW unit type into `units`."""
     order = sorted(days)
     for _ in range(count):
         tok = lines.record()
         nr = int(tok[0])
         units[nr] = int(tok[1])
-        lines.raw()                                 # description (may be blank)
+        lines.raw()  # description (may be blank)
         js = [int(v) for v in lines.record()]
         missing = sorted({j for j in js if j not in days})
         if missing:
-            raise KeyError(f"prj: week schedule {nr} names day schedule(s) {missing}, which "
-                           f"the 'day-schedules' section does not define")
-        out[nr] = WeekSchedule([days[k] for k in order], [order.index(j) + 1 for j in js],
-                               name=tok[3] if len(tok) > 3 else "")
+            raise KeyError(
+                f"prj: week schedule {nr} names day schedule(s) {missing}, which "
+                f"the 'day-schedules' section does not define"
+            )
+        out[nr] = WeekSchedule(
+            [days[k] for k in order],
+            [order.index(j) + 1 for j in js],
+            name=tok[3] if len(tok) > 3 else "",
+        )
     lines.expect_end("week-schedules")
 
 
@@ -927,12 +1012,13 @@ class PrjExposure:
     generates: bool
     multiplier: float
     description: str
-    day_schedules: list[int]                       # occupancy schedule per day type 1-12
-    generation: list[tuple[str, int, float]]       # (species, week schedule, kg/s per person)
+    day_schedules: list[int]  # occupancy schedule per day type 1-12
+    generation: list[tuple[str, int, float]]  # (species, week schedule, kg/s per person)
 
 
-def _read_occupancy_schedules(lines: _Lines, count: int,
-                              out: dict[int, list[tuple[float, int]]]) -> None:
+def _read_occupancy_schedules(
+    lines: _Lines, count: int, out: dict[int, list[tuple[float, int]]]
+) -> None:
     """Occupancy schedules by number: (time of day in s, zone number; 0 out) per point.
     A number given twice and a point line that is not `hh:mm:ss zone ...` are refused by
     name."""
@@ -941,15 +1027,17 @@ def _read_occupancy_schedules(lines: _Lines, count: int,
         nr, npts = int(tok[0]), int(tok[1])
         if nr in out:
             raise ValueError(f"prj: occupancy schedule {nr} is defined twice")
-        lines.raw()                                   # description (may be blank)
+        lines.raw()  # description (may be blank)
         points = []
         for _ in range(npts):
             pt = lines.record()
             try:
                 points.append((_clock(pt[0]), int(pt[1])))
             except (IndexError, ValueError) as exc:
-                raise ValueError(f"prj: occupancy schedule {nr}: point line "
-                                 f"{' '.join(pt)!r} is not 'hh:mm:ss zone X Y relHt'") from exc
+                raise ValueError(
+                    f"prj: occupancy schedule {nr}: point line "
+                    f"{' '.join(pt)!r} is not 'hh:mm:ss zone X Y relHt'"
+                ) from exc
         out[nr] = points
     lines.expect_end("occupancy schedules")
 
@@ -961,18 +1049,24 @@ def _read_exposures(lines: _Lines, count: int, out: list[PrjExposure]) -> None:
     for _ in range(count):
         tok = lines.record()
         if len(tok) < 5:
-            raise ValueError(f"prj: exposure record {' '.join(tok)!r} has {len(tok)} fields; "
-                             f"ContamX reads five fields (nr gen ncg cgmlt and one more) and "
-                             f"refuses this record")
+            raise ValueError(
+                f"prj: exposure record {' '.join(tok)!r} has {len(tok)} fields; "
+                f"ContamX reads five fields (nr gen ncg cgmlt and one more) and "
+                f"refuses this record"
+            )
         nr, gen, ncg, mult = int(tok[0]), int(tok[1]), int(tok[2]), float(tok[3])
         if nr != len(out) + 1:
-            raise ValueError(f"prj: exposure {nr} is not numbered in order: exposures are "
-                             f"numbered 1, 2, ... in file order (expected {len(out) + 1})")
+            raise ValueError(
+                f"prj: exposure {nr} is not numbered in order: exposures are "
+                f"numbered 1, 2, ... in file order (expected {len(out) + 1})"
+            )
         description = lines.raw().strip()
         days = [int(v) for v in lines.record()]
         if len(days) != 12:
-            raise ValueError(f"prj: exposure {nr} lists {len(days)} occupancy schedules; "
-                             f"12 (one per day type) expected")
+            raise ValueError(
+                f"prj: exposure {nr} lists {len(days)} occupancy schedules; "
+                f"12 (one per day type) expected"
+            )
         generation = []
         for _ in range(ncg):
             g = lines.record()
@@ -980,18 +1074,25 @@ def _read_exposures(lines: _Lines, count: int, out: list[PrjExposure]) -> None:
                 vf = int(g[4]) if len(g) > 4 else 0
                 record = (g[0], int(g[1]), float(g[2]))
             except (IndexError, ValueError) as exc:
-                raise ValueError(f"prj: exposure {nr}: generation line {' '.join(g)!r} is not "
-                                 f"'species ps cgmax u_cg vf_type'") from exc
+                raise ValueError(
+                    f"prj: exposure {nr}: generation line {' '.join(g)!r} is not "
+                    f"'species ps cgmax u_cg vf_type'"
+                ) from exc
             if vf:
-                raise ValueError(f"prj: exposure {nr}'s generation of {g[0]!r} reads a value "
-                                 f"file (vf_type {vf}); value files are unsupported")
+                raise ValueError(
+                    f"prj: exposure {nr}'s generation of {g[0]!r} reads a value "
+                    f"file (vf_type {vf}); value files are unsupported"
+                )
             generation.append(record)
         out.append(PrjExposure(nr, gen != 0, mult, description, days, generation))
     lines.expect_end("exposures")
 
 
 def _read_initial_concentrations(
-    lines: _Lines, count: int, x0_rows: dict[int, list[float]], *,
+    lines: _Lines,
+    count: int,
+    x0_rows: dict[int, list[float]],
+    *,
     what: str = "initial zone concentrations",
 ) -> None:
     """One row per zone (or junction), `Z# x1 .. xK`; the section's count is VALUES, not
@@ -1022,7 +1123,7 @@ def _read_levels(lines: _Lines, count: int, levels: dict[int, float]) -> None:
         nr, refht, ni = int(tok[0]), float(tok[1]), int(tok[3])
         levels[nr] = refht
         skipped = 0
-        while skipped < ni:                         # icon lines, with comments interleaved
+        while skipped < ni:  # icon lines, with comments interleaved
             if lines.raw().split("!", 1)[0].strip():
                 skipped += 1
     lines.expect_end("levels")
@@ -1035,7 +1136,7 @@ def _read_profiles(lines: _Lines, count: int, profiles: dict[int, WindProfile]) 
     for _ in range(count):
         tok = lines.record()
         nr, npts, fit = int(tok[0]), int(tok[1]), int(tok[2])
-        lines.raw()                                 # description (may be blank)
+        lines.raw()  # description (may be blank)
         pts = [lines.record() for _ in range(npts)]
         # `type`: 1 linear, 2 cubic spline, 3 trigonometric (Walker and Wilson's fit to the
         # 0/90/180/270 points).
@@ -1043,13 +1144,16 @@ def _read_profiles(lines: _Lines, count: int, profiles: dict[int, WindProfile]) 
             raise ValueError(
                 f"prj: wind pressure profile {nr} ({tok[3] if len(tok) > 3 else 'unnamed'}) "
                 f"uses the trigonometric curve fit, which is unsupported; use the linear or "
-                f"cubic-spline fit")
+                f"cubic-spline fit"
+            )
         if fit not in _PROFILE_CURVES:
             raise ValueError(
                 f"prj: wind pressure profile {nr} has curve-fit type {fit}; CONTAM defines "
-                f"1 (linear), 2 (cubic spline) and 3 (trigonometric)")
-        profiles[nr] = WindProfile([float(p[0]) for p in pts], [float(p[1]) for p in pts],
-                                   curve=_PROFILE_CURVES[fit])
+                f"1 (linear), 2 (cubic spline) and 3 (trigonometric)"
+            )
+        profiles[nr] = WindProfile(
+            [float(p[0]) for p in pts], [float(p[1]) for p in pts], curve=_PROFILE_CURVES[fit]
+        )
     lines.expect_end("wind pressure profiles")
 
 
@@ -1059,9 +1163,9 @@ def _read_source_elements(
     for _ in range(count):
         tok = lines.record()
         nr, species_name, dtype = int(tok[0]), tok[1], tok[2]
-        lines.raw()                                 # description (may be blank)
+        lines.raw()  # description (may be blank)
         data = [float(v) for v in lines.record()]
-        if dtype == "sup":                          # `n`, then n sub-element numbers
+        if dtype == "sup":  # `n`, then n sub-element numbers
             subs: list[str] = []
             while len(subs) < int(data[0]):
                 subs += lines.record()
@@ -1073,7 +1177,7 @@ def _read_flow_elements(lines: _Lines, count: int, elements: dict[int, PrjElemen
     for _ in range(count):
         tok = lines.record()
         nr, dtype, ename = int(tok[0]), tok[2], tok[3] if len(tok) > 3 else ""
-        lines.raw()                                 # description (may be blank)
+        lines.raw()  # description (may be blank)
         data = [[float(v) for v in lines.record()]]
         if dtype == "fan_fan":
             # Cubic fan curve: field 4 of the second data line is the number of measured
@@ -1084,18 +1188,20 @@ def _read_flow_elements(lines: _Lines, count: int, elements: dict[int, PrjElemen
             for _ in range(int(second[4])):
                 data.append([float(v) for v in lines.record()])
         elif dtype.startswith("csf_"):
-            for _ in range(int(data[0][0])):        # `npts u_x u_y`, then npts `x y` rows
+            for _ in range(int(data[0][0])):  # `npts u_x u_y`, then npts `x y` rows
                 data.append([float(v) for v in lines.record()])
         elif dtype == "sup_afe":
             raise ValueError(
                 f"prj: element {nr} has type 'sup_afe' (a super airflow element), which "
-                f"ContamX 3.4.1.7 itself cannot simulate ('Invalid AFE type'); unsupported")
+                f"ContamX 3.4.1.7 itself cannot simulate ('Invalid AFE type'); unsupported"
+            )
         elements[nr] = PrjElement(nr, dtype, ename, data)
     lines.expect_end("flow elements")
 
 
-def _read_zones(lines: _Lines, count: int, zones: list[tuple],
-                zone_reactions: dict[int, int]) -> None:
+def _read_zones(
+    lines: _Lines, count: int, zones: list[tuple], zone_reactions: dict[int, int]
+) -> None:
     for _ in range(count):
         tok = lines.record()
         nr = int(tok[0])
@@ -1122,9 +1228,7 @@ def _read_zones(lines: _Lines, count: int, zones: list[tuple],
     lines.expect_end("zones")
 
 
-def _read_paths(
-    lines: _Lines, count: int, paths: list[PrjPath], levels: dict[int, float]
-) -> None:
+def _read_paths(lines: _Lines, count: int, paths: list[PrjPath], levels: dict[int, float]) -> None:
     for _ in range(count):
         tok = lines.record()
         nr = int(tok[0])
@@ -1139,15 +1243,29 @@ def _read_paths(
         cdvf, cfd = int(float(tok[28])), int(float(tok[29]))
         if cdvf or cfd:
             raise ValueError(
-                f"prj: path {nr} uses a values file (cdvf {cdvf}) or CFD (cfd {cfd}) "
-                f"(unsupported)"
+                f"prj: path {nr} uses a values file (cdvf {cdvf}) or CFD (cfd {cfd}) (unsupported)"
             )
         if pld not in levels:
             raise KeyError(f"prj: path {nr} sits on level {pld}, which the file never defines")
         paths.append(
-            PrjPath(nr, pzn, pzm, pe, levels[pld] + rel_ht, mult, wPset, wPmod, wazm, pw,
-                    schedule_nr=ps, filter_nr=pf, flags=int(tok[1]), ahs_nr=pa,
-                    design_flow=design_flow, control_nr=pc)
+            PrjPath(
+                nr,
+                pzn,
+                pzm,
+                pe,
+                levels[pld] + rel_ht,
+                mult,
+                wPset,
+                wPmod,
+                wazm,
+                pw,
+                schedule_nr=ps,
+                filter_nr=pf,
+                flags=int(tok[1]),
+                ahs_nr=pa,
+                design_flow=design_flow,
+                control_nr=pc,
+            )
         )
     lines.expect_end("flow paths")
 
@@ -1171,23 +1289,29 @@ def _read_sources(
             ) from exc
         stype = dtype.split("_")[-1] if "_" in dtype else dtype
         if stype in _REFUSED_SOURCES:
-            raise ValueError(f"prj: source {nr} uses element {pe} of type {stype!r}, "
-                             f"{_REFUSED_SOURCES[stype]} (unsupported)")
+            raise ValueError(
+                f"prj: source {nr} uses element {pe} of type {stype!r}, "
+                f"{_REFUSED_SOURCES[stype]} (unsupported)"
+            )
         if stype not in _SOURCE_TYPES:
             raise ValueError(f"prj: source {nr} uses element type {dtype!r} (unsupported)")
         if ps and stype in _TRIGGERED_SOURCES:
             raise ValueError(
                 f"prj: source {nr} is a {stype} source on schedule {ps}; schedule-triggered "
-                f"decaying, burst, power-law and peak sources are unsupported")
+                f"decaying, burst, power-law and peak sources are unsupported"
+            )
         if pc and stype in _TRIGGERED_SOURCES:
-            raise ValueError(f"prj: source {nr} references control node {pc}: a control on a "
-                             f"triggered source is not supported")
+            raise ValueError(
+                f"prj: source {nr} references control node {pc}: a control on a "
+                f"triggered source is not supported"
+            )
         try:
             k = species.index(sname)
         except ValueError as exc:
             raise KeyError(
                 f"prj: source {nr}'s element {pe} names species {sname!r}, which the project "
-                f"does not simulate") from exc
+                f"does not simulate"
+            ) from exc
         sources.append(PrjSource(nr, pz, pe, stype, params, float(tok[5]), k, ps, pc))
     lines.expect_end("source/sinks")
 
@@ -1213,40 +1337,64 @@ def _check_edge_order(net: Network, kind: str, cols_in_append_order: list[int]) 
         )
 
 
-def fan_curve_element(data: list[list[float]], *, kind: str, src, tgt, multiplier,
-                      speed_key: str | None) -> AffinityFan:
+def fan_curve_element(
+    data: list[list[float]], *, kind: str, src, tgt, multiplier, speed_key: str | None
+) -> AffinityFan:
     """CONTAM's performance-curve fan by the fan laws. `data` holds the element's lines:
     `lam turb expt rdens fdf sop off`, then the cubic's four coefficients (Pa, in kg/s) and
     the measured points (unused). The shut-off orifice is the element's own power law, in
     the sqrt(rho) family with the upstream density."""
     lam, turb, expt, rdens, fdf, _sop, off = data[0][:7]
-    curve = FanCurve(torch.tensor(data[1][:4], dtype=F64), torch.tensor(fdf, dtype=F64),
-                     kind=kind)
+    curve = FanCurve(torch.tensor(data[1][:4], dtype=F64), torch.tensor(fdf, dtype=F64), kind=kind)
     C = turb * math.sqrt(RHO_0)
     shutoff = UpstreamDensityPowerLaw(
-        torch.tensor(C, dtype=F64), torch.tensor(expt, dtype=F64), src=src, tgt=tgt,
-        m=torch.tensor(0.5, dtype=F64), rho_ref=RHO_0,
-        dp_transition=_laminar_transition(C, lam, expt), kind=kind)
-    return AffinityFan(curve, src=src, tgt=tgt, rho_ref=rdens, speed_key=speed_key, off=off,
-                       multiplier=torch.tensor(multiplier, dtype=F64), shutoff=shutoff,
-                       kind=kind)
+        torch.tensor(C, dtype=F64),
+        torch.tensor(expt, dtype=F64),
+        src=src,
+        tgt=tgt,
+        m=torch.tensor(0.5, dtype=F64),
+        rho_ref=RHO_0,
+        dp_transition=_laminar_transition(C, lam, expt),
+        kind=kind,
+    )
+    return AffinityFan(
+        curve,
+        src=src,
+        tgt=tgt,
+        rho_ref=rdens,
+        speed_key=speed_key,
+        off=off,
+        multiplier=torch.tensor(multiplier, dtype=F64),
+        shutoff=shutoff,
+        kind=kind,
+    )
 
 
-_SPLINE_FORMS = {"fsp": ("pressure", False), "qsp": ("pressure", True),
-                 "psf": ("flow", False), "psq": ("flow", True)}
+_SPLINE_FORMS = {
+    "fsp": ("pressure", False),
+    "qsp": ("pressure", True),
+    "psf": ("flow", False),
+    "psq": ("flow", True),
+}
 _SPLINE = {f"csf_{form}" for form in _SPLINE_FORMS}
 
 
-def spline_element(dtype: str, points: list[list[float]], *, kind: str, src, tgt,
-                   multiplier) -> CubicSplineFlow:
+def spline_element(
+    dtype: str, points: list[list[float]], *, kind: str, src, tgt, multiplier
+) -> CubicSplineFlow:
     """CONTAM's cubic-spline element (`csf_*`, or the duct `dct_fsp/qsp/psf/psq`) from its
     `x y` points: F(dp), Q(dp), dp(F) or dp(Q)."""
     independent, volume = _SPLINE_FORMS[dtype[-3:]]
-    return CubicSplineFlow(torch.tensor([p[0] for p in points], dtype=F64),
-                           torch.tensor([p[1] for p in points], dtype=F64),
-                           independent=independent, volume=volume,
-                           multiplier=torch.tensor(multiplier, dtype=F64), src=src, tgt=tgt,
-                           kind=kind)
+    return CubicSplineFlow(
+        torch.tensor([p[0] for p in points], dtype=F64),
+        torch.tensor([p[1] for p in points], dtype=F64),
+        independent=independent,
+        volume=volume,
+        multiplier=torch.tensor(multiplier, dtype=F64),
+        src=src,
+        tgt=tgt,
+        kind=kind,
+    )
 
 
 def _kind_of(nr: int, dtype: str) -> str:
@@ -1264,4 +1412,3 @@ def _kind_of(nr: int, dtype: str) -> str:
     if dtype in _SPLINE:
         return f"sp_{nr}"
     raise ValueError(f"prj: element {nr} has unsupported type {dtype!r}")
-

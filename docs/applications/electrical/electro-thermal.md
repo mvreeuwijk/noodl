@@ -69,36 +69,71 @@ net.add_edge("h", "ambient", kind="conductor")
 node = {name: k for k, name in enumerate(net.nodes)}
 
 electrical = KirchhoffLayer(
-    net, "electrical",
-    [PrescribedVoltage(f64(V)),
-     Resistance(f64(R0), alpha=f64(alpha), T_ref=f64(T_ref),
-                temperature="electrical.resistor.T")],
-    boundary=["0"])
+    net,
+    "electrical",
+    [
+        PrescribedVoltage(f64(V)),
+        Resistance(
+            f64(R0), alpha=f64(alpha), T_ref=f64(T_ref), temperature="electrical.resistor.T"
+        ),
+    ],
+    boundary=["0"],
+)
 thermal = TransportLayer(
-    net, "thermal", flow_kind=(), boundary=["ambient"], capacity=f64([0.0]),
-    conduction_kind="conductor", conductance=f64([G]), storage_free=["h"],
-    quantity="temperature", unit="K", source_unit="W", capacity_unit="J/K",
-    conductance_unit="W/K")
+    net,
+    "thermal",
+    flow_kind=(),
+    boundary=["ambient"],
+    capacity=f64([0.0]),
+    conduction_kind="conductor",
+    conductance=f64([G]),
+    storage_free=["h"],
+    quantity="temperature",
+    unit="K",
+    source_unit="W",
+    capacity_unit="J/K",
+    conductance_unit="W/K",
+)
 joule = JouleHeating(
-    [HeatedEdge(edge=1, p=node["s"], n=node["0"], heat_node=node["h"],
-                temperature_key="electrical.resistor.T", slot=0)],
-    thermal, base_temperatures={"electrical.resistor.T": f64([T_ref])})
-model = Model(net, [electrical, thermal], closures=[joule], coupling="iterate",
-              iterate_tol={"electrical": 1e-10, "thermal": 1e-10},
-              iterate_flow_tol={"electrical": 1e-10}, iterate_acceleration="anderson",
-              iterate_max=100)
+    [
+        HeatedEdge(
+            edge=1,
+            p=node["s"],
+            n=node["0"],
+            heat_node=node["h"],
+            temperature_key="electrical.resistor.T",
+            slot=0,
+        )
+    ],
+    thermal,
+    base_temperatures={"electrical.resistor.T": f64([T_ref])},
+)
+model = Model(
+    net,
+    [electrical, thermal],
+    closures=[joule],
+    coupling="iterate",
+    iterate_tol={"electrical": 1e-10, "thermal": 1e-10},
+    iterate_flow_tol={"electrical": 1e-10},
+    iterate_acceleration="anderson",
+    iterate_max=100,
+)
 
-state = {"electrical.phi": torch.zeros(len(net.nodes), dtype=torch.float64),
-         "electrical.q": torch.zeros(2, dtype=torch.float64),
-         "thermal.x": f64([T_amb]), "thermal.sources": torch.zeros(len(net.nodes),
-                                                                   dtype=torch.float64)}
-drivers = {"electrical.phi_boundary": f64([0.0]), "thermal.x_boundary": f64([T_amb]),
-           "electrical.resistor.T": f64([T_ref])}
+state = {
+    "electrical.phi": torch.zeros(len(net.nodes), dtype=torch.float64),
+    "electrical.q": torch.zeros(2, dtype=torch.float64),
+    "thermal.x": f64([T_amb]),
+    "thermal.sources": torch.zeros(len(net.nodes), dtype=torch.float64),
+}
+drivers = {
+    "electrical.phi_boundary": f64([0.0]),
+    "thermal.x_boundary": f64([T_amb]),
+    "electrical.resistor.T": f64([T_ref]),
+}
 out = model.steady(state, drivers)
 
 rise = (-1.0 + math.sqrt(1.0 + 4.0 * alpha * V**2 / (G * R0))) / (2.0 * alpha)
-print(f"resistor at {float(out['thermal.x'][0]):.9f} K "
-      f"(closed form {T_amb + rise:.9f} K)")
+print(f"resistor at {float(out['thermal.x'][0]):.9f} K (closed form {T_amb + rise:.9f} K)")
 print(f"current {float(out['electrical.q'][1]):.9f} A")
 ```
 
@@ -148,15 +183,31 @@ net.add_edge("zone", "outdoor", kind="conductor")
 node = {name: k for k, name in enumerate(net.nodes)}
 
 electrical = KirchhoffLayer(
-    net, "electrical",
-    [PrescribedVoltage(f64(400.0)), Impedance(f64(0.2)),
-     ConstantPowerLoad(f64(1.0), V_nominal=f64(400.0), direct_current=True,
-                       scale="electrical.load.scale")],
-    boundary=["0"])
+    net,
+    "electrical",
+    [
+        PrescribedVoltage(f64(400.0)),
+        Impedance(f64(0.2)),
+        ConstantPowerLoad(
+            f64(1.0), V_nominal=f64(400.0), direct_current=True, scale="electrical.load.scale"
+        ),
+    ],
+    boundary=["0"],
+)
 thermal = TransportLayer(
-    net, "thermal", flow_kind=(), boundary=["outdoor"], capacity=f64([1e7]),
-    conduction_kind="conductor", conductance=f64([150.0]), quantity="temperature",
-    unit="K", source_unit="W", capacity_unit="J/K", conductance_unit="W/K")
+    net,
+    "thermal",
+    flow_kind=(),
+    boundary=["outdoor"],
+    capacity=f64([1e7]),
+    conduction_kind="conductor",
+    conductance=f64([150.0]),
+    quantity="temperature",
+    unit="K",
+    source_unit="W",
+    capacity_unit="J/K",
+    conductance_unit="W/K",
+)
 
 
 class HeatPumpLoad:
@@ -170,27 +221,40 @@ class HeatPumpLoad:
         cop = 0.45 * t_zone / (t_zone - self.t_out)
         heat = torch.zeros(t_zone.shape + (self.n_nodes,), dtype=t_zone.dtype)
         heat[..., self.zone] = self.q_th
-        return {"thermal.sources": heat,
-                "electrical.load.scale": (self.q_th / cop).unsqueeze(-1)}
+        return {"thermal.sources": heat, "electrical.load.scale": (self.q_th / cop).unsqueeze(-1)}
 
 
-model = Model(net, [thermal, electrical],
-              closures=[HeatPumpLoad(f64(6000.0), 273.15, node["zone"], len(net.nodes))],
-              coupling="iterate", iterate_tol={"thermal": 1e-9, "electrical": 1e-9})
+model = Model(
+    net,
+    [thermal, electrical],
+    closures=[HeatPumpLoad(f64(6000.0), 273.15, node["zone"], len(net.nodes))],
+    coupling="iterate",
+    iterate_tol={"thermal": 1e-9, "electrical": 1e-9},
+)
 
 phi = torch.zeros(len(net.nodes), dtype=torch.float64)
 phi[[node["bus"], node["hp"]]] = 400.0
-state = {"electrical.phi": phi, "electrical.q": torch.zeros(3, dtype=torch.float64),
-         "thermal.x": f64([293.15])}
-drivers = {"electrical.phi_boundary": f64([0.0]), "thermal.x_boundary": f64([273.15]),
-           "electrical.load.scale": f64([1.0])}
+state = {
+    "electrical.phi": phi,
+    "electrical.q": torch.zeros(3, dtype=torch.float64),
+    "thermal.x": f64([293.15]),
+}
+drivers = {
+    "electrical.phi_boundary": f64([0.0]),
+    "thermal.x_boundary": f64([273.15]),
+    "electrical.load.scale": f64([1.0]),
+}
 
 for hour in range(24):
     first = hour == 0
-    state = model.step(state, drivers, dt=3600.0, t=3600.0 * hour,
-                       scheme="backward_euler" if first else "trapezoidal",
-                       layer_options={"thermal": {"scheme": "backward_euler" if first
-                                                  else "trapezoidal"}})
+    state = model.step(
+        state,
+        drivers,
+        dt=3600.0,
+        t=3600.0 * hour,
+        scheme="backward_euler" if first else "trapezoidal",
+        layer_options={"thermal": {"scheme": "backward_euler" if first else "trapezoidal"}},
+    )
 
 v = state["electrical.phi"]
 print(f"zone after 24 h: {float(state['thermal.x'][0]):.2f} K")

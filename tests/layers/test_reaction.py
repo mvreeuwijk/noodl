@@ -40,11 +40,16 @@ def test_operator_splitting_matches_removal_matrix_route_to_first_order():
     dt = 5.0  # small step so the splitting error stays within first-order tolerance
 
     layer_removal = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
         removal=torch.tensor([rate], dtype=torch.float64),
     )
-    layer_plain = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath",
-                                  boundary=["ambient"])
+    layer_plain = TransportLayer(
+        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"]
+    )
     reaction = FirstOrderDecay(rate)
 
     x_removal = torch.tensor([300.0], dtype=torch.float64)

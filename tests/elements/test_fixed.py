@@ -48,13 +48,14 @@ def test_gradcheck_flow_wrt_learnable_q0():
 def test_a_fixed_volume_flow_is_delivered_at_the_upstream_density():
     """ContamX's duct cvf fan: 0.04 m3/s -> 0.0481639 kg/s at 293.15 K, 0.0450878 at
     313.15 K, the density of the junction it draws from."""
-    rho = torch.tensor([101325 / (287.055 * 313.15), 101325 / (287.055 * 293.15)],
-                       dtype=torch.float64)
-    fan = FixedVolumeFlow(torch.tensor([0.04, -0.04], dtype=torch.float64),
-                          src=[0, 0], tgt=[1, 1])
+    rho = torch.tensor(
+        [101325 / (287.055 * 313.15), 101325 / (287.055 * 293.15)], dtype=torch.float64
+    )
+    fan = FixedVolumeFlow(torch.tensor([0.04, -0.04], dtype=torch.float64), src=[0, 0], tgt=[1, 1])
     q = fan.flow(torch.zeros(2, dtype=torch.float64), {"rho": rho})
-    torch.testing.assert_close(q, torch.tensor([0.04 * rho[0], -0.04 * rho[1]],
-                                               dtype=torch.float64))
+    torch.testing.assert_close(
+        q, torch.tensor([0.04 * rho[0], -0.04 * rho[1]], dtype=torch.float64)
+    )
     assert fan.dp_independent
     assert fan.dflow(torch.zeros(2, dtype=torch.float64), {"rho": rho}).eq(0).all()
 
@@ -65,8 +66,9 @@ def test_a_fixed_volume_flow_matches_contamx_and_works_batched():
     fan = FixedVolumeFlow(torch.tensor([0.04], dtype=torch.float64), src=[0], tgt=[1])
     q = fan.flow(torch.zeros(2, 1, dtype=torch.float64), {"rho": 101325 / (287.055 * T)})
     assert q.shape == (2, 1)
-    torch.testing.assert_close(q[:, 0], torch.tensor([0.0481639, 0.0450878],
-                                                     dtype=torch.float64), rtol=1e-6, atol=0)
+    torch.testing.assert_close(
+        q[:, 0], torch.tensor([0.0481639, 0.0450878], dtype=torch.float64), rtol=1e-6, atol=0
+    )
     c, k = fan.linear_init({"rho": 101325 / (287.055 * T)})
     torch.testing.assert_close(c, q)
     assert k.eq(0).all()
@@ -89,7 +91,6 @@ def test_a_prescribed_flow_starts_in_the_layer_dtype():
     el32 = PrescribedFlow("prescribed_flow.ahs", kind="ahs", dtype=torch.float32)
     q32, _ = el32.linear_init({"prescribed_flow.ahs": torch.tensor([0.1], dtype=torch.float64)})
     assert q32.dtype == torch.float32
-
 
 
 def test_a_python_float_volume_flow_is_stored_as_float64():

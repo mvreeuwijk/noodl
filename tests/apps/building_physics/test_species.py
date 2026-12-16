@@ -17,14 +17,16 @@ def _net():
     net.add_node("ambient", volume=0.0)
     net.add_node("one", volume=300.0)
     net.add_node("two", volume=600.0)
-    net.add_node("store", volume=10.0)                 # no airflow edge: inactive
+    net.add_node("store", volume=10.0)  # no airflow edge: inactive
     net.add_edge("ambient", "one", kind="airpath")
     net.add_edge("one", "two", kind="airpath")
     return net
 
 
-FAST = KineticReaction({("sarin", "sarin"): -1e-3, ("product", "sarin"): 1e-3,
-                        ("product", "product"): -5e-4}, name="fast")
+FAST = KineticReaction(
+    {("sarin", "sarin"): -1e-3, ("product", "sarin"): 1e-3, ("product", "product"): -5e-4},
+    name="fast",
+)
 
 
 def test_a_species_record_says_whether_it_is_a_particle():
@@ -54,7 +56,7 @@ def test_reaction_coefficients_carry_gradients():
 
 def test_reaction_kinetics_places_each_zones_matrix_in_interior_order():
     kin = reaction_kinetics(_net(), species=["sarin", "product"], reactions={"two": FAST})
-    assert kin.shape == (2, 2, 2)                      # interior: one, two
+    assert kin.shape == (2, 2, 2)  # interior: one, two
     assert kin[0].abs().sum().item() == 0.0
     torch.testing.assert_close(kin[1], FAST.matrix(["sarin", "product"]))
 
@@ -70,11 +72,15 @@ def test_the_species_layer_integrates_a_reaction_implicitly():
     2.006689119e-4) for the same reaction, from float32 inputs."""
     net = _net()
     kin = reaction_kinetics(net, species=["sarin", "product"], reactions={"one": FAST})
-    layer = species_layer(net, n_species=2, species_names=["sarin", "product"],
-                          kinetics=kin)
+    layer = species_layer(net, n_species=2, species_names=["sarin", "product"], kinetics=kin)
     x0 = torch.tensor([[1e-3, 0.0], [0.0, 0.0]], dtype=F64)
-    x1 = layer.step(x0, torch.zeros(2, dtype=F64), torch.zeros(4, 2, dtype=F64),
-                    torch.zeros(1, 2, dtype=F64), 300.0)
+    x1 = layer.step(
+        x0,
+        torch.zeros(2, dtype=F64),
+        torch.zeros(4, 2, dtype=F64),
+        torch.zeros(1, 2, dtype=F64),
+        300.0,
+    )
     assert x1[0, 0].item() == pytest.approx(1e-3 / 1.3, rel=1e-13)
     assert x1[0, 1].item() == pytest.approx(0.3 * 1e-3 / 1.3 / 1.15, rel=1e-13)
     assert x1[0, 1].item() == pytest.approx(2.006689119e-4, rel=1e-7)

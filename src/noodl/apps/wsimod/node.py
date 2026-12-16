@@ -258,8 +258,10 @@ class Node:
         ctx = self.ctx
         call = ctx.call(f"node:{self.name}", f"get_connected/{direction}")
         f, arcs = self.get_direction_arcs(direction, of_type)
-        if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(
-            active.any() if isinstance(active, Tensor) else active
+        if (
+            not ctx.record_decisions
+            and not torch.is_grad_enabled()
+            and not bool(active.any() if isinstance(active, Tensor) else active)
         ):
             for arc in arcs:
                 getattr(arc, f)(tag=tag, active=active)
@@ -510,8 +512,10 @@ class Node:
         forced push is summed as it is."""
         call = self.ctx.call(f"node:{self.name}", f"check_basic/{direction}")
         f, arcs = self.get_direction_arcs(direction, of_type)
-        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(
-            active.any() if isinstance(active, Tensor) else active
+        if (
+            not self.ctx.record_decisions
+            and not torch.is_grad_enabled()
+            and not bool(active.any() if isinstance(active, Tensor) else active)
         ):
             for arc in arcs:
                 getattr(arc, f)(tag=tag, active=active)

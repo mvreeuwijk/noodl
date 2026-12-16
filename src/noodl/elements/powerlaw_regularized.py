@@ -130,8 +130,9 @@ class RegularizedPowerLaw(ConstitutiveLaw):
         C, m = self.C, self.m
         if not _slope_is_exact(dp, C, m):
             return super().dflow(dp, drivers)
-        grad = (torch.full_like(dp, self.rho_default) if self.form == "volume"
-                else torch.ones_like(dp))
+        grad = (
+            torch.full_like(dp, self.rho_default) if self.form == "volume" else torch.ones_like(dp)
+        )
         return power_law_band_slope(C, dp, m, self.dp_turbulent, self._coeffs(), grad)
 
     def switching(self, dp: Tensor, drivers=None) -> Tensor:
@@ -300,6 +301,7 @@ def power_law_coefficient(
         kind=kind,
         learnable=learnable,
     )
+
 
 # Modelica Buildings Library (MBL) names, kept as aliases: they name the reference model
 # these laws are transcribed from.

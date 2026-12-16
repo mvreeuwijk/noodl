@@ -40,8 +40,12 @@ def _single_zone(*, wall: bool = False, source: float = 500.0, coupling="iterate
     net.add_edge("ambient", "z", kind="airpath", z_path=2.0, Cd=0.6, area=0.01)
     el = orifice_law_from_edges(net, "airpath")
     model = build_model(
-        net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-        coupling=coupling, iterate_tol={"thermal": 1e-9}, iterate_max=200,
+        net,
+        air_laws=[el],
+        heads=[Stack.from_network(net, "airpath")],
+        coupling=coupling,
+        iterate_tol={"thermal": 1e-9},
+        iterate_max=200,
     )
     sources = torch.zeros(net.n, dtype=F64)
     sources[net.node_index("z")] = source
@@ -74,7 +78,7 @@ def test_energy_balance_closes_at_steady_state():
     ss = model.steady(state, drivers, atol=1e-14, rtol=1e-14)
     T_z = ss["thermal.x"][0].item()
     q = model.kirchhoff["air"].flows_of_kind(ss["air.q"], "airpath")
-    assert q[0] > 0 and q[1] < 0                              # in low, out high
+    assert q[0] > 0 and q[1] < 0  # in low, out high
     assert CP_AIR * q[0].item() * (T_z - T_OUT) == pytest.approx(500.0, rel=1e-7)
     res = model.residuals(ss, drivers)
     assert res["thermal"].abs().max().item() < 1e-9
@@ -101,13 +105,20 @@ def test_wall_mass_relaxes_with_its_rc_time_constant():
     RC element with tau = C / (UA_zone + UA_ambient)."""
     net = Network(dtype=F64)
     net.add_node("ambient", z_ref=0.0)
-    add_zone(net, Zone("z", volume=50.0, T0=300.0,
-                       wall=WallMass("z_wall", capacity=2e6, ua_zone=100.0, ua_ambient=20.0)))
+    add_zone(
+        net,
+        Zone(
+            "z",
+            volume=50.0,
+            T0=300.0,
+            wall=WallMass("z_wall", capacity=2e6, ua_zone=100.0, ua_ambient=20.0),
+        ),
+    )
     net.add_edge("ambient", "z", kind="airpath", z_path=0.0, Cd=0.6, area=0.01)
     th = thermal_layer(net, fixed_temperature=("z",))
-    assert th.n_i == 1                                           # the wall only
+    assert th.n_i == 1  # the wall only
     q = torch.zeros(1, dtype=F64)
-    xb = torch.tensor([T_OUT, 300.0], dtype=F64)                 # boundary order: ambient, z
+    xb = torch.tensor([T_OUT, 300.0], dtype=F64)  # boundary order: ambient, z
     T_eq = (100.0 * 300.0 + 20.0 * T_OUT) / 120.0
     tau = 2e6 / 120.0
     x = torch.tensor([290.0], dtype=F64)
@@ -181,9 +192,7 @@ def test_gradients_flow_through_the_application_built_model():
     hT = 1e-5
     upT = loss(dict(drivers, **{"thermal.x_boundary": drivers["thermal.x_boundary"] + hT}))
     downT = loss(dict(drivers, **{"thermal.x_boundary": drivers["thermal.x_boundary"] - hT}))
-    assert Tb.grad[0].item() == pytest.approx(
-        (upT.item() - downT.item()) / (2 * hT), rel=1e-6
-    )
+    assert Tb.grad[0].item() == pytest.approx((upT.item() - downT.item()) / (2 * hT), rel=1e-6)
 
 
 def test_wall_mass_refuses_a_non_positive_conductance_naming_it():
@@ -213,6 +222,7 @@ def test_gradient_to_a_wall_conductance_matches_central_differences():
     ping-pong step, loss = sum of the interior temperatures; central differences on both
     conductances agree to ~1e-8 relative.
     """
+
     def _wall_model():
         net, model, state, drivers, _ = _single_zone(wall=True, coupling="pingpong")
         return net, model, state, drivers
@@ -220,7 +230,7 @@ def test_gradient_to_a_wall_conductance_matches_central_differences():
     net, model, state, drivers = _wall_model()
     th = model.layers["thermal"]
     csrc, ctgt, g0 = th._conduction_edges
-    assert g0.tolist() == [100.0, 20.0]                       # ua_zone, ua_ambient
+    assert g0.tolist() == [100.0, 20.0]  # ua_zone, ua_ambient
     g = g0.clone().requires_grad_(True)
     th._conduction_edges = (csrc, ctgt, g)
     # As elsewhere in this file: the finite differences below must not be compared
@@ -259,8 +269,12 @@ def test_build_model_refuses_a_flow_kind_no_air_element_provides():
     (and species) advecting on it; it is named, not dropped."""
     net, _, _, _, el = _single_zone()
     with pytest.raises(KeyError, match=r"flow_kinds.*'duct'.*airpath"):
-        build_model(net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-                    flow_kinds=("airpath", "duct"))
+        build_model(
+            net,
+            air_laws=[el],
+            heads=[Stack.from_network(net, "airpath")],
+            flow_kinds=("airpath", "duct"),
+        )
 
 
 def test_initial_state_keys_transport_layers_by_their_own_name():
@@ -270,16 +284,16 @@ def test_initial_state_keys_transport_layers_by_their_own_name():
     heat = thermal_layer(net, name="heat")
     st = initial_state(Model(net, {"air": model.layers["air"], "heat": heat}))
     assert list(st) == ["heat.x"] and st["heat.x"].tolist() == [293.15]
-    odd = TransportLayer(net, "odd", capacity=torch.ones(1, dtype=F64), flow_kind="airpath",
-                         boundary=["ambient"])
+    odd = TransportLayer(
+        net, "odd", capacity=torch.ones(1, dtype=F64), flow_kind="airpath", boundary=["ambient"]
+    )
     with pytest.raises(ValueError, match=r"initial_state.*'odd'.*quantity"):
         initial_state(Model(net, {"air": model.layers["air"], "odd": odd}))
 
 
 def test_species_layer_uses_zone_air_mass_as_capacity():
     net, _, _, _, el = _single_zone()
-    model = build_model(net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-                        species=1)
+    model = build_model(net, air_laws=[el], heads=[Stack.from_network(net, "airpath")], species=1)
     sp = model.layers["species"]
     assert (sp.quantity, sp.unit) == ("mass_fraction", "kg/kg")
     assert sp.capacity.item() == pytest.approx(RHO_0 * 50.0)
@@ -293,7 +307,7 @@ def test_ideal_gas_density_of_batched_reference_pressures_matches_independent_ca
     net, model, state, drivers, _ = _single_zone()
     th = model.layers["thermal"]
     ideal = IdealGasDensity(th, ambient_index=net.node_index("ambient"))
-    for B in (1, 2, 3, net.n):                      # net.n == 2 here
+    for B in (1, 2, 3, net.n):  # net.n == 2 here
         P = torch.linspace(95000.0, 101325.0, B, dtype=F64)
         out = ideal(state, dict(drivers, P_ref=P))
         assert out["rho"].shape == (B, net.n) and out["rho_amb"].shape == (B,)
@@ -321,8 +335,9 @@ def _film_wall_net(kinds):
 
 
 def test_thermal_layer_takes_a_tuple_of_conduction_kinds():
-    split = thermal_layer(_film_wall_net(("wall", "film", "film")),
-                          conduction_kind=("wall", "film"))
+    split = thermal_layer(
+        _film_wall_net(("wall", "film", "film")), conduction_kind=("wall", "film")
+    )
     assert split.conduction_kinds == ("wall", "film")
     assert [b[0] for b in split.conduction_edges] == ["wall", "film"]
     # kind blocks concatenate in the order given: wall (30), then film (20, 70)

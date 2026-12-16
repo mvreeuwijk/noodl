@@ -55,29 +55,163 @@ _PI = 3.141592654
 
 # --- xsect.dat, CIRCULAR SHAPE (SWMM 5.2.4), verbatim.
 A_CIRC = (
-    0.0, .00471, .0134, .024446, .0374, .05208, .0680, .08505, .1033, .12236,
-    .1423, .16310, .1845, .20665, .2292, .25236, .2759, .29985, .3242, .34874,
-    .3736, .39878, .4237, .44907, .4745, .500, .5255, .55093, .5763, .60135,
-    .6264, .65126, .6758, .70015, .7241, .74764, .7708, .79335, .8154, .83690,
-    .8576, .87764, .8967, .91495, .9320, .94792, .9626, .97555, .9866, .99516, 1.000,
+    0.0,
+    0.00471,
+    0.0134,
+    0.024446,
+    0.0374,
+    0.05208,
+    0.0680,
+    0.08505,
+    0.1033,
+    0.12236,
+    0.1423,
+    0.16310,
+    0.1845,
+    0.20665,
+    0.2292,
+    0.25236,
+    0.2759,
+    0.29985,
+    0.3242,
+    0.34874,
+    0.3736,
+    0.39878,
+    0.4237,
+    0.44907,
+    0.4745,
+    0.500,
+    0.5255,
+    0.55093,
+    0.5763,
+    0.60135,
+    0.6264,
+    0.65126,
+    0.6758,
+    0.70015,
+    0.7241,
+    0.74764,
+    0.7708,
+    0.79335,
+    0.8154,
+    0.83690,
+    0.8576,
+    0.87764,
+    0.8967,
+    0.91495,
+    0.9320,
+    0.94792,
+    0.9626,
+    0.97555,
+    0.9866,
+    0.99516,
+    1.000,
 )
 Y_CIRC = (
-    0.0, 0.05236, 0.08369, 0.11025, 0.13423, 0.15643, 0.17755, 0.19772, 0.21704,
-    0.23581, 0.25412, 0.27194, 0.28948, 0.30653, 0.32349, 0.34017, 0.35666,
-    0.37298, 0.38915, 0.40521, 0.42117, 0.43704, 0.45284, 0.46858, 0.4843,
-    0.50000, 0.51572, 0.53146, 0.54723, 0.56305, 0.57892, 0.59487, 0.61093,
-    0.62710, 0.64342, 0.65991, 0.67659, 0.69350, 0.71068, 0.72816, 0.74602,
-    0.76424, 0.78297, 0.80235, 0.82240, 0.84353, 0.86563, 0.88970, 0.91444,
-    0.94749, 1.0,
+    0.0,
+    0.05236,
+    0.08369,
+    0.11025,
+    0.13423,
+    0.15643,
+    0.17755,
+    0.19772,
+    0.21704,
+    0.23581,
+    0.25412,
+    0.27194,
+    0.28948,
+    0.30653,
+    0.32349,
+    0.34017,
+    0.35666,
+    0.37298,
+    0.38915,
+    0.40521,
+    0.42117,
+    0.43704,
+    0.45284,
+    0.46858,
+    0.4843,
+    0.50000,
+    0.51572,
+    0.53146,
+    0.54723,
+    0.56305,
+    0.57892,
+    0.59487,
+    0.61093,
+    0.62710,
+    0.64342,
+    0.65991,
+    0.67659,
+    0.69350,
+    0.71068,
+    0.72816,
+    0.74602,
+    0.76424,
+    0.78297,
+    0.80235,
+    0.82240,
+    0.84353,
+    0.86563,
+    0.88970,
+    0.91444,
+    0.94749,
+    1.0,
 )
 S_CIRC = (
-    0.0, 0.00529, 0.01432, 0.02559, 0.03859, 0.05304, 0.06877, 0.08551, 0.10326,
-    0.12195, 0.14144, 0.16162, 0.18251, 0.2041, 0.22636, 0.24918, 0.27246,
-    0.29614, 0.32027, 0.34485, 0.36989, 0.39531, 0.42105, 0.44704, 0.47329,
-    0.4998, 0.52658, 0.55354, 0.58064, 0.60777, 0.63499, 0.66232, 0.68995,
-    0.7177, 0.74538, 0.77275, 0.79979, 0.82658, 0.8532, 0.87954, 0.90546,
-    0.93095, 0.95577, 0.97976, 1.00291, 1.02443, 1.04465, 1.06135, 1.08208,
-    1.07662, 1.0,
+    0.0,
+    0.00529,
+    0.01432,
+    0.02559,
+    0.03859,
+    0.05304,
+    0.06877,
+    0.08551,
+    0.10326,
+    0.12195,
+    0.14144,
+    0.16162,
+    0.18251,
+    0.2041,
+    0.22636,
+    0.24918,
+    0.27246,
+    0.29614,
+    0.32027,
+    0.34485,
+    0.36989,
+    0.39531,
+    0.42105,
+    0.44704,
+    0.47329,
+    0.4998,
+    0.52658,
+    0.55354,
+    0.58064,
+    0.60777,
+    0.63499,
+    0.66232,
+    0.68995,
+    0.7177,
+    0.74538,
+    0.77275,
+    0.79979,
+    0.82658,
+    0.8532,
+    0.87954,
+    0.90546,
+    0.93095,
+    0.95577,
+    0.97976,
+    1.00291,
+    1.02443,
+    1.04465,
+    1.06135,
+    1.08208,
+    1.07662,
+    1.0,
 )
 _N = 51
 
@@ -137,7 +271,7 @@ def lookup_many(x: Tensor, *tables: Tensor) -> tuple[Tensor, ...]:
     top = (i >= n - 1).unsqueeze(-1)
     r = rows[torch.clamp(i, 0, n - 2).to(torch.long)]
     x0, x1 = r[..., 0:1], r[..., 1:2]
-    t0, dt, c = r[..., 2:2 + k], r[..., 2 + k:2 + 2 * k], r[..., 2 + 2 * k:]
+    t0, dt, c = r[..., 2 : 2 + k], r[..., 2 + k : 2 + 2 * k], r[..., 2 + 2 * k :]
     xk = x.unsqueeze(-1)
     dx = xk - x0
     y = t0 + dx * dt / delta
@@ -185,7 +319,7 @@ def inv_lookup(y: Tensor, table: Tensor) -> Tensor:
     x0 = i_safe.to(F64) * dx
     x = torch.where(dy == 0.0, x0, x0 + (y - t0) * dx / dy_safe)
     x = torch.clamp(x, 0.0, 1.0)
-    if n < n_items:                          # xsect.c:1546-1548 (and 1549-1555, same result)
+    if n < n_items:  # xsect.c:1546-1548 (and 1549-1555, same result)
         top = top | (y > table[n_items - 1])
     return torch.where(top, torch.full_like(x, (n - 1) * dx), x)
 
@@ -306,8 +440,7 @@ def _near_invert(x: Tensor, small: Tensor, closed_form, table: Tensor) -> Tensor
     iterations) are 0, with a zero gradient, at ``x <= 0``, so where no entry is small and
     positive (a dry or table-only call: no flow is near the invert) they are not run."""
     if bool((small & (x > 0.0)).any()):
-        return torch.where(small, closed_form(torch.where(small, x, torch.zeros_like(x))),
-                           table)
+        return torch.where(small, closed_form(torch.where(small, x, torch.zeros_like(x))), table)
     return torch.where(small, torch.zeros_like(table), table)
 
 
@@ -325,8 +458,9 @@ def a_of_s(psi: Tensor) -> Tensor:
     """`circ_getAofS` / ``aFull``: ``getAcircular`` up to ``psi = 0.015``, else the
     inverse of ``S_Circ``; ``0`` at ``0`` and ``1`` at ``psi >= 1``."""
     small = psi <= 0.015
-    a = _near_invert(psi, small, a_circular,
-                     inv_lookup(torch.where(small, torch.full_like(psi, 0.5), psi), _S))
+    a = _near_invert(
+        psi, small, a_circular, inv_lookup(torch.where(small, torch.full_like(psi, 0.5), psi), _S)
+    )
     a = torch.where(psi == 0.0, torch.zeros_like(a), a)
     return torch.where(psi >= 1.0, torch.ones_like(a), a)
 
@@ -364,8 +498,12 @@ def _outlet_alpha(psi: Tensor) -> Tensor:
     hi_s = float(s_circular(torch.tensor([0.04], dtype=F64)))
     p_low = torch.clamp(p_low, max=hi_s)
     a_low = solve_monotone(
-        residual, torch.zeros_like(p_low), torch.full_like(p_low, 0.04), p_low,
-        tol=1e-15, max_iter=200,
+        residual,
+        torch.zeros_like(p_low),
+        torch.full_like(p_low, 0.04),
+        p_low,
+        tol=1e-15,
+        max_iter=200,
     )
     a = torch.where(table, a_table, a_low)
     return torch.where(psi > 0.0, a, torch.zeros_like(a))
@@ -423,21 +561,111 @@ def full_flow(diameter: Tensor, roughness: Tensor, slope: Tensor) -> Tensor:
 
 #: `xsect.dat` W_Circ: top width / max width against depth / full depth (51 points).
 W_CIRC = (
-    0.0, .2800, .3919, .4750, .5426, .6000, .6499, .6940, .7332,
-    .7684, .8000, .8285, .8542, .8773, .8980, .9165, .9330,
-    .9474, .9600, .9708, .9798, .9871, .9928, .9968, .9992,
-    1.000, .9992, .9968, .9928, .9871, .9798, .9708, .9600,
-    .9474, .9330, .9165, .8980, .8773, .8542, .8285, .8000,
-    .7684, .7332, .6940, .6499, .6000, .5426, .4750, .3919,
-    .2800, .0,
+    0.0,
+    0.2800,
+    0.3919,
+    0.4750,
+    0.5426,
+    0.6000,
+    0.6499,
+    0.6940,
+    0.7332,
+    0.7684,
+    0.8000,
+    0.8285,
+    0.8542,
+    0.8773,
+    0.8980,
+    0.9165,
+    0.9330,
+    0.9474,
+    0.9600,
+    0.9708,
+    0.9798,
+    0.9871,
+    0.9928,
+    0.9968,
+    0.9992,
+    1.000,
+    0.9992,
+    0.9968,
+    0.9928,
+    0.9871,
+    0.9798,
+    0.9708,
+    0.9600,
+    0.9474,
+    0.9330,
+    0.9165,
+    0.8980,
+    0.8773,
+    0.8542,
+    0.8285,
+    0.8000,
+    0.7684,
+    0.7332,
+    0.6940,
+    0.6499,
+    0.6000,
+    0.5426,
+    0.4750,
+    0.3919,
+    0.2800,
+    0.0,
 )
 #: `xsect.dat` R_Circ: hydraulic radius / full radius against depth / full depth.
 R_CIRC = (
-    .0100, .0528, .1048, .1556, .2052, .254, .3016, .3484, .3944, .4388,
-    .4824, .5248, .5664, .6064, .6456, .6836, .7204, .7564, .7912, .8244,
-    .8568, .888, .9176, .9464, .9736, 1.00, 1.024, 1.048, 1.070, 1.0912, 1.110, 1.1272,
-    1.144, 1.1596, 1.174, 1.1848, 1.194, 1.2024, 1.210, 1.2148,
-    1.217, 1.2172, 1.215, 1.2104, 1.203, 1.192, 1.178, 1.1584, 1.132, 1.094, 1.000,
+    0.0100,
+    0.0528,
+    0.1048,
+    0.1556,
+    0.2052,
+    0.254,
+    0.3016,
+    0.3484,
+    0.3944,
+    0.4388,
+    0.4824,
+    0.5248,
+    0.5664,
+    0.6064,
+    0.6456,
+    0.6836,
+    0.7204,
+    0.7564,
+    0.7912,
+    0.8244,
+    0.8568,
+    0.888,
+    0.9176,
+    0.9464,
+    0.9736,
+    1.00,
+    1.024,
+    1.048,
+    1.070,
+    1.0912,
+    1.110,
+    1.1272,
+    1.144,
+    1.1596,
+    1.174,
+    1.1848,
+    1.194,
+    1.2024,
+    1.210,
+    1.2148,
+    1.217,
+    1.2172,
+    1.215,
+    1.2104,
+    1.203,
+    1.192,
+    1.178,
+    1.1584,
+    1.132,
+    1.094,
+    1.000,
 )
 _W = _table(W_CIRC)
 _R = _table(R_CIRC)
@@ -481,7 +709,7 @@ def area_radius_of_depth(y: Tensor, y_full: Tensor, a_full: Tensor) -> tuple[Ten
     return torch.where(dry, 0.0, a_full * a), torch.where(dry, 0.0, 0.25 * y_full * r)
 
 
-_FUDGE = 1.0e-4   # consts.h:72
+_FUDGE = 1.0e-4  # consts.h:72
 
 
 def froude_number(v: Tensor, y: Tensor, y_full: Tensor, a_full: Tensor) -> Tensor:
@@ -509,29 +737,32 @@ def critical_flow_stations(y_full: Tensor, a_full: Tensor) -> Tensor:
     the section only, so a caller evaluating many flows on one section passes them to
     `critical_depth` once computed."""
     y_full, a_full = torch.broadcast_tensors(y_full, a_full)
-    dy = y_full / 25.0                                      # xsect.c:1660
-    stations = torch.arange(26, dtype=y_full.dtype)         # i = 0..25
-    return _critical_flow(stations * dy.unsqueeze(-1), y_full.unsqueeze(-1),
-                          a_full.unsqueeze(-1))
+    dy = y_full / 25.0  # xsect.c:1660
+    stations = torch.arange(26, dtype=y_full.dtype)  # i = 0..25
+    return _critical_flow(stations * dy.unsqueeze(-1), y_full.unsqueeze(-1), a_full.unsqueeze(-1))
 
 
-def critical_depth(q: Tensor, y_full: Tensor, a_full: Tensor,
-                   q_stations: Tensor | None = None) -> Tensor:
+def critical_depth(
+    q: Tensor, y_full: Tensor, a_full: Tensor, q_stations: Tensor | None = None
+) -> Tensor:
     """`xsect.c::xsect_getYcrit` (xsect.c:1257-1319) -> `getYcritEnum` (xsect.c:1634-1696)
     for CIRCULAR: SWMM's 25-interval enumeration with linear interpolation (ft, from
     ``q >= 0`` in cfs). `q_stations` is `critical_flow_stations` of the section, computed
     here when not given."""
     q, y_full, a_full = torch.broadcast_tensors(q, y_full, a_full)
-    q2g = q * q / GRAVITY_FT                                # xsect.c:1267
+    q2g = q * q / GRAVITY_FT  # xsect.c:1267
     zero = q2g == 0.0
     # xsect.c:1305-1306 (CIRCULAR is the equivalent circle: r = 1, enumeration path)
     y0 = 1.01 * torch.pow(torch.where(zero, torch.ones_like(q2g), q2g) / y_full, 0.25)
     y0 = torch.where(y0 >= y_full, 0.97 * y_full, y0)
-    dy = y_full / 25.0                                      # xsect.c:1660
-    i1 = torch.floor(y0 / dy)                               # (int)(y0/dy)
-    stations = torch.arange(26, dtype=q.dtype)              # i = 0..25
-    qc = (critical_flow_stations(y_full, a_full) if q_stations is None
-          else q_stations.expand(q.shape + (26,)))          # (..., 26)
+    dy = y_full / 25.0  # xsect.c:1660
+    i1 = torch.floor(y0 / dy)  # (int)(y0/dy)
+    stations = torch.arange(26, dtype=q.dtype)  # i = 0..25
+    qc = (
+        critical_flow_stations(y_full, a_full)
+        if q_stations is None
+        else q_stations.expand(q.shape + (26,))
+    )  # (..., 26)
     q_i1 = torch.gather(qc, -1, i1.long().unsqueeze(-1)).squeeze(-1)
     # xsect.c:1670-1686: scan UP from i1+1 when Qc(i1) < q, first i with qc[i] >= q;
     # SWMM's q0 is the previous station's Qc, i.e. qc[i-1]; none found -> yFull.
@@ -560,8 +791,14 @@ def critical_depth(q: Tensor, y_full: Tensor, a_full: Tensor,
     return torch.where(zero, torch.zeros_like(yc), torch.minimum(yc, y_full))
 
 
-def normal_depth_ft(q: Tensor, y_full: Tensor, a_full: Tensor, s_full: Tensor,
-                    beta: Tensor, s_max_ratio: float | Tensor = 1.08) -> Tensor:
+def normal_depth_ft(
+    q: Tensor,
+    y_full: Tensor,
+    a_full: Tensor,
+    s_full: Tensor,
+    beta: Tensor,
+    s_max_ratio: float | Tensor = 1.08,
+) -> Tensor:
     """`link.c::link_getYnorm` (link.c:783-804) for CIRCULAR: q clamped to
     ``qMax = 1.08 sFull beta``, ``A(S)`` by `circ_getAofS` (``aFull`` for ``psi >= 1``),
     ``Y(A)`` by `circ_getYofA`. `s_max_ratio` is ``sMax / sFull`` (1.08 for the circle,
@@ -570,16 +807,39 @@ def normal_depth_ft(q: Tensor, y_full: Tensor, a_full: Tensor, s_full: Tensor,
     q = torch.minimum(torch.abs(q), s_max_ratio * s_full * beta)
     # link.c:800-802 (circ_getAofS: aFull for psi >= 1)
     psi = q / beta / s_full
-    alpha = torch.where(psi >= 1.0, torch.ones_like(psi),
-                        a_of_s(torch.clamp(psi, max=1.0)))
+    alpha = torch.where(psi >= 1.0, torch.ones_like(psi), a_of_s(torch.clamp(psi, max=1.0)))
     y = y_full * y_of_a(alpha)
     return torch.where(q <= 0.0, torch.zeros_like(y), y)
 
 
 __all__ = [
-    "A_CIRC", "GRAVITY_FT", "LCF", "PHI", "QCF", "R_CIRC", "S_CIRC", "W_CIRC", "Y_CIRC",
-    "a_of_s", "a_of_y", "area_of_depth", "conduit_constants", "critical_depth", "froude_number",
-    "area_radius_of_depth", "area_width_of_depth", "critical_flow_stations", "full_flow",
-    "inv_lookup", "kinwave_steady", "lookup", "lookup_many", "normal_depth_ft", "psi_of_flow",
-    "radius_of_depth", "s_of_a", "width_of_depth", "y_of_a",
+    "A_CIRC",
+    "GRAVITY_FT",
+    "LCF",
+    "PHI",
+    "QCF",
+    "R_CIRC",
+    "S_CIRC",
+    "W_CIRC",
+    "Y_CIRC",
+    "a_of_s",
+    "a_of_y",
+    "area_of_depth",
+    "area_radius_of_depth",
+    "area_width_of_depth",
+    "conduit_constants",
+    "critical_depth",
+    "critical_flow_stations",
+    "froude_number",
+    "full_flow",
+    "inv_lookup",
+    "kinwave_steady",
+    "lookup",
+    "lookup_many",
+    "normal_depth_ft",
+    "psi_of_flow",
+    "radius_of_depth",
+    "s_of_a",
+    "width_of_depth",
+    "y_of_a",
 ]

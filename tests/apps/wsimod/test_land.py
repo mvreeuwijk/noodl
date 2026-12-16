@@ -1315,7 +1315,7 @@ def _wsimod_surface(pollutants, cls_name, data, area, load, storage):
     constants.POLLUTANTS = list(pollutants.names)
     constants.ADDITIVE_POLLUTANTS = list(pollutants.additive)
     constants.NON_ADDITIVE_POLLUTANTS = list(pollutants.non_additive)
-    zero = {k: 0.0 for k in ("volume", *pollutants.names)}
+    zero = dict.fromkeys(("volume", *pollutants.names), 0.0)
     parent = SimpleNamespace(running_inflow_mb=dict(zero), running_outflow_mb=dict(zero))
     keyed = {(v, to_datetime(d.strftime("%Y-%m-%d"))): x for (v, d), x in data.items()}
     extra = {"depth": 0.5, "total_porosity": 0.4} if cls_name != "Surface" else {}

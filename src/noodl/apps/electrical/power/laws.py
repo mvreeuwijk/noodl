@@ -38,8 +38,9 @@ class PiBranch(ConstitutiveLaw):
     phasor_capable = True
     linear = True
 
-    def __init__(self, r, x, b, ratio, shift, *, kind: str = "branch",
-                 learnable: bool = False) -> None:
+    def __init__(
+        self, r, x, b, ratio, shift, *, kind: str = "branch", learnable: bool = False
+    ) -> None:
         super().__init__(kind)
         self.r = self._param(r, learnable)
         self.x = self._param(x, learnable)
@@ -47,9 +48,8 @@ class PiBranch(ConstitutiveLaw):
         # the file format's 0 means unity: normalise before registering the parameter, so
         # equivalent encodings (0 and 1) have the same values and gradients
         if not isinstance(ratio, torch.Tensor):
-            ratio = torch.as_tensor(ratio, dtype=torch.get_default_dtype())   # as `_param`
-        self.ratio = self._param(torch.where(ratio == 0, torch.ones_like(ratio), ratio),
-                                 learnable)
+            ratio = torch.as_tensor(ratio, dtype=torch.get_default_dtype())  # as `_param`
+        self.ratio = self._param(torch.where(ratio == 0, torch.ones_like(ratio), ratio), learnable)
         self.shift = self._param(shift, learnable)
 
     def admittances(self) -> tuple[Tensor, Tensor, Tensor, Tensor]:
@@ -68,8 +68,7 @@ class PiBranch(ConstitutiveLaw):
 
     def jacobian(self, dp, q, drivers, ctx):
         yff, yft, ytf, ytt = self.admittances()
-        return (slope_blocks(stack_entries([[yff, yft], [ytf, ytt]], group_shape(2, dp), dp),
-                             dp),)
+        return (slope_blocks(stack_entries([[yff, yft], [ytf, ytt]], group_shape(2, dp), dp), dp),)
 
 
 class Shunt(ConstitutiveLaw):
@@ -114,7 +113,7 @@ class VoltageControlledGenerator(ImplicitLaw):
         self.V = self._param(V, learnable)
 
     def residual(self, dp, q, drivers, ctx):
-        magnitude = torch.sqrt(dp.real ** 2 + dp.imag ** 2)   # |v| in forward-mode-safe form
+        magnitude = torch.sqrt(dp.real**2 + dp.imag**2)  # |v| in forward-mode-safe form
         injected = (dp * q.conj()).real + self.P
         return torch.complex(magnitude - self.V, injected)
 
@@ -122,7 +121,7 @@ class VoltageControlledGenerator(ImplicitLaw):
         """The real 2x2 blocks of the (non-holomorphic) residual: the magnitude's gradient
         `v / |v|` and the real power's `(Re i, Im i)` and `(Re v, Im v)`."""
         vx, vy, ix, iy = dp.real, dp.imag, q.real, q.imag
-        magnitude = torch.sqrt(vx ** 2 + vy ** 2)
+        magnitude = torch.sqrt(vx**2 + vy**2)
         d_dp = [[[[vx / magnitude, vy / magnitude], [ix, iy]]]]
         d_q = [[[[0.0, 0.0], [vx, vy]]]]
         shape = tuple(broadcast_shapes(dp.shape, q.shape))

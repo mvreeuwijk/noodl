@@ -34,7 +34,7 @@ def test_node_and_edge_elevations_are_offset():
     net, _ = tower().flatten(**ELEV)
     assert net.graph.nodes["floor.wing.r.air"]["z_ref"] == pytest.approx(3.7)
     assert net.graph.nodes["floor.other.air"]["z_ref"] == pytest.approx(3.0)
-    assert net.graph.edges[net.edges[0]]["z_path"] == pytest.approx(4.0)   # door owner: floor
+    assert net.graph.edges[net.edges[0]]["z_path"] == pytest.approx(4.0)  # door owner: floor
 
 
 def test_other_attributes_are_untouched():
@@ -59,12 +59,12 @@ def test_merged_node_uses_the_real_nodes_placement():
 def test_missing_node_elevation_takes_the_placement_height():
     b = Component("b")
     up = b.add(Component("up"), at=(0.0, 0.0, 9.0))
-    up.add_node("wall", heat_capacity=1.0)            # no z_ref given
+    up.add_node("wall", heat_capacity=1.0)  # no z_ref given
     flat = b.add(Component("flat"))
     flat.add_node("wall", heat_capacity=1.0)
     net, _ = b.flatten(**ELEV)
     assert net.graph.nodes["up.wall"]["z_ref"] == 9.0
-    assert "z_ref" not in net.graph.nodes["flat.wall"]    # at z = 0 nothing is added
+    assert "z_ref" not in net.graph.nodes["flat.wall"]  # at z = 0 nothing is added
 
 
 def test_edge_without_an_elevation_stays_without():
@@ -89,7 +89,7 @@ def test_registry_is_used_and_kwargs_override_it():
     _registry.register_elevations(nodes=("z_ref",), edges=("z_path",))
     net, _ = tower().flatten()
     assert net.graph.nodes["floor.other.air"]["z_ref"] == 3.0
-    with pytest.warns(UserWarning, match="register_elevations"):   # kwargs () turn them off
+    with pytest.warns(UserWarning, match="register_elevations"):  # kwargs () turn them off
         net, _ = tower().flatten(node_elevations=(), edge_elevations=())
     assert net.graph.nodes["floor.other.air"]["z_ref"] == 0.0
 
@@ -150,8 +150,9 @@ def test_facade_with_no_table_is_an_error():
     w = b.add(Component("w"))
     w.add_node("a")
     w.add_edge(w.outer("ambient"), "a", kind="airpath", facade="south")
-    with pytest.raises(ComponentError,
-                       match=r"no enclosing component declares inner_table\('facades'"):
+    with pytest.raises(
+        ComponentError, match=r"no enclosing component declares inner_table\('facades'"
+    ):
         b.flatten(**LOOKUP)
 
 

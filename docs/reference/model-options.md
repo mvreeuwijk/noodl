@@ -12,8 +12,10 @@ model = Model(
     layers={"air": air_layer, "thermal": thermal_layer},
     closures=[density],
     reactions=[("species", decay)],
-    coupling="pingpong",            # or "iterate"
-    iterate_tol={"thermal": 0.01},  # REQUIRED when coupling="iterate"; transport or Kirchhoff layers
+    coupling="pingpong",  # or "iterate"
+    iterate_tol={
+        "thermal": 0.01
+    },  # REQUIRED when coupling="iterate"; transport or Kirchhoff layers
     iterate_max=20,
     substeps={"species": 4},
 )
@@ -209,8 +211,8 @@ differs from the field's (`unit-mismatch`, with `unit-undeclared` for a field wi
 ### Introspection
 
 ```py
-model.residuals(state, drivers)   # per-layer nodal balance residual
-model.ports(state)                 # what a coupled or external model may prescribe and read
+model.residuals(state, drivers)  # per-layer nodal balance residual
+model.ports(state)  # what a coupled or external model may prescribe and read
 ```
 
 `Ports` reports boundary nodes, prescribable keys, boundary flows, and each transport layer's

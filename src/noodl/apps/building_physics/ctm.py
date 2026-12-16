@@ -113,4 +113,6 @@ def read_ctm(path) -> AmbientConcentrations:
     return AmbientConcentrations(
         t=torch.tensor([r[0] for r in rows], dtype=F64),
         x=torch.tensor([r[1] for r in rows], dtype=F64),
-        species=species, start_day=day0)
+        species=species,
+        start_day=day0,
+    )

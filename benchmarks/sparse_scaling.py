@@ -117,9 +117,7 @@ def build_graph(n: int, seed: int) -> torch.Tensor:
     extra_src = torch.randint(0, n, (n_extra,), generator=gen)
     extra_dst = torch.randint(0, n, (n_extra,), generator=gen)
     keep = extra_src != extra_dst
-    edge_index = torch.stack(
-        [torch.cat([src, extra_src[keep]]), torch.cat([dst, extra_dst[keep]])]
-    )
+    edge_index = torch.stack([torch.cat([src, extra_src[keep]]), torch.cat([dst, extra_dst[keep]])])
     return edge_index
 
 
@@ -251,15 +249,17 @@ def sparse_matvec_bmm(S: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
 
 def try_spsolve_once() -> str:
     """Attempt torch.sparse.spsolve on a trivial 2D CSR system; report what happens."""
-    A = torch.eye(4, dtype=DTYPE) * 2 - torch.diag(torch.ones(3, dtype=DTYPE), 1) - torch.diag(
-        torch.ones(3, dtype=DTYPE), -1
+    A = (
+        torch.eye(4, dtype=DTYPE) * 2
+        - torch.diag(torch.ones(3, dtype=DTYPE), 1)
+        - torch.diag(torch.ones(3, dtype=DTYPE), -1)
     )
     b = torch.randn(4, dtype=DTYPE)
     try:
         x = torch.sparse.spsolve(A.to_sparse_csr(), b)
         err = (x - torch.linalg.solve(A, b)).abs().max().item()
         return f"OK (max err vs dense = {err:.2e})"
-    except Exception as e:  # noqa: BLE001 - we want to report ANY failure verbatim
+    except Exception as e:
         return f"FAILED: {type(e).__name__}: {str(e)[:150]}"
 
 
@@ -313,7 +313,7 @@ def main() -> None:
     )
     print(header)
 
-    for n in ([] if skip_part_a else sizes):
+    for n in [] if skip_part_a else sizes:
         edge_index = build_graph(n, seed=SEED + n)
         b_edges = edge_index.shape[1]
         n_i = n - 1
@@ -332,7 +332,7 @@ def main() -> None:
                 try:
                     gc.collect()
                     x_dense, dense_s = timed(dense_solve, edge_index, n, g, rhs, repeats=1)
-                    dense_mem = (peak_rss_mb() or 0.0)
+                    dense_mem = peak_rss_mb() or 0.0
                 except (RuntimeError, MemoryError) as e:
                     dense_s = float("nan")
                     dense_mem = float("nan")
@@ -396,7 +396,7 @@ def main() -> None:
                     it_sp = -2
                     err_sp = float("nan")
                 sp_s += build_s
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 sp_s, it_sp, err_sp = float("nan"), -1, float("nan")
                 print(f"    [sparse path FAILED at n={n} B={B}: {type(e).__name__}: {e}]")
 
@@ -477,8 +477,10 @@ def main() -> None:
     print("Part C: assembly cost -- A @ q (scatter) and A^T @ phi (gather),")
     print("dense matmul vs. index_select/index_add, same edge_index, no solve involved")
     print("=" * 100)
-    print(f"{'n':>7} {'B':>6} {'b_edges':>8} | {'dense_Aq_s':>11} {'scat_Aq_s':>10} | "
-          f"{'dense_ATphi_s':>14} {'gath_ATphi_s':>13} | {'speedup_Aq':>11} {'speedup_ATphi':>14}")
+    print(
+        f"{'n':>7} {'B':>6} {'b_edges':>8} | {'dense_Aq_s':>11} {'scat_Aq_s':>10} | "
+        f"{'dense_ATphi_s':>14} {'gath_ATphi_s':>13} | {'speedup_Aq':>11} {'speedup_ATphi':>14}"
+    )
     for n in [100, 300, 1000, 3000, 10000]:
         edge_index = build_graph(n, seed=SEED + n + 1)
         b_edges = edge_index.shape[1]

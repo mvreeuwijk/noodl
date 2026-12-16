@@ -1,6 +1,7 @@
 """`read_results`: the format-neutral `StreetResults`, read from a SIRANE result directory
 (`RUES_PAR_HEURE/`, `METEO/Resul_Meteo.dat`) or a MUNICH `results/` directory of
 `<species>.bin` files."""
+
 import math
 import shutil
 from datetime import datetime, timedelta
@@ -17,6 +18,7 @@ DATA = STREET_DATA / "sirane_south_kensington"
 MASTER = DATA / "Donnees_SouthKensington.dat"
 RESULT_DIR = DATA / "RESULT_SOUTHKENSINGTON"
 MUNICH_EXCERPT = STREET_DATA / "munich_paris_excerpt"
+
 
 @pytest.fixture(scope="module")
 def case() -> StreetCase:
@@ -39,13 +41,18 @@ def _write_stale_hour(src: Path, dst: Path, *, sigma_w: float) -> None:
 def _munich_case(species=("NO2",), n_hours=1, *, start=datetime(2014, 3, 16)):
     net, _ = twelve_street_grid()
     return net, StreetCase.synthetic(
-        net, species=species, times=[3600.0 * i for i in range(n_hours)],
+        net,
+        species=species,
+        times=[3600.0 * i for i in range(n_hours)],
         meteo=dict(wind_dir_from_deg=200.0, wind_speed=5.0),
-        emissions=0.0, background=0.0, start=start,
+        emissions=0.0,
+        background=0.0,
+        start=start,
     )
 
 
 # --------------------------------------------------------------------- SIRANE: reading
+
 
 def test_hours_case_reads_only_the_deck_s_own_two_hours(case):
     results = read_results(RESULT_DIR, case=case)
@@ -66,16 +73,19 @@ def test_hours_all_includes_the_stale_archived_hours(case, tmp_path):
     shutil.copytree(RESULT_DIR, result_dir)
     hourly = result_dir / "RUES_PAR_HEURE"
     for hour in ("12", "13"):
-        _write_stale_hour(hourly / "Rues_2014010700.dat",
-                          hourly / f"Rues_20140107{hour}.dat", sigma_w=1.06)
+        _write_stale_hour(
+            hourly / "Rues_2014010700.dat", hourly / f"Rues_20140107{hour}.dat", sigma_w=1.06
+        )
 
     only_the_deck = read_results(result_dir, case=case)
     assert only_the_deck.times == [datetime(2014, 1, 7, 0), datetime(2014, 1, 7, 1)]
 
     every_hour = read_results(result_dir, case=case, hours="all")
     assert every_hour.times == [
-        datetime(2014, 1, 7, 0), datetime(2014, 1, 7, 1),
-        datetime(2014, 1, 7, 12), datetime(2014, 1, 7, 13),
+        datetime(2014, 1, 7, 0),
+        datetime(2014, 1, 7, 1),
+        datetime(2014, 1, 7, 12),
+        datetime(2014, 1, 7, 13),
     ]
     assert every_hour.u_canyon.shape == (4, 46)
     # The stale hours carry their own (larger) Sigma_wH -- confirms they were actually
@@ -113,11 +123,12 @@ def test_an_unknown_hours_value_is_named(case):
 
 # ------------------------------------------------------------ SIRANE: values and units
 
+
 def test_negative_zero_reads_as_a_plain_positive_zero(case):
     results = read_results(RESULT_DIR, case=case)
     no2 = results.c_in["NO2"]
     assert no2[0, 0] == 0.0
-    assert math.copysign(1.0, no2[0, 0]) == 1.0        # not -0.0
+    assert math.copysign(1.0, no2[0, 0]) == 1.0  # not -0.0
 
 
 def test_c_in_and_c_above_are_micrograms_to_kg_per_m3(case):
@@ -140,7 +151,12 @@ def test_exchange_velocity_pinned_against_sirane_s_own_output(case):
 def test_meteo_from_resul_meteo_dat(case):
     results = read_results(RESULT_DIR, case=case)
     assert set(results.meteo) == {
-        "u_star", "sigma_theta", "h_abl", "lmo", "wind_speed", "wind_dir_from_deg",
+        "u_star",
+        "sigma_theta",
+        "h_abl",
+        "lmo",
+        "wind_speed",
+        "wind_dir_from_deg",
         "temperature",
     }
     for arr in results.meteo.values():
@@ -166,12 +182,12 @@ def test_error_messages_are_named_for_read_results_not_read_case(case, tmp_path)
         meteo_path.read_text(encoding="latin-1").replace("Ustar", "UstarX"),
         encoding="latin-1",
     )
-    with pytest.raises(ValueError,
-                       match=r"^read_results: Resul_Meteo\.dat has no 'Ustar' column"):
+    with pytest.raises(ValueError, match=r"^read_results: Resul_Meteo\.dat has no 'Ustar' column"):
         read_results(result_dir, case=case)
 
 
 # -------------------------------------------------------------------------- dispatch
+
 
 def test_read_results_refuses_a_path_that_is_neither(tmp_path):
     with pytest.raises(ValueError, match="RUES_PAR_HEURE.*case"):
@@ -179,6 +195,7 @@ def test_read_results_refuses_a_path_that_is_neither(tmp_path):
 
 
 # ----------------------------------------------------------------------- MUNICH results
+
 
 def test_munich_results_round_trip_against_the_real_excerpt(tmp_path):
     """`munich_paris_excerpt` (see its NOTICE.md) is 4 real streets/5 junctions of MUNICH's
@@ -203,10 +220,10 @@ def test_munich_results_round_trip_against_the_real_excerpt(tmp_path):
     results = read_results(result_dir, case=case)
     assert results.source == "munich"
     assert results.species == ["NO2"]
-    assert results.street_ids == case.street_ids       # street order, not just count
+    assert results.street_ids == case.street_ids  # street order, not just count
     assert results.times == [case.start + timedelta(seconds=t) for t in case.times]
     assert results.c_in["NO2"].shape == (n_hours, n_streets)
-    np.testing.assert_allclose(results.c_in["NO2"], values / 1e9, rtol=1e-6)   # ug/m3 -> kg/m3
+    np.testing.assert_allclose(results.c_in["NO2"], values / 1e9, rtol=1e-6)  # ug/m3 -> kg/m3
     assert results.c_above == {}
     assert results.u_canyon is None and results.sigma_w_roof is None
     assert results.u_exchange is None
@@ -261,7 +278,7 @@ def test_munich_results_size_mismatch_is_named(tmp_path):
     n_streets = len(net.streets)
     result_dir = tmp_path / "results"
     result_dir.mkdir()
-    np.zeros(n_streets, dtype="<f4").tofile(result_dir / "NO2.bin")   # 1 hour's worth, not 2
+    np.zeros(n_streets, dtype="<f4").tofile(result_dir / "NO2.bin")  # 1 hour's worth, not 2
     with pytest.raises(ValueError, match=r"expected n_hours x n_streets = 2 x \d+"):
         read_results(result_dir, case=case)
 
@@ -269,9 +286,12 @@ def test_munich_results_size_mismatch_is_named(tmp_path):
 def test_munich_results_needs_case_start(tmp_path):
     net, _ = twelve_street_grid()
     case = StreetCase.synthetic(
-        net, species=("NO2",), times=[0.0],
+        net,
+        species=("NO2",),
+        times=[0.0],
         meteo=dict(wind_dir_from_deg=200.0, wind_speed=5.0),
-        emissions=0.0, background=0.0,
+        emissions=0.0,
+        background=0.0,
     )
     result_dir = tmp_path / "results"
     result_dir.mkdir()

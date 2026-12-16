@@ -37,8 +37,12 @@ def _room(model, names, zone: str = "roo") -> tuple[int, int]:
 
 
 def _cooled(state, room: int, by: float):
-    return {**state, "thermal.x": state["thermal.x"].clone().index_add_(
-        0, torch.tensor([room]), torch.tensor([-by], dtype=F64))}
+    return {
+        **state,
+        "thermal.x": state["thermal.x"]
+        .clone()
+        .index_add_(0, torch.tensor([room]), torch.tensor([-by], dtype=F64)),
+    }
 
 
 def test_the_closed_loop_is_the_controller_and_the_gain():
@@ -52,7 +56,7 @@ def test_the_chimney_controller_is_a_p_limited_pid_heating_the_room():
     assert model.closures[-1] is fb
     network = fb.network
     assert isinstance(network, ControlNetwork) and not network.sampled
-    assert network.actuators == []        # the heat acts in the zone balance, not as a write
+    assert network.actuators == []  # the heat acts in the zone balance, not as a write
     assert [type(b) for b in network.blocks] == [DriverValue, Sensor, LimitedPID, Affine]
     pid = network.blocks[2]
     assert (pid.gain, pid.y_max, pid.y_min, pid.integral_time) == (5.0, 1.0, -1.0, None)
@@ -113,9 +117,9 @@ def test_the_piece_of_a_step_is_the_one_its_clear_end_lies_on():
     model, state, drivers, names = read_modelica(WITH_VOLUME, return_names=True)
     fb = _control(model)
     _, room = _room(model, names)
-    corner = _cooled(state, room, 0.2 - 1e-12)          # v = 1 - 5e-12: just unsaturated
-    deep = _cooled(state, room, 0.5)                    # saturated
-    inside = _cooled(state, room, 0.1)                  # unsaturated
+    corner = _cooled(state, room, 0.2 - 1e-12)  # v = 1 - 5e-12: just unsaturated
+    deep = _cooled(state, room, 0.5)  # saturated
+    inside = _cooled(state, room, 0.1)  # unsaturated
     assert fb.pieces(corner, drivers).tolist() == [0.0]
     assert fb.pieces_between(corner, drivers, deep, drivers).tolist() == [1.0]
     assert fb.pieces_between(deep, drivers, corner, drivers).tolist() == [1.0]
@@ -132,7 +136,7 @@ def test_the_limiter_corners_are_switches():
     state = {**state, "air.q": air.flows(state["air.phi"], {**drivers, **closure(state, drivers)})}
     vals = plain(state, drivers)
     _, room = _room(model, names)
-    cold = _cooled(state, room, 0.3)                    # v = 1.5: beyond the upper corner
+    cold = _cooled(state, room, 0.3)  # v = 1.5: beyond the upper corner
     upper = plain(cold, drivers)[-2:]
     assert upper.tolist() == pytest.approx([0.25, 1.25])
     assert vals[-2:].tolist() == pytest.approx([-0.5, 0.5])
@@ -143,8 +147,7 @@ def test_simulate_records_the_controller_outputs(scheme):
     """Quasi-steady airflow (no graded start: a short run). The controller holds the room
     within 0.04 K of its set point (|y| < 0.2) while the shaft draws air through it, and the
     heat it delivers is the gain times its output."""
-    model, state, drivers, names = read_modelica(WITH_VOLUME, return_names=True,
-                                                 mass_storage=False)
+    model, state, drivers, names = read_modelica(WITH_VOLUME, return_names=True, mass_storage=False)
     out = simulate(model, state, drivers, names.times[:4], scheme=scheme)
     key = _control(model).network.outputs_key  # the key the Python `simulate` uses too
     assert key == "controls.outputs" and "controls" not in out
@@ -166,23 +169,31 @@ def _edited(tmp_path, edit):
     return out
 
 
-@pytest.mark.parametrize(("pid", "message"), [
-    ({"controllerType": "Modelica.Blocks.Types.SimpleController.PID"},
-     "controllerType PID is not supported"),
-    ({"controllerType": "Modelica.Blocks.Types.SimpleController.PI"},
-     "controllerType PI is not supported"),
-    ({"withFeedForward": True}, "feed-forward is not supported"),
-    ({"initType": "Modelica.Blocks.Types.Init.SteadyState"}, "initType SteadyState"),
-    ({"initType": "Modelica.Blocks.Types.Init.InitialOutput"}, "initType InitialOutput"),
-])
+@pytest.mark.parametrize(
+    ("pid", "message"),
+    [
+        (
+            {"controllerType": "Modelica.Blocks.Types.SimpleController.PID"},
+            "controllerType PID is not supported",
+        ),
+        (
+            {"controllerType": "Modelica.Blocks.Types.SimpleController.PI"},
+            "controllerType PI is not supported",
+        ),
+        ({"withFeedForward": True}, "feed-forward is not supported"),
+        ({"initType": "Modelica.Blocks.Types.Init.SteadyState"}, "initType SteadyState"),
+        ({"initType": "Modelica.Blocks.Types.Init.InitialOutput"}, "initType InitialOutput"),
+    ],
+)
 def test_unsupported_controller_settings_are_refused_by_name(pid, message, tmp_path):
     def edit(raw):
         for sig in raw["signals"]:
             if sig["name"] == "con":
                 sig["parameters"].update(pid)
 
-    with pytest.raises(ModelicaImportError,
-                       match=rf"con \(Modelica.Blocks.Continuous.LimPID\): {message}"):
+    with pytest.raises(
+        ModelicaImportError, match=rf"con \(Modelica.Blocks.Continuous.LimPID\): {message}"
+    ):
         read_modelica(_edited(tmp_path, edit))
 
 
@@ -194,23 +205,35 @@ def test_a_feedback_signal_into_anything_but_a_heat_flow_is_refused(tmp_path):
             if sig["name"] == "mRoo_flow":
                 sig["drives"] = "preHea.Q_flow"
 
-    with pytest.raises(ModelicaImportError, match=r"gain .*drives boundary\.m_flow_in; a "
-                                                  r"feedback signal may drive only"):
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"gain .*drives boundary\.m_flow_in; a "
+        r"feedback signal may drive only",
+    ):
         read_modelica(_edited(tmp_path, edit))
 
 
 def test_a_product_of_two_feedback_signals_is_refused(tmp_path):
     """The heat flow must be affine in the zone temperature on every piece of the limiter."""
+
     def edit(raw):
         for sig in raw["signals"]:
             if sig["name"] == "con":
                 sig["drives"] = ["prod.u1", "prod.u2"]
-        raw["signals"].append({"name": "prod", "class": "Modelica.Blocks.Math.Product",
-                               "parameters": {}, "drives": "gain.u"})
+        raw["signals"].append(
+            {
+                "name": "prod",
+                "class": "Modelica.Blocks.Math.Product",
+                "parameters": {},
+                "drives": "gain.u",
+            }
+        )
 
-    with pytest.raises(ModelicaImportError,
-                       match=r"prod \(Modelica.Blocks.Math.Product\): multiplies two "
-                             r"feedback signals"):
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"prod \(Modelica.Blocks.Math.Product\): multiplies two "
+        r"feedback signals",
+    ):
         read_modelica(_edited(tmp_path, edit))
 
 
@@ -221,11 +244,19 @@ def test_a_heat_flow_driven_by_another_zones_temperature_is_refused():
     shaft = next(z for z in g.zones if z.startswith("sha"))
     g = dataclasses.replace(g, heat_sensors=((sensor, shaft),))
     errors: list[str] = []
-    feedback.feedback_network(doc, g, zone_index={z: i for i, z in enumerate(g.zones)},
-                              zone_temperature=lambda s, d: torch.zeros(2), pinned=set(),
-                              errors=errors)
-    assert any("gain (Modelica.Blocks.Math.Gain): drives preHea.Q_flow, a heat flow into "
-               "zone roo, from the temperature of zone sha.vol" in e for e in errors), errors
+    feedback.feedback_network(
+        doc,
+        g,
+        zone_index={z: i for i, z in enumerate(g.zones)},
+        zone_temperature=lambda s, d: torch.zeros(2),
+        pinned=set(),
+        errors=errors,
+    )
+    assert any(
+        "gain (Modelica.Blocks.Math.Gain): drives preHea.Q_flow, a heat flow into "
+        "zone roo, from the temperature of zone sha.vol" in e
+        for e in errors
+    ), errors
 
 
 @pytest.mark.slow
@@ -237,8 +268,9 @@ def test_the_midpoint_run_converges_across_the_extraction_onset():
     start took the previous step's mean)."""
     T = {}
     for r in (1, 2, 4):
-        model, state, drivers, names = read_modelica(WITH_VOLUME, return_names=True,
-                                                     mass_storage=False, substeps=r)
+        model, state, drivers, names = read_modelica(
+            WITH_VOLUME, return_names=True, mass_storage=False, substeps=r
+        )
         out = simulate(model, state, drivers, names.times[248:252], scheme="midpoint")
         assert float(names.times[251]) == pytest.approx(1807.2)
         T[r] = float(out["T"][-1, names.nodes["roo"]])
@@ -252,45 +284,72 @@ def _signal(raw, name):
 def _division_by_feedback(raw):
     _signal(raw, "con")["drives"] = "div.u2"
     raw["signals"] += [
-        {"name": "one", "class": "Modelica.Blocks.Sources.Constant", "parameters": {"k": 1.0},
-         "drives": "div.u1"},
-        {"name": "div", "class": "Modelica.Blocks.Math.Division", "parameters": {},
-         "drives": "gain.u"}]
+        {
+            "name": "one",
+            "class": "Modelica.Blocks.Sources.Constant",
+            "parameters": {"k": 1.0},
+            "drives": "div.u1",
+        },
+        {
+            "name": "div",
+            "class": "Modelica.Blocks.Math.Division",
+            "parameters": {},
+            "drives": "gain.u",
+        },
+    ]
 
 
 def _feedback_loop(raw):
     _signal(raw, "con")["drives"] = "fb.u1"
-    raw["signals"].append({"name": "fb", "class": "Modelica.Blocks.Math.Feedback",
-                           "parameters": {}, "drives": ["gain.u", "fb.u2"]})
+    raw["signals"].append(
+        {
+            "name": "fb",
+            "class": "Modelica.Blocks.Math.Feedback",
+            "parameters": {},
+            "drives": ["gain.u", "fb.u2"],
+        }
+    )
 
 
 def _undriven_input(raw):
     _signal(raw, "con")["drives"] = "add.u1"
-    raw["signals"].append({"name": "add", "class": "Modelica.Blocks.Math.Add",
-                           "parameters": {}, "drives": "gain.u"})
+    raw["signals"].append(
+        {"name": "add", "class": "Modelica.Blocks.Math.Add", "parameters": {}, "drives": "gain.u"}
+    )
 
 
 def _without(key):
     def edit(raw):
         del _signal(raw, "con")["parameters"][key]
+
     return edit
 
 
 def _pd(raw):
     _signal(raw, "con")["parameters"]["controllerType"] = (
-        "Modelica.Blocks.Types.SimpleController.PD")
+        "Modelica.Blocks.Types.SimpleController.PD"
+    )
 
 
-@pytest.mark.parametrize(("edit", "message"), [
-    (_division_by_feedback, r"div \(Modelica.Blocks.Math.Division\): divides by a feedback "
-                            r"signal"),
-    (_feedback_loop, r"fb \(Modelica.Blocks.Math.Feedback\): an algebraic loop of feedback "
-                     r"blocks is not supported"),
-    (_undriven_input, r"add\.u2: input of a feedback block that no supported signal drives"),
-    (_pd, r"con \(Modelica.Blocks.Continuous.LimPID\): controllerType PD is not supported"),
-    (_without("yMax"), r"con \(.*LimPID\): parameter 'yMax' is required"),
-    (_without("k"), r"con \(.*LimPID\): parameter 'k' is required"),
-])
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        (
+            _division_by_feedback,
+            r"div \(Modelica.Blocks.Math.Division\): divides by a feedback "
+            r"signal",
+        ),
+        (
+            _feedback_loop,
+            r"fb \(Modelica.Blocks.Math.Feedback\): an algebraic loop of feedback "
+            r"blocks is not supported",
+        ),
+        (_undriven_input, r"add\.u2: input of a feedback block that no supported signal drives"),
+        (_pd, r"con \(Modelica.Blocks.Continuous.LimPID\): controllerType PD is not supported"),
+        (_without("yMax"), r"con \(.*LimPID\): parameter 'yMax' is required"),
+        (_without("k"), r"con \(.*LimPID\): parameter 'k' is required"),
+    ],
+)
 def test_feedback_networks_the_heat_balance_cannot_take_are_refused(edit, message, tmp_path):
     with pytest.raises(ModelicaImportError, match=message):
         read_modelica(_edited(tmp_path, edit))
@@ -300,15 +359,26 @@ def test_a_feedback_heat_flow_into_a_pinned_zone_is_refused():
     doc = expand.expand(schema.load(WITH_VOLUME))
     g = graph.build(doc)
     errors: list[str] = []
-    fb = feedback.feedback_network(doc, g, zone_index={z: i for i, z in enumerate(g.zones)},
-                                   zone_temperature=lambda s, d: torch.zeros(2),
-                                   pinned={"roo"}, errors=errors)
-    assert errors == ["gain (Modelica.Blocks.Math.Gain): drives preHea.Q_flow, a heat flow "
-                      "into zone roo, which a fixed temperature holds"]
+    fb = feedback.feedback_network(
+        doc,
+        g,
+        zone_index={z: i for i, z in enumerate(g.zones)},
+        zone_temperature=lambda s, d: torch.zeros(2),
+        pinned={"roo"},
+        errors=errors,
+    )
+    assert errors == [
+        "gain (Modelica.Blocks.Math.Gain): drives preHea.Q_flow, a heat flow "
+        "into zone roo, which a fixed temperature holds"
+    ]
     # A network that drives no heat flow writes nothing (its outputs are still recorded).
     assert fb.heat == ()
-    closure = feedback.FeedbackHeat(fb, zone_index={z: i for i, z in enumerate(g.zones)},
-                                    zone_temperature=lambda s, d: torch.zeros(2), layer=None)
+    closure = feedback.FeedbackHeat(
+        fb,
+        zone_index={z: i for i, z in enumerate(g.zones)},
+        zone_temperature=lambda s, d: torch.zeros(2),
+        layer=None,
+    )
     assert closure({}, {}) == {}
 
 
@@ -319,19 +389,33 @@ def _through(block):
     def edit(raw):
         _signal(raw, "con")["drives"] = "m.u1" if cls != "Sum" else "m.u[1]"
         raw["signals"] += [
-            {"name": "two", "class": "Modelica.Blocks.Sources.Constant",
-             "parameters": {"k": 2.0}, "drives": "m.u2" if cls != "Sum" else "m.u[2]"},
-            {"name": "m", "class": f"Modelica.Blocks.Math.{cls}", "parameters": params,
-             "drives": "gain.u"}]
+            {
+                "name": "two",
+                "class": "Modelica.Blocks.Sources.Constant",
+                "parameters": {"k": 2.0},
+                "drives": "m.u2" if cls != "Sum" else "m.u[2]",
+            },
+            {
+                "name": "m",
+                "class": f"Modelica.Blocks.Math.{cls}",
+                "parameters": params,
+                "drives": "gain.u",
+            },
+        ]
+
     return edit, factor
 
 
-@pytest.mark.parametrize("block", [
-    ("Product", {}, lambda y: 2.0 * y),
-    ("Add", {"k1": 3.0, "k2": -1.0}, lambda y: 3.0 * y - 2.0),
-    ("Sum", {"nin": 2, "k": [3.0, 1.0]}, lambda y: 3.0 * y + 2.0),
-    ("Feedback", {}, lambda y: y - 2.0),
-], ids=lambda b: b[0])
+@pytest.mark.parametrize(
+    "block",
+    [
+        ("Product", {}, lambda y: 2.0 * y),
+        ("Add", {"k1": 3.0, "k2": -1.0}, lambda y: 3.0 * y - 2.0),
+        ("Sum", {"nin": 2, "k": [3.0, 1.0]}, lambda y: 3.0 * y + 2.0),
+        ("Feedback", {}, lambda y: y - 2.0),
+    ],
+    ids=lambda b: b[0],
+)
 def test_math_blocks_between_the_controller_and_the_heat_flow(block, tmp_path):
     """0.1 K below the set point the controller gives y = 0.5; the heat into the room is
     3000 W/(unit) times the Math block's output, affine in the room temperature."""
@@ -388,5 +472,5 @@ def test_the_controller_gain_has_the_finite_difference_gradient_through_a_step()
     h = 1e-4
     with torch.no_grad():
         fd = (_room_after_one_step(5.0 + h) - _room_after_one_step(5.0 - h)) / (2 * h)
-    assert grad.item() > 0.0             # a stronger controller warms the cold room faster
+    assert grad.item() > 0.0  # a stronger controller warms the cold room faster
     assert grad.item() == pytest.approx(fd.item(), rel=2e-6)

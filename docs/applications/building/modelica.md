@@ -15,8 +15,8 @@ from noodl.apps.building_physics.modelica import simulate
 model, state, drivers, names = read_modelica("OneRoom.json", return_names=True)
 result = simulate(model, state, drivers, names.times)
 
-print(result["T"][-1])       # zone temperatures (K) at the last grid time, node order names.nodes
-print(result["air.q"][-1])   # edge flows (kg/s); names.edges maps an MBL instance to its columns
+print(result["T"][-1])  # zone temperatures (K) at the last grid time, node order names.nodes
+print(result["air.q"][-1])  # edge flows (kg/s); names.edges maps an MBL instance to its columns
 ```
 
 ### The pipeline
@@ -260,8 +260,7 @@ no flow element, which `read_modelica` refuses.
 ```py
 from noodl.apps.building_physics import read_modelica
 
-model, state, drivers, names = read_modelica("PressurizationData.json",
-                                             return_names=True)
+model, state, drivers, names = read_modelica("PressurizationData.json", return_names=True)
 print(names.times[2].item(), names.weather["weaDat.weaBus.winSpe"][2].item())
 print(names.weather["west.pWin"][2].item(), names.weather["east.pWin"][2].item())
 ```

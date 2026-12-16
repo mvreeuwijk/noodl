@@ -28,17 +28,20 @@ from pathlib import Path
 
 MATPOWER_RELEASE = "8.1"
 MATPOWER_COMMIT = "1a828c7af590714499284e36ee9c81273388c594"  # tag 8.1
-MATPOWER_SOURCE = ("https://raw.githubusercontent.com/MATPOWER/matpower/"
-                   f"{MATPOWER_COMMIT}/data/{{name}}.m")
+MATPOWER_SOURCE = (
+    f"https://raw.githubusercontent.com/MATPOWER/matpower/{MATPOWER_COMMIT}/data/{{name}}.m"
+)
 
 #: SHA-256 of each known case (LF line endings), read-only.
-MATPOWER_CASES = types.MappingProxyType({
-    "case9": "ee50fc7bf9f6019c0f3a3bc94d20978cc667b08f695dc725d00dbd998b358623",
-    "case14": "2ffc4e1b734ae6c5e92dbe68b4e36010ed695a4bbcc4d065c74c4fbc39fcf3c1",
-    "case30": "3d9030311259b553be85d02336b7e1bcb24ec04775bee6671bdb62d18e4e2137",
-    "case118": "bc2e6f22b4b9e776572885ee4b50e4f4ab2ee0c5577e9126e86d906f14c4b5f7",
-    "case9_features": "f6abec7d6ef4c675a4214c858fc1db5db1624dcb8d6b9be3cdb0366dfded4857",
-})
+MATPOWER_CASES = types.MappingProxyType(
+    {
+        "case9": "ee50fc7bf9f6019c0f3a3bc94d20978cc667b08f695dc725d00dbd998b358623",
+        "case14": "2ffc4e1b734ae6c5e92dbe68b4e36010ed695a4bbcc4d065c74c4fbc39fcf3c1",
+        "case30": "3d9030311259b553be85d02336b7e1bcb24ec04775bee6671bdb62d18e4e2137",
+        "case118": "bc2e6f22b4b9e776572885ee4b50e4f4ab2ee0c5577e9126e86d906f14c4b5f7",
+        "case9_features": "f6abec7d6ef4c675a4214c858fc1db5db1624dcb8d6b9be3cdb0366dfded4857",
+    }
+)
 _DERIVED = {"case9_features": "case9"}
 _TIMEOUT_S = 30.0
 #: Longest total wait for another fetcher to release a cache file on Windows.
@@ -84,7 +87,8 @@ def _replace_or_accept(partial: str, path: Path, expected: str) -> None:
                 return
             if waited >= _REPLACE_WAIT_S:
                 raise MatpowerCaseUnavailableError(
-                    f"could not replace the cached MATPOWER case {path}: {error}") from error
+                    f"could not replace the cached MATPOWER case {path}: {error}"
+                ) from error
         time.sleep(delay)
         waited += delay
         delay = min(delay * 2, 0.25)
@@ -95,8 +99,7 @@ def _write(path: Path, data: bytes, expected: str) -> None:
     fetchers of one case never share a partial file. If another fetcher's file is already
     in place and cannot be replaced (Windows), it is kept when its digest verifies."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle, partial = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".",
-                                       suffix=".partial")
+    handle, partial = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".partial")
     try:
         with os.fdopen(handle, "wb") as out:
             out.write(data)
@@ -121,18 +124,18 @@ function mpc = case9_features
 """
 #: (table, row) -> {column: new text}
 _FEATURES_CHANGES = {
-    ("bus", 0): {8: "10"},                          # slack angle 10 degrees
-    ("bus", 4): {4: "5", 5: "10"},                  # shunt Gs 5 MW, Bs 10 MVAr at bus 5
-    ("gen", 1): {1: "123"},                         # bus 2's generation split in two ...
-    ("gen", 2): {7: "0"},                           # bus 3's only generator out of service
-    ("branch", 0): {8: "1.02", 9: "-3"},            # tap and phase shift on 1-4
-    ("branch", 3): {8: "0.98", 9: "5"},             # tap and phase shift on 3-6
-    ("branch", 8): {10: "0"},                       # 9-4 out of service
+    ("bus", 0): {8: "10"},  # slack angle 10 degrees
+    ("bus", 4): {4: "5", 5: "10"},  # shunt Gs 5 MW, Bs 10 MVAr at bus 5
+    ("gen", 1): {1: "123"},  # bus 2's generation split in two ...
+    ("gen", 2): {7: "0"},  # bus 3's only generator out of service
+    ("branch", 0): {8: "1.02", 9: "-3"},  # tap and phase shift on 1-4
+    ("branch", 3): {8: "0.98", 9: "5"},  # tap and phase shift on 3-6
+    ("branch", 8): {10: "0"},  # 9-4 out of service
 }
 #: (table, row) -> rows inserted after it, each a copy of that row with {column: new text}
 _FEATURES_INSERTED = {
-    ("gen", 1): [{1: "40", 2: "0"}],                # ... the second generator on bus 2
-    ("gen", 2): [{0: "7", 1: "60", 2: "15", 5: "1"}],   # a generator on the PQ bus 7
+    ("gen", 1): [{1: "40", 2: "0"}],  # ... the second generator on bus 2
+    ("gen", 2): [{0: "7", 1: "60", 2: "15", 5: "1"}],  # a generator on the PQ bus 7
     ("branch", 5): [{2: "0.0170", 3: "0.144", 4: "0.0745"}],  # a second 7-8 line
 }
 
@@ -148,12 +151,12 @@ def _case9_features(case9: str) -> bytes:
     """case9's text with its header replaced, the changes above applied and its OPF data
     (generator costs) dropped."""
     lines = case9.replace("\r\n", "\n").split("\n")
-    body = lines[lines.index("%   MATPOWER") + 1:lines.index("%%-----  OPF Data  -----%%") - 1]
+    body = lines[lines.index("%   MATPOWER") + 1 : lines.index("%%-----  OPF Data  -----%%") - 1]
     out: list[str] = []
     table, row = None, 0
     for line in body:
         if line.startswith("mpc.") and line.endswith("= ["):
-            table, row = line[4:line.index(" ")], 0
+            table, row = line[4 : line.index(" ")], 0
             out.append(line)
         elif line == "];":
             table = None
@@ -170,7 +173,8 @@ def _case9_features(case9: str) -> bytes:
 
 def _refuse_digest(name: str, what: str, expected: str, found: str) -> MatpowerCaseDigestError:
     return MatpowerCaseDigestError(
-        f"MATPOWER case {name!r}: {what} has SHA-256 {found}, expected {expected}")
+        f"MATPOWER case {name!r}: {what} has SHA-256 {found}, expected {expected}"
+    )
 
 
 def matpower_case(name: str, *, cache_dir=None) -> Path:
@@ -185,15 +189,17 @@ def matpower_case(name: str, *, cache_dir=None) -> Path:
     digest; a mismatching download is not cached.
     """
     if name not in MATPOWER_CASES:
-        raise ValueError(f"unknown MATPOWER case {name!r}; known cases: "
-                         f"{', '.join(MATPOWER_CASES)}")
+        raise ValueError(
+            f"unknown MATPOWER case {name!r}; known cases: {', '.join(MATPOWER_CASES)}"
+        )
     expected = MATPOWER_CASES[name]
     path = _cache(cache_dir) / f"{name}.m"
     if path.exists():
         found = _digest(path.read_bytes())
         if found != expected:
-            raise _refuse_digest(name, f"the cached file {path} (delete it to download it "
-                                 f"again)", expected, found)
+            raise _refuse_digest(
+                name, f"the cached file {path} (delete it to download it again)", expected, found
+            )
         return path
     if name in _DERIVED:
         base = matpower_case(_DERIVED[name], cache_dir=cache_dir)
@@ -202,13 +208,14 @@ def matpower_case(name: str, *, cache_dir=None) -> Path:
     else:
         url = MATPOWER_SOURCE.format(name=name)
         try:
-            with urllib.request.urlopen(url, timeout=_TIMEOUT_S) as response:  # noqa: S310
+            with urllib.request.urlopen(url, timeout=_TIMEOUT_S) as response:
                 data = response.read()
         except (OSError, http.client.HTTPException) as exc:
             raise MatpowerCaseUnavailableError(
                 f"could not download MATPOWER case {name!r} from {url} ({exc}); without a "
                 f"network connection, save that file as {path} (SHA-256 of its bytes with LF "
-                f"line endings: {expected})") from exc
+                f"line endings: {expected})"
+            ) from exc
         what = f"the file downloaded from {url}"
     found = _digest(data)
     if found != expected:

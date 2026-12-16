@@ -29,13 +29,16 @@ def _drivers(model, *, u_ref=6.0, theta=0.3, h_abl=800.0, **extra):
     net = model.net
     sources = torch.zeros(net.n, dtype=DT)
     sources[net.node_index(net.nodes[-1])] = 1.0e-3
-    return dict({
-        "street.x_boundary": torch.zeros(1, dtype=DT),
-        "street.sources": sources,
-        "U_ref": torch.tensor(u_ref, dtype=DT),
-        "theta_w": torch.tensor(theta, dtype=DT),
-        "h_abl": torch.tensor(h_abl, dtype=DT),
-    }, **extra)
+    return dict(
+        {
+            "street.x_boundary": torch.zeros(1, dtype=DT),
+            "street.sources": sources,
+            "U_ref": torch.tensor(u_ref, dtype=DT),
+            "theta_w": torch.tensor(theta, dtype=DT),
+            "h_abl": torch.tensor(h_abl, dtype=DT),
+        },
+        **extra,
+    )
 
 
 def test_the_default_is_the_neutral_single_direction_model_without_lmo_or_spread():
@@ -44,15 +47,15 @@ def test_the_default_is_the_neutral_single_direction_model_without_lmo_or_spread
     bit; where the turbulence clears SIRANE's floors, nothing else differs."""
     for net in (from_test_network(), twelve_street_grid()[0]):
         default, state, _ = build_model(net)
-        plain, _, _ = build_model(net, direction_averaging="none", stability="neutral",
-                                  sigma_w_min=0.0, sigma_v_min=0.0)
+        plain, _, _ = build_model(
+            net, direction_averaging="none", stability="neutral", sigma_w_min=0.0, sigma_v_min=0.0
+        )
         d = _drivers(default)
         flows = _flows(default)
         _bl, _u, u_d = flows.velocities(d)
-        assert bool((u_d > 0.30 * EXCHANGE_SIGMA_W_RATIO).all())      # the floor does not bind
+        assert bool((u_d > 0.30 * EXCHANGE_SIGMA_W_RATIO).all())  # the floor does not bind
         assert torch.equal(_q(default, d), _q(plain, d))
-        assert torch.equal(default.steady(state, d)["street.x"],
-                           plain.steady(state, d)["street.x"])
+        assert torch.equal(default.steady(state, d)["street.x"], plain.steady(state, d)["street.x"])
 
 
 def test_the_munich_preset_is_the_munich_option_set():
@@ -61,11 +64,20 @@ def test_the_munich_preset_is_the_munich_option_set():
     net, _ = twelve_street_grid()
     preset, _, _ = build_model(net, preset="munich")
     spelt, _, _ = build_model(
-        net, canyon_wind="exponential_profile", roof_exchange="aspect_ratio_scaled",
-        junction_routing="non_crossing_streamlines", direction_averaging="rectangle_rule",
-        direction_spread="turbulence_intensity", roof_wind="bessel_canyon_mean",
-        stability="monin_obukhov", kappa=0.41, canyon_wind_min=0.1, u_d_min=0.001,
-        sigma_w_min=0.0, sigma_v_min=0.0, sigma_w_height="street_height",
+        net,
+        canyon_wind="exponential_profile",
+        roof_exchange="aspect_ratio_scaled",
+        junction_routing="non_crossing_streamlines",
+        direction_averaging="rectangle_rule",
+        direction_spread="turbulence_intensity",
+        roof_wind="bessel_canyon_mean",
+        stability="monin_obukhov",
+        kappa=0.41,
+        canyon_wind_min=0.1,
+        u_d_min=0.001,
+        sigma_w_min=0.0,
+        sigma_v_min=0.0,
+        sigma_w_height="street_height",
         shape_constant="grid_search",
     )
     assert _flows(preset).options == _flows(spelt).options
@@ -80,8 +92,9 @@ def test_the_sigma_w_floor_is_the_exchange_velocity_floor_it_replaces_bit_for_bi
     exactly, including where it binds (a light wind)."""
     net = from_test_network()
     floored, _, _ = build_model(net, direction_averaging="none", sigma_w_min=0.30)
-    emulated, _, _ = build_model(net, direction_averaging="none", sigma_w_min=0.0,
-                                 u_d_min=0.30 * EXCHANGE_SIGMA_W_RATIO)
+    emulated, _, _ = build_model(
+        net, direction_averaging="none", sigma_w_min=0.0, u_d_min=0.30 * EXCHANGE_SIGMA_W_RATIO
+    )
     unfloored, _, _ = build_model(net, direction_averaging="none", sigma_w_min=0.0)
     for u_ref in (0.3, 1.0, 6.0):
         d = _drivers(floored, u_ref=u_ref, lmo=torch.tensor(80.0, dtype=DT))
@@ -108,8 +121,11 @@ def test_the_sigma_v_floor_widens_the_turbulence_intensity_spread():
 def test_a_driven_spread_is_refused_by_the_turbulence_intensity_spread():
     net, _ = twelve_street_grid()
     model, _, _ = build_model(net, preset="munich")
-    with pytest.raises(ValueError, match=r"'sigma_theta' is not used with "
-                                         r"direction_spread='turbulence_intensity'"):
+    with pytest.raises(
+        ValueError,
+        match=r"'sigma_theta' is not used with "
+        r"direction_spread='turbulence_intensity'",
+    ):
         _q(model, _drivers(model, sigma_theta=torch.tensor(0.1, dtype=DT)))
 
 
@@ -126,10 +142,14 @@ def test_the_spread_driver_falls_back_to_the_constructor_value_then_zero():
 
 def _case(net, **meteo):
     return StreetCase.synthetic(
-        net, species=["NO2"], times=[0.0, 3600.0],
-        meteo=dict(wind_dir_from_deg=200.0, wind_speed=5.0, h_abl=800.0, u_star=0.4,
-                   lmo=1e5, **meteo),
-        emissions=1e-4, background=0.0,
+        net,
+        species=["NO2"],
+        times=[0.0, 3600.0],
+        meteo=dict(
+            wind_dir_from_deg=200.0, wind_speed=5.0, h_abl=800.0, u_star=0.4, lmo=1e5, **meteo
+        ),
+        emissions=1e-4,
+        background=0.0,
     )
 
 
@@ -145,28 +165,46 @@ def test_drivers_at_passes_the_direction_spread_through():
     per, _, _ = build_model(net, species=("NO2",), meteo="per_street")
     d = drivers_at(case, per, 0)
     assert d["sigma_theta"].shape == (n_j,)
-    torch.testing.assert_close(d["sigma_theta"],
-                               torch.full((n_j,), math.radians(8.0), dtype=DT),
-                               rtol=1e-15, atol=0)
+    torch.testing.assert_close(
+        d["sigma_theta"], torch.full((n_j,), math.radians(8.0), dtype=DT), rtol=1e-15, atol=0
+    )
     junction = np.tile(np.linspace(0.05, 0.1, n_j), (2, 1))
     case_j = StreetCase.synthetic(
-        net, species=["NO2"], times=[0.0, 3600.0],
-        meteo=dict(wind_dir_from_deg=200.0, wind_speed=5.0, h_abl=800.0, u_star=0.4,
-                   sigma_theta=spread),
-        meteo_junction=dict(sigma_theta=junction), emissions=1e-4, background=0.0,
+        net,
+        species=["NO2"],
+        times=[0.0, 3600.0],
+        meteo=dict(
+            wind_dir_from_deg=200.0, wind_speed=5.0, h_abl=800.0, u_star=0.4, sigma_theta=spread
+        ),
+        meteo_junction=dict(sigma_theta=junction),
+        emissions=1e-4,
+        background=0.0,
     )
-    torch.testing.assert_close(drivers_at(case_j, per, 1)["sigma_theta"],
-                               torch.as_tensor(junction[1], dtype=DT), rtol=0, atol=0)
+    torch.testing.assert_close(
+        drivers_at(case_j, per, 1)["sigma_theta"],
+        torch.as_tensor(junction[1], dtype=DT),
+        rtol=0,
+        atol=0,
+    )
     # The junction spread alone is enough.
     only_j = StreetCase.synthetic(
-        net, species=["NO2"], times=[0.0, 3600.0],
+        net,
+        species=["NO2"],
+        times=[0.0, 3600.0],
         meteo=dict(wind_dir_from_deg=200.0, wind_speed=5.0, h_abl=800.0, u_star=0.4),
-        meteo_junction=dict(sigma_theta=junction), emissions=1e-4, background=0.0,
+        meteo_junction=dict(sigma_theta=junction),
+        emissions=1e-4,
+        background=0.0,
     )
-    torch.testing.assert_close(drivers_at(only_j, per, 0)["sigma_theta"],
-                               torch.as_tensor(junction[0], dtype=DT), rtol=0, atol=0)
+    torch.testing.assert_close(
+        drivers_at(only_j, per, 0)["sigma_theta"],
+        torch.as_tensor(junction[0], dtype=DT),
+        rtol=0,
+        atol=0,
+    )
     assert float(drivers_at(only_j, uniform, 0)["sigma_theta"]) == pytest.approx(
-        float(np.mean(junction[0])), rel=1e-15)
+        float(np.mean(junction[0])), rel=1e-15
+    )
     # A model computing its own spread is not handed one.
     munich, _, _ = build_model(net, species=("NO2",), preset="munich")
     assert "sigma_theta" not in drivers_at(case, munich, 0)
@@ -174,8 +212,11 @@ def test_drivers_at_passes_the_direction_spread_through():
 
 
 def _u_d(model, *, u_star, h_abl, lmo=None):
-    d = {"u_star": torch.tensor(u_star, dtype=DT), "theta_w": torch.tensor(0.3, dtype=DT),
-         "h_abl": torch.tensor(h_abl, dtype=DT)}
+    d = {
+        "u_star": torch.tensor(u_star, dtype=DT),
+        "theta_w": torch.tensor(0.3, dtype=DT),
+        "h_abl": torch.tensor(h_abl, dtype=DT),
+    }
     if lmo is not None:
         d["lmo"] = torch.tensor(lmo, dtype=DT)
     return _flows(model).velocities(d)[2]
@@ -196,16 +237,23 @@ def test_the_sirane_preset_evaluates_the_exchange_sigma_w_at_the_canopy_height()
 
     default, _, _ = build_model(net, sigma_w_min=0.0)
     assert _flows(default).sigma_w_height == "canopy_height"
-    torch.testing.assert_close(_u_d(default, u_star=u_star, h_abl=h_abl),
-                               torch.full_like(heights, closed_form(20.0)),
-                               rtol=1e-14, atol=0.0)
+    torch.testing.assert_close(
+        _u_d(default, u_star=u_star, h_abl=h_abl),
+        torch.full_like(heights, closed_form(20.0)),
+        rtol=1e-14,
+        atol=0.0,
+    )
     taller, _, _ = build_model(net, sigma_w_min=0.0, h_canopy=30.0)
-    torch.testing.assert_close(_u_d(taller, u_star=u_star, h_abl=h_abl),
-                               torch.full_like(heights, closed_form(30.0)),
-                               rtol=1e-14, atol=0.0)
+    torch.testing.assert_close(
+        _u_d(taller, u_star=u_star, h_abl=h_abl),
+        torch.full_like(heights, closed_form(30.0)),
+        rtol=1e-14,
+        atol=0.0,
+    )
     per_street, _, _ = build_model(net, sigma_w_min=0.0, sigma_w_height="street_height")
-    torch.testing.assert_close(_u_d(per_street, u_star=u_star, h_abl=h_abl),
-                               closed_form(heights), rtol=1e-14, atol=0.0)
+    torch.testing.assert_close(
+        _u_d(per_street, u_star=u_star, h_abl=h_abl), closed_form(heights), rtol=1e-14, atol=0.0
+    )
     munich, _, _ = build_model(net, preset="munich")
     assert _flows(munich).sigma_w_height == "street_height"
     with pytest.raises(ValueError, match="h_canopy must be finite and > 0"):
@@ -214,10 +262,10 @@ def test_the_sirane_preset_evaluates_the_exchange_sigma_w_at_the_canopy_height()
         build_model(net, sigma_w_height="roof")
 
 
-@pytest.mark.parametrize(("h_canopy", "sirane_sigma_w"),
-                         [(10.0, 1.92331), (20.0, 1.91383), (30.0, 1.90425)])
-def test_the_canopy_height_sigma_w_matches_sirane_hand_entered_values(h_canopy,
-                                                                      sirane_sigma_w):
+@pytest.mark.parametrize(
+    ("h_canopy", "sirane_sigma_w"), [(10.0, 1.92331), (20.0, 1.91383), (30.0, 1.90425)]
+)
+def test_the_canopy_height_sigma_w_matches_sirane_hand_entered_values(h_canopy, sirane_sigma_w):
     """Hand-entered from three SIRANE v2.1 rev 128 runs of its South Kensington deck, hour
     01 (wind 9 m/s from 315 degrees, turbulence floors zeroed), which differ only in the
     canopy height `H_R` (10, 20, 30 m). SIRANE's preprocessor gave u* = 1.487 m/s,
@@ -231,8 +279,7 @@ def test_the_canopy_height_sigma_w_matches_sirane_hand_entered_values(h_canopy,
     model, _, _ = build_model(net, sigma_w_min=0.0, h_canopy=h_canopy)
     u_d = _u_d(model, u_star=1.487, h_abl=1615.5, lmo=2152.72)
     sigma_w = u_d / EXCHANGE_SIGMA_W_RATIO
-    assert torch.allclose(sigma_w, torch.full_like(sigma_w, sirane_sigma_w), rtol=4e-4,
-                          atol=0.0)
+    assert torch.allclose(sigma_w, torch.full_like(sigma_w, sirane_sigma_w), rtol=4e-4, atol=0.0)
 
 
 def test_the_canopy_height_sigma_w_ratio_matches_sirane_without_u_star():

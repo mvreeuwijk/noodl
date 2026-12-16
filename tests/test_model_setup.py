@@ -33,20 +33,36 @@ def _net():
 
 
 def _air(net, name="air"):
-    return KirchhoffLayer(net, name, [PowerLaw(torch.full((3,), 0.01, dtype=F64), 0.65)],
-                          boundary=["ambient"])
+    return KirchhoffLayer(
+        net, name, [PowerLaw(torch.full((3,), 0.01, dtype=F64), 0.65)], boundary=["ambient"]
+    )
 
 
 def _species(net, name="species"):
-    return TransportLayer(net, name, capacity=torch.tensor([50.0, 80.0], dtype=F64),
-                          flow_kind="airpath", boundary=["ambient"], scheme="backward_euler")
+    return TransportLayer(
+        net,
+        name,
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+    )
 
 
 def _options(**kw):
-    base = dict(coupling="pingpong", iterate_tol=None, iterate_max=20, iterate_relaxation=0.5,
-                iterate_acceleration=None, iterate_memory=5, iterate_on_limit="raise",
-                adjoint_rtol=1e-10, iterate_flow_tol=None,
-                kirchhoff={"air": None}, transport={"species": None})
+    base = dict(
+        coupling="pingpong",
+        iterate_tol=None,
+        iterate_max=20,
+        iterate_relaxation=0.5,
+        iterate_acceleration=None,
+        iterate_memory=5,
+        iterate_on_limit="raise",
+        adjoint_rtol=1e-10,
+        iterate_flow_tol=None,
+        kirchhoff={"air": None},
+        transport={"species": None},
+    )
     base.update(kw)
     return CouplingOptions.validate(**base)
 
@@ -115,8 +131,13 @@ def test_validate_substeps():
 
 
 def test_coupling_options_values():
-    opt = _options(coupling="iterate", iterate_tol={"species": 1e-9, "air": 1e-6},
-                   iterate_max=7.0, iterate_relaxation=1, iterate_flow_tol={"air": 1})
+    opt = _options(
+        coupling="iterate",
+        iterate_tol={"species": 1e-9, "air": 1e-6},
+        iterate_max=7.0,
+        iterate_relaxation=1,
+        iterate_flow_tol={"air": 1},
+    )
     assert opt.iterate_tol == {"species": 1e-9, "air": 1e-6}
     assert opt.iterate_max == 7 and isinstance(opt.iterate_max, int)
     assert opt.iterate_relaxation == 1.0 and isinstance(opt.iterate_relaxation, float)
@@ -124,25 +145,40 @@ def test_coupling_options_values():
     assert _options().iterate_tol == {} and _options().iterate_flow_tol == {}
 
 
-@pytest.mark.parametrize("kw, error, match", [
-    ({"iterate_relaxation": 0.0}, ValueError, r"iterate_relaxation must lie in \(0, 1\]"),
-    ({"iterate_relaxation": 1.5}, ValueError, "iterate_relaxation"),
-    ({"iterate_acceleration": "broyden"}, ValueError, "iterate_acceleration must be None"),
-    ({"iterate_memory": 0}, ValueError, "iterate_memory must be an integer >= 1"),
-    ({"iterate_memory": True}, ValueError, "iterate_memory"),
-    ({"iterate_on_limit": "ignore"}, ValueError, "iterate_on_limit must be 'raise'"),
-    ({"adjoint_rtol": 0.0}, ValueError, "adjoint_rtol must be positive"),
-    ({"coupling": "iterate"}, ValueError, "coupling='iterate' requires iterate_tol"),
-    ({"coupling": "iterate", "iterate_tol": {"nope": 1.0}}, KeyError, "'nope'"),
-    ({"coupling": "iterate", "iterate_tol": {"air": 0.0}}, ValueError,
-     "iterate_tol must be positive"),
-    ({"coupling": "iterate", "iterate_tol": {"air": 1.0}, "iterate_max": 1}, ValueError,
-     "iterate_max >= 2, got 1"),
-    ({"iterate_tol": {"air": 1.0}, "iterate_flow_tol": {"nope": 1e-9}}, KeyError,
-     "iterate_flow_tol names"),
-    ({"iterate_tol": {"air": 1.0}, "iterate_flow_tol": {"air": 0.0}}, ValueError,
-     "iterate_flow_tol must be positive"),
-])
+@pytest.mark.parametrize(
+    "kw, error, match",
+    [
+        ({"iterate_relaxation": 0.0}, ValueError, r"iterate_relaxation must lie in \(0, 1\]"),
+        ({"iterate_relaxation": 1.5}, ValueError, "iterate_relaxation"),
+        ({"iterate_acceleration": "broyden"}, ValueError, "iterate_acceleration must be None"),
+        ({"iterate_memory": 0}, ValueError, "iterate_memory must be an integer >= 1"),
+        ({"iterate_memory": True}, ValueError, "iterate_memory"),
+        ({"iterate_on_limit": "ignore"}, ValueError, "iterate_on_limit must be 'raise'"),
+        ({"adjoint_rtol": 0.0}, ValueError, "adjoint_rtol must be positive"),
+        ({"coupling": "iterate"}, ValueError, "coupling='iterate' requires iterate_tol"),
+        ({"coupling": "iterate", "iterate_tol": {"nope": 1.0}}, KeyError, "'nope'"),
+        (
+            {"coupling": "iterate", "iterate_tol": {"air": 0.0}},
+            ValueError,
+            "iterate_tol must be positive",
+        ),
+        (
+            {"coupling": "iterate", "iterate_tol": {"air": 1.0}, "iterate_max": 1},
+            ValueError,
+            "iterate_max >= 2, got 1",
+        ),
+        (
+            {"iterate_tol": {"air": 1.0}, "iterate_flow_tol": {"nope": 1e-9}},
+            KeyError,
+            "iterate_flow_tol names",
+        ),
+        (
+            {"iterate_tol": {"air": 1.0}, "iterate_flow_tol": {"air": 0.0}},
+            ValueError,
+            "iterate_flow_tol must be positive",
+        ),
+    ],
+)
 def test_coupling_options_refusals(kw, error, match):
     with pytest.raises(error, match=match):
         _options(**kw)
@@ -150,30 +186,59 @@ def test_coupling_options_refusals(kw, error, match):
 
 def test_check_acceleration_refusals():
     kirchhoff = {"air": SimpleNamespace(phasor=False), "ac": SimpleNamespace(phasor=True)}
-    ok = _options(coupling="iterate", iterate_tol={"air": 1.0}, kirchhoff=kirchhoff,
-                  iterate_acceleration="anderson", iterate_flow_tol={"air": 1.0})
+    ok = _options(
+        coupling="iterate",
+        iterate_tol={"air": 1.0},
+        kirchhoff=kirchhoff,
+        iterate_acceleration="anderson",
+        iterate_flow_tol={"air": 1.0},
+    )
     ok.check_acceleration(kirchhoff)
-    _options().check_acceleration(kirchhoff)                      # no acceleration
+    _options().check_acceleration(kirchhoff)  # no acceleration
     with pytest.raises(ValueError, match="needs coupling='iterate', got coupling='pingpong'"):
         _options(iterate_acceleration="anderson").check_acceleration(kirchhoff)
     with pytest.raises(ValueError, match="iterate_tol names none"):
-        _options(coupling="iterate", iterate_tol={"species": 1.0}, kirchhoff=kirchhoff,
-                 iterate_acceleration="anderson").check_acceleration(kirchhoff)
+        _options(
+            coupling="iterate",
+            iterate_tol={"species": 1.0},
+            kirchhoff=kirchhoff,
+            iterate_acceleration="anderson",
+        ).check_acceleration(kirchhoff)
     with pytest.raises(ValueError, match=r"phasor layer\(s\) \['ac'\]"):
-        _options(coupling="iterate", iterate_tol={"ac": 1.0}, kirchhoff=kirchhoff,
-                 iterate_acceleration="anderson").check_acceleration(kirchhoff)
+        _options(
+            coupling="iterate",
+            iterate_tol={"ac": 1.0},
+            kirchhoff=kirchhoff,
+            iterate_acceleration="anderson",
+        ).check_acceleration(kirchhoff)
     with pytest.raises(ValueError, match=r"iterate_flow_tol for the .* \['air'\]"):
-        _options(coupling="iterate", iterate_tol={"air": 1.0}, kirchhoff=kirchhoff,
-                 iterate_acceleration="anderson").check_acceleration(kirchhoff)
+        _options(
+            coupling="iterate",
+            iterate_tol={"air": 1.0},
+            kirchhoff=kirchhoff,
+            iterate_acceleration="anderson",
+        ).check_acceleration(kirchhoff)
     for acc in ("newton", "auto"):
         # Newton / auto allow transport-only and Kirchhoff layers without iterate_flow_tol,
         # and refuse phasor layers and non-iterate coupling.
-        _options(coupling="iterate", iterate_tol={"species": 1.0}, kirchhoff=kirchhoff,
-                 iterate_acceleration=acc).check_acceleration(kirchhoff)
-        _options(coupling="iterate", iterate_tol={"air": 1.0}, kirchhoff=kirchhoff,
-                 iterate_acceleration=acc).check_acceleration(kirchhoff)
+        _options(
+            coupling="iterate",
+            iterate_tol={"species": 1.0},
+            kirchhoff=kirchhoff,
+            iterate_acceleration=acc,
+        ).check_acceleration(kirchhoff)
+        _options(
+            coupling="iterate",
+            iterate_tol={"air": 1.0},
+            kirchhoff=kirchhoff,
+            iterate_acceleration=acc,
+        ).check_acceleration(kirchhoff)
         with pytest.raises(ValueError, match="needs coupling='iterate', got coupling='pingpong'"):
             _options(iterate_acceleration=acc).check_acceleration(kirchhoff)
         with pytest.raises(ValueError, match=r"phasor layer\(s\) \['ac'\]"):
-            _options(coupling="iterate", iterate_tol={"ac": 1.0}, kirchhoff=kirchhoff,
-                     iterate_acceleration=acc).check_acceleration(kirchhoff)
+            _options(
+                coupling="iterate",
+                iterate_tol={"ac": 1.0},
+                kirchhoff=kirchhoff,
+                iterate_acceleration=acc,
+            ).check_acceleration(kirchhoff)

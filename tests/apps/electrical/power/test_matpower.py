@@ -15,13 +15,23 @@ def test_case9_tables_in_file_units():
     assert net.bus_ids() == tuple(range(1, 10))
     assert [b.kind for b in net.buses[:4]] == ["slack", "pv", "pv", "pq"]
     assert [(ld.bus, ld.p_mw, ld.q_mvar) for ld in net.loads] == [
-        (5, 90.0, 30.0), (7, 100.0, 35.0), (9, 125.0, 50.0)]
+        (5, 90.0, 30.0),
+        (7, 100.0, 35.0),
+        (9, 125.0, 50.0),
+    ]
     assert net.shunts == ()
     g = net.generators[0]
     assert (g.bus, g.p_mw, g.vm_set, g.in_service) == (1, 72.3, 1.04, True)
     br = net.branches[1]
     assert (br.from_bus, br.to_bus, br.r, br.x, br.b, br.ratio, br.shift_deg) == (
-        4, 5, 0.017, 0.092, 0.158, 0.0, 0.0)
+        4,
+        5,
+        0.017,
+        0.092,
+        0.158,
+        0.0,
+        0.0,
+    )
     assert net.notes["ignored_fields"] == ["gencost"]
 
 
@@ -58,7 +68,8 @@ def _case(tmp_path, body, name="tiny"):
         "mpc.bus = [\n 1 3 0 0 0 0 1 1 0 1 1 1.1 0.9;\n 2 1 50 10 0 0 1 1 0 1 1 1.1 0.9;\n];\n"
         "mpc.gen = [\n 1 0 0 300 -300 1 100 1 250 10;\n];\n"
         "mpc.branch = [\n 1 2 0.01 0.1 0 0 0 0 0 0 1 -360 360;\n];\n" + body,
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     return path
 
 
@@ -67,23 +78,29 @@ def test_a_minimal_hand_written_case_reads(tmp_path):
     assert net.name == "tiny" and [ld.p_mw for ld in net.loads] == [50.0]
 
 
-@pytest.mark.parametrize("body, match", [
-    ("mpc.bus(:, 8) = 1;\n", r"line 14: 'mpc.bus\(:, 8\) = 1;'"),
-    ("define_constants;\n", "define_constants"),
-    ("mpc.dcline = [\n 1 2 1 10 10 0 0 1 1 0 100 -100 100 -100 100 0 0 ];\n", "DC lines"),
-    ("mpc.foo = [1];\n", "mpc.foo"),
-])
+@pytest.mark.parametrize(
+    "body, match",
+    [
+        ("mpc.bus(:, 8) = 1;\n", r"line 14: 'mpc.bus\(:, 8\) = 1;'"),
+        ("define_constants;\n", "define_constants"),
+        ("mpc.dcline = [\n 1 2 1 10 10 0 0 1 1 0 100 -100 100 -100 100 0 0 ];\n", "DC lines"),
+        ("mpc.foo = [1];\n", "mpc.foo"),
+    ],
+)
 def test_statements_outside_the_subset_are_refused(tmp_path, body, match):
     with pytest.raises(ValueError, match=match):
         read_matpower(_case(tmp_path, body))
 
 
-@pytest.mark.parametrize("old, new, match", [
-    (" 2 1 50", " 2 4 50", r"isolated.*\[2\]"),
-    ("'2'", "'1'", "version 2"),
-    (" 1 2 0.01 0.1 0 0 0 0 0 0 1 -360 360;", " 1 2 0.01;", r"branch.*11 columns"),
-    (" 1 2 0.01 0.1", " 1 2 0.01 abc", r"line 12.*'abc'"),
-])
+@pytest.mark.parametrize(
+    "old, new, match",
+    [
+        (" 2 1 50", " 2 4 50", r"isolated.*\[2\]"),
+        ("'2'", "'1'", "version 2"),
+        (" 1 2 0.01 0.1 0 0 0 0 0 0 1 -360 360;", " 1 2 0.01;", r"branch.*11 columns"),
+        (" 1 2 0.01 0.1", " 1 2 0.01 abc", r"line 12.*'abc'"),
+    ],
+)
 def test_isolated_bus_version_short_rows_and_bad_tokens_are_refused(tmp_path, old, new, match):
     p = _case(tmp_path, "")
     p.write_text(p.read_text().replace(old, new))
@@ -96,22 +113,25 @@ def test_continuations_commas_inf_and_quoted_percent_signs(tmp_path):
     p.write_text(
         p.read_text()
         .replace(" 1 0 0 300 -300 1", " 1, 0, 0, Inf, -Inf, ... reactive limits\n 1")
-        .replace("];\nmpc.gen", "] ; % end of the bus table\nmpc.gen"))
+        .replace("];\nmpc.gen", "] ; % end of the bus table\nmpc.gen")
+    )
     net = read_matpower(p)
     g = net.generators[0]
     assert (g.q_max_mvar, g.q_min_mvar, g.vm_set) == (math.inf, -math.inf, 1.0)
     assert net.notes["ignored_fields"] == ["bus_name"]
 
 
-@pytest.mark.parametrize("body, match", [
-    ("mpc.branch = [\n 1 2 0.01 0.1 0 0 0 0 0 0 1;\n];\n", "mpc.branch.*more than once"),
-    ("mpc.gencost = {\n 'a' };\nmpc.areas = [1 1];\n", None),
-    ("mpc.bus_name = [1];\nfunction mpc = again\n", "again"),
-])
+@pytest.mark.parametrize(
+    "body, match",
+    [
+        ("mpc.branch = [\n 1 2 0.01 0.1 0 0 0 0 0 0 1;\n];\n", "mpc.branch.*more than once"),
+        ("mpc.gencost = {\n 'a' };\nmpc.areas = [1 1];\n", None),
+        ("mpc.bus_name = [1];\nfunction mpc = again\n", "again"),
+    ],
+)
 def test_repeated_fields_and_functions_are_refused(tmp_path, body, match):
     if match is None:
-        assert read_matpower(_case(tmp_path, body)).notes["ignored_fields"] == [
-            "gencost", "areas"]
+        assert read_matpower(_case(tmp_path, body)).notes["ignored_fields"] == ["gencost", "areas"]
         return
     with pytest.raises(ValueError, match=match):
         read_matpower(_case(tmp_path, body))
@@ -122,9 +142,14 @@ def test_a_missing_table_and_a_cell_array_for_a_table_are_refused(tmp_path):
     p.write_text(p.read_text().replace("mpc.gen = [\n 1 0 0 300 -300 1 100 1 250 10;\n];\n", ""))
     with pytest.raises(ValueError, match="mpc.gen"):
         read_matpower(p)
-    p.write_text(_case(tmp_path, "").read_text().replace(
-        "mpc.gen = [\n 1 0 0 300 -300 1 100 1 250 10;\n];",
-        "mpc.gen = {\n 1 0 0 300 -300 1 100 1 250 10;\n};"))
+    p.write_text(
+        _case(tmp_path, "")
+        .read_text()
+        .replace(
+            "mpc.gen = [\n 1 0 0 300 -300 1 100 1 250 10;\n];",
+            "mpc.gen = {\n 1 0 0 300 -300 1 100 1 250 10;\n};",
+        )
+    )
     with pytest.raises(ValueError, match=r"line 8.*mpc.gen.*numeric matrix"):
         read_matpower(p)
 
@@ -150,8 +175,11 @@ def test_a_byte_order_mark_is_read_and_undecodable_bytes_are_refused(tmp_path):
 def test_rows_of_different_lengths_are_refused(tmp_path):
     p = _case(tmp_path, "")
     # the second bus row gets a 14th column; the first keeps 13
-    p.write_text(p.read_text().replace(" 2 1 50 10 0 0 1 1 0 1 1 1.1 0.9;",
-                                       " 2 1 50 10 0 0 1 1 0 1 1 1.1 0.9 7;"))
+    p.write_text(
+        p.read_text().replace(
+            " 2 1 50 10 0 0 1 1 0 1 1 1.1 0.9;", " 2 1 50 10 0 0 1 1 0 1 1 1.1 0.9 7;"
+        )
+    )
     with pytest.raises(ValueError, match=r"line 6: mpc.bus row has 14 columns.*13"):
         read_matpower(p)
 

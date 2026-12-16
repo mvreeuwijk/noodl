@@ -16,33 +16,41 @@ other coupling mode, `"pingpong"`.
 import math
 import torch
 from noodl.apps.building_physics import (
-    Zone, add_zone, add_large_opening, orifice_law_from_edges, build_model, initial_state,
+    Zone,
+    add_zone,
+    add_large_opening,
+    orifice_law_from_edges,
+    build_model,
+    initial_state,
 )
 from noodl.heads import Stack
 from noodl.topology import Network
 
 F64 = torch.float64
-T_MEAN = 283.15                       # mean outdoor temperature, K
+T_MEAN = 283.15  # mean outdoor temperature, K
 
 net = Network(dtype=F64)
 net.add_node("ambient", z_ref=0.0)
-add_zone(net, Zone("A", volume=60.0, T0=T_MEAN + 5.0))      # heated room
-add_zone(net, Zone("B", volume=60.0, T0=T_MEAN + 2.0))      # unheated room
-add_large_opening(net, "A", "B", H=2.0, W=0.9, z_mid=1.0, Cd=0.78)   # the doorway
-net.add_edge("ambient", "B", kind="airpath", z_path=0.2, Cd=0.6, area=0.05)   # low leak
-net.add_edge("ambient", "B", kind="airpath", z_path=1.8, Cd=0.6, area=0.05)   # high leak
+add_zone(net, Zone("A", volume=60.0, T0=T_MEAN + 5.0))  # heated room
+add_zone(net, Zone("B", volume=60.0, T0=T_MEAN + 2.0))  # unheated room
+add_large_opening(net, "A", "B", H=2.0, W=0.9, z_mid=1.0, Cd=0.78)  # the doorway
+net.add_edge("ambient", "B", kind="airpath", z_path=0.2, Cd=0.6, area=0.05)  # low leak
+net.add_edge("ambient", "B", kind="airpath", z_path=1.8, Cd=0.6, area=0.05)  # high leak
 
 model = build_model(
-    net, air_laws=[orifice_law_from_edges(net, "airpath")],
+    net,
+    air_laws=[orifice_law_from_edges(net, "airpath")],
     heads=[Stack.from_network(net, "airpath")],
-    coupling="iterate", iterate_tol={"thermal": 0.01}, iterate_max=50,
+    coupling="iterate",
+    iterate_tol={"thermal": 0.01},
+    iterate_max=50,
 )
 state = initial_state(model)
 heater = torch.zeros(net.n, dtype=F64)
-heater[net.node_index("A")] = 300.0                           # W in room A
+heater[net.node_index("A")] = 300.0  # W in room A
 
 dt = 600.0
-for k in range(144):                                          # 24 h in 10 min steps
+for k in range(144):  # 24 h in 10 min steps
     t = (k + 1) * dt
     outdoor = T_MEAN + 6.0 * math.sin(2.0 * math.pi * (t - 9.0 * 3600.0) / 86400.0)
     drivers = {

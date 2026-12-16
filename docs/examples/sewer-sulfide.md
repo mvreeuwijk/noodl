@@ -16,15 +16,15 @@ model, state, drivers = build_model(tree_steady())
 base = drivers["inflow"].clone()
 manholes = model.refs.air_quality.concentration.labels
 
-dt = 300.0                                         # s
+dt = 300.0  # s
 peak = torch.zeros(len(manholes), dtype=torch.float64)
 history = []
-for step in range(60):                             # 5 h
+for step in range(60):  # 5 h
     hours = step * dt / 3600.0
-    factor = 1.0 + 0.25 * math.sin(2.0 * math.pi * hours / 8.0)   # an 8 h surge cycle
+    factor = 1.0 + 0.25 * math.sin(2.0 * math.pi * hours / 8.0)  # an 8 h surge cycle
     step_drivers = {
         **drivers,
-        "inflow": base * factor,                                    # m3/s
+        "inflow": base * factor,  # m3/s
         "bod_in": torch.where(base > 0, 0.30 * factor, 0.0 * base),  # kg/m3 organic load
     }
     state = model.step(state, step_drivers, dt)

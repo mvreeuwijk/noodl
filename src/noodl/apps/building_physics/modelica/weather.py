@@ -75,10 +75,14 @@ F64 = torch.float64
 
 TABLE = "tab1"  # ReaderTMY3.mo:245
 FILE_COLUMN = {"TDryBul": 2, "relHum": 4, "pAtm": 5, "winDir": 16, "winSpe": 17}
-DEFAULT_SOURCE = {"TDryBul": "File", "pAtm": "Parameter", "relHum": "File", "winSpe": "File",
-                  "winDir": "File"}
-DEFAULT_VALUE = {"TDryBul": 293.15, "pAtm": 101325.0, "relHum": 0.5, "winSpe": 1.0,
-                 "winDir": 1.0}
+DEFAULT_SOURCE = {
+    "TDryBul": "File",
+    "pAtm": "Parameter",
+    "relHum": "File",
+    "winSpe": "File",
+    "winDir": "File",
+}
+DEFAULT_VALUE = {"TDryBul": 293.15, "pAtm": 101325.0, "relHum": 0.5, "winSpe": 1.0, "winDir": 1.0}
 # Where a limiter cuts a File output, in the FILE's units (`reader_events`): relative humidity
 # at 0 and 100 %, wind speed at 0 m/s.
 LIMIT_LEVELS = {"relHum": (0.0, 100.0), "winSpe": (0.0,)}
@@ -117,8 +121,8 @@ class AkimaSpline:
             self.c2 = np.array([(y[1] - y[0]) / dx[0]])
             return
         d = np.empty(n + 3)
-        d[2:n + 1] = np.diff(y) / dx                       # :6574-6578
-        d[0] = 3 * d[2] - 2 * d[3]                         # :6581-6584
+        d[2 : n + 1] = np.diff(y) / dx  # :6574-6578
+        d[0] = 3 * d[2] - 2 * d[3]  # :6581-6584
         d[1] = 2 * d[2] - d[3]
         d[n + 1] = 2 * d[n] - d[n - 1]
         d[n + 2] = 3 * d[n] - 2 * d[n - 1]
@@ -127,8 +131,9 @@ class AkimaSpline:
         lo = np.abs(d[j + 1] - d[j])
         s = hi + lo
         a = lo / np.where(s > 0, s, 1.0)
-        t = np.where(s > 0, (1 - a) * d[j + 1] + a * d[j + 2],
-                     0.5 * d[j + 1] + 0.5 * d[j + 2])  # :6587-6608
+        t = np.where(
+            s > 0, (1 - a) * d[j + 1] + a * d[j + 2], 0.5 * d[j + 1] + 0.5 * d[j + 2]
+        )  # :6587-6608
         i = np.arange(n - 1)
         self.c2 = t[:-1]
         self.c1 = (3 * d[i + 2] - 2 * t[:-1] - t[1:]) / dx
@@ -222,7 +227,7 @@ def _read_table(path: str, mtime_ns: int, size: int) -> WeatherTable:
             continue
         rows, cols = int(m.group(2)), int(m.group(3))
         values: list[float] = []
-        for raw in lines[k + 1:]:
+        for raw in lines[k + 1 :]:
             text = raw.strip()
             if not text or text.startswith("#"):
                 continue
@@ -361,9 +366,13 @@ def _check(where: str, out: dict[str, Tensor], times: Tensor) -> None:
             )
 
 
-def reader_outputs(comp: Component, doc: ModelicaDoc, times,
-                   signal: Callable[[str], Tensor | None],
-                   outputs: Sequence[str] = WEATHER_BUS_OUTPUTS) -> dict[str, Tensor]:
+def reader_outputs(
+    comp: Component,
+    doc: ModelicaDoc,
+    times,
+    signal: Callable[[str], Tensor | None],
+    outputs: Sequence[str] = WEATHER_BUS_OUTPUTS,
+) -> dict[str, Tensor]:
     """The weather-bus `outputs` of reader `comp` at model times `times` (s): `TDryBul` (K),
     `pAtm` (Pa), `relHum` (1), `winSpe` (m/s), `winDir` (rad), each shaped like `times`
     (module docstring). `signal(input)` returns the series of the signal driving
@@ -372,11 +381,13 @@ def reader_outputs(comp: Component, doc: ModelicaDoc, times,
     where = f"modelica: {comp.name} ({comp.cls})"
     times = torch.as_tensor(times, dtype=F64)
     sources = {q: source(comp, q) for q in outputs}
-    bad = sorted(f"{q}Sou = {s}" for q, s in sources.items()
-                 if s not in ("File", "Parameter", "Input"))
+    bad = sorted(
+        f"{q}Sou = {s}" for q, s in sources.items() if s not in ("File", "Parameter", "Input")
+    )
     if bad:
-        raise ModelicaImportError(f"{where}: {', '.join(bad)} is not supported (File, "
-                                  f"Parameter or Input)")
+        raise ModelicaImportError(
+            f"{where}: {', '.join(bad)} is not supported (File, Parameter or Input)"
+        )
     table = cal = None
     if "File" in sources.values():
         table = read_table(resolve_file(comp, doc))
@@ -406,16 +417,18 @@ def reader_outputs(comp: Component, doc: ModelicaDoc, times,
         else:
             driven = signal(f"{q}_in")
             if driven is None:
-                raise ModelicaImportError(f"{where}: {q}Sou = Input, but no supported signal "
-                                          f"drives {comp.name}.{q}_in")
+                raise ModelicaImportError(
+                    f"{where}: {q}Sou = Input, but no supported signal drives {comp.name}.{q}_in"
+                )
             value = torch.as_tensor(driven, dtype=F64).expand(times.shape).clone()
         out[q] = _limit(q, value)
     _check(where, out, times)
     return out
 
 
-def reader_events(comp: Component, doc: ModelicaDoc, lo: float,
-                  hi: float) -> tuple[set[float], set[float]]:
+def reader_events(
+    comp: Component, doc: ModelicaDoc, lo: float, hi: float
+) -> tuple[set[float], set[float]]:
     """Model times in `(lo, hi)` at which reader `comp`'s File outputs are not smooth: `jumps`,
     where a repeating file's calendar time wraps (`PartialConvertTime.mo`, a time event), and
     `breaks`, the table's knots (the Akima spline's second derivative jumps there) and the

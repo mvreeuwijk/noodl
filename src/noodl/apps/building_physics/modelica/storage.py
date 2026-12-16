@@ -165,7 +165,8 @@ def thermo(med: AirMedium) -> StorageThermo:
             u_T=lambda T, X: _cp_moist(X) + 0.0 * T,
             cp_X=_cp_moist,
             hX_minus_uX=lambda T: torch.zeros_like(_t64(T)),
-            u_T0=cp, cp=cp,
+            u_T0=cp,
+            cp=cp,
         )
     if med.name == "Buildings.Media.Specialized.Air.PerfectGas":
         # PerfectGas.mo:60-66 (h, R_s(X), u = h - R_s T), :229-231 (density), :494
@@ -185,7 +186,8 @@ def thermo(med: AirMedium) -> StorageThermo:
             u_T=lambda T, X: _cp_moist(X) - (_R_AIR * (1 - X) + _R_H2O * X) + 0.0 * T,
             cp_X=_cp_moist,
             hX_minus_uX=lambda T: (_R_H2O - _R_AIR) * T,
-            u_T0=cp - R_d, cp=cp,
+            u_T0=cp - R_d,
+            cp=cp,
         )
     if med.name == "Modelica.Media.Air.SimpleAir":
         # MSL Media/package.mo PartialSimpleIdealGasMedium: h = cp (T - T0), u = h - R T,
@@ -194,13 +196,14 @@ def thermo(med: AirMedium) -> StorageThermo:
         cv = _CP_SIMPLEAIR - R
         return StorageThermo(
             k=lambda T, X: 1.0 / (R * T),
-            k_T=lambda T, X: -1.0 / (R * T ** 2),
+            k_T=lambda T, X: -1.0 / (R * T**2),
             h_minus_u=lambda T, X: R * T,
             u_X=lambda T, X: torch.zeros_like(_t64(T)),
             u_T=lambda T, X: torch.full_like(_t64(T), cv),
             cp_X=lambda X: torch.full_like(_t64(X), _CP_SIMPLEAIR),
             hX_minus_uX=lambda T: torch.zeros_like(_t64(T)),
-            u_T0=cv, cp=_CP_SIMPLEAIR,
+            u_T0=cv,
+            cp=_CP_SIMPLEAIR,
         )
     raise KeyError(f"volume mass storage: no thermodynamics for medium {med.name!r}")
 
@@ -259,17 +262,25 @@ class ZoneStorage(NodeStorage):
         """The zone's air mass `V k(T, X) (p_ref + phi)` (kg)."""
         return self.V * self._k(drivers) * (self.p_ref + phi_nodes)
 
-    def change(self, phi_nodes: Tensor, phi_start: Tensor,
-               drivers: Mapping | None = None) -> Tensor:
+    def change(
+        self, phi_nodes: Tensor, phi_start: Tensor, drivers: Mapping | None = None
+    ) -> Tensor:
         """`m - m_prev` by `mass_change`, with `k_prev` the driver `"air.storage_k_prev"`:
         the difference is formed in the gauge pressure, not as a difference of absolute
         masses, whose round-off would swamp a step's mass change (module docstring,
         "Mass")."""
-        return mass_change(self.V, self._k(drivers), phi_nodes,
-                           drivers["air.storage_k_prev"], phi_start, self.p_ref)
+        return mass_change(
+            self.V,
+            self._k(drivers),
+            phi_nodes,
+            drivers["air.storage_k_prev"],
+            phi_start,
+            self.p_ref,
+        )
 
-    def capacity(self, phi_nodes: Tensor, phi_start: Tensor,
-                 drivers: Mapping | None = None) -> Tensor:
+    def capacity(
+        self, phi_nodes: Tensor, phi_start: Tensor, drivers: Mapping | None = None
+    ) -> Tensor:
         c = self.V * self._k(drivers)
         return c.expand(broadcast_shapes(c.shape, phi_nodes.shape))
 
@@ -288,8 +299,14 @@ class ZoneStorage(NodeStorage):
             )
         return f
 
-    def rate(self, phi_nodes: Tensor, phi_start: Tensor, previous: Tensor | None,
-             ctx: LawContext, drivers: Mapping | None = None) -> Tensor:
+    def rate(
+        self,
+        phi_nodes: Tensor,
+        phi_start: Tensor,
+        previous: Tensor | None,
+        ctx: LawContext,
+        drivers: Mapping | None = None,
+    ) -> Tensor:
         dm = self.change(phi_nodes, phi_start, drivers)
         f = self._bdf2_factor(ctx, drivers)
         if f is None:
@@ -301,8 +318,14 @@ class ZoneStorage(NodeStorage):
             return r
         return (r + a * drivers["air.storage_inflow"]) / (1 + a)
 
-    def rate_slope(self, phi_nodes: Tensor, phi_start: Tensor, previous: Tensor | None,
-                   ctx: LawContext, drivers: Mapping | None = None) -> Tensor:
+    def rate_slope(
+        self,
+        phi_nodes: Tensor,
+        phi_start: Tensor,
+        previous: Tensor | None,
+        ctx: LawContext,
+        drivers: Mapping | None = None,
+    ) -> Tensor:
         f = self._bdf2_factor(ctx, drivers)
         slope = (step_rate_factor(ctx) if f is None else f) * self.V * self._k(drivers)
         a = drivers.get("air.storage_coupling_gain")
@@ -331,26 +354,41 @@ class StorageClosure:
     integrates = True
     state_keys = ("air.storage",)
 
-    def __init__(self, *, mbl, th: StorageThermo, p_ref: float, volumes: Tensor,
-                 storage: Tensor, m_fixed: Tensor, air_nodes: Tensor, attached: Tensor,
-                 air_src: Tensor, air_tgt: Tensor, csen: Tensor,
-                 th_interior: Tensor | None, sp_interior: Tensor | None,
-                 sp_dilution: Tensor | None, lam_T: float, water: int | None,
-                 init_layer=None) -> None:
+    def __init__(
+        self,
+        *,
+        mbl,
+        th: StorageThermo,
+        p_ref: float,
+        volumes: Tensor,
+        storage: Tensor,
+        m_fixed: Tensor,
+        air_nodes: Tensor,
+        attached: Tensor,
+        air_src: Tensor,
+        air_tgt: Tensor,
+        csen: Tensor,
+        th_interior: Tensor | None,
+        sp_interior: Tensor | None,
+        sp_dilution: Tensor | None,
+        lam_T: float,
+        water: int | None,
+        init_layer=None,
+    ) -> None:
         self.mbl = mbl
         self.th = th
-        self.lam_T = float(lam_T)       # the thermal layer's dilution (thermal_dilution)
+        self.lam_T = float(lam_T)  # the thermal layer's dilution (thermal_dilution)
         self.p_ref = float(p_ref)
-        self.V = volumes                # (n,) zone volumes, 0 at boundaries
-        self.storage = storage          # (n,) bool: zone with a dynamic mass balance
-        self.m_fixed = m_fixed          # (n,) V rho_start of a zone without one, else 0
-        self.air_nodes = air_nodes      # storage zones that are air-layer unknowns
-        self.attached = attached        # storage zones held at a boundary's pressure
+        self.V = volumes  # (n,) zone volumes, 0 at boundaries
+        self.storage = storage  # (n,) bool: zone with a dynamic mass balance
+        self.m_fixed = m_fixed  # (n,) V rho_start of a zone without one, else 0
+        self.air_nodes = air_nodes  # storage zones that are air-layer unknowns
+        self.attached = attached  # storage zones held at a boundary's pressure
         self.air_src, self.air_tgt = air_src, air_tgt
-        self.csen = csen                # (n,) CSen (J/K)
+        self.csen = csen  # (n,) CSen (J/K)
         self.th_interior, self.sp_interior = th_interior, sp_interior
         self.sp_dilution = sp_dilution  # (K,)
-        self.water = water              # the water species' index, or None
+        self.water = water  # the water species' index, or None
         # The air layer of the t = StartTime equations when some storage zone is not held
         # at p_start there (module docstring), else None.
         self.init_layer = init_layer
@@ -386,8 +424,7 @@ class StorageClosure:
 
     def rate_from_mass(self, now: Tensor, prev: Tensor, h: float) -> Tensor:
         """Full-node `(m - m_prev)/h` from two `"air.storage"` values, 0 off storage."""
-        dm = mass_change(self.V, now[..., 1], now[..., 0], prev[..., 1], prev[..., 0],
-                         self.p_ref)
+        dm = mass_change(self.V, now[..., 1], now[..., 0], prev[..., 1], prev[..., 0], self.p_ref)
         return torch.where(self.storage, dm / h, torch.zeros_like(dm))
 
     def _inflow_correction(self, q: Tensor | None, T: Tensor, X: Tensor) -> Tensor:
@@ -401,13 +438,21 @@ class StorageClosure:
         th = self.th
         T_up, T_dn = T.gather(-1, up), T.gather(-1, dn)
         X_up, X_dn = X.gather(-1, up), X.gather(-1, dn)
-        w = q.abs() * ((th.cp_X(X_up) - th.cp) * (T_up - T_dn)
-                       + th.hX_minus_uX(T_dn) * (X_up - X_dn))
+        w = q.abs() * (
+            (th.cp_X(X_up) - th.cp) * (T_up - T_dn) + th.hX_minus_uX(T_dn) * (X_up - X_dn)
+        )
         out = torch.zeros(q.shape[:-1] + T.shape[-1:], dtype=F64)
         return out.scatter_add(-1, dn.expand(w.shape), w)
 
-    def terms(self, state: Mapping, drivers: Mapping, w: Tensor, net: Tensor,
-              s: Tensor, dnet: Tensor | None = None) -> dict[str, Tensor]:
+    def terms(
+        self,
+        state: Mapping,
+        drivers: Mapping,
+        w: Tensor,
+        net: Tensor,
+        s: Tensor,
+        dnet: Tensor | None = None,
+    ) -> dict[str, Tensor]:
         """The transport layers' storage terms at one state: `"thermal.capacity"`,
         `"species.capacity"` (interior order) and the EXTRA sources `"thermal.extra"`,
         `"species.extra"` (full node) to add to the base ones, for the full-node storage
@@ -435,22 +480,25 @@ class StorageClosure:
                 T_b = drivers["storage.T_attached"]
                 x_b = drivers.get("storage.x_attached")
                 X_b = X if (x_b is None or self.water is None) else x_b[..., self.water]
-                src = src + f_in * (th.cp_X(X_b) * (T_b - T)
-                                    + th.hX_minus_uX(T) * (X_b - X))
+                src = src + f_in * (th.cp_X(X_b) * (T_b - T) + th.hX_minus_uX(T) * (X_b - X))
             out["thermal.extra"] = torch.where(self._th_mask, src, torch.zeros_like(src))
         if self.sp_interior is not None:
             out["species.capacity"] = m[..., self.sp_interior]
-            x = self.mbl.species(state, drivers)          # (..., n, K)
+            x = self.mbl.species(state, drivers)  # (..., n, K)
             lam = self.sp_dilution.to(F64)
             src = -(s.unsqueeze(-1) * x) * lam
             if dnet is not None:
                 src = src + (1.0 - lam) * x * dnet.unsqueeze(-1)
             if self.attached.numel():
                 x_b = drivers["storage.x_attached"]
-                src = (src + f_in.unsqueeze(-1) * (x_b - lam * x)
-                       - f_out.unsqueeze(-1) * (1.0 - lam) * x)
-            out["species.extra"] = torch.where(self._sp_mask.unsqueeze(-1), src,
-                                               torch.zeros_like(src))
+                src = (
+                    src
+                    + f_in.unsqueeze(-1) * (x_b - lam * x)
+                    - f_out.unsqueeze(-1) * (1.0 - lam) * x
+                )
+            out["species.extra"] = torch.where(
+                self._sp_mask.unsqueeze(-1), src, torch.zeros_like(src)
+            )
         return out
 
     def gain(self, drivers: Mapping, cap: Tensor | None = None) -> Tensor:
@@ -482,7 +530,7 @@ class StorageClosure:
         out["air.storage_k_prev"] = prev[..., self.air_nodes, 1]
         out["air.storage_coupling_gain"] = self.gain(drivers)
         out["air.storage_inflow"] = (net + s)[..., self.air_nodes]
-        w = self.rate_from_mass(now, prev, dt)      # backward Euler: (m - m_prev)/dt
+        w = self.rate_from_mass(now, prev, dt)  # backward Euler: (m - m_prev)/dt
         terms = self.terms(state, {**drivers, "_q": q}, w, net, s)
         for name in ("thermal", "species"):
             if f"{name}.capacity" in terms:

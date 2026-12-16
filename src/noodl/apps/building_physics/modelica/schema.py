@@ -41,10 +41,12 @@ FORMAT = "noodl-modelica/1"
 # 55abf579598ca81cae0a82f337350375958e6722, and MSL v4.1.0 for the signal blocks).
 # --------------------------------------------------------------------------------------
 
-ZONES = frozenset({
-    "Buildings.Fluid.MixingVolumes.MixingVolume",
-    "Buildings.Fluid.Delays.DelayFirstOrder",
-})
+ZONES = frozenset(
+    {
+        "Buildings.Fluid.MixingVolumes.MixingVolume",
+        "Buildings.Fluid.Delays.DelayFirstOrder",
+    }
+)
 # Weather and wind (`weather.py`, `outside.py`). The outside boundaries that read a weather bus
 # (`Fluid/Sources/BaseClasses/Outside.mo`), the three of them that add a wind pressure, and the
 # one weather reader. `WEATHER_BUS_OUTPUTS` are the weather-bus variables those boundaries read
@@ -52,34 +54,40 @@ ZONES = frozenset({
 # `Outside_CpData.mo:85-89`, `BaseClasses/Outside.mo:51`): the only reader outputs evaluated.
 WEATHER_READERS = frozenset({"Buildings.BoundaryConditions.WeatherData.ReaderTMY3"})
 WEATHER_BUS_OUTPUTS = ("TDryBul", "pAtm", "relHum", "winSpe", "winDir")
-OUTSIDE_WIND = frozenset({
-    "Buildings.Fluid.Sources.Outside_Cp",
-    "Buildings.Fluid.Sources.Outside_CpLowRise",
-    "Buildings.Fluid.Sources.Outside_CpData",
-})
+OUTSIDE_WIND = frozenset(
+    {
+        "Buildings.Fluid.Sources.Outside_Cp",
+        "Buildings.Fluid.Sources.Outside_CpLowRise",
+        "Buildings.Fluid.Sources.Outside_CpData",
+    }
+)
 OUTSIDE_FAMILY = frozenset({"Buildings.Fluid.Sources.Outside"}) | OUTSIDE_WIND
 
 BOUNDARIES = frozenset({"Buildings.Fluid.Sources.Boundary_pT"}) | OUTSIDE_FAMILY
-ONE_WAY = frozenset({
-    "Buildings.Airflow.Multizone.Orifice",
-    "Buildings.Airflow.Multizone.EffectiveAirLeakageArea",
-    "Buildings.Airflow.Multizone.Point_m_flow",
-    "Buildings.Airflow.Multizone.Points_m_flow",
-    "Buildings.Airflow.Multizone.Coefficient_V_flow",
-    "Buildings.Airflow.Multizone.Coefficient_m_flow",
-    "Buildings.Airflow.Multizone.Table_V_flow",
-    "Buildings.Airflow.Multizone.Table_m_flow",
-})
+ONE_WAY = frozenset(
+    {
+        "Buildings.Airflow.Multizone.Orifice",
+        "Buildings.Airflow.Multizone.EffectiveAirLeakageArea",
+        "Buildings.Airflow.Multizone.Point_m_flow",
+        "Buildings.Airflow.Multizone.Points_m_flow",
+        "Buildings.Airflow.Multizone.Coefficient_V_flow",
+        "Buildings.Airflow.Multizone.Coefficient_m_flow",
+        "Buildings.Airflow.Multizone.Table_V_flow",
+        "Buildings.Airflow.Multizone.Table_m_flow",
+    }
+)
 # A mover with a prescribed pressure rise (`Buildings/Fluid/Movers/FlowControlled_dp.mo`): the
 # one MBL mover whose airflow follows from its pressure alone, an IMPLICIT law (`graph`,
 # `assemble`: the flow is an unknown of the air layer's solve).
 MOVERS = frozenset({"Buildings.Fluid.Movers.FlowControlled_dp"})
-TWO_WAY = frozenset({
-    "Buildings.Airflow.Multizone.DoorOpen",
-    "Buildings.Airflow.Multizone.DoorOperable",
-    "Buildings.Airflow.Multizone.DoorDiscretizedOpen",
-    "Buildings.Airflow.Multizone.DoorDiscretizedOperable",
-})
+TWO_WAY = frozenset(
+    {
+        "Buildings.Airflow.Multizone.DoorOpen",
+        "Buildings.Airflow.Multizone.DoorOperable",
+        "Buildings.Airflow.Multizone.DoorDiscretizedOpen",
+        "Buildings.Airflow.Multizone.DoorDiscretizedOperable",
+    }
+)
 COLUMNS = frozenset({"Buildings.Airflow.Multizone.MediumColumn"})
 # `ZonalFlow_ACS`/`ZonalFlow_m_flow` extend `BaseClasses.ZonalFlow`, which extends
 # `Fluid.Interfaces.PartialFourPortInterface` exactly like a door -- FOUR ports
@@ -89,14 +97,18 @@ COLUMNS = frozenset({"Buildings.Airflow.Multizone.MediumColumn"})
 # write `port_a1.h_outflow`/`port_a2.m_flow` equations). The reader wires a `ZonalFlow_*`
 # exactly like a door: side A holds `port_a1` and `port_b2`, side B holds `port_b1` and
 # `port_a2` (see `graph.py`).
-ZONAL = frozenset({
-    "Buildings.Airflow.Multizone.ZonalFlow_ACS",
-    "Buildings.Airflow.Multizone.ZonalFlow_m_flow",
-})
-THERMAL_PIN = frozenset({
-    "Buildings.HeatTransfer.Sources.FixedTemperature",
-    "Modelica.Thermal.HeatTransfer.Components.ThermalConductor",
-})
+ZONAL = frozenset(
+    {
+        "Buildings.Airflow.Multizone.ZonalFlow_ACS",
+        "Buildings.Airflow.Multizone.ZonalFlow_m_flow",
+    }
+)
+THERMAL_PIN = frozenset(
+    {
+        "Buildings.HeatTransfer.Sources.FixedTemperature",
+        "Modelica.Thermal.HeatTransfer.Components.ThermalConductor",
+    }
+)
 # A prescribed heat flow into a volume's `heatPort` (MSL `Thermal/HeatTransfer/Sources/
 # PrescribedHeatFlow.mo:15`): a heat source of the zone's energy balance (`assemble`).
 HEAT_SOURCES = frozenset({"Modelica.Thermal.HeatTransfer.Sources.PrescribedHeatFlow"})
@@ -110,27 +122,41 @@ HEAT_SENSORS = frozenset({"Modelica.Thermal.HeatTransfer.Sensors.TemperatureSens
 # Composite classes `expand.expand` rewrites into supported ones before `graph.build`
 # (`MediumColumnDynamic`: a mixing volume between two half columns).
 DYNAMIC_COLUMNS = frozenset({"Buildings.Airflow.Multizone.MediumColumnDynamic"})
-SOURCES = frozenset({
-    "Buildings.Fluid.Sources.TraceSubstancesFlowSource",
-    "Buildings.Fluid.Sources.MassFlowSource_T",
-})
-SIGNALS = frozenset({
-    "Modelica.Blocks.Sources.Ramp",
-    "Modelica.Blocks.Sources.Step",
-    "Modelica.Blocks.Sources.Constant",
-    "Modelica.Blocks.Sources.Pulse",
-    "Modelica.Blocks.Sources.Sine",
-    "Modelica.Blocks.Sources.TimeTable",
-    "Modelica.Blocks.Sources.CombiTimeTable",
-})
+SOURCES = frozenset(
+    {
+        "Buildings.Fluid.Sources.TraceSubstancesFlowSource",
+        "Buildings.Fluid.Sources.MassFlowSource_T",
+    }
+)
+SIGNALS = frozenset(
+    {
+        "Modelica.Blocks.Sources.Ramp",
+        "Modelica.Blocks.Sources.Step",
+        "Modelica.Blocks.Sources.Constant",
+        "Modelica.Blocks.Sources.Pulse",
+        "Modelica.Blocks.Sources.Sine",
+        "Modelica.Blocks.Sources.TimeTable",
+        "Modelica.Blocks.Sources.CombiTimeTable",
+    }
+)
 # Math blocks that combine other signals (`signals.combine`, MSL v4.1.0 `Blocks/Math.mo`). In
 # the JSON's `signals` a Math block's inputs are the `"<block>.<input>"` names other signals
 # `drives`, so a chain of blocks is resolved from its sources outwards.
-MATH = frozenset({
-    "Modelica.Blocks.Math." + name for name in (
-        "Gain", "Add", "Add3", "Sum", "MultiSum", "Product", "Feedback", "Division",
-    )
-})
+MATH = frozenset(
+    {
+        "Modelica.Blocks.Math." + name
+        for name in (
+            "Gain",
+            "Add",
+            "Add3",
+            "Sum",
+            "MultiSum",
+            "Product",
+            "Feedback",
+            "Division",
+        )
+    }
+)
 # In-line (two-port, flow-through) sensors: every `Buildings.Fluid.Sensors` class that extends
 # `Sensors/BaseClasses/PartialFlowSensor.mo` (directly or through `PartialDynamicFlowSensor`),
 # whose equations (`:13-24`) are `port_b.m_flow = -port_a.m_flow`, `port_a.p = port_b.p` and
@@ -144,39 +170,72 @@ MATH = frozenset({
 # `dp = 0` when `dp_nominal` is 0, `computeFlowResistance` false). `graph` joins their two
 # ports into one node as it does an in-line sensor's, and refuses a PressureDrop with a
 # nonzero `dp_nominal`.
-SHORTS = frozenset({
-    "Buildings.Fluid.FixedResistances.PressureDrop",
-    "Buildings.Fluid.FixedResistances.LosslessPipe",
-})
-INLINE_SENSORS = frozenset({
-    "Buildings.Fluid.Sensors." + name for name in (
-        "DensityTwoPort", "EnthalpyFlowRate", "EntropyFlowRate", "HeatMeter",
-        "LatentEnthalpyFlowRate", "MassFlowRate", "MassFractionTwoPort", "PPMTwoPort",
-        "RelativeHumidityTwoPort", "SensibleEnthalpyFlowRate", "SpecificEnthalpyTwoPort",
-        "SpecificEntropyTwoPort", "TemperatureTwoPort", "TemperatureWetBulbTwoPort",
-        "TraceSubstancesTwoPort", "Velocity", "VolumeFlowRate",
-    )
-})
+SHORTS = frozenset(
+    {
+        "Buildings.Fluid.FixedResistances.PressureDrop",
+        "Buildings.Fluid.FixedResistances.LosslessPipe",
+    }
+)
+INLINE_SENSORS = frozenset(
+    {
+        "Buildings.Fluid.Sensors." + name
+        for name in (
+            "DensityTwoPort",
+            "EnthalpyFlowRate",
+            "EntropyFlowRate",
+            "HeatMeter",
+            "LatentEnthalpyFlowRate",
+            "MassFlowRate",
+            "MassFractionTwoPort",
+            "PPMTwoPort",
+            "RelativeHumidityTwoPort",
+            "SensibleEnthalpyFlowRate",
+            "SpecificEnthalpyTwoPort",
+            "SpecificEntropyTwoPort",
+            "TemperatureTwoPort",
+            "TemperatureWetBulbTwoPort",
+            "TraceSubstancesTwoPort",
+            "Velocity",
+            "VolumeFlowRate",
+        )
+    }
+)
 # Sensors, adders and other blocks used only to compare a supported model against a reference
 # (listed with role "observer" and ignored by the reader). A component is
 # ALSO treated as an observer whenever its own `"role": "observer"` field says so, whatever its
 # class (`graph.build`); this list only covers the classes the MBL inventory names, so a
 # genuine network component cannot be smuggled past the reader as an "observer" by a class
 # typo unless the exporter also marked it that way.
-OBSERVERS = frozenset({
-    "Buildings.Fluid.Sensors.MassFlowRate",
-    "Buildings.Fluid.Sensors.RelativePressure",
-    "Buildings.Fluid.Sensors.TemperatureTwoPort",
-    "Buildings.Fluid.Sensors.TraceSubstances",
-    "Modelica.Blocks.Math.Add",
-    "Modelica.Blocks.Math.Add3",
-    "Modelica.Blocks.Math.Gain",
-    "Modelica.Blocks.Tables.CombiTable1Ds",
-})
+OBSERVERS = frozenset(
+    {
+        "Buildings.Fluid.Sensors.MassFlowRate",
+        "Buildings.Fluid.Sensors.RelativePressure",
+        "Buildings.Fluid.Sensors.TemperatureTwoPort",
+        "Buildings.Fluid.Sensors.TraceSubstances",
+        "Modelica.Blocks.Math.Add",
+        "Modelica.Blocks.Math.Add3",
+        "Modelica.Blocks.Math.Gain",
+        "Modelica.Blocks.Tables.CombiTable1Ds",
+    }
+)
 
 SUPPORTED = (
-    ZONES | BOUNDARIES | ONE_WAY | MOVERS | TWO_WAY | COLUMNS | ZONAL | THERMAL_PIN | HEAT_SOURCES
-    | HEAT_SENSORS | SOURCES | SIGNALS | MATH | INLINE_SENSORS | SHORTS | OBSERVERS
+    ZONES
+    | BOUNDARIES
+    | ONE_WAY
+    | MOVERS
+    | TWO_WAY
+    | COLUMNS
+    | ZONAL
+    | THERMAL_PIN
+    | HEAT_SOURCES
+    | HEAT_SENSORS
+    | SOURCES
+    | SIGNALS
+    | MATH
+    | INLINE_SENSORS
+    | SHORTS
+    | OBSERVERS
     | WEATHER_READERS
 )
 
@@ -328,7 +387,13 @@ def load(path: str | Path) -> ModelicaDoc:
         raise ModelicaImportError(f"modelica: duplicate component name(s): {', '.join(dupes)}")
 
     return ModelicaDoc(
-        model=model, mbl_commit=mbl_commit, openmodelica=openmodelica, experiment=experiment,
-        medium=medium, components=components, connections=connections, signals=signals,
+        model=model,
+        mbl_commit=mbl_commit,
+        openmodelica=openmodelica,
+        experiment=experiment,
+        medium=medium,
+        components=components,
+        connections=connections,
+        signals=signals,
         source=Path(path),
     )

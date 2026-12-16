@@ -101,9 +101,7 @@ class Duct(ConstitutiveLaw):
         if int(n_iter) < 1:
             raise ValueError(f"Duct: n_iter must be >= 1, got {n_iter!r}")
         if float(Re_t) <= 0 or float(rho) <= 0 or float(mu) <= 0:
-            raise ValueError(
-                f"Duct: Re_t, rho and mu must be positive; got {Re_t}, {rho}, {mu}"
-            )
+            raise ValueError(f"Duct: Re_t, rho and mu must be positive; got {Re_t}, {rho}, {mu}")
         self.L = self._param(L, learnable)
         self.D = self._param(D, learnable)
         self.eps = self._param(eps, learnable)
@@ -135,9 +133,7 @@ class Duct(ConstitutiveLaw):
 
     def _F_of_g(self, dp_abs: Tensor, g: Tensor) -> Tensor:
         f = 1.0 / g**2
-        return torch.sqrt(
-            2.0 * self.rho * self.A**2 * dp_abs / (f * self.L / self.D + self.sum_C)
-        )
+        return torch.sqrt(2.0 * self.rho * self.A**2 * dp_abs / (f * self.L / self.D + self.sum_C))
 
     def _turbulent(
         self, dp_abs: Tensor, *, a: Tensor | None = None, rel: Tensor | None = None

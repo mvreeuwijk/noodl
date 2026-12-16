@@ -92,7 +92,7 @@ Only the ports of a direct child can be connected. Reaching into a grandchild is
 re-export the port from its parent under a new name instead:
 
 ```py
-floor.expose(corridor=corridor_room.ports.air)   # now floor.ports.corridor exists
+floor.expose(corridor=corridor_room.ports.air)  # now floor.ports.corridor exists
 ```
 
 `expose("air")` with a plain name exposes one of the component's own nodes.
@@ -157,8 +157,9 @@ tower.inner("ambient", z_ref=0.0, T0=283.15)
 tower.inner_table("facades", south=180.0, north=0.0)
 for i in range(2):
     f = tower.add(room(f"floor{i}", volume=60.0), at=(0.0, 0.0, 3.0 * i))
-    w = tower.add(window(f"win{i}", area=0.01, z_path=1.0, facade="south", Cp=0.5),
-                  at=(0.0, 0.0, 3.0 * i))
+    w = tower.add(
+        window(f"win{i}", area=0.01, z_path=1.0, facade="south", Cp=0.5), at=(0.0, 0.0, 3.0 * i)
+    )
     tower.connect(w.ports.a, f.ports.air)
 tower_net, _ = tower.flatten(dtype=torch.float64)
 print(tower_net.nodes)
@@ -188,18 +189,28 @@ Continue with the house. Nothing in the model code knows about components; it ta
 
 ```python
 from noodl.apps.building_physics import (
-    build_model, initial_drivers, initial_state, orifice_law_from_edges,
+    build_model,
+    initial_drivers,
+    initial_state,
+    orifice_law_from_edges,
 )
 from noodl.heads import Stack
 
 el = orifice_law_from_edges(net, "airpath")
-model = build_model(net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-                    coupling="iterate", iterate_tol={"thermal": 0.01}, iterate_max=50)
+model = build_model(
+    net,
+    air_laws=[el],
+    heads=[Stack.from_network(net, "airpath")],
+    coupling="iterate",
+    iterate_tol={"thermal": 0.01},
+    iterate_max=50,
+)
 air, th = model.refs.air, model.refs.thermal
 rooms = [n for p in names.select(template="room") for n in names.nodes_of(p)]
 state = initial_state(model)
-drivers = initial_drivers(model, values={th.boundary_temperature: {"ambient": 283.15},
-                                         th.sources: {"door.a": 1000.0}})
+drivers = initial_drivers(
+    model, values={th.boundary_temperature: {"ambient": 283.15}, th.sources: {"door.a": 1000.0}}
+)
 model.check(state, drivers, names=names).raise_for_errors(strict=True)
 state = model.step(state, drivers, dt=60.0)
 print(rooms)

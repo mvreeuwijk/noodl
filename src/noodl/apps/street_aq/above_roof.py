@@ -194,16 +194,21 @@ def roof_wiring(model: Model, *, layer_name: str = "street") -> RoofWiring:
         return torch.tensor(values, dtype=torch.long)
 
     return RoofWiring(
-        n_streets=n, n_junctions=n_j, exchange_col=long(exchange),
-        vent_out_col=long(vents[True][0]), vent_out_street=long(vents[True][1]),
+        n_streets=n,
+        n_junctions=n_j,
+        exchange_col=long(exchange),
+        vent_out_col=long(vents[True][0]),
+        vent_out_street=long(vents[True][1]),
         vent_out_junction=long(vents[True][2]),
-        vent_in_col=long(vents[False][0]), vent_in_street=long(vents[False][1]),
+        vent_in_col=long(vents[False][0]),
+        vent_in_street=long(vents[False][1]),
         vent_in_junction=long(vents[False][2]),
     )
 
 
-def roof_fluxes(wiring: RoofWiring, q: Tensor, x: Tensor, c_ext: Tensor, c_bg: Tensor
-                ) -> tuple[Tensor, Tensor, Tensor]:
+def roof_fluxes(
+    wiring: RoofWiring, q: Tensor, x: Tensor, c_ext: Tensor, c_bg: Tensor
+) -> tuple[Tensor, Tensor, Tensor]:
     """`(F_s, F_up, F_down)`, kg/s: every street's signed roof flux and every junction's
     upward and downward vent flux in excess of the background (module docstring), from the
     flows `q (..., n_edges)` and the street, above-roof and background concentrations `x`,
@@ -213,13 +218,14 @@ def roof_fluxes(wiring: RoofWiring, q: Tensor, x: Tensor, c_ext: Tensor, c_bg: T
     f_s = q[..., wiring.exchange_col, :] * (x - c_ext)
 
     def per_junction(values: Tensor, junction: Tensor) -> Tensor:
-        out = torch.zeros(*values.shape[:-2], wiring.n_junctions, values.shape[-1],
-                          dtype=_DTYPE)
+        out = torch.zeros(*values.shape[:-2], wiring.n_junctions, values.shape[-1], dtype=_DTYPE)
         return out.index_add(-2, junction, values)
 
     so, si = wiring.vent_out_street, wiring.vent_in_street
-    up = per_junction(q[..., wiring.vent_out_col, :] * (x[..., so, :] - c_bg[..., so, :]),
-                      wiring.vent_out_junction)
+    up = per_junction(
+        q[..., wiring.vent_out_col, :] * (x[..., so, :] - c_bg[..., so, :]),
+        wiring.vent_out_junction,
+    )
     down = per_junction(
         q[..., wiring.vent_in_col, :] * (c_ext[..., si, :] - c_bg[..., si, :]),
         wiring.vent_in_junction,
@@ -304,12 +310,11 @@ def street_steady_with_plume(
     c_bg = drivers.get(xb_key) if background is None else background
     if c_bg is None:
         raise KeyError(
-            f"street_steady_with_plume: no background -- pass background= or the driver "
-            f"{xb_key!r}"
+            f"street_steady_with_plume: no background -- pass background= or the driver {xb_key!r}"
         )
     c_bg = torch.as_tensor(c_bg, dtype=_DTYPE)
     trailing = (n,) if single else (n, layer.n_species)
-    if tuple(c_bg.shape[len(c_bg.shape) - len(trailing):]) != trailing:
+    if tuple(c_bg.shape[len(c_bg.shape) - len(trailing) :]) != trailing:
         raise ValueError(
             f"street_steady_with_plume: the background must end in {trailing} (one value "
             f"per street{'' if single else ' and species'}), got {tuple(c_bg.shape)}"
@@ -317,8 +322,7 @@ def street_steady_with_plume(
     k_s = torch.as_tensor(kernel, dtype=_DTYPE)
     if tuple(k_s.shape[-2:]) != (n, n):
         raise ValueError(
-            f"street_steady_with_plume: kernel must end in ({n}, {n}), got "
-            f"{tuple(k_s.shape)}"
+            f"street_steady_with_plume: kernel must end in ({n}, {n}), got {tuple(k_s.shape)}"
         )
     k_j = None if junction_kernel is None else torch.as_tensor(junction_kernel, dtype=_DTYPE)
     if k_j is not None and tuple(k_j.shape[-2:]) != (n, wiring.n_junctions):
@@ -335,21 +339,32 @@ def street_steady_with_plume(
         return t.squeeze(-1) if single else t
 
     c_key = f"{layer_name}.c_ext"
-    keys = (x_key, c_key, f"{layer_name}.roof_flux", f"{layer_name}.junction_flux",
-            f"{layer_name}.junction_downflux")
+    keys = (
+        x_key,
+        c_key,
+        f"{layer_name}.roof_flux",
+        f"{layer_name}.junction_flux",
+        f"{layer_name}.junction_downflux",
+    )
 
     def plume_pass(fed: State) -> State:
         c_ext = fed[c_key]
         solved = model.steady(state, {**drivers, xb_key: c_ext}, **solve_kwargs)
         x = solved[x_key]
-        f_s, up, down = roof_fluxes(wiring, q, species_axis(x), species_axis(c_ext),
-                                    species_axis(c_bg))
+        f_s, up, down = roof_fluxes(
+            wiring, q, species_axis(x), species_axis(c_ext), species_axis(c_bg)
+        )
         f_j = up if junction_source == "upward" else up - down
         c_new = species_axis(c_bg) + k_s @ f_s
         if k_j is not None:
             c_new = c_new + k_j @ f_j
-        return dict(zip(keys, [x, unspecies(c_new), unspecies(f_s), unspecies(f_j),
-                               unspecies(down)], strict=True))
+        return dict(
+            zip(
+                keys,
+                [x, unspecies(c_new), unspecies(f_s), unspecies(f_j), unspecies(down)],
+                strict=True,
+            )
+        )
 
     flat = (-1,) if single else (-2, -1)
 
@@ -360,21 +375,33 @@ def street_steady_with_plume(
         c_new = out[c_key]
         step = c_new - fed[c_key]
         scale = c_new.abs().amax(dim=flat)
-        return torch.where(scale > 0, step.abs().amax(dim=flat)
-                           / torch.where(scale > 0, scale, torch.ones_like(scale)),
-                           torch.zeros_like(scale))
+        return torch.where(
+            scale > 0,
+            step.abs().amax(dim=flat) / torch.where(scale > 0, scale, torch.ones_like(scale)),
+            torch.zeros_like(scale),
+        )
 
     report: dict = {}
     result = model.fixed_point(
-        plume_pass, {c_key: c_bg.detach()}, watch=[c_key], tol=tol, max_passes=int(max_iter),
-        relaxation=relaxation, measure=relative_change, adjoint_rtol=adjoint_rtol,
-        adjoint_restart=adjoint_restart, diagnostics=report,
+        plume_pass,
+        {c_key: c_bg.detach()},
+        watch=[c_key],
+        tol=tol,
+        max_passes=int(max_iter),
+        relaxation=relaxation,
+        measure=relative_change,
+        adjoint_rtol=adjoint_rtol,
+        adjoint_restart=adjoint_restart,
+        diagnostics=report,
         where="street_steady_with_plume",
     )
     if diagnostics is not None:
-        diagnostics.update({
-            "passes": report["passes"], "changes": report["changes"],
-            "contraction": report["contraction"],
-            "batched_adjoint": report["adjoint_batched"],
-        })
+        diagnostics.update(
+            {
+                "passes": report["passes"],
+                "changes": report["changes"],
+                "contraction": report["contraction"],
+                "batched_adjoint": report["adjoint_batched"],
+            }
+        )
     return {key: result[key] for key in keys}

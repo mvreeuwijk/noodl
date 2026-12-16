@@ -95,7 +95,7 @@ def test_exterior_crack_points_from_ambient_and_carries_only_given_wind_attribut
     assert list(c.ports) == ["a"]
     r = room("r", volume=1.0)
     net, _ = flat(c, r, connects=[(c.ports.a, r.ports.air)])
-    (u, v, k), = net.edges
+    ((u, v, k),) = net.edges
     data = net.graph.edges[u, v, k]
     assert (u, v) == ("ambient", "r.air")
     assert data["azimuth"] == 180.0 and data["Cp"] == 0.6 and "Ch" not in data
@@ -119,8 +119,10 @@ def test_shaft_stacks_one_zone_per_level():
     net, _ = flat(s)
     assert [net.graph.nodes[n]["z_ref"] for n in net.nodes[1:]] == [0.0, 3.0, 6.0]
     assert [net.graph.edges[e]["z_path"] for e in net.edges] == [3.0, 6.0]
-    assert [e[:2] for e in net.edges] == [("stair.levels[0]", "stair.levels[1]"),
-                                          ("stair.levels[1]", "stair.levels[2]")]
+    assert [e[:2] for e in net.edges] == [
+        ("stair.levels[0]", "stair.levels[1]"),
+        ("stair.levels[1]", "stair.levels[2]"),
+    ]
 
 
 def test_shaft_needs_two_levels():
@@ -138,7 +140,8 @@ def test_placed_door_follows_its_floor():
     net, _ = b.flatten()
     assert [net.graph.nodes[n]["z_ref"] for n in net.nodes] == [3.0, 3.0]
     assert [net.graph.edges[e]["z_path"] for e in net.edges] == pytest.approx(
-        [4.0 - 4.0 / 9.0, 4.0 + 4.0 / 9.0])
+        [4.0 - 4.0 / 9.0, 4.0 + 4.0 / 9.0]
+    )
 
 
 def test_add_zone_on_a_network_still_adds_ambient_itself():

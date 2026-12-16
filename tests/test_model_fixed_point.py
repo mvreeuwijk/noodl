@@ -59,8 +59,14 @@ def test_linear_contraction_has_the_closed_form_fixed_point_and_gradient(model):
     b = torch.tensor([1.0, -2.0], dtype=F64, requires_grad=True)
     w = torch.tensor([0.7, 1.3], dtype=F64)
     diag: dict = {}
-    out = model.fixed_point(_linear(b), {"z": torch.zeros(2, dtype=F64)}, watch=["z"],
-                            tol=1e-15, max_passes=200, diagnostics=diag)
+    out = model.fixed_point(
+        _linear(b),
+        {"z": torch.zeros(2, dtype=F64)},
+        watch=["z"],
+        tol=1e-15,
+        max_passes=200,
+        diagnostics=diag,
+    )
     inv = torch.linalg.inv(torch.eye(2, dtype=F64) - A)
     torch.testing.assert_close(out["z"].detach(), inv @ b.detach(), rtol=0, atol=1e-14)
     (g,) = torch.autograd.grad((out["z"] * w).sum(), b)
@@ -74,8 +80,14 @@ def test_relaxation_gives_the_same_fixed_point_and_gradient(model):
     results = []
     for relaxation in (1.0, 0.5):
         b = torch.tensor([1.0, -2.0], dtype=F64, requires_grad=True)
-        out = model.fixed_point(_linear(b), {"z": torch.zeros(2, dtype=F64)}, watch=["z"],
-                                tol=1e-15, max_passes=400, relaxation=relaxation)
+        out = model.fixed_point(
+            _linear(b),
+            {"z": torch.zeros(2, dtype=F64)},
+            watch=["z"],
+            tol=1e-15,
+            max_passes=400,
+            relaxation=relaxation,
+        )
         (g,) = torch.autograd.grad((out["z"] * w).sum(), b)
         results.append((out["z"].detach(), g))
     torch.testing.assert_close(results[1][0], results[0][0], rtol=0, atol=1e-13)
@@ -89,33 +101,52 @@ def test_relaxation_moves_only_the_watched_keys_part_of_the_way(model):
         fed.append(s)
         return {"z": s["z"] * 0 + 4.0, "other": s.get("other", 0 * s["z"]) + 1.0}
 
-    model.fixed_point(pass_fn, {"z": torch.zeros(1, dtype=F64)}, watch=["z"], tol=1e-12,
-                      max_passes=60, relaxation=0.5)
+    model.fixed_point(
+        pass_fn,
+        {"z": torch.zeros(1, dtype=F64)},
+        watch=["z"],
+        tol=1e-12,
+        max_passes=60,
+        relaxation=0.5,
+    )
     assert float(fed[1]["z"]) == 2.0 and float(fed[2]["z"]) == 3.0
     # The unwatched key is the pass's own output, not a relaxed one.
     assert float(fed[1]["other"]) == 1.0 and float(fed[2]["other"]) == 2.0
 
 
 def test_non_convergence_raises_naming_where_the_passes_and_the_change(model):
-    with pytest.raises(RuntimeError, match=r"my_loop.*did not converge within 3 passes.*"
-                                           r"last pass was 8\.0"):
-        model.fixed_point(lambda s: {"z": 2.0 * s["z"] + 1.0},
-                          {"z": torch.ones(1, dtype=F64)}, watch=["z"], tol=1e-9,
-                          max_passes=3, where="my_loop")
+    with pytest.raises(
+        RuntimeError,
+        match=r"my_loop.*did not converge within 3 passes.*"
+        r"last pass was 8\.0",
+    ):
+        model.fixed_point(
+            lambda s: {"z": 2.0 * s["z"] + 1.0},
+            {"z": torch.ones(1, dtype=F64)},
+            watch=["z"],
+            tol=1e-9,
+            max_passes=3,
+            where="my_loop",
+        )
 
 
 def test_a_missing_watched_key_forces_a_second_pass(model):
     diag: dict = {}
-    out = model.fixed_point(lambda s: {"z": torch.full((1,), 3.0, dtype=F64)}, {},
-                            watch=["z"], tol=0.0, max_passes=5, diagnostics=diag)
+    out = model.fixed_point(
+        lambda s: {"z": torch.full((1,), 3.0, dtype=F64)},
+        {},
+        watch=["z"],
+        tol=0.0,
+        max_passes=5,
+        diagnostics=diag,
+    )
     assert diag["passes"] == 2 and diag["changes"] == [math.inf, 0.0]
     assert float(out["z"]) == 3.0
 
 
 def test_a_pass_that_drops_a_watched_key_is_named(model):
     with pytest.raises(KeyError, match=r"the pass did not return the watched key"):
-        model.fixed_point(lambda s: {}, {"z": torch.zeros(1, dtype=F64)}, watch=["z"],
-                          tol=1e-9)
+        model.fixed_point(lambda s: {}, {"z": torch.zeros(1, dtype=F64)}, watch=["z"], tol=1e-9)
 
 
 def test_each_instance_is_judged_on_its_own_measure(model):
@@ -129,17 +160,24 @@ def test_each_instance_is_judged_on_its_own_measure(model):
         return (out["z"] - fed["z"]).abs()
 
     diag: dict = {}
-    out = model.fixed_point(pass_fn, {"z": torch.zeros(2, dtype=F64)}, watch=["z"],
-                            tol=2e-3, max_passes=20, measure=per_instance,
-                            diagnostics=diag)
+    out = model.fixed_point(
+        pass_fn,
+        {"z": torch.zeros(2, dtype=F64)},
+        watch=["z"],
+        tol=2e-3,
+        max_passes=20,
+        measure=per_instance,
+        diagnostics=diag,
+    )
     # Instance 0 converges on pass 2 (pass 1 moves it all the way), instance 1 on pass 5.
     assert diag["passes"] == 5
     torch.testing.assert_close(out["z"], target, rtol=0, atol=1e-3)
     # The largest change over the instances: instance 1's, 3 * 0.85 * 0.15^(k-1) (instance 0
     # moves 2 on pass 1 and nothing after it).
-    want = [3.0 * 0.85 * 0.15 ** k for k in range(5)]
-    torch.testing.assert_close(torch.tensor(diag["changes"], dtype=F64),
-                               torch.tensor(want, dtype=F64), rtol=1e-12, atol=0)
+    want = [3.0 * 0.85 * 0.15**k for k in range(5)]
+    torch.testing.assert_close(
+        torch.tensor(diag["changes"], dtype=F64), torch.tensor(want, dtype=F64), rtol=1e-12, atol=0
+    )
 
 
 def test_a_batch_takes_the_per_instance_adjoint(model):
@@ -147,9 +185,14 @@ def test_a_batch_takes_the_per_instance_adjoint(model):
     b = torch.tensor([[1.0], [2.0]], dtype=F64, requires_grad=True)
     diag: dict = {}
     out = model.fixed_point(
-        lambda s: {"z": r * s["z"] + b}, {"z": torch.zeros(2, 1, dtype=F64)}, watch=["z"],
-        tol=1e-14, max_passes=200, measure=lambda f, o: (o["z"] - f["z"]).abs().amax(-1),
-        diagnostics=diag)
+        lambda s: {"z": r * s["z"] + b},
+        {"z": torch.zeros(2, 1, dtype=F64)},
+        watch=["z"],
+        tol=1e-14,
+        max_passes=200,
+        measure=lambda f, o: (o["z"] - f["z"]).abs().amax(-1),
+        diagnostics=diag,
+    )
     (g,) = torch.autograd.grad(out["z"].sum(), b)
     torch.testing.assert_close(g, 1.0 / (1.0 - r), rtol=0, atol=1e-12)
     assert diag["adjoint_batched"] is True
@@ -163,6 +206,7 @@ def test_the_differentiable_pass_runs_only_when_something_requires_grad(model):
         def pass_fn(s):
             calls.append(torch.is_grad_enabled())
             return {"z": A @ s["z"] + b}
+
         return pass_fn
 
     z0 = {"z": torch.zeros(2, dtype=F64)}
@@ -187,8 +231,12 @@ def test_the_differentiable_pass_runs_only_when_something_requires_grad(model):
 def test_a_pass_that_echoes_its_watched_key_is_refused_by_name(model):
     b = torch.tensor([1.0], dtype=F64, requires_grad=True)
     with pytest.raises(RuntimeError, match=r"hands the watched key\(s\) \['z'\] back"):
-        model.fixed_point(lambda s: {"z": s["z"], "y": b * 2.0},
-                          {"z": torch.zeros(1, dtype=F64)}, watch=["z"], tol=1e-9)
+        model.fixed_point(
+            lambda s: {"z": s["z"], "y": b * 2.0},
+            {"z": torch.zeros(1, dtype=F64)},
+            watch=["z"],
+            tol=1e-9,
+        )
 
 
 def test_an_unwatched_key_that_feeds_back_is_an_unknown_of_the_adjoint(model):
@@ -202,8 +250,9 @@ def test_an_unwatched_key_that_feeds_back_is_an_unknown_of_the_adjoint(model):
 
     z0 = {"a": torch.zeros((), dtype=F64), "b": torch.zeros((), dtype=F64)}
     diag: dict = {}
-    out = model.fixed_point(pass_fn, z0, watch=["b"], tol=1e-14, max_passes=200,
-                            adjoint_rtol=1e-13, diagnostics=diag)
+    out = model.fixed_point(
+        pass_fn, z0, watch=["b"], tol=1e-14, max_passes=200, adjoint_rtol=1e-13, diagnostics=diag
+    )
     (g,) = torch.autograd.grad(out["b"], theta)
     assert g.item() == pytest.approx(4.0, rel=1e-12)
     assert diag["adjoint_keys"] == ["b", "a"]
@@ -216,11 +265,13 @@ def test_keys_the_pass_does_not_read_stay_out_of_the_adjoint(model):
         z = A @ s["z"] + b
         return {"z": z, "twice": 2.0 * z, "copied": s["copied"]}
 
-    z0 = {"z": torch.zeros(2, dtype=F64), "twice": torch.zeros(2, dtype=F64),
-          "copied": torch.ones(3, dtype=F64)}
+    z0 = {
+        "z": torch.zeros(2, dtype=F64),
+        "twice": torch.zeros(2, dtype=F64),
+        "copied": torch.ones(3, dtype=F64),
+    }
     diag: dict = {}
-    out = model.fixed_point(pass_fn, z0, watch=["z"], tol=1e-15, max_passes=200,
-                            diagnostics=diag)
+    out = model.fixed_point(pass_fn, z0, watch=["z"], tol=1e-15, max_passes=200, diagnostics=diag)
     assert diag["adjoint_keys"] == ["z"]
     inv = torch.linalg.inv(torch.eye(2, dtype=F64) - A)
     (g,) = torch.autograd.grad(out["twice"].sum(), b)
@@ -251,22 +302,29 @@ def test_bad_arguments_are_refused(model):
 
 def _street_case():
     net = StreetNetwork(
-        streets=[Street("s1", "a", "b", 100.0, 20.0, 20.0),
-                 Street("s2", "b", "c", 100.0, 20.0, 20.0)],
-        x={"a": 0.0, "b": 100.0, "c": 200.0}, y={"a": 0.0, "b": 0.0, "c": 0.0},
+        streets=[
+            Street("s1", "a", "b", 100.0, 20.0, 20.0),
+            Street("s2", "b", "c", 100.0, 20.0, 20.0),
+        ],
+        x={"a": 0.0, "b": 100.0, "c": 200.0},
+        y={"a": 0.0, "b": 0.0, "c": 0.0},
     )
     reaction = photostationary_for_streets(("no", "no2", "o3"), preset="munich")
-    model, state, _ = street_build_model(net, species=("no", "no2", "o3"),
-                                         chemistry=reaction, pblh_floor=False)
+    model, state, _ = street_build_model(
+        net, species=("no", "no2", "o3"), chemistry=reaction, pblh_floor=False
+    )
     sources = torch.zeros(model.net.n, 3, dtype=F64)
     sources[model.net.node_index("s1"), 0] = 2.0e-3
     sources[model.net.node_index("s1"), 1] = 4.0e-4
     background = torch.zeros(1, 3, dtype=F64)
     background[0, 2] = 8.0e-8
     drivers = {
-        "street.x_boundary": background, "street.sources": sources,
-        "U_ref": torch.tensor(3.0, dtype=F64), "theta_w": torch.tensor(0.0, dtype=F64),
-        "h_abl": torch.tensor(800.0, dtype=F64), "J_NO2": torch.tensor(5.0e-3, dtype=F64),
+        "street.x_boundary": background,
+        "street.sources": sources,
+        "U_ref": torch.tensor(3.0, dtype=F64),
+        "theta_w": torch.tensor(0.0, dtype=F64),
+        "h_abl": torch.tensor(800.0, dtype=F64),
+        "J_NO2": torch.tensor(5.0e-3, dtype=F64),
         "temperature": torch.tensor(298.0, dtype=F64),
     }
     return model, state, drivers, reaction
@@ -293,8 +351,9 @@ def _old_street_steady(model, state, drivers, *, reaction, tol, max_iter):
 def test_street_steady_equals_the_old_loop_under_no_grad():
     model, state, drivers, reaction = _street_case()
     with torch.no_grad():
-        want, passes = _old_street_steady(model, state, drivers, reaction=reaction,
-                                          tol=1e-14, max_iter=50)
+        want, passes = _old_street_steady(
+            model, state, drivers, reaction=reaction, tol=1e-14, max_iter=50
+        )
         calls = []
         real = model.steady
         model.steady = lambda *a, **k: (calls.append(1), real(*a, **k))[1]
@@ -315,8 +374,7 @@ def test_street_steady_gradient_is_the_fixed_points_not_the_unrolled_passes():
         src = drivers["street.sources"].clone().requires_grad_(True)
         d = {**drivers, "street.sources": src}
         if loop == "old":
-            out, _ = _old_street_steady(model, state, d, reaction=reaction, tol=1e-14,
-                                        max_iter=50)
+            out, _ = _old_street_steady(model, state, d, reaction=reaction, tol=1e-14, max_iter=50)
         else:
             out = street_steady(model, state, d, reaction=reaction)
         (g,) = torch.autograd.grad(out["street.x"].sum(), src)
@@ -363,8 +421,10 @@ def _two_pipes() -> SewerNetwork:
     junction, which keeps the fixed point to some thirty passes."""
     return SewerNetwork(
         manholes=(Manhole("J1", 12.0, inflow=0.05), Manhole("J2", 11.0, inflow=0.03)),
-        pipes=(Pipe("C1", "J1", "J2", 50.0, 0.30, 0.013, 0.010),
-               Pipe("C2", "J2", "Outfall", 50.0, 0.45, 0.013, 0.005)),
+        pipes=(
+            Pipe("C1", "J1", "J2", 50.0, 0.30, 0.013, 0.010),
+            Pipe("C2", "J2", "Outfall", 50.0, 0.45, 0.013, 0.005),
+        ),
         outfalls=(Outfall("Outfall", 10.0),),
     )
 
@@ -390,8 +450,9 @@ def test_sewer_steady_gradient_matches_central_differences(storage):
     def loss(bod, sul, record=False):
         model.fixed_point = recording if record else real
         try:
-            out = sewer_steady(model, state, {**drivers, "bod_in": bod, "sulfide_in": sul},
-                               dt=dt, tol=1e-11)
+            out = sewer_steady(
+                model, state, {**drivers, "bod_in": bod, "sulfide_in": sul}, dt=dt, tol=1e-11
+            )
         finally:
             del model.fixed_point
         assert float(out["water_quality.x"].detach().min()) > 1e-4
@@ -423,14 +484,28 @@ def _plume_case():
     for i, name in enumerate(street_index(model)):
         sources[model.net.node_index(name)] = 1e-6 * (i + 1)
     drivers = {
-        "street.x_boundary": torch.full((n,), 2e-8, dtype=F64), "street.sources": sources,
-        "u_star": torch.tensor(0.5, dtype=F64), "theta_w": torch.tensor(0.3, dtype=F64),
+        "street.x_boundary": torch.full((n,), 2e-8, dtype=F64),
+        "street.sources": sources,
+        "u_star": torch.tensor(0.5, dtype=F64),
+        "theta_w": torch.tensor(0.3, dtype=F64),
         "h_abl": torch.tensor(800.0, dtype=F64),
     }
-    table = plume_table(u_star=0.5, h_abl=800.0, lmo=math.inf, h_canopy=20.0, z0=1.0,
-                        d=13.0, sigma_theta=math.radians(5.0))
-    return (model, state, drivers, street_kernel(net, table, theta_w=0.3),
-            junction_kernel(net, table, theta_w=0.3))
+    table = plume_table(
+        u_star=0.5,
+        h_abl=800.0,
+        lmo=math.inf,
+        h_canopy=20.0,
+        z0=1.0,
+        d=13.0,
+        sigma_theta=math.radians(5.0),
+    )
+    return (
+        model,
+        state,
+        drivers,
+        street_kernel(net, table, theta_w=0.3),
+        junction_kernel(net, table, theta_w=0.3),
+    )
 
 
 def _old_plume_passes(model, state, drivers, k_s, k_j, *, tol, relaxation):
@@ -442,8 +517,9 @@ def _old_plume_passes(model, state, drivers, k_s, k_j, *, tol, relaxation):
 
     def image(c_ext):
         x = model.steady(state, {**drivers, "street.x_boundary": c_ext})["street.x"]
-        f_s, up, _ = roof_fluxes(wiring, q, x.unsqueeze(-1), c_ext.unsqueeze(-1),
-                                 c_bg.unsqueeze(-1))
+        f_s, up, _ = roof_fluxes(
+            wiring, q, x.unsqueeze(-1), c_ext.unsqueeze(-1), c_bg.unsqueeze(-1)
+        )
         return c_bg + (k_s @ f_s).squeeze(-1) + (k_j @ up).squeeze(-1)
 
     changes = []
@@ -462,16 +538,27 @@ def _old_plume_passes(model, state, drivers, k_s, k_j, *, tol, relaxation):
 @pytest.mark.parametrize("relaxation", [1.0, 0.7])
 def test_street_steady_with_plume_runs_the_old_passes(relaxation):
     model, state, drivers, k_s, k_j = _plume_case()
-    c_old, changes = _old_plume_passes(model, state, drivers, k_s, k_j, tol=1e-12,
-                                       relaxation=relaxation)
+    c_old, changes = _old_plume_passes(
+        model, state, drivers, k_s, k_j, tol=1e-12, relaxation=relaxation
+    )
     diag: dict = {}
     with torch.no_grad():
-        out = street_steady_with_plume(model, state, drivers, kernel=k_s,
-                                       junction_kernel=k_j, relaxation=relaxation,
-                                       diagnostics=diag)
+        out = street_steady_with_plume(
+            model,
+            state,
+            drivers,
+            kernel=k_s,
+            junction_kernel=k_j,
+            relaxation=relaxation,
+            diagnostics=diag,
+        )
     assert diag["passes"] == len(changes)
-    torch.testing.assert_close(torch.tensor(diag["changes"], dtype=F64),
-                               torch.tensor(changes, dtype=F64), rtol=1e-9, atol=0)
+    torch.testing.assert_close(
+        torch.tensor(diag["changes"], dtype=F64),
+        torch.tensor(changes, dtype=F64),
+        rtol=1e-9,
+        atol=0,
+    )
     # The old loop returned one more image, at the updated iterate; the new one returns the
     # last pass's own: the two differ by the last change, which is within the tolerance.
     torch.testing.assert_close(out["street.c_ext"], c_old, rtol=1e-11, atol=0)

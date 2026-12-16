@@ -22,17 +22,25 @@ def _open_reach(diameter, length, h_over_d, v_w):
     net.add_edge("M", "A2", kind="headspace")
     half = torch.tensor([length / 2.0] * 2, dtype=F64)
     layer = KirchhoffLayer(
-        net, "air", [Headspace(half, torch.tensor([0, 1]))],
-        boundary=["A1", "A2"], linear_solver="direct",
+        net,
+        "air",
+        [Headspace(half, torch.tensor([0, 1]))],
+        boundary=["A1", "A2"],
+        linear_solver="direct",
     )
     d = torch.full((2,), diameter, dtype=F64)
     h = torch.full((2,), h_over_d * diameter, dtype=F64)
     a_air, _, d_h = g.air_geometry(h, d)
-    drv = {"sewer.A_air": a_air, "sewer.D_h": d_h, "sewer.T": g.top_width(h, d),
-           "sewer.v": torch.full((2,), v_w, dtype=F64)}
+    drv = {
+        "sewer.A_air": a_air,
+        "sewer.D_h": d_h,
+        "sewer.T": g.top_width(h, d),
+        "sewer.v": torch.full((2,), v_w, dtype=F64),
+    }
     drv.update(EdgeHeads(layer, [Drag(half, torch.tensor([0, 1]))])(None, drv))
-    _, q = layer.solve(torch.zeros(2, dtype=F64), drv, None, differentiable=False,
-                       atol=1e-12, rtol=1e-12)
+    _, q = layer.solve(
+        torch.zeros(2, dtype=F64), drv, None, differentiable=False, atol=1e-12, rtol=1e-12
+    )
     return float(q[0]), float(a_air[0])
 
 
@@ -45,25 +53,38 @@ def _vented_reach(diameter, length, h_over_d, v_w, leak_area, fan=None):
     net.add_edge("M2", "ambient", kind="leak")
     elements = [
         Headspace(torch.tensor([length], dtype=F64), torch.tensor([0])),
-        Orifice(torch.full((2,), 0.6, dtype=F64), torch.full((2,), leak_area, dtype=F64),
-                rho=RHO_AIR_REF, kind="leak", dp_transition=1e-8),
+        Orifice(
+            torch.full((2,), 0.6, dtype=F64),
+            torch.full((2,), leak_area, dtype=F64),
+            rho=RHO_AIR_REF,
+            kind="leak",
+            dp_transition=1e-8,
+        ),
     ]
     if fan is not None:
         net.add_edge("M2", "ambient", kind="fan")
         elements.append(FixedFlow(torch.tensor([fan], dtype=F64), kind="fan"))
     layer = KirchhoffLayer(
-        net, "air", elements,
-        boundary=["ambient"], linear_solver="direct",
+        net,
+        "air",
+        elements,
+        boundary=["ambient"],
+        linear_solver="direct",
     )
     d = torch.tensor([diameter], dtype=F64)
     h = torch.tensor([h_over_d * diameter], dtype=F64)
     a_air, _, d_h = g.air_geometry(h, d)
-    drv = {"sewer.A_air": a_air, "sewer.D_h": d_h, "sewer.T": g.top_width(h, d),
-           "sewer.v": torch.tensor([v_w], dtype=F64)}
+    drv = {
+        "sewer.A_air": a_air,
+        "sewer.D_h": d_h,
+        "sewer.T": g.top_width(h, d),
+        "sewer.v": torch.tensor([v_w], dtype=F64),
+    }
     drag = Drag(torch.tensor([length], dtype=F64), torch.tensor([0]))
     drv.update(EdgeHeads(layer, [drag])(None, drv))
-    phi, q = layer.solve(torch.zeros(1, dtype=F64), drv, None, differentiable=False,
-                         atol=1e-12, rtol=1e-12)
+    phi, q = layer.solve(
+        torch.zeros(1, dtype=F64), drv, None, differentiable=False, atol=1e-12, rtol=1e-12
+    )
     return layer, phi, q, float(a_air), drv
 
 
@@ -140,14 +161,26 @@ def test_transfer_dominated_steady_state_is_henry_equilibrium():
     net.add_edge("M", "B", kind="air")
     v_water, v_air = 10.0, 1.0
     water = TransportLayer(
-        net, "water_quality", capacity=torch.tensor([v_water], dtype=F64),
-        flow_kind="water", boundary=["B"], n_species=1, scheme="backward_euler",
-        quantity="concentration", unit="kg/m3",
+        net,
+        "water_quality",
+        capacity=torch.tensor([v_water], dtype=F64),
+        flow_kind="water",
+        boundary=["B"],
+        n_species=1,
+        scheme="backward_euler",
+        quantity="concentration",
+        unit="kg/m3",
     )
     air = TransportLayer(
-        net, "air_quality", capacity=torch.tensor([v_air], dtype=F64),
-        flow_kind="air", boundary=["B"], n_species=1, scheme="backward_euler",
-        quantity="concentration", unit="kg/m3",
+        net,
+        "air_quality",
+        capacity=torch.tensor([v_air], dtype=F64),
+        flow_kind="air",
+        boundary=["B"],
+        n_species=1,
+        scheme="backward_euler",
+        quantity="concentration",
+        unit="kg/m3",
     )
     manhole_idx = torch.tensor([net.nodes.index("M")], dtype=torch.long)
     closure = H2STransfer(net.n, manhole_idx, sulfide=0, out_pipe=None)

@@ -94,9 +94,7 @@ class EdgeHeads:
         dynamic = {el.kind for el in layer._laws if el.dynamic}
         self.terms = list(terms)
         if not self.terms:
-            raise ValueError(
-                f"EdgeHeads for layer {self.layer_name!r}: no head terms were given"
-            )
+            raise ValueError(f"EdgeHeads for layer {self.layer_name!r}: no head terms were given")
         for term in self.terms:
             _check_term_signature(term, where=f"EdgeHeads for layer {self.layer_name!r}")
             if term.kind not in self.slices:
@@ -113,7 +111,8 @@ class EdgeHeads:
         self.outputs: tuple[str, ...] = (f"{self.layer_name}.edge_head",)
         keys = [_declared_inputs(t) for t in self.terms]
         self.inputs: tuple[str, ...] | None = (
-            None if any(k is None for k in keys)
+            None
+            if any(k is None for k in keys)
             else tuple(sorted({key for k in keys for key in k}))
         )
 
@@ -262,8 +261,9 @@ class DuctStack:
     to an opening's height; for junctions at one temperature the two agree.
     """
 
-    def __init__(self, kind: str, *, src, tgt, z_ref, rho_key: str = "rho",
-                 g: float = 9.80665) -> None:
+    def __init__(
+        self, kind: str, *, src, tgt, z_ref, rho_key: str = "rho", g: float = 9.80665
+    ) -> None:
         self.kind = kind
         self.src = (
             src.to(torch.long)
@@ -286,13 +286,15 @@ class DuctStack:
         self.g = float(g)
 
     @classmethod
-    def from_network(cls, net, kind: str, *, z_ref: str = "z_ref", rho_key: str = "rho",
-                     g: float = 9.80665) -> DuctStack:
+    def from_network(
+        cls, net, kind: str, *, z_ref: str = "z_ref", rho_key: str = "rho", g: float = 9.80665
+    ) -> DuctStack:
         """Build from the network: node attribute `z_ref` (m, 0 where absent) is each
         junction's height; densities are read at run time from `drivers[rho_key]`."""
         src, tgt = net.endpoints(kind)
-        return cls(kind, src=src, tgt=tgt, z_ref=net.node_attr(z_ref, default=0.0),
-                   rho_key=rho_key, g=g)
+        return cls(
+            kind, src=src, tgt=tgt, z_ref=net.node_attr(z_ref, default=0.0), rho_key=rho_key, g=g
+        )
 
     def __call__(self, drivers: Mapping[str, torch.Tensor]) -> torch.Tensor:
         try:
@@ -325,8 +327,7 @@ class WindProfile:
 
     def __init__(self, angles_deg, cp, *, curve: str = "linear") -> None:
         if curve not in ("linear", "spline"):
-            raise ValueError(
-                f"WindProfile: curve must be 'linear' or 'spline', got {curve!r}")
+            raise ValueError(f"WindProfile: curve must be 'linear' or 'spline', got {curve!r}")
         self.curve = curve
         ang = torch.as_tensor([float(a) for a in angles_deg], dtype=torch.float64)
         val = torch.as_tensor([float(c) for c in cp], dtype=torch.float64)
@@ -348,8 +349,9 @@ class WindProfile:
         self.angles = torch.cat([ang, ang.new_tensor([360.0])])
         self.cp = torch.cat([val, val[:1]])
         # Second derivatives at the knots (periodic: the last repeats the first).
-        self.curvature = (_periodic_spline_curvature(self.angles, self.cp)
-                          if curve == "spline" else None)
+        self.curvature = (
+            _periodic_spline_curvature(self.angles, self.cp) if curve == "spline" else None
+        )
 
     def __call__(self, theta_deg: torch.Tensor) -> torch.Tensor:
         t = (
@@ -369,8 +371,11 @@ class WindProfile:
         m = self.curvature.to(dtype=t.dtype, device=t.device)
         m0, m1, h = m[idx], m[idx + 1], a1 - a0
         left, right = a1 - t, t - a0
-        return ((m0 * left**3 + m1 * right**3) / (6.0 * h)
-                + (c0 / h - m0 * h / 6.0) * left + (c1 / h - m1 * h / 6.0) * right)
+        return (
+            (m0 * left**3 + m1 * right**3) / (6.0 * h)
+            + (c0 / h - m0 * h / 6.0) * left
+            + (c1 / h - m1 * h / 6.0) * right
+        )
 
 
 def _periodic_spline_curvature(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
@@ -439,14 +444,16 @@ class Wind:
         self.profiles = list(profiles)
         b = self.sign.shape
         named = (
-            ("envelope", self.envelope), ("azimuth", self.azimuth), ("ch", self.ch),
-            ("cp_const", self.cp_const), ("profile_index", self.profile_index),
+            ("envelope", self.envelope),
+            ("azimuth", self.azimuth),
+            ("ch", self.ch),
+            ("cp_const", self.cp_const),
+            ("profile_index", self.profile_index),
         )
         for name, t in named:
             if t.shape != b:
                 raise ValueError(
-                    f"Wind (kind {kind!r}): {name} has shape {tuple(t.shape)}, expected "
-                    f"{tuple(b)}"
+                    f"Wind (kind {kind!r}): {name} has shape {tuple(t.shape)}, expected {tuple(b)}"
                 )
         if self.profile_index.numel() and int(self.profile_index.max()) > len(self.profiles):
             raise ValueError(
@@ -569,8 +576,13 @@ class Wind:
             for i, prof in enumerate(self.profiles, start=1):
                 Cp = torch.where(self.profile_index == i, prof(rel), Cp)
         return (
-            self.sign.to(dtype) * self.envelope.to(dtype) * 0.5 * rho * V**2
-            * self.ch.to(dtype) * Cp
+            self.sign.to(dtype)
+            * self.envelope.to(dtype)
+            * 0.5
+            * rho
+            * V**2
+            * self.ch.to(dtype)
+            * Cp
         )
 
     @property

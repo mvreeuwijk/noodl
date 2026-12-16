@@ -69,7 +69,10 @@ def test_steady_flow_sweep_matches_direct_solve_at_every_species_count(n_species
         q = torch.full((3,), w, dtype=torch.float64)
         x = layer.steady(q, sources, xb)
         torch.testing.assert_close(
-            x, _reference_steady(layer, q, xb), rtol=1e-9, atol=1e-12,
+            x,
+            _reference_steady(layer, q, xb),
+            rtol=1e-9,
+            atol=1e-12,
             msg=lambda s, w=w: f"flow magnitude w = {w!r}, n_species = {n_species}: {s}",
         )
 
@@ -85,9 +88,7 @@ def test_gmres_repeated_spectrum_converges_within_m_iterations():
     `h_next` at rounding level, which was divided through anyway, and the degenerate
     diagonal that left in the rotated Hessenberg amplified the back-substitution.
     """
-    A0 = torch.tensor(
-        [[2.0, 1.0, 0.0], [0.0, 3.0, 1.0], [1.0, 0.0, 4.0]], dtype=torch.float64
-    )
+    A0 = torch.tensor([[2.0, 1.0, 0.0], [0.0, 3.0, 1.0], [1.0, 0.0, 4.0]], dtype=torch.float64)
     A = torch.block_diag(A0, A0)
     m = A.shape[-1]
     b = torch.tensor([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], dtype=torch.float64)
@@ -108,9 +109,7 @@ def test_gmres_breakdown_is_per_instance_and_leaves_siblings_untouched():
     frozen instance's x must never be written at all.
     """
     torch.manual_seed(3)
-    A0 = torch.tensor(
-        [[2.0, 1.0, 0.0], [0.0, 3.0, 1.0], [1.0, 0.0, 4.0]], dtype=torch.float64
-    )
+    A0 = torch.tensor([[2.0, 1.0, 0.0], [0.0, 3.0, 1.0], [1.0, 0.0, 4.0]], dtype=torch.float64)
     A_break = torch.block_diag(A0, A0)
     A_full = torch.eye(6, dtype=torch.float64) + 0.4 * torch.randn(6, 6, dtype=torch.float64)
     A_frozen = 2.0 * torch.eye(6, dtype=torch.float64)
@@ -153,8 +152,11 @@ def test_steady_gradients_survive_the_breakdown_at_two_species():
     xb = torch.full((1, 2), 1e-3, dtype=torch.float64, requires_grad=True)
 
     assert torch.autograd.gradcheck(
-        lambda q_, xb_: layer.steady(q_, sources, xb_), (q, xb),
-        eps=1e-7, atol=1e-6, rtol=1e-3,
+        lambda q_, xb_: layer.steady(q_, sources, xb_),
+        (q, xb),
+        eps=1e-7,
+        atol=1e-6,
+        rtol=1e-3,
     )
 
 

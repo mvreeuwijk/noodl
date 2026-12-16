@@ -112,8 +112,9 @@ def _dp_independent_slope(i: int, el, dp, drivers) -> torch.Tensor:
     return torch.zeros_like(dp)
 
 
-def _autograd_law_slope(i: int, el, dp, drivers, call, ctx=None,
-                        create_graph: bool = False) -> torch.Tensor:
+def _autograd_law_slope(
+    i: int, el, dp, drivers, call, ctx=None, create_graph: bool = False
+) -> torch.Tensor:
     """Law `i`'s slope by autograd through `call(i, (dp, drivers))` (`(dp, drivers, ctx)`
     with `ctx`), its flow with the threaded parameters. `create_graph`: the slope keeps
     the graph of the law's parameters (the public `linear_init`, `_law_tangent`).
@@ -136,8 +137,9 @@ def _autograd_law_slope(i: int, el, dp, drivers, call, ctx=None,
                 return torch.zeros_like(dp_slice.detach())
             raise _dp_dependence_error(el, i)
         try:
-            (grad,) = torch.autograd.grad(flow.sum(), dp_slice, create_graph=create_graph,
-                                          allow_unused=independent)
+            (grad,) = torch.autograd.grad(
+                flow.sum(), dp_slice, create_graph=create_graph, allow_unused=independent
+            )
         except RuntimeError as exc:
             raise _dp_dependence_error(el, i) from exc
     return torch.zeros_like(dp_slice.detach()) if grad is None else grad
@@ -309,8 +311,9 @@ class KirchhoffLayer(
         # every flow follows from the potentials: no law is implicit, none couples edges, and
         # the layer is real, so the Jacobian is the symmetric network matrix (plus the storage
         # and withdrawal diagonal)
-        self._eliminated = not self.phasor and not any(self._implicit) and all(
-            el.ports == 1 for el in self._laws)
+        self._eliminated = (
+            not self.phasor and not any(self._implicit) and all(el.ports == 1 for el in self._laws)
+        )
         # The laws that read the law context, by position: the fast path passes them the
         # step's context (restricted to their edges, `_law_ctx`); every other law keeps the
         # two-argument call. Empty on most layers, which then never build a restriction.
@@ -332,9 +335,7 @@ class KirchhoffLayer(
             try:
                 idx = net.edge_index(el.kind)
             except KeyError as exc:
-                raise ValueError(
-                    f"law kind {el.kind!r} has no edges in the network"
-                ) from exc
+                raise ValueError(f"law kind {el.kind!r} has no edges in the network") from exc
             cols_list.append(idx)
             n_e = idx.numel()
             self._kind_slices[el.kind] = (offset, offset + n_e)
@@ -473,16 +474,21 @@ class KirchhoffLayer(
 
         # The edges of the laws that store (dynamic), and whether a step has anything to
         # take: a dynamic law, a storage or a law that reads the step's context.
-        dyn = [torch.arange(s, e, device=net.device) for el, (s, e) in
-               zip(self._laws, self._law_slices, strict=True) if el.dynamic]
+        dyn = [
+            torch.arange(s, e, device=net.device)
+            for el, (s, e) in zip(self._laws, self._law_slices, strict=True)
+            if el.dynamic
+        ]
         self._dynamic_edges = (
             torch.cat(dyn) if dyn else torch.zeros(0, dtype=torch.long, device=net.device)
         )
-        self._takes_step = bool(dyn) or bool(self._storage) or any(
-            el._takes_ctx for el in self._laws)
+        self._takes_step = (
+            bool(dyn) or bool(self._storage) or any(el._takes_ctx for el in self._laws)
+        )
         # whether a law reads the step-start potential differences and flows of its edges
-        self._reads_history = bool(dyn) or any(self._implicit) or any(
-            el._takes_ctx for el in self._laws)
+        self._reads_history = (
+            bool(dyn) or any(self._implicit) or any(el._takes_ctx for el in self._laws)
+        )
 
         # The layout of the flow unknowns; `None` on the fast path. The one attribute every
         # path decision of `_residual`, `_operator` and `solve` reads.
@@ -538,9 +544,7 @@ class KirchhoffLayer(
         for u, v in zip(self._src.tolist(), self._tgt.tolist(), strict=True):
             uf.union(u, v)
         grounded = {uf.find(i) for i in self.bound.tolist()}
-        floating = [
-            self.net.nodes[i] for i in self.interior.tolist() if uf.find(i) not in grounded
-        ]
+        floating = [self.net.nodes[i] for i in self.interior.tolist() if uf.find(i) not in grounded]
         if floating:
             raise ValueError(
                 f"KirchhoffLayer {name!r}: nodes {floating} have no path through this "
@@ -572,8 +576,9 @@ class KirchhoffLayer(
 
     def _implicit_kinds(self) -> list[str]:
         """The kinds of this layer that are implicit laws, whose flows are its unknowns."""
-        return [el.kind for el, implicit in zip(self._laws, self._implicit, strict=True)
-                if implicit]
+        return [
+            el.kind for el, implicit in zip(self._laws, self._implicit, strict=True) if implicit
+        ]
 
     def _flow_unknown_columns(self, q, what: str, like: torch.Tensor) -> torch.Tensor:
         """`q`'s columns of the flow unknowns, for a layer with flow unknowns. `q` is every
@@ -586,13 +591,15 @@ class KirchhoffLayer(
                 raise ValueError(
                     f"KirchhoffLayer {self.name!r}: kinds {self._implicit_kinds()} are "
                     f"implicit laws, so their flows are unknowns of the layer; pass q (the "
-                    f"flows solve returned) to {what}")
+                    f"flows solve returned) to {what}"
+                )
             return like.new_zeros(like.shape[:-1] + (0,))
         n_edges = len(self.cols)
         if q.shape[-1] != n_edges:
             raise ValueError(
                 f"KirchhoffLayer {self.name!r}: q must hold every edge's flow "
-                f"({n_edges}) as solve() returns it; got last dimension {q.shape[-1]}")
+                f"({n_edges}) as solve() returns it; got last dimension {q.shape[-1]}"
+            )
         return q[..., edges]
 
     def _unknown_vector(self, phi_interior, q, what: str) -> torch.Tensor:
@@ -680,9 +687,11 @@ class KirchhoffLayer(
         """True when every law, withdrawal and storage is affine (`ConstitutiveLaw.linear`):
         a solve with flow unknowns (or the held initial point) then takes the full Newton
         step from the start and converges in one iteration."""
-        return (all(el.linear for el in self._laws)
-                and all(ns.linear for ns in self._withdrawals)
-                and all(st.linear for st in self._storage))
+        return (
+            all(el.linear for el in self._laws)
+            and all(ns.linear for ns in self._withdrawals)
+            and all(st.linear for st in self._storage)
+        )
 
     def net_outflow(self, q: torch.Tensor) -> torch.Tensor:
         """The net flow OUT of the network at every node, `(..., n_nodes)`, from the edge
@@ -717,9 +726,7 @@ class KirchhoffLayer(
         flow-balance site goes through here (`net_outflow`, `balance`, `residual`).
         """
         self._require_current_topology()
-        out = torch.zeros(
-            w.shape[:-1] + (self._n_nodes,), dtype=w.dtype, device=w.device
-        )
+        out = torch.zeros(w.shape[:-1] + (self._n_nodes,), dtype=w.dtype, device=w.device)
         return out.index_add(-1, self._src, w).index_add(-1, self._tgt, -w)
 
     def _accumulate_interior(self, w: torch.Tensor) -> torch.Tensor:
@@ -786,28 +793,44 @@ class KirchhoffLayer(
     # evaluates owner `i` (`_owner_call`, the laws called as modules; or the threaded
     # parameters of a differentiable solve, `FunctionalLaws.call`); `None`, on the fast path's
     # primal solve, calls each owner's own `flow`, `rate` and slope methods directly.
-    def _node_withdrawal(self, phi: torch.Tensor, drivers: Mapping, step: _Step | None = None,
-                         call=None) -> torch.Tensor | None:
+    def _node_withdrawal(
+        self, phi: torch.Tensor, drivers: Mapping, step: _Step | None = None, call=None
+    ) -> torch.Tensor | None:
         """The withdrawal per INTERIOR row at the full-node `phi`: the withdrawals' `flow`,
         plus on a step (`step` with a `_StorageStep`) the storages' `rate`, as
         `w_withdrawal + w_storage`; `None` when there is neither."""
         n_el = len(self._laws)
         w = self._scatter_withdrawals(
-            (lambda j, ns: ns.flow(phi[..., ns.nodes], drivers)) if call is None else
-            (lambda j, ns: call(n_el + j, (phi[..., ns.nodes], drivers))))
+            (lambda j, ns: ns.flow(phi[..., ns.nodes], drivers))
+            if call is None
+            else (lambda j, ns: call(n_el + j, (phi[..., ns.nodes], drivers)))
+        )
         store = None if step is None else step.storage
         if not isinstance(store, _StorageStep):
             return w
         base = n_el + len(self._withdrawals)
         ctx = step.ctx
-        return self._add(w, self._scatter_storage(
-            (lambda j, st: st.rate(*self._storage_args(j, st, phi, store), ctx, drivers))
-            if call is None else
-            (lambda j, st: call(base + j, (*self._storage_args(j, st, phi, store), ctx,
-                                           drivers)))))
+        return self._add(
+            w,
+            self._scatter_storage(
+                (lambda j, st: st.rate(*self._storage_args(j, st, phi, store), ctx, drivers))
+                if call is None
+                else (
+                    lambda j, st: call(
+                        base + j, (*self._storage_args(j, st, phi, store), ctx, drivers)
+                    )
+                )
+            ),
+        )
 
-    def _node_slopes(self, phi: torch.Tensor, drivers: Mapping, step: _Step | None = None,
-                     call=None, adjoint: bool = False) -> torch.Tensor | None:
+    def _node_slopes(
+        self,
+        phi: torch.Tensor,
+        drivers: Mapping,
+        step: _Step | None = None,
+        call=None,
+        adjoint: bool = False,
+    ) -> torch.Tensor | None:
         """`diag(w')` per INTERIOR row: `d w / d phi` of `_node_withdrawal` (a withdrawal or
         a storage reads its own nodes' potentials only, so this is the whole diagonal). Each
         owner gives its own `dflow` or `rate_slope`; `None` when there is neither.
@@ -846,9 +869,11 @@ class KirchhoffLayer(
             if st.exact_slope and own:
                 with torch.no_grad():
                     return st.rate_slope(phi_n, phi_start, previous, ctx, drivers).expand(
-                        phi_n.shape)
+                        phi_n.shape
+                    )
             return _autograd_slope(
-                lambda v: call(base + j, (v, phi_start, previous, ctx, drivers)), phi_n)
+                lambda v: call(base + j, (v, phi_start, previous, ctx, drivers)), phi_n
+            )
 
         return self._add(d, self._scatter_storage(storage))
 
@@ -937,8 +962,11 @@ class KirchhoffLayer(
         d = self.dp(phi, drivers)
         parts = []
         for i, (el, (s, e)) in enumerate(zip(self._laws, self._law_slices, strict=True)):
-            args = ((d[..., s:e], drivers, self._law_ctx(ctx, s, e)) if el._takes_ctx
-                    else (d[..., s:e], drivers))
+            args = (
+                (d[..., s:e], drivers, self._law_ctx(ctx, s, e))
+                if el._takes_ctx
+                else (d[..., s:e], drivers)
+            )
             parts.append(el.flow(*args) if call is None else call(i, args))
         return torch.cat(parts, dim=-1)
 
@@ -976,8 +1004,9 @@ class KirchhoffLayer(
             kinds = (kinds,)
         return torch.cat([q[..., self.kind_slice(k)] for k in kinds], dim=-1)
 
-    def dflows(self, phi: torch.Tensor, drivers: Mapping,
-               q: torch.Tensor | None = None) -> torch.Tensor:
+    def dflows(
+        self, phi: torch.Tensor, drivers: Mapping, q: torch.Tensor | None = None
+    ) -> torch.Tensor:
         """Every edge's slope `d q / d dp` at the full-node `phi`, in layer edge order (a law
         that reads the law context in the steady context, as `flows`).
 
@@ -1000,7 +1029,8 @@ class KirchhoffLayer(
         if self.phasor:
             raise TypeError(
                 f"KirchhoffLayer {self.name!r} is a phasor layer: dflows() is not defined on "
-                f"it (its slopes are complex); its Jacobian is jacobian()'s")
+                f"it (its slopes are complex); its Jacobian is jacobian()'s"
+            )
         drivers = drivers or {}
         q_F = self._flow_unknown_columns(q, "dflows", phi)
         index = self._unknowns.index
@@ -1008,8 +1038,9 @@ class KirchhoffLayer(
         call = self._module_call()
         d = self.dp(phi, drivers)
         parts = []
-        for i, (el, implicit, (s, e)) in enumerate(zip(self._laws, self._implicit,
-                                                  self._law_slices, strict=True)):
+        for i, (el, implicit, (s, e)) in enumerate(
+            zip(self._laws, self._implicit, self._law_slices, strict=True)
+        ):
             dp_s = d[..., s:e]
             if el.ports != 1:
                 parts.append(torch.full_like(dp_s, math.nan))
@@ -1019,28 +1050,36 @@ class KirchhoffLayer(
                 if el.reads_heads:
                     lctx = self._with_heads(lctx, phi, dp_s, s, e)
                 slopes = el.jacobian if plain_call(el) else el._coloured_jacobian
-                dr_dp, dr_dq = slopes(dp_s, q_F[..., f0:f0 + e - s], drivers, lctx)[:2]
+                dr_dp, dr_dq = slopes(dp_s, q_F[..., f0 : f0 + e - s], drivers, lctx)[:2]
                 dr_dp, dr_dq = dr_dp[..., 0, 0, 0, 0], dr_dq[..., 0, 0, 0, 0]
-                parts.append(torch.where(dr_dq != 0, -dr_dp / torch.where(
-                    dr_dq != 0, dr_dq, torch.ones_like(dr_dq)),
-                    torch.full_like(dr_dq, math.nan)))
+                parts.append(
+                    torch.where(
+                        dr_dq != 0,
+                        -dr_dp / torch.where(dr_dq != 0, dr_dq, torch.ones_like(dr_dq)),
+                        torch.full_like(dr_dq, math.nan),
+                    )
+                )
             else:
                 parts.append(self._law_slopes(i, el, dp_s, drivers, ctx, call=call))
         return _cat(parts, d)
 
-    def _dflows(self, phi, drivers: Mapping, ctx: LawContext, call=None,
-                adjoint: bool = False) -> torch.Tensor:
+    def _dflows(
+        self, phi, drivers: Mapping, ctx: LawContext, call=None, adjoint: bool = False
+    ) -> torch.Tensor:
         """`dflows` in the context `ctx`, law by law (`_law_slopes`; a law that does not
         read the context gives its own `dflow` there, outside the operator of a
         differentiable solve; nor one whose module call `call` is not its own `flow`,
         `plain_call`). `call` and `adjoint` are `_operator`'s."""
         d = self.dp(phi, drivers)
-        return torch.cat([
-            el.dflow(d[..., s:e], drivers)
-            if not (adjoint or el._takes_ctx or (call is not None and not plain_call(el)))
-            else self._law_slopes(i, el, d[..., s:e], drivers, ctx, adjoint, call)
-            for i, (el, (s, e)) in enumerate(zip(self._laws, self._law_slices, strict=True))
-        ], dim=-1)
+        return torch.cat(
+            [
+                el.dflow(d[..., s:e], drivers)
+                if not (adjoint or el._takes_ctx or (call is not None and not plain_call(el)))
+                else self._law_slopes(i, el, d[..., s:e], drivers, ctx, adjoint, call)
+                for i, (el, (s, e)) in enumerate(zip(self._laws, self._law_slices, strict=True))
+            ],
+            dim=-1,
+        )
 
     def _law_slopes(self, i: int, el, dp, drivers, ctx, adjoint: bool = False, call=None):
         """Law `i`'s slopes `d q / d dp` at its edges' `dp`, in the context `ctx` (the
@@ -1076,8 +1115,11 @@ class KirchhoffLayer(
             with torch.no_grad():
                 lctx = self._law_ctx(ctx, *self._law_slices[i])
                 dp = dp.detach()
-                block = (el.jacobian(dp, None, drivers, lctx) if el.exact_slope and own
-                         else el._coloured_jacobian(dp, None, drivers, lctx))[0]
+                block = (
+                    el.jacobian(dp, None, drivers, lctx)
+                    if el.exact_slope and own
+                    else el._coloured_jacobian(dp, None, drivers, lctx)
+                )[0]
                 return block[..., 0, 0, 0, 0].expand(dp.shape)
         if not adjoint and own:
             return el.dflow(dp, drivers)
@@ -1088,13 +1130,9 @@ class KirchhoffLayer(
 
     def assemble(self, phi_interior: torch.Tensor, phi_boundary: torch.Tensor) -> torch.Tensor:
         self._require_current_topology()
-        batch_shape = broadcast_shapes(
-            phi_interior.shape[:-1], phi_boundary.shape[:-1]
-        )
+        batch_shape = broadcast_shapes(phi_interior.shape[:-1], phi_boundary.shape[:-1])
         n = self._n_nodes
-        phi = torch.zeros(
-            batch_shape + (n,), dtype=phi_interior.dtype, device=phi_interior.device
-        )
+        phi = torch.zeros(batch_shape + (n,), dtype=phi_interior.dtype, device=phi_interior.device)
         phi[..., self.interior] = phi_interior.expand(batch_shape + (len(self.interior),))
         phi[..., self.bound] = phi_boundary.expand(batch_shape + (len(self.bound),))
         return phi
@@ -1117,17 +1155,27 @@ class KirchhoffLayer(
             nonzero = sources[..., self.inactive] != 0
             if bool(nonzero.any()):
                 flat = nonzero.reshape(-1, nonzero.shape[-1]).any(0)
-                names = [
-                    self._inactive_names[i] for i in flat.nonzero().flatten().tolist()
-                ]
+                names = [self._inactive_names[i] for i in flat.nonzero().flatten().tolist()]
                 raise ValueError(
                     f"KirchhoffLayer {self.name!r}: sources must be zero on inactive "
                     f"nodes (no edge of kinds {self.kinds} touches them); nonzero at {names}"
                 )
         return sources[..., self.interior]
 
-    def residual(self, phi_interior, phi_boundary, drivers, sources, *, q=None, dt=None,
-                 t=None, scheme=None, history=None, storage_flow=None):
+    def residual(
+        self,
+        phi_interior,
+        phi_boundary,
+        drivers,
+        sources,
+        *,
+        q=None,
+        dt=None,
+        t=None,
+        scheme=None,
+        history=None,
+        storage_flow=None,
+    ):
         """The Newton residual at the given point.
 
         On a layer without flow unknowns it is the interior balance `A_I q(phi) - s_I (+
@@ -1147,13 +1195,16 @@ class KirchhoffLayer(
         try:
             self._require_current_topology()
             drivers = drivers or {}
-            step, phi_boundary = self._public_step(phi_boundary, dt, t, scheme, history,
-                                                   storage_flow, drivers)
+            step, phi_boundary = self._public_step(
+                phi_boundary, dt, t, scheme, history, storage_flow, drivers
+            )
             if self._unknowns is None:
-                return self._residual(phi_interior, phi_boundary, drivers, sources, step,
-                                      self._module_call())[0]
+                return self._residual(
+                    phi_interior, phi_boundary, drivers, sources, step, self._module_call()
+                )[0]
             phi_boundary, sources, phi_interior, q = self._complex_inputs(
-                phi_boundary, drivers, sources, phi_interior, q)
+                phi_boundary, drivers, sources, phi_interior, q
+            )
             x = self._unknown_vector(phi_interior, q, "residual")
             r = self._residual(x, phi_boundary, drivers, sources, step)[0]
             return to_complex(r) if self.phasor else r
@@ -1179,12 +1230,15 @@ class KirchhoffLayer(
         lhs = self._accumulate_interior(q) - self._source_interior(sources, phi_i)
         w = self._node_withdrawal(phi, drivers or {}, call=self._module_call())
         if storage_flow is not None and self._storage:
-            w = self._add(w, self._scatter_storage(
-                lambda j, st: storage_flow[..., slice(*self._storage_slices[j])]))
+            w = self._add(
+                w,
+                self._scatter_storage(
+                    lambda j, st: storage_flow[..., slice(*self._storage_slices[j])]
+                ),
+            )
         return lhs if w is None else lhs + w
 
-    def _residual(self, x, phi_boundary, drivers, sources, step=None, call=None,
-                  tangents=None):
+    def _residual(self, x, phi_boundary, drivers, sources, step=None, call=None, tangents=None):
         """`(residual, phi, q)`: the residual at the unknowns `x` and the full-node potentials
         and every edge's flow it was evaluated at (`solve` reuses the last two instead of
         recomputing them). `step` is the solve's `_Step` (`None` is the steady point without
@@ -1231,8 +1285,9 @@ class KirchhoffLayer(
         w = self._node_withdrawal(phi, drivers, step, call)
         return kcl if w is None else kcl + w
 
-    def _operator(self, x, phi_boundary, drivers, step=None, call=None,
-                  adjoint: bool = False, tangents=None):
+    def _operator(
+        self, x, phi_boundary, drivers, step=None, call=None, adjoint: bool = False, tangents=None
+    ):
         """The Jacobian of `_residual` at the unknowns `x`.
 
         On the fast path the matvec-free `A_I diag(dflows) A_I^T` (`_operator_at`), shifted
@@ -1261,8 +1316,9 @@ class KirchhoffLayer(
         phi = self.assemble(phi_I, phi_boundary)
         dp = self.dp(phi, drivers)
         blocks = []
-        for i, (el, implicit, (s, e)) in enumerate(zip(self._laws, self._implicit,
-                                                  self._law_slices, strict=True)):
+        for i, (el, implicit, (s, e)) in enumerate(
+            zip(self._laws, self._implicit, self._law_slices, strict=True)
+        ):
             lctx = self._law_ctx(ctx, s, e)
             dp_s = dp[..., s:e]
             if el.reads_heads:
@@ -1273,22 +1329,25 @@ class KirchhoffLayer(
             # `dp_independent` in `_functional.py`), and the blocks carry no graph.
             if implicit:
                 f0 = int(u.index[s])
-                q_s = q_F[..., f0:f0 + e - s]
+                q_s = q_F[..., f0 : f0 + e - s]
             else:
                 q_s = None
             if tangents is not None and i in tangents:
                 k = tangents[i][1] + torch.zeros_like(dp_s)
                 blocks.append(k[..., None, None, None, None])
             else:
-                law_blocks = (el._coloured_jacobian(dp_s, q_s, drivers, lctx)
-                              if (adjoint and not el.exact_slope) or not plain_call(el)
-                              else el.jacobian(dp_s, q_s, drivers, lctx))
+                law_blocks = (
+                    el._coloured_jacobian(dp_s, q_s, drivers, lctx)
+                    if (adjoint and not el.exact_slope) or not plain_call(el)
+                    else el.jacobian(dp_s, q_s, drivers, lctx)
+                )
                 if el.reads_heads:
                     if len(law_blocks) != 4:
                         raise ValueError(
                             f"{type(el).__name__} (kind {el.kind!r}) reads_heads, so its "
                             f"jacobian must return 4 blocks (d r / d dp, d r / d q, "
-                            f"d r / d phi_from, d r / d phi_to); got {len(law_blocks)}")
+                            f"d r / d phi_from, d r / d phi_to); got {len(law_blocks)}"
+                        )
                     # each end node's column: dp's share plus the head's own (`flow_unknowns`)
                     dr_dp, dr_dq, dr_dfrom, dr_dto = law_blocks
                     law_blocks = (dr_dp + dr_dfrom, dr_dq, dr_dto - dr_dp)
@@ -1297,8 +1356,7 @@ class KirchhoffLayer(
         parts.append(torch.ones(1, dtype=x.dtype, device=x.device))
         if u.diag:
             d = self._node_slopes(phi, drivers, step, call, adjoint)
-            parts.append(d if d is not None else
-                         torch.zeros(u.n_I, dtype=x.dtype, device=x.device))
+            parts.append(d if d is not None else torch.zeros(u.n_I, dtype=x.dtype, device=x.device))
         flat = _cat(parts, x)
         values = flat[..., u.src] * u.sign.to(dtype=flat.dtype, device=flat.device)
         op = SparseOperator(u.row, u.col, values, u.n)
@@ -1315,13 +1373,18 @@ class KirchhoffLayer(
         dtype = cdtype(self)
         phi_boundary, sources, phi0, q0 = (
             None if v is None else torch.as_tensor(v, device=self.net.device).to(dtype)
-            for v in (phi_boundary, sources, phi0, q0))
-        check_frequency(self, drivers, [
-            v.shape[:-1] for v in (phi_boundary, sources, phi0, q0) if v is not None])
+            for v in (phi_boundary, sources, phi0, q0)
+        )
+        check_frequency(
+            self,
+            drivers,
+            [v.shape[:-1] for v in (phi_boundary, sources, phi0, q0) if v is not None],
+        )
         return phi_boundary, sources, phi0, q0
 
-    def _refuse_newton_options(self, newton_kwargs,
-                               what: str = "a layer with flow unknowns") -> None:
+    def _refuse_newton_options(
+        self, newton_kwargs, what: str = "a layer with flow unknowns"
+    ) -> None:
         """Refuse the Newton keywords a layer with flow unknowns (or `what` else solves on
         the sparse operator) cannot take, by name: the convex line search and conjugate
         gradients."""
@@ -1370,8 +1433,10 @@ class KirchhoffLayer(
         `reads_heads`. Built afresh on every call, never cached: the heads change with the
         iterate."""
         return dataclasses.replace(
-            lctx, phi_from=phi[..., self._src[s:e]].expand(dp_s.shape),
-            phi_to=phi[..., self._tgt[s:e]].expand(dp_s.shape))
+            lctx,
+            phi_from=phi[..., self._src[s:e]].expand(dp_s.shape),
+            phi_to=phi[..., self._tgt[s:e]].expand(dp_s.shape),
+        )
 
     def _check_width(self, el, out, n_edges: int, what: str) -> None:
         """A law returns one value per edge of its kind: refuse any other trailing width."""
@@ -1379,7 +1444,8 @@ class KirchhoffLayer(
             width = "a scalar" if out.dim() == 0 else f"width {out.shape[-1]}"
             raise ValueError(
                 f"layer {self.name!r}: the {what} of the {el.kind!r} law is {width} "
-                f"but the kind has {n_edges} edges")
+                f"but the kind has {n_edges} edges"
+            )
 
     def _flows_and_residuals(self, phi, q_F, drivers, ctx, call, u=None, tangents=None):
         """`(q, r_F)`: every edge's flow (the law flow on potential-controlled edges, the
@@ -1389,13 +1455,12 @@ class KirchhoffLayer(
         index = (self._unknowns if u is None else u).index
         dp = self.dp(phi, drivers)
         q_parts, r_parts = [], []
-        for i, (el, (s, e)) in enumerate(
-                zip(self._laws, self._law_slices, strict=True)):
+        for i, (el, (s, e)) in enumerate(zip(self._laws, self._law_slices, strict=True)):
             lctx = self._law_ctx(ctx, s, e)
             dp_s = dp[..., s:e]
             if self._implicit[i]:
                 f0 = int(index[s])
-                q_s = q_F[..., f0:f0 + e - s]
+                q_s = q_F[..., f0 : f0 + e - s]
                 if el.reads_heads:
                     lctx = self._with_heads(lctx, phi, dp_s, s, e)
                 r_s = call(i, (dp_s, q_s, drivers, lctx))
@@ -1417,14 +1482,27 @@ class KirchhoffLayer(
         if self.phasor:
             raise TypeError(
                 f"KirchhoffLayer {self.name!r} is a phasor layer: flows() is not defined on "
-                f"it; read the flows from solve()'s q")
+                f"it; read the flows from solve()'s q"
+            )
         q_F = self._flow_unknown_columns(q, "flows", phi)
-        out, _ = self._flows_and_residuals(phi, q_F, drivers,
-                                           LawContext(mode="dc"), self._owner_call)
+        out, _ = self._flows_and_residuals(
+            phi, q_F, drivers, LawContext(mode="dc"), self._owner_call
+        )
         return out
 
-    def jacobian(self, phi_interior, phi_boundary, drivers, *, q=None, dt=None, t=None,
-                 scheme=None, history=None, storage_flow=None):
+    def jacobian(
+        self,
+        phi_interior,
+        phi_boundary,
+        drivers,
+        *,
+        q=None,
+        dt=None,
+        t=None,
+        scheme=None,
+        history=None,
+        storage_flow=None,
+    ):
         """The dense Jacobian of `residual` at the given point.
 
         On a layer without flow unknowns it is the `(n_I, n_I)` matrix A_I diag(dq) A_I^T --
@@ -1447,11 +1525,13 @@ class KirchhoffLayer(
         try:
             self._require_current_topology()
             drivers = drivers or {}
-            step, phi_boundary = self._public_step(phi_boundary, dt, t, scheme, history,
-                                                   storage_flow, drivers)
+            step, phi_boundary = self._public_step(
+                phi_boundary, dt, t, scheme, history, storage_flow, drivers
+            )
             if self._unknowns is not None:
                 phi_boundary, _, phi_interior, q = self._complex_inputs(
-                    phi_boundary, drivers, None, phi_interior, q)
+                    phi_boundary, drivers, None, phi_interior, q
+                )
                 x = self._unknown_vector(phi_interior, q, "jacobian")
                 return self._operator(x, phi_boundary, drivers, step).assemble()
             phi = self.assemble(phi_interior, phi_boundary)
@@ -1516,7 +1596,8 @@ class KirchhoffLayer(
             lctx = self._law_ctx(ctx, s, e) if el._takes_ctx else None
             args = (zero, drivers) if lctx is None else (zero, drivers, lctx)
             graph = torch.is_grad_enabled() and (
-                hooked or type(el).jacobian is ConstitutiveLaw.jacobian)
+                hooked or type(el).jacobian is ConstitutiveLaw.jacobian
+            )
             if not (hooked or graph):
                 return el.flow(*args), self._law_slopes(i, el, zero, drivers, ctx)
             c = call(i, args) if hooked else el.flow(*args)
@@ -1525,10 +1606,16 @@ class KirchhoffLayer(
             if not graph:
                 return c, self._law_slopes(i, el, zero, drivers, ctx, call=call)
             if hooked and el.dp_independent:
-                _dp_independent_slope(i, el, zero, drivers)   # the declaration, checked
-            return c, _autograd_law_slope(i, el, zero, drivers,
-                                          call if hooked else (lambda j, a: el.flow(*a)),
-                                          lctx, create_graph=True)
+                _dp_independent_slope(i, el, zero, drivers)  # the declaration, checked
+            return c, _autograd_law_slope(
+                i,
+                el,
+                zero,
+                drivers,
+                call if hooked else (lambda j, a: el.flow(*a)),
+                lctx,
+                create_graph=True,
+            )
         return el.linear_init(drivers)
 
     def _tangents(self, drivers, ctx: LawContext, device=None, call=None) -> dict:
@@ -1539,9 +1626,11 @@ class KirchhoffLayer(
         at the potentials it starts from."""
         if self.phasor:
             return {}
-        return {i: self._law_tangent(i, el, drivers, ctx, device, call)
-                for i, (el, implicit) in enumerate(zip(self._laws, self._implicit, strict=True))
-                if not implicit and el.ports == 1}
+        return {
+            i: self._law_tangent(i, el, drivers, ctx, device, call)
+            for i, (el, implicit) in enumerate(zip(self._laws, self._implicit, strict=True))
+            if not implicit and el.ports == 1
+        }
 
     def _linear_guess(self, phi_boundary, drivers, sources, step: _Step) -> torch.Tensor:
         """The linear guess of a layer with flow unknowns, `[phi_I, q_F]` in the real view:
@@ -1554,8 +1643,7 @@ class KirchhoffLayer(
         `flow` is linearised on that call (`_law_tangent`), and an implicit law's Jacobian
         is that of its module call (`_operator`)."""
         u = self._unknowns
-        real_dtype = (phi_boundary.real.dtype if phi_boundary.is_complex()
-                      else phi_boundary.dtype)
+        real_dtype = phi_boundary.real.dtype if phi_boundary.is_complex() else phi_boundary.dtype
         device = phi_boundary.device
         call = self._owner_call
         # outside no_grad: a law that reads the context may take its slope by autograd
@@ -1567,18 +1655,24 @@ class KirchhoffLayer(
             # the layer's batch is the residual's at zero flow
             q_start = self._start_flows(drivers, step.ctx, real_dtype, device, r.shape[:-1])
             if q_start is not None:
-                x = torch.cat([x[: u.w * u.n_I].expand(q_start.shape[:-1] + (-1,)), q_start],
-                              dim=-1)
-                r = self._residual(x, phi_boundary, drivers, sources, step, call,
-                                   tangents)[0]
+                x = torch.cat(
+                    [x[: u.w * u.n_I].expand(q_start.shape[:-1] + (-1,)), q_start], dim=-1
+                )
+                r = self._residual(x, phi_boundary, drivers, sources, step, call, tangents)[0]
             op = self._operator(x, phi_boundary, drivers, step, tangents=tangents)
             batch = broadcast_shapes(op.values.shape[:-1], r.shape[:-1])
             values = op.values.expand(batch + op.values.shape[-1:])
             op = SparseOperator(op.row, op.col, values, u.n)
             r = r.expand(batch + r.shape[-1:])
             where = f"KirchhoffLayer {self.name!r} linear_init"
-            result = select_solve(op, r, method=linear_method(self), on_failure="return",
-                                  where=where, rtol=inner_solve_rtol(r.dtype))
+            result = select_solve(
+                op,
+                r,
+                method=linear_method(self),
+                on_failure="return",
+                where=where,
+                rtol=inner_solve_rtol(r.dtype),
+            )
             if not bool(torch.all(result.converged)):
                 failing = int(torch.nonzero(~result.converged.reshape(-1))[0, 0])
                 if singular(op, u.n, failing):
@@ -1586,8 +1680,9 @@ class KirchhoffLayer(
                 result.raise_on_failure(where)
             return -result.x if q_start is None else x - result.x
 
-    def _start_flows(self, drivers, ctx: LawContext, dtype, device,
-                     batch=()) -> torch.Tensor | None:
+    def _start_flows(
+        self, drivers, ctx: LawContext, dtype, device, batch=()
+    ) -> torch.Tensor | None:
         """The flow unknowns the linear guess starts from, in the real view: each implicit
         law's `start_flow`, zero for a law that gives none; `None` when no law gives one (the
         guess then starts from zero flow, as it always has). A start flow whose batch does
@@ -1595,8 +1690,7 @@ class KirchhoffLayer(
         by name."""
         parts, given = [], False
         batch = tuple(batch)
-        for el, implicit, (s, e) in zip(self._laws, self._implicit, self._law_slices,
-                                        strict=True):
+        for el, implicit, (s, e) in zip(self._laws, self._implicit, self._law_slices, strict=True):
             if not implicit:
                 continue
             q_e = el.start_flow(drivers, self._law_ctx(ctx, s, e))
@@ -1611,7 +1705,8 @@ class KirchhoffLayer(
                     raise ValueError(
                         f"layer {self.name!r}: the start flow of the {el.kind!r} law has "
                         f"batch {tuple(q_e.shape[:-1])} but the layer's batch is "
-                        f"{batch}") from None
+                        f"{batch}"
+                    ) from None
                 q_e = q_e.to(device=device, dtype=q_e.dtype if q_e.is_complex() else dtype)
                 given = True
             parts.append(to_real(self, q_e))
@@ -1621,8 +1716,9 @@ class KirchhoffLayer(
 
     def _singular_error(self, mode: str) -> SingularSystemError:
         """`singular_error` of this layer, naming its implicit kinds."""
-        kinds = [el.kind for el, implicit in zip(self._laws, self._implicit, strict=True)
-                 if implicit]
+        kinds = [
+            el.kind for el, implicit in zip(self._laws, self._implicit, strict=True) if implicit
+        ]
         return singular_error(self, kinds, mode)
 
     def _extra_grounded(self, node_slopes: torch.Tensor | None) -> torch.Tensor | None:
@@ -1662,22 +1758,31 @@ class KirchhoffLayer(
         extra_grounded = self._extra_grounded(node_slopes)
         topo = getattr(self, "_laplacian_topology", None)
         certified = spd_certificate(
-            self._src, self._tgt, slopes, self._interior_of_node, self._boundary_mask,
-            atol=0.0, extra_grounded=extra_grounded,
+            self._src,
+            self._tgt,
+            slopes,
+            self._interior_of_node,
+            self._boundary_mask,
+            atol=0.0,
+            extra_grounded=extra_grounded,
             structurally_grounded=False if topo is None else topo.structurally_grounded,
         )
         if bool(torch.all(certified)):
             return
         records = spd_diagnosis(
-            self._src, self._tgt, slopes, self._interior_of_node, self._boundary_mask,
-            atol=0.0, extra_grounded=extra_grounded,
+            self._src,
+            self._tgt,
+            slopes,
+            self._interior_of_node,
+            self._boundary_mask,
+            atol=0.0,
+            extra_grounded=extra_grounded,
         )
         if certified.ndim == 0:
             # Unbatched: one instance, so a bare batch index would say nothing. Name the
             # nodes (or edges) directly.
             raise GroundingError(
-                f"KirchhoffLayer {self.name!r}: {where}: "
-                f"{self._describe_grounding(records[0])}"
+                f"KirchhoffLayer {self.name!r}: {where}: {self._describe_grounding(records[0])}"
             )
         bad_idx = torch.nonzero(~certified.reshape(-1), as_tuple=False).flatten().tolist()
         details = "; ".join(
@@ -1697,8 +1802,7 @@ class KirchhoffLayer(
         hints = sorted({self.node_hints[n] for n in names if n in self.node_hints})
         return (
             f"floating nodes with no path to a boundary potential: "
-            f"ungrounded interior nodes {names}"
-            + "".join(f" ({h})" for h in hints)
+            f"ungrounded interior nodes {names}" + "".join(f" ({h})" for h in hints)
         )
 
     def linear_init(self, phi_boundary, drivers, sources, *, q=False, history=None):
@@ -1725,20 +1829,22 @@ class KirchhoffLayer(
         drivers = drivers or {}
         phi_boundary, _ = self._hold_boundary(phi_boundary, history, None)
         step = self._step(None, None, None, self.scheme, None, None, drivers)
-        return self._linear_init_at(step, phi_boundary, drivers, sources, q=q,
-                                    call=self._module_call())
+        return self._linear_init_at(
+            step, phi_boundary, drivers, sources, q=q, call=self._module_call()
+        )
 
-    def _linear_init_at(self, step: _Step, phi_boundary, drivers, sources, *, q=False,
-                        call=None):
+    def _linear_init_at(self, step: _Step, phi_boundary, drivers, sources, *, q=False, call=None):
         """`linear_init` in the solve's `step`: a layer with storage linearises its
         withdrawal the same way, and a law that reads the context is linearised in the
         step's context. `call` is the fast path's (`_module_call`): an owner whose module
         call is not its own method is linearised on that call (`_law_tangent`)."""
         if self._unknowns is not None:
             phi_boundary, sources, _, _ = self._complex_inputs(
-                phi_boundary, drivers, sources, None, None)
-            phi_I, q_F = split(self._unknowns,
-                               self._linear_guess(phi_boundary, drivers, sources, step))
+                phi_boundary, drivers, sources, None, None
+            )
+            phi_I, q_F = split(
+                self._unknowns, self._linear_guess(phi_boundary, drivers, sources, step)
+            )
             return (phi_I, q_F) if q else phi_I
         phi_I = self._nodal_linear_init(phi_boundary, drivers, sources, step, call)
         return (phi_I, phi_I.new_zeros(phi_I.shape[:-1] + (0,))) if q else phi_I
@@ -1844,23 +1950,65 @@ class KirchhoffLayer(
         try:
             rungs = self.fallback if fallback is None else check_fallback(self.name, fallback)
             if not rungs:
-                return self._solve(phi_boundary, drivers, sources, phi0, q0=q0,
-                                   history=history, dt=dt, t=t, scheme=scheme, mode=mode,
-                                   storage_flow=storage_flow, differentiable=differentiable,
-                                   diagnostics=diagnostics, **newton_kwargs)
+                return self._solve(
+                    phi_boundary,
+                    drivers,
+                    sources,
+                    phi0,
+                    q0=q0,
+                    history=history,
+                    dt=dt,
+                    t=t,
+                    scheme=scheme,
+                    mode=mode,
+                    storage_flow=storage_flow,
+                    differentiable=differentiable,
+                    diagnostics=diagnostics,
+                    **newton_kwargs,
+                )
             return self._solve_with_fallback(
-                rungs, phi_boundary, drivers, sources, phi0, q0=q0, history=history, dt=dt,
-                t=t, scheme=scheme, mode=mode, storage_flow=storage_flow,
-                differentiable=differentiable, diagnostics=diagnostics, **newton_kwargs)
+                rungs,
+                phi_boundary,
+                drivers,
+                sources,
+                phi0,
+                q0=q0,
+                history=history,
+                dt=dt,
+                t=t,
+                scheme=scheme,
+                mode=mode,
+                storage_flow=storage_flow,
+                differentiable=differentiable,
+                diagnostics=diagnostics,
+                **newton_kwargs,
+            )
         finally:
             # The restrictions of this solve's context (`_law_ctx`) hold its step-start
             # tensors, and their graph in a differentiable chain: none outlives the solve
             # (a later solve builds a new context, so nothing is reused across solves).
             self._law_ctxs = ()
 
-    def _solve(self, phi_boundary, drivers, sources, phi0, *, q0, history, dt, t, scheme,
-               mode, storage_flow, differentiable, diagnostics, _start=None, _report=None,
-               **newton_kwargs):
+    def _solve(
+        self,
+        phi_boundary,
+        drivers,
+        sources,
+        phi0,
+        *,
+        q0,
+        history,
+        dt,
+        t,
+        scheme,
+        mode,
+        storage_flow,
+        differentiable,
+        diagnostics,
+        _start=None,
+        _report=None,
+        **newton_kwargs,
+    ):
         """The body of `solve`, which see. `_start` and `_report` are the fallback ladder's
         (`_solve_with_fallback`): `_start="linear"` starts from the linear initial guess
         (zeros at the held initial point of a layer without flow unknowns), `"ramp"` from
@@ -1885,7 +2033,8 @@ class KirchhoffLayer(
         u = self._unknowns
         if u is not None:
             phi_boundary, sources, phi0, q0 = self._complex_inputs(
-                phi_boundary, drivers, sources, phi0, q0)
+                phi_boundary, drivers, sources, phi0, q0
+            )
         step = self._step(mode, dt, t, scheme, history, storage_flow, drivers)
         if step.layout is not None:
             # the initial point with held storage of a layer without flow unknowns
@@ -1895,37 +2044,49 @@ class KirchhoffLayer(
             self._refuse_newton_options(newton_kwargs)
         starts = step_start(step, history)
         policy = resolve(
-            self, newton_kwargs, diagnostics, differentiable, drivers, sources, phi_boundary,
+            self,
+            newton_kwargs,
+            diagnostics,
+            differentiable,
+            drivers,
+            sources,
+            phi_boundary,
             starts,
         )
         # On the fast path an owner whose module call is not its own method (`forward`
         # overridden or hooked, `_plain_calls`) is evaluated by that call on every path, its
         # slopes included (`_law_slopes`): `module_call`, `None` where calling each owner's
         # own method is the same thing.
-        module_call = (self._owner_call if u is None and not self._plain_calls()
-                       else None)
+        module_call = self._owner_call if u is None and not self._plain_calls() else None
         ramp_from = "linear"
         if _start is None or _start == "ramp_warm":
-            x0, start = self._starting_point(phi0, phi_boundary, drivers, sources, step,
-                                             q0=q0, call=module_call)
+            x0, start = self._starting_point(
+                phi0, phi_boundary, drivers, sources, step, q0=q0, call=module_call
+            )
             ramp_from = "warm"
         else:
             try:
-                x0, start = self._starting_point(None, phi_boundary, drivers, sources, step,
-                                                 linear=True, call=module_call)
+                x0, start = self._starting_point(
+                    None, phi_boundary, drivers, sources, step, linear=True, call=module_call
+                )
             except RuntimeError:
                 if _start != "ramp":
                     raise
                 # no linear guess to settle from (singular, or not grounded there): the
                 # storage ramp starts where the failed solve did
-                x0, start = self._starting_point(phi0, phi_boundary, drivers, sources, step,
-                                                 q0=q0, call=module_call)
+                x0, start = self._starting_point(
+                    phi0, phi_boundary, drivers, sources, step, q0=q0, call=module_call
+                )
                 ramp_from = "warm"
         if _report is not None:
             _report["held"] = step.layout is not None
-            _report["start"] = ("warm" if phi0 is not None or q0 is not None
-                                else "zeros" if u is not None and _start is None
-                                else "linear")
+            _report["start"] = (
+                "warm"
+                if phi0 is not None or q0 is not None
+                else "zeros"
+                if u is not None and _start is None
+                else "linear"
+            )
             if _start in ("ramp", "ramp_warm"):
                 _report["ramp_from"] = ramp_from
         # A tensor held where the solve does not thread it is refused before solving, by
@@ -1946,11 +2107,11 @@ class KirchhoffLayer(
         if policy.differentiable:
             self._check_no_unreachable_differentiable_tensors()
             if policy.forward_only:
-                primal_checked = (torch.is_grad_enabled() or not self._threads_grad(
-                    drivers, sources, phi_boundary, starts))
+                primal_checked = torch.is_grad_enabled() or not self._threads_grad(
+                    drivers, sources, phi_boundary, starts
+                )
                 if not primal_checked:
-                    checker = FunctionalLaws(self, drivers, sources, phi_boundary, step,
-                                             history)
+                    checker = FunctionalLaws(self, drivers, sources, phi_boundary, step, history)
             else:
                 fn = FunctionalLaws(self, drivers, sources, phi_boundary, step, history)
 
@@ -1983,8 +2144,9 @@ class KirchhoffLayer(
 
         if _start in ("ramp", "ramp_warm"):
             # the storage ramp's starting point; the solve below starts from it
-            x0 = self._ramp(x0, phi_boundary, drivers, sources, step, newton_kwargs, _report,
-                            module_call)
+            x0 = self._ramp(
+                x0, phi_boundary, drivers, sources, step, newton_kwargs, _report, module_call
+            )
             start = None
 
         if fn is None:
@@ -2002,8 +2164,7 @@ class KirchhoffLayer(
             point: dict = {}
 
             def evaluate(x):
-                r, phi, q = self._residual(x, phi_boundary, drivers, sources, step,
-                                           module_call)
+                r, phi, q = self._residual(x, phi_boundary, drivers, sources, step, module_call)
                 point.update(x=x, phi=phi, q=q)
                 if last is not None:
                     remember(r)
@@ -2028,16 +2189,22 @@ class KirchhoffLayer(
                 return op
 
             if checker is not None:
-                self._require_threaded(lambda *p: checker.residual_fn(x0, *p),
-                                       checker.all_params)
+                self._require_threaded(lambda *p: checker.residual_fn(x0, *p), checker.all_params)
             with torch.no_grad():
-                result = self._newton_primal(residual_fn, operator_fn, x0, newton_kwargs,
-                                             diagnostics, on_fail, requested=requested)
+                result = self._newton_primal(
+                    residual_fn,
+                    operator_fn,
+                    x0,
+                    newton_kwargs,
+                    diagnostics,
+                    on_fail,
+                    requested=requested,
+                )
                 if checker is not None:
-                    self._require_threaded(lambda *p: checker.residual_fn(result.x, *p),
-                                           checker.all_params)
-                if ((primal_checked or module_call is not None)
-                        and point.get("x") is not result.x):
+                    self._require_threaded(
+                        lambda *p: checker.residual_fn(result.x, *p), checker.all_params
+                    )
+                if (primal_checked or module_call is not None) and point.get("x") is not result.x:
                     # the root is checked too, and its flows are those of `module_call`
                     residual_fn(result.x)
                 if point.get("x") is result.x:
@@ -2076,9 +2243,16 @@ class KirchhoffLayer(
                 return op
 
         try:
-            x = self._newton_differentiable(fn, residual_fn, operator_fn, x0,
-                                            newton_kwargs, diagnostics, on_fail,
-                                            requested=requested)
+            x = self._newton_differentiable(
+                fn,
+                residual_fn,
+                operator_fn,
+                x0,
+                newton_kwargs,
+                diagnostics,
+                on_fail,
+                requested=requested,
+            )
             parts = fn.root_parts(x)
         finally:
             if start_box is not None:
@@ -2092,8 +2266,19 @@ class KirchhoffLayer(
             return parts
         return self._output(x, phi_boundary, drivers, step, module_call)
 
-    def storage_flows(self, phi, drivers, *, dt, scheme=None, history=None,
-                      storage_flow=None, mode=None, q=None, sources=None) -> torch.Tensor:
+    def storage_flows(
+        self,
+        phi,
+        drivers,
+        *,
+        dt,
+        scheme=None,
+        history=None,
+        storage_flow=None,
+        mode=None,
+        q=None,
+        sources=None,
+    ) -> torch.Tensor:
         """The flow into every storage entry at the end of a step, `(..., n_entries)`, in
         entry order (storages in list order, then each one's nodes): what each
         `NodeStorage.rate` withdraws at the full-node potentials `phi`. The keywords are
@@ -2114,12 +2299,22 @@ class KirchhoffLayer(
         flows `q` deliver to every storage node, whether or not the call is a step: the
         storage is held through the solve and takes whatever reaches it. It needs `q`, and
         reads nothing else."""
-        return self._storage_flows_at(phi, drivers, dt=dt, scheme=scheme, history=history,
-                                      storage_flow=storage_flow, mode=mode, q=q,
-                                      sources=sources, check_dt=True)
+        return self._storage_flows_at(
+            phi,
+            drivers,
+            dt=dt,
+            scheme=scheme,
+            history=history,
+            storage_flow=storage_flow,
+            mode=mode,
+            q=q,
+            sources=sources,
+            check_dt=True,
+        )
 
-    def _storage_flows_at(self, phi, drivers, *, dt, scheme, history, storage_flow, mode, q,
-                          sources, check_dt: bool) -> torch.Tensor:
+    def _storage_flows_at(
+        self, phi, drivers, *, dt, scheme, history, storage_flow, mode, q, sources, check_dt: bool
+    ) -> torch.Tensor:
         """`storage_flows` at the end of the step a solve has just taken; `check_dt=False`
         skips the positivity of `dt` that solve has checked (`run_pass`)."""
         if self._boundary_storage:
@@ -2129,29 +2324,41 @@ class KirchhoffLayer(
                     f"nodes needs q, every edge's flow (as solve returns it)"
                 )
             inflow = -self._accumulate_bound(q)
-            return torch.cat([inflow[..., cols] for cols in self._boundary_storage_cols],
-                             dim=-1)
+            return torch.cat([inflow[..., cols] for cols in self._boundary_storage_cols], dim=-1)
         drivers = drivers or {}
         if scheme is None:
             scheme = self.scheme
-        zeros = torch.zeros(phi.shape[:-1] + (self._n_entries,), dtype=phi.dtype,
-                            device=phi.device)
+        zeros = torch.zeros(phi.shape[:-1] + (self._n_entries,), dtype=phi.dtype, device=phi.device)
         if not self._storage:
             return zeros
         if mode == "initial":
             return self._initial_storage_flows(phi, q, sources, drivers, zeros)
-        step = self._step(mode, dt, None, scheme, history, storage_flow, drivers,
-                          check_dt=check_dt, omega=False)
+        step = self._step(
+            mode, dt, None, scheme, history, storage_flow, drivers, check_dt=check_dt, omega=False
+        )
         if not isinstance(step.storage, _StorageStep):
             return zeros
-        parts = [(st.rate if plain_call(st) else st)(
-                     *self._storage_args(j, st, phi, step.storage), step.ctx, drivers)
-                 for j, st in enumerate(self._storage)]
+        parts = [
+            (st.rate if plain_call(st) else st)(
+                *self._storage_args(j, st, phi, step.storage), step.ctx, drivers
+            )
+            for j, st in enumerate(self._storage)
+        ]
         batch = broadcast_shapes(*(p.shape[:-1] for p in parts))
         return torch.cat([p.expand(batch + p.shape[-1:]) for p in parts], dim=-1)
 
-    def _starting_point(self, phi0, phi_boundary, drivers, sources, step, *, q0=None,
-                        linear: bool = False, call=None):
+    def _starting_point(
+        self,
+        phi0,
+        phi_boundary,
+        drivers,
+        sources,
+        step,
+        *,
+        q0=None,
+        linear: bool = False,
+        call=None,
+    ):
         """The Newton starting guess `x0` and, on the fast path, the slopes there `start`.
 
         The fast path starts from `linear_init` (or `phi0`), certified grounded; `start` is
@@ -2175,12 +2382,18 @@ class KirchhoffLayer(
         # directly.
         u = self._unknowns if step is None or step.layout is None else step.layout
         if u is not None:
-            real_dtype = (phi_boundary.real.dtype if phi_boundary.is_complex()
-                          else phi_boundary.dtype)
+            real_dtype = (
+                phi_boundary.real.dtype if phi_boundary.is_complex() else phi_boundary.dtype
+            )
             with torch.no_grad():
                 probe = self._residual(
                     torch.zeros(u.n, dtype=real_dtype, device=phi_boundary.device),
-                    phi_boundary, drivers, sources, step, self._owner_call)[0]
+                    phi_boundary,
+                    drivers,
+                    sources,
+                    step,
+                    self._owner_call,
+                )[0]
                 shapes = [probe.shape[:-1]]
                 if phi0 is not None:
                     shapes.append(phi0.shape[:-1])
@@ -2239,8 +2452,17 @@ class KirchhoffLayer(
         q, _ = self._flows_and_residuals(phi, q_F, drivers, step.ctx, self._owner_call, u)
         return phi, q
 
-    def _newton_primal(self, residual_fn, operator_fn, x0, newton_kwargs, diagnostics,
-                       on_fail=None, *, requested=None):
+    def _newton_primal(
+        self,
+        residual_fn,
+        operator_fn,
+        x0,
+        newton_kwargs,
+        diagnostics,
+        on_fail=None,
+        *,
+        requested=None,
+    ):
         """Newton alone, under `no_grad`, on either path; returns its `NewtonResult`.
 
         `on_fail(exc)` is called with a Newton error before it propagates (the rank test of
@@ -2261,8 +2483,18 @@ class KirchhoffLayer(
             result.into(diagnostics, method=requested)
         return result
 
-    def _newton_differentiable(self, fn, residual_fn, operator_fn, x0, newton_kwargs,
-                               diagnostics, on_fail=None, *, requested=None):
+    def _newton_differentiable(
+        self,
+        fn,
+        residual_fn,
+        operator_fn,
+        x0,
+        newton_kwargs,
+        diagnostics,
+        on_fail=None,
+        *,
+        requested=None,
+    ):
         """The differentiable solve of `residual_fn(x, *fn.all_params) = 0`, on either path;
         returns the root, carrying the implicit-function adjoint.
 
@@ -2282,15 +2514,17 @@ class KirchhoffLayer(
         def residual(x, *params):
             if torch.is_grad_enabled():
                 return residual_fn(x, *params)
-            if not _same_objects(detached.get("of"), params):   # detached once per solve
+            if not _same_objects(detached.get("of"), params):  # detached once per solve
                 detached.update(of=params, to=_detached(params))
-            return self._threaded_residual(lambda *p: residual_fn(x, *p), detached["to"],
-                                           detach=False)
+            return self._threaded_residual(
+                lambda *p: residual_fn(x, *p), detached["to"], detach=False
+            )
 
         try:
             try:
-                x = implicit_solve(residual, operator_fn, x0, all_params,
-                                   diagnostics=diagnostics, **newton_kwargs)
+                x = implicit_solve(
+                    residual, operator_fn, x0, all_params, diagnostics=diagnostics, **newton_kwargs
+                )
                 if diagnostics is not None:
                     # `implicit_solve` writes the outcome; the method requested goes here
                     diagnostics["method"] = requested
@@ -2303,15 +2537,28 @@ class KirchhoffLayer(
             # Newton's last residual is normally at the root it returns, and was checked.
             root = x.detach()
             last = fn.last
-            if not (last is not None and last[0].shape == root.shape
-                    and torch.equal(last[0], root)):
+            if not (
+                last is not None and last[0].shape == root.shape and torch.equal(last[0], root)
+            ):
                 self._require_threaded(lambda *params: residual_fn(root, *params), all_params)
             return x
         finally:
             detached.clear()
 
-    def adjoint(self, phi_interior, phi_boundary, drivers, grad_phi_interior, *, q=None,
-                dt=None, t=None, scheme=None, history=None, storage_flow=None):
+    def adjoint(
+        self,
+        phi_interior,
+        phi_boundary,
+        drivers,
+        grad_phi_interior,
+        *,
+        q=None,
+        dt=None,
+        t=None,
+        scheme=None,
+        history=None,
+        storage_flow=None,
+    ):
         """Solve J^T lambda = grad_phi_interior at the given point, `J` the Jacobian of
         `residual` (`jacobian`).
 
@@ -2353,11 +2600,13 @@ class KirchhoffLayer(
         try:
             self._require_current_topology()
             drivers = drivers or {}
-            step, phi_boundary = self._public_step(phi_boundary, dt, t, scheme, history,
-                                                   storage_flow, drivers)
+            step, phi_boundary = self._public_step(
+                phi_boundary, dt, t, scheme, history, storage_flow, drivers
+            )
             if self._unknowns is not None:
                 phi_boundary, _, phi_interior, q = self._complex_inputs(
-                    phi_boundary, drivers, None, phi_interior, q)
+                    phi_boundary, drivers, None, phi_interior, q
+                )
                 x = self._unknown_vector(phi_interior, q, "adjoint")
                 self._check_adjoint_grad(grad_phi_interior)
                 # the operator's values carry no graph, like every Jacobian entry of a solve
@@ -2394,7 +2643,8 @@ class KirchhoffLayer(
                 f"KirchhoffLayer {self.name!r}: grad must have the width of the unknowns "
                 f"[phi_I, q_F], {u.n} ({u.n_I} interior potentials, then {u.n_F} flow "
                 f"unknown(s){', each a (Re, Im) pair: the real view' if u.w == 2 else ''}); "
-                f"got {got}")
+                f"got {got}"
+            )
 
     def power_residual(self, phi, q, drivers, sources=None, storage_flow=None):
         """Tellegen's power identity, zero at a converged solution.
@@ -2421,8 +2671,12 @@ class KirchhoffLayer(
         s_I = self._source_interior(sources, phi_i)
         w = self._node_withdrawal(phi, drivers, call=self._module_call())
         if storage_flow is not None and self._storage:
-            w = self._add(w, self._scatter_storage(
-                lambda j, st: storage_flow[..., slice(*self._storage_slices[j])]))
+            w = self._add(
+                w,
+                self._scatter_storage(
+                    lambda j, st: storage_flow[..., slice(*self._storage_slices[j])]
+                ),
+            )
         net_s = s_I if w is None else s_I - w
         return (
             (d * q.conj()).sum(-1)

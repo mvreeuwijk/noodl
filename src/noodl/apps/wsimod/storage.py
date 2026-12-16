@@ -59,10 +59,10 @@ if TYPE_CHECKING:  # pragma: no cover
     from noodl.apps.wsimod.config import NodeSpec, WsimodNetwork
 
 __all__ = [
+    "RIVER_BIOCHEMISTRY_DEFAULTS",
     "Groundwater",
     "QueueGroundwater",
     "Reservoir",
-    "RIVER_BIOCHEMISTRY_DEFAULTS",
     "River",
     "RiverReservoir",
     "Storage",

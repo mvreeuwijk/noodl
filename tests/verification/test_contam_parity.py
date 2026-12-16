@@ -103,7 +103,7 @@ def test_a_refused_project_is_reported_by_the_path_the_caller_gave(monkeypatch):
     with pytest.raises(RuntimeError) as exc:
         contamx.run_steady(THREE, ambient={"Ta": 293.15, "Pb": 0.0, "Ws": 0.0, "Wd": 0.0})
     assert str(THREE) in str(exc.value)
-    assert "noodl-contamx-" not in str(exc.value)          # not the scratch copy
+    assert "noodl-contamx-" not in str(exc.value)  # not the scratch copy
 
 
 def _stack_case(contamx_run_steady, Ta=STACK_AMBIENT_T, *, zone_pressure_density=True):
@@ -181,9 +181,7 @@ def test_stack_project_flow_magnitudes_match_contamx(contamx, Ta, record_propert
 
 
 @pytest.mark.external
-def test_the_zone_pressure_density_is_what_closed_the_stack_residual(
-    contamx, record_property
-):
+def test_the_zone_pressure_density_is_what_closed_the_stack_residual(contamx, record_property):
     """Guards the DIAGNOSIS, not just the tolerance.
 
     With `densZP` ignored the residual must come back at its old size and shape -- 3e-5 to
@@ -228,7 +226,7 @@ def test_a_constant_mass_flow_fan_delivers_its_rating_in_the_from_to_direction(
     amb = dict(p.ambient_conditions)
     ref = run_steady(MIXED, ambient=amb)
     i = ref["path_nr"].index(FAN_CMF_PATH)
-    assert ref["from_zone"][i] != 0 and ref["to_zone"][i] == 0      # zone -> ambient
+    assert ref["from_zone"][i] != 0 and ref["to_zone"][i] == 0  # zone -> ambient
     # The engine's value is the rating rounded to float32: within one unit roundoff.
     assert ref["flow"][i].item() == pytest.approx(FAN_CMF_RATING, rel=F32_U)
     model, state, drivers = project_to_model(p, ambient=amb)
@@ -278,7 +276,7 @@ def test_three_zone_transient_concentrations_match_contamx(contamx, record_prope
     for _ in range(steps):
         state = model.step(state, drivers, ref["dt"])
         trace.append(state["species.x"].clone())
-    ours = torch.stack(trace)                                   # (steps+1, 3, 1)
+    ours = torch.stack(trace)  # (steps+1, 3, 1)
     # Budget: each zone's rate is flow / (rho V); flows carry 16 F32_U (steady test above)
     # and rho V two more (R, T; V and dt are exact). Early in a transient the k-th of k zones
     # in series responds as the PRODUCT of k such rates, so a relative rate error reaches it
@@ -303,9 +301,13 @@ def test_a_constant_wind_pressure_matches_contamx(contamx, tmp_path, record_prop
     p1 = "   1    1  -1   1   3   0   3   0   0   0   1  30.000   0.000   1.500 1 0 0.1225 270"
     assert p1 in text
     variant = tmp_path / "wpset.prj"
-    variant.write_text(text.replace(
-        p1, "   1    1  -1   1   3   0   0   0   0   0   1  30.000   0.000   1.500 1 5 0.1225 270",
-        1))
+    variant.write_text(
+        text.replace(
+            p1,
+            "   1    1  -1   1   3   0   0   0   0   0   1  30.000   0.000   1.500 1 5 0.1225 270",
+            1,
+        )
+    )
     p = read_prj(variant)
     amb = dict(p.ambient_conditions, mf={0: THREE_AMBIENT_MF})
     ref = run_steady(variant, ambient=amb, airflow_convergence=TIGHT_AIRFLOW)
@@ -360,7 +362,8 @@ def _schedules_as_contamx_holds(prj: Path, dest: Path) -> Path:
                 lines[i] = f" {tok[0]} {value!r}\n"
                 rewritten += 1
     assert rewritten >= n_schedules, (
-        f"{prj.name}: {n_schedules} day schedules but {rewritten} values rewritten")
+        f"{prj.name}: {n_schedules} day schedules but {rewritten} values rewritten"
+    )
     (dest / prj.name).write_text("".join(lines))
     from noodl.apps.building_physics.contamx import _named_files
 
@@ -369,9 +372,20 @@ def _schedules_as_contamx_holds(prj: Path, dest: Path) -> Path:
     return dest / prj.name
 
 
-def _project_parity(prj, tmp_path, *, rtol_flow, rtol_mf=None, record_property, label,
-                    species_floor=False, atol=NOODL_ATOL, atol_flow=0.0, ref=None,
-                    mf_bound=None):
+def _project_parity(
+    prj,
+    tmp_path,
+    *,
+    rtol_flow,
+    rtol_mf=None,
+    record_property,
+    label,
+    species_floor=False,
+    atol=NOODL_ATOL,
+    atol_flow=0.0,
+    ref=None,
+    mf_bound=None,
+):
     """ContamX's `run_project` (at `PROJECT_AIRFLOW`, its airflow tolerances tightened so its
     own iteration stays below the budgets) against `simulate_project` on the same project,
     with the schedule values ContamX holds (`_schedules_as_contamx_holds`).
@@ -398,11 +412,12 @@ def _project_parity(prj, tmp_path, *, rtol_flow, rtol_mf=None, record_property, 
     out["species.x"] = project.zone_mass_fractions(out["species.x"])
     torch.testing.assert_close(out["time"], ref["time"], rtol=0, atol=1e-9)
     scale = ref["flow"].abs().max()
-    torch.testing.assert_close(out["path_flow"], ref["flow"], rtol=rtol_flow,
-                               atol=(64 * F32_U * scale).item() + atol_flow)
+    torch.testing.assert_close(
+        out["path_flow"], ref["flow"], rtol=rtol_flow, atol=(64 * F32_U * scale).item() + atol_flow
+    )
     mf_scale = ref["mf"].abs().max()
     if species_floor:
-        mf_scale = ref["mf"].abs().flatten(0, -2).amax(0)              # (K,)
+        mf_scale = ref["mf"].abs().flatten(0, -2).amax(0)  # (K,)
     assert out["species.x"].dtype == ref["mf"].dtype == F64
     assert out["species.x"].shape == ref["mf"].shape
     mf_err = (out["species.x"] - ref["mf"]).abs()
@@ -410,24 +425,45 @@ def _project_parity(prj, tmp_path, *, rtol_flow, rtol_mf=None, record_property, 
         mf_allowed = 64 * F32_U * mf_scale + rtol_mf * ref["mf"].abs()
     else:
         mf_allowed = bound
-        record_property("mf_budget_rel_max",
-                        (bound[ref["mf"] != 0] / ref["mf"][ref["mf"] != 0].abs()).max().item())
+        record_property(
+            "mf_budget_rel_max",
+            (bound[ref["mf"] != 0] / ref["mf"][ref["mf"] != 0].abs()).max().item(),
+        )
     assert bool((mf_err <= mf_allowed).all()), (
-        f"mass fractions: worst error {(mf_err / mf_allowed).max().item():.3g} of allowed")
-    compared = [("flow", out["path_flow"], ref["flow"], scale, rtol_flow, atol_flow, None),
-                ("mf", out["species.x"], ref["mf"], mf_scale, rtol_mf, 0.0, bound)]
+        f"mass fractions: worst error {(mf_err / mf_allowed).max().item():.3g} of allowed"
+    )
+    compared = [
+        ("flow", out["path_flow"], ref["flow"], scale, rtol_flow, atol_flow, None),
+        ("mf", out["species.x"], ref["mf"], mf_scale, rtol_mf, 0.0, bound),
+    ]
     if ref["terminal_flow"].numel():
         t_scale = ref["terminal_flow"].abs().max()
-        torch.testing.assert_close(out["terminal_flow"], ref["terminal_flow"],
-                                   rtol=rtol_flow,
-                                   atol=(64 * F32_U * t_scale).item() + atol_flow)
-        compared.append(("terminal_flow", out["terminal_flow"], ref["terminal_flow"],
-                         t_scale, rtol_flow, atol_flow, None))
+        torch.testing.assert_close(
+            out["terminal_flow"],
+            ref["terminal_flow"],
+            rtol=rtol_flow,
+            atol=(64 * F32_U * t_scale).item() + atol_flow,
+        )
+        compared.append(
+            (
+                "terminal_flow",
+                out["terminal_flow"],
+                ref["terminal_flow"],
+                t_scale,
+                rtol_flow,
+                atol_flow,
+                None,
+            )
+        )
     record_property("check", label)
     mf_text = "mf derived on the run" if bound is not None else f"mf rel {rtol_mf:.2e}"
-    record_property("tolerance", f"flow rel {rtol_flow:.2e}, {mf_text}, "
-                                 f"atol 64 u x max" + (" per species" if species_floor else "")
-                                 + (f" + {atol_flow:.2e} kg/s on flows" if atol_flow else ""))
+    record_property(
+        "tolerance",
+        f"flow rel {rtol_flow:.2e}, {mf_text}, "
+        f"atol 64 u x max"
+        + (" per species" if species_floor else "")
+        + (f" + {atol_flow:.2e} kg/s on flows" if atol_flow else ""),
+    )
     for name, ours, theirs, top, rtol, extra, allowed in compared:
         # The relative error of the entries carrying at least 0.1 % of the largest (below
         # that the floor governs: the isothermal hours' exchange flow is a float32 roundoff
@@ -436,20 +472,21 @@ def _project_parity(prj, tmp_path, *, rtol_flow, rtol_mf=None, record_property, 
         floor = 64 * F32_U * top + extra
         err = (ours - theirs).abs()
         big = theirs.abs() > 1e-3 * top
-        if not big.any():                       # identically zero (no source, clean air)
+        if not big.any():  # identically zero (no source, clean air)
             record_property(f"measured_rel_{name}", "all zero")
             continue
         record_property(f"measured_rel_{name}", (err[big] / theirs[big].abs()).max().item())
         if allowed is None:
             allowed = floor + rtol * theirs.abs()
         share = torch.where(allowed > 0, err / allowed.clamp_min(1e-300), 0.0)
-        record_property(f"measured_{name}_of_allowed", share.max().item())   # 0 of 0: exact
+        record_property(f"measured_{name}_of_allowed", share.max().item())  # 0 of 0: exact
     return ref, out
 
 
 @pytest.mark.external
 def test_a_run_with_its_own_weather_and_ambient_files_matches_contamx(
-        contamx, tmp_path, record_property):
+    contamx, tmp_path, record_property
+):
     """`test_OneZoneWthCtm.prj` for one day at 300 s: stack-driven while the weather holds the
     ambient 20 K below the zone (00:00-06:00), then wind-driven from 270 and 90 degrees, with
     the ambient sarin from the `.ctm` switching off at 14:05 and on at 05:05 the next day.
@@ -466,14 +503,18 @@ def test_a_run_with_its_own_weather_and_ambient_files_matches_contamx(
     relative budget (<= 64 u) times the flow the same openings carry under the run's
     largest head, so 64 u times the largest flow; likewise 64 u times the largest mass
     fraction."""
-    _project_parity(WTH_CTM, tmp_path, rtol_flow=33 * F32_U, rtol_mf=64 * F32_U,
-                    record_property=record_property,
-                    label="One-zone project with its own .wth and .ctm, 288 steps")
+    _project_parity(
+        WTH_CTM,
+        tmp_path,
+        rtol_flow=33 * F32_U,
+        rtol_mf=64 * F32_U,
+        record_property=record_property,
+        label="One-zone project with its own .wth and .ctm, 288 steps",
+    )
 
 
 @pytest.mark.external
-def test_a_scheduled_zone_temperature_run_matches_contamx(contamx, tmp_path,
-                                                          record_property):
+def test_a_scheduled_zone_temperature_run_matches_contamx(contamx, tmp_path, record_property):
     """`test_OneZoneWthCtmStack.prj`: zone on a temperature schedule (293.15 -> 303.15 K at
     13:00), weather 273.15 / 293.15 / 263.15 K, `densZP = 1`, `dodMdt = 1`. The flows in the
     step after the jump are set by the zone's air-mass change (ContamX puts dM/dt into the
@@ -484,13 +525,18 @@ def test_a_scheduled_zone_temperature_run_matches_contamx(contamx, tmp_path,
     293.15 K and the only flow is the exchange set by ContamX's float32 schedule value (see
     `_schedules_as_contamx_holds`); without that value given to noodl physics the mass
     fractions drift 1.4e-4 apart over the hour."""
-    ref, out = _project_parity(STACK_SCHEDULED, tmp_path, rtol_flow=64 * F32_U,
-                               rtol_mf=64 * F32_U,
-                               record_property=record_property,
-                               label="One-zone stack with a scheduled zone temperature")
-    jump = 157                                         # the step ending 13:05
-    torch.testing.assert_close(out["path_flow"][jump].sum(), ref["flow"][jump].sum(),
-                               rtol=64 * F32_U, atol=0)
+    ref, out = _project_parity(
+        STACK_SCHEDULED,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        rtol_mf=64 * F32_U,
+        record_property=record_property,
+        label="One-zone stack with a scheduled zone temperature",
+    )
+    jump = 157  # the step ending 13:05
+    torch.testing.assert_close(
+        out["path_flow"][jump].sum(), ref["flow"][jump].sum(), rtol=64 * F32_U, atol=0
+    )
 
 
 @pytest.mark.external
@@ -510,9 +556,14 @@ def test_a_two_day_run_across_midnight_matches_contamx(contamx, tmp_path, record
             assert one_day in text
             text = text.replace(one_day, "Jan01 00:00:00  Jan01 00:00:00  Jan02 24:00:00", 1)
         (tmp_path / src.name).write_text(text)
-    _project_parity(tmp_path / STACK_SCHEDULED.name, tmp_path, rtol_flow=64 * F32_U,
-                    rtol_mf=64 * F32_U, record_property=record_property,
-                    label="Scheduled stack project over two days")
+    _project_parity(
+        tmp_path / STACK_SCHEDULED.name,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        rtol_mf=64 * F32_U,
+        record_property=record_property,
+        label="Scheduled stack project over two days",
+    )
 
 
 def test_a_project_naming_its_weather_file_with_a_directory_is_refused(tmp_path):
@@ -521,10 +572,17 @@ def test_a_project_naming_its_weather_file_with_a_directory_is_refused(tmp_path)
     text = STACK_SCHEDULED.read_text()
     assert "test_OneZoneWthCtmStack.wth ! weather file" in text
     variant = tmp_path / "subdir.prj"
-    variant.write_text(text.replace("test_OneZoneWthCtmStack.wth ! weather file",
-                                    "weather/test_OneZoneWthCtmStack.wth ! weather file", 1))
-    assert _named_files(STACK_SCHEDULED) == ["test_OneZoneWthCtmStack.wth",
-                                             "test_OneZoneWthCtmStack.ctm"]
+    variant.write_text(
+        text.replace(
+            "test_OneZoneWthCtmStack.wth ! weather file",
+            "weather/test_OneZoneWthCtmStack.wth ! weather file",
+            1,
+        )
+    )
+    assert _named_files(STACK_SCHEDULED) == [
+        "test_OneZoneWthCtmStack.wth",
+        "test_OneZoneWthCtmStack.ctm",
+    ]
     with pytest.raises(ValueError, match=r"weather/test_OneZoneWthCtmStack\.wth.*bare file"):
         _named_files(variant)
 
@@ -564,11 +622,16 @@ def test_the_scheduled_three_zone_project_matches_contamx(contamx, tmp_path, rec
     zone air mass of `dodMdt` is (Pb + P_zone) V / (R T) even with `densZP = 0`, in the
     airflow balance (5.9e-6 kg/s when the fan switches on) and for the contaminants (4.4e-9
     in the mass fractions when the window reopens)."""
-    ref, out = _project_parity(SCHEDULED, tmp_path, rtol_flow=64 * F32_U, rtol_mf=64 * F32_U,
-                               record_property=record_property,
-                               label="Scheduled three-zone project, 24 h")
-    assert out["path_flow"][95, 4].item() == 0.0                       # 07:55, fan off
-    assert out["path_flow"][97, 4].item() == pytest.approx(0.100342, rel=1e-12)   # 08:05
+    ref, out = _project_parity(
+        SCHEDULED,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        rtol_mf=64 * F32_U,
+        record_property=record_property,
+        label="Scheduled three-zone project, 24 h",
+    )
+    assert out["path_flow"][95, 4].item() == 0.0  # 07:55, fan off
+    assert out["path_flow"][97, 4].item() == pytest.approx(0.100342, rel=1e-12)  # 08:05
 
 
 REACTION = DATA / "reaction_three_zone.prj"
@@ -585,9 +648,15 @@ def test_kinetic_reactions_match_contamx(contamx, tmp_path, record_property):
     fastest coefficient (1e-3/s); the product depends on three such coefficients, 5.5 + 5.5
     + 3.1 = 14 u. Total 80 u. The absolute floor is per species (64 u times the species'
     own largest mass fraction)."""
-    _project_parity(REACTION, tmp_path, rtol_flow=16 * F32_U, rtol_mf=80 * F32_U,
-                    record_property=record_property, species_floor=True,
-                    label="Three-zone project with kinetic reactions in two zones, 24 steps")
+    _project_parity(
+        REACTION,
+        tmp_path,
+        rtol_flow=16 * F32_U,
+        rtol_mf=80 * F32_U,
+        record_property=record_property,
+        species_floor=True,
+        label="Three-zone project with kinetic reactions in two zones, 24 steps",
+    )
 
 
 SS_STACK = DATA / "test_OneZoneSsStack-UseApi.prj"
@@ -632,10 +701,15 @@ def test_three_filters_match_contamx(contamx, tmp_path, record_property):
     particle curve), 2.3 u (both); along the chain to zone three at most 4.6 u, and 1 u for
     each ambient value: 72 u. The absolute floor is per species (64 u times the species'
     own largest mass fraction)."""
-    _project_parity(FILTERS, tmp_path, rtol_flow=16 * F32_U, rtol_mf=72 * F32_U,
-                    record_property=record_property, species_floor=True,
-                    label="Three-zone project with constant-efficiency, particle and "
-                          "series filters, 24 steps")
+    _project_parity(
+        FILTERS,
+        tmp_path,
+        rtol_flow=16 * F32_U,
+        rtol_mf=72 * F32_U,
+        record_property=record_property,
+        species_floor=True,
+        label="Three-zone project with constant-efficiency, particle and series filters, 24 steps",
+    )
 
 
 SINKS = DATA / "sinks_three_zone.prj"
@@ -656,16 +730,23 @@ def test_sinks_and_emission_models_match_contamx(contamx, tmp_path, record_prope
     emissions, 1 u each in a, 0.35 u in the power law's exponent, and 2.1 u (t_p) and
     4.3 u (b) in the peak model: 80 u. The absolute floor is per species (64 u times the
     species' own largest mass fraction)."""
-    _project_parity(SINKS, tmp_path, rtol_flow=16 * F32_U, rtol_mf=80 * F32_U,
-                    record_property=record_property, species_floor=True,
-                    label="Three-zone project with deposition sinks, removal terms and "
-                          "NRCC emissions, 24 steps")
+    _project_parity(
+        SINKS,
+        tmp_path,
+        rtol_flow=16 * F32_U,
+        rtol_mf=80 * F32_U,
+        record_property=record_property,
+        species_floor=True,
+        label="Three-zone project with deposition sinks, removal terms and "
+        "NRCC emissions, 24 steps",
+    )
 
 
 @pytest.mark.external
 @pytest.mark.filterwarnings("ignore::noodl.apps.building_physics.prj.ContamCompatibilityWarning")
-def test_a_constant_coefficient_source_scales_with_its_multiplier(contamx, tmp_path,
-                                                                  record_property):
+def test_a_constant_coefficient_source_scales_with_its_multiplier(
+    contamx, tmp_path, record_property
+):
     """`sinks_three_zone.prj` with its constant-coefficient source's multiplier set to 2
     (measured on ContamX: the multiplier scales the generation and the removal term alike,
     the removal one implicitly, as for a multiplier of 1).
@@ -677,10 +758,15 @@ def test_a_constant_coefficient_source_scales_with_its_multiplier(contamx, tmp_p
     assert old in text
     doubled = tmp_path / SINKS.name
     doubled.write_text(text.replace(old, "  3   3   3   0   0     2     0", 1))
-    _project_parity(doubled, tmp_path, rtol_flow=16 * F32_U, rtol_mf=80 * F32_U,
-                    record_property=record_property, species_floor=True,
-                    label="Three-zone project with a constant-coefficient source at "
-                          "multiplier 2, 24 steps")
+    _project_parity(
+        doubled,
+        tmp_path,
+        rtol_flow=16 * F32_U,
+        rtol_mf=80 * F32_U,
+        record_property=record_property,
+        species_floor=True,
+        label="Three-zone project with a constant-coefficient source at multiplier 2, 24 steps",
+    )
 
 
 @pytest.mark.external
@@ -694,9 +780,15 @@ def test_a_pressure_driven_source_matches_contamx(contamx, tmp_path, record_prop
     contamx`), plus the source: S = G dP^n, and dP is a stack pressure, a density difference
     whose budget at the smallest nonzero temperature difference (10 K) is 32.8 u, so
     n 32.8 u = 21.3 u, and 1 u in G: 88 u. The absolute floor is per species."""
-    _project_parity(PRESSURE_SOURCE, tmp_path, rtol_flow=64 * F32_U, rtol_mf=88 * F32_U,
-                    record_property=record_property, species_floor=True,
-                    label="One-zone stack with a pressure-driven source, 288 steps")
+    _project_parity(
+        PRESSURE_SOURCE,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        rtol_mf=88 * F32_U,
+        record_property=record_property,
+        species_floor=True,
+        label="One-zone stack with a pressure-driven source, 288 steps",
+    )
 
 
 FAN_CURVE = DATA / "fan_curve_three_zone.prj"
@@ -712,9 +804,15 @@ def test_a_scheduled_fan_curve_matches_contamx(contamx, tmp_path, record_propert
     coefficients, rating density and the zone temperature through r), doubled for the
     coupling of the fan's operating point with the zone pressure: 32 u on the flows; the
     three-zone transient's 64 u on the mass fractions. The absolute floor is per species."""
-    _project_parity(FAN_CURVE, tmp_path, rtol_flow=32 * F32_U, rtol_mf=64 * F32_U,
-                    record_property=record_property, species_floor=True,
-                    label="Three-zone project with a scheduled fan curve, 24 steps")
+    _project_parity(
+        FAN_CURVE,
+        tmp_path,
+        rtol_flow=32 * F32_U,
+        rtol_mf=64 * F32_U,
+        record_property=record_property,
+        species_floor=True,
+        label="Three-zone project with a scheduled fan curve, 24 steps",
+    )
 
 
 SPLINES = DATA / "spline_three_zone.prj"
@@ -728,9 +826,15 @@ def test_the_four_spline_elements_match_contamx(contamx, tmp_path, record_proper
     each curve point moves a value inside a segment by at most 2 u, the zone densities (the
     volume forms) 1 u, the supply 1 u, and the wind pressures as in the three-zone steady
     test, 16 u: 32 u on the flows, 64 u on the mass fractions."""
-    _project_parity(SPLINES, tmp_path, rtol_flow=32 * F32_U, rtol_mf=64 * F32_U,
-                    record_property=record_property, species_floor=True,
-                    label="Three-zone project with the four cubic-spline elements, 24 steps")
+    _project_parity(
+        SPLINES,
+        tmp_path,
+        rtol_flow=32 * F32_U,
+        rtol_mf=64 * F32_U,
+        record_property=record_property,
+        species_floor=True,
+        label="Three-zone project with the four cubic-spline elements, 24 steps",
+    )
 
 
 DUCTS = DATA / "duct_three_zone.prj"
@@ -745,9 +849,13 @@ def _mass_roundoff(project, model):
     """Each interior row's relative air-mass error in ContamX's float32 inputs, (n_i,)."""
     lay = model.transport["species"]
     junctions = set(project.junctions)
-    return torch.tensor([(JUNCTION_MASS_U if model.net.nodes[i] in junctions
-                          else ZONE_MASS_U) * F32_U for i in lay.interior_idx.tolist()],
-                        dtype=F64)
+    return torch.tensor(
+        [
+            (JUNCTION_MASS_U if model.net.nodes[i] in junctions else ZONE_MASS_U) * F32_U
+            for i in lay.interior_idx.tolist()
+        ],
+        dtype=F64,
+    )
 
 
 def _mass_fraction_bound(eps_flow, pass_fractions=None):
@@ -782,14 +890,18 @@ def _mass_fraction_bound(eps_flow, pass_fractions=None):
 
     def bound(project, out):
         assert not project.sources, (
-            "the bound has no source term: the project's species sources would need one")
+            "the bound has no source term: the project's species sources would need one"
+        )
         assert not any(o.generation for o in project.occupants), (
-            "the bound has no source term: the occupants' generation would need one")
+            "the bound has no source term: the occupants' generation would need one"
+        )
         assert not project.zone_reactions, (
-            "the bound has no kinetics term: the zones' reactions would need one")
+            "the bound has no kinetics term: the zones' reactions would need one"
+        )
         assert bool((out["species.x"][0] == 0).all()), (
             "the bound starts from dx_0 = 0: a nonzero initial mass fraction would need its "
-            "float32 roundoff term")
+            "float32 roundoff term"
+        )
         model, _, drivers = project_to_model(project)
         lay, net = model.transport["species"], model.net
         f = model.kirchhoff["air"].flows_of_kind(out["air.q"], lay.flow_kinds)
@@ -797,13 +909,13 @@ def _mass_fraction_bound(eps_flow, pass_fractions=None):
         src, tgt = torch.cat(src).tolist(), torch.cat(tgt).tolist()
         n_rows = out["species.x"].shape[0]
         if pass_fractions is None:
-            eta = lay.transmission.to(F64).expand(lay.n_species, len(src))   # (K, E)
+            eta = lay.transmission.to(F64).expand(lay.n_species, len(src))  # (K, E)
             deta = torch.where(eta < 1, 2 * F32_U, 0.0)
             eta, deta = eta.expand(n_rows, -1, -1), deta.expand(n_rows, -1, -1)
         else:
-            eta, deta = pass_fractions(project, model, drivers, out)        # (N, K, E)
+            eta, deta = pass_fractions(project, model, drivers, out)  # (N, K, E)
         dq = eps_flow * f.abs().amax(0)
-        x = out["species.x"]                                                 # (N, n_i, K)
+        x = out["species.x"]  # (N, n_i, K)
         cap = out["species.capacity"]
         assert bool((cap == cap[0]).all()), "the bound assumes a constant air mass"
         mass = torch.where(lay.storage_free_mask, 0.0, cap[0])
@@ -815,9 +927,8 @@ def _mass_fraction_bound(eps_flow, pass_fractions=None):
         dx = torch.zeros_like(x)
         for k in range(1, x.shape[0]):
             dt = times[k] - times[k - 1]
-            b = torch.diag(mass / dt).expand(lay.n_species, -1, -1).clone()   # (K, n, n)
-            rhs = (mass / dt)[:, None] * dx[k - 1] + (dmass / dt)[:, None] * (
-                x[k] - x[k - 1]).abs()
+            b = torch.diag(mass / dt).expand(lay.n_species, -1, -1).clone()  # (K, n, n)
+            rhs = (mass / dt)[:, None] * dx[k - 1] + (dmass / dt)[:, None] * (x[k] - x[k - 1]).abs()
 
             def upstream(node, k=k):
                 return x[k, pos[node]] if node in pos else xb[bpos[node]]
@@ -825,8 +936,13 @@ def _mass_fraction_bound(eps_flow, pass_fractions=None):
             eta_k, deta_k = eta[k], deta[k]
 
             for e, q in enumerate(f[k].tolist()):
-                ends = ([(src[e], tgt[e])] if q > 0 else [(tgt[e], src[e])] if q < 0
-                        else [(src[e], tgt[e]), (tgt[e], src[e])])   # zero: either way
+                ends = (
+                    [(src[e], tgt[e])]
+                    if q > 0
+                    else [(tgt[e], src[e])]
+                    if q < 0
+                    else [(src[e], tgt[e]), (tgt[e], src[e])]
+                )  # zero: either way
                 for up, down in ends:
                     if q != 0 and up in pos:
                         b[:, pos[up], pos[up]] += abs(q)
@@ -860,10 +976,16 @@ def test_a_duct_network_matches_contamx(contamx, tmp_path, record_property):
     32 u.) Mass fractions: `_mass_fraction_bound` with these flows' 64 u, derived on the
     run (the implicit step's first-order error under the flows', filters', air masses' and
     ambient mass fraction's float32 roundoff, through B^-1 >= 0)."""
-    _project_parity(DUCTS, tmp_path, rtol_flow=64 * F32_U,
-                    mf_bound=_mass_fraction_bound(64 * F32_U),
-                    record_property=record_property, species_floor=True,
-                    label="Three-zone project with a duct network, 24 steps")
+    _project_parity(
+        DUCTS,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        mf_bound=_mass_fraction_bound(64 * F32_U),
+        record_property=record_property,
+        species_floor=True,
+        label="Three-zone project with a duct network, 24 steps",
+    )
+
 
 UVGI = DATA / "uvgi_three_zone.prj"
 
@@ -936,7 +1058,8 @@ def _uvgi_pass_fractions(eps_flow):
 
     def pass_fractions(project, model, drivers, out):
         assert not any(i.key in ("T", "P_ref") for i in project.inputs), (
-            "the pass fractions are taken at the drivers' constant temperatures and pressure")
+            "the pass fractions are taken at the drivers' constant temperatures and pressure"
+        )
         (closure,) = [c for c in model.closures if isinstance(c, FilterTransmission)]
         air = model.kirchhoff["air"]
         species = closure.species
@@ -948,7 +1071,7 @@ def _uvgi_pass_fractions(eps_flow):
             for row, src, flt in closure.varying:
                 passing = AirThroughFilter(f[row], drivers["T"][src], rho[src], t)
                 rows[row] = _pass_fraction_error(flt, species, passing, eps_flow)
-            taus.append(torch.stack([r[0] for r in rows], dim=-1))          # (K, E)
+            taus.append(torch.stack([r[0] for r in rows], dim=-1))  # (K, E)
             dtaus.append(torch.stack([r[1] for r in rows], dim=-1))
         return torch.stack(taus), torch.stack(dtaus)
 
@@ -979,19 +1102,24 @@ def test_uvgi_filters_match_contamx(contamx, tmp_path, record_property):
     eps_flow = 16 * F32_U
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        _project_parity(UVGI, tmp_path, rtol_flow=eps_flow,
-                        mf_bound=_mass_fraction_bound(eps_flow, _uvgi_pass_fractions(eps_flow)),
-                        record_property=record_property, species_floor=True,
-                        label="Three-zone project with UVGI filters, 24 steps")
-    reverse = [str(w.message) for w in caught
-               if issubclass(w.category, ContamCompatibilityWarning)]
+        _project_parity(
+            UVGI,
+            tmp_path,
+            rtol_flow=eps_flow,
+            mf_bound=_mass_fraction_bound(eps_flow, _uvgi_pass_fractions(eps_flow)),
+            record_property=record_property,
+            species_floor=True,
+            label="Three-zone project with UVGI filters, 24 steps",
+        )
+    reverse = [str(w.message) for w in caught if issubclass(w.category, ContamCompatibilityWarning)]
     assert len(reverse) == 1 and "'uvDesign'" in reverse[0], reverse
 
 
 AHS = DATA / "ahs_three_zone.prj"
 NIST_AHS = DATA / "test_GetPrjInfo.prj"
-SARIN_LINE = ("  1 1 0 140.0900  0.0000e+00  0.0000e+00  0.0000e+00  2.0000e-05  0.0000e+00"
-              "  1.0000e+03")
+SARIN_LINE = (
+    "  1 1 0 140.0900  0.0000e+00  0.0000e+00  0.0000e+00  2.0000e-05  0.0000e+00  1.0000e+03"
+)
 
 
 @pytest.mark.external
@@ -1001,10 +1129,15 @@ def test_a_simple_ahs_matches_contamx(contamx, tmp_path, record_property):
     steady 16 u: 32 u. Mass fractions: `_mass_fraction_bound` with these flows' 32 u,
     derived on the run; it follows the return air's closed loop through B^-1 >= 0 and
     counts the filters' pass fractions (2 u each filtered edge)."""
-    _project_parity(AHS, tmp_path, rtol_flow=32 * F32_U,
-                    mf_bound=_mass_fraction_bound(32 * F32_U),
-                    record_property=record_property, species_floor=True,
-                    label="Three-zone project with a simple AHS, 24 steps")
+    _project_parity(
+        AHS,
+        tmp_path,
+        rtol_flow=32 * F32_U,
+        mf_bound=_mass_fraction_bound(32 * F32_U),
+        record_property=record_property,
+        species_floor=True,
+        label="Three-zone project with a simple AHS, 24 steps",
+    )
 
 
 @pytest.mark.external
@@ -1027,11 +1160,15 @@ def test_nist_s_ahs_and_duct_sample_matches_contamx(contamx, tmp_path, record_pr
     floor. 1e-12 kg/s is 3e-9 of the smallest flow, far inside the budgets."""
     text = NIST_AHS.read_text()
     for old, new in (
-        ("   1  3   0   3   0   1   0.000   600 293.15 0 One",
-         "   1  3   0   0   0   1   0.000   600 293.15 0 One"),
+        (
+            "   1  3   0   3   0   1   0.000   600 293.15 0 One",
+            "   1  3   0   0   0   1   0.000   600 293.15 0 One",
+        ),
         ("  4  0   5   6   2   0   0   5   2 5", "  4  0   5   6   2   0   0   0   2 5"),
-        ("  Jan01 00:00:00  Jan01 00:00:00  Jan02 24:00:00",
-         "  Jan01 00:00:00  Jan01 00:00:00  Jan01 01:00:00"),
+        (
+            "  Jan01 00:00:00  Jan01 00:00:00  Jan02 24:00:00",
+            "  Jan01 00:00:00  Jan01 00:00:00  Jan01 01:00:00",
+        ),
         (SARIN_LINE, SARIN_LINE.replace("0.0000e+00  1.0000e+03", "1.0000e-03  1.0000e+03")),
     ):
         assert text.count(old) == 1, old
@@ -1042,11 +1179,16 @@ def test_nist_s_ahs_and_duct_sample_matches_contamx(contamx, tmp_path, record_pr
     variant = tmp_path / "variant" / NIST_AHS.name
     variant.parent.mkdir()
     variant.write_text(text)
-    _project_parity(variant, tmp_path, rtol_flow=64 * F32_U,
-                    mf_bound=_mass_fraction_bound(64 * F32_U),
-                    record_property=record_property, species_floor=True,
-                    label="NIST test_GetPrjInfo (two AHS, two duct systems), 12 steps",
-                    atol=1e-12)
+    _project_parity(
+        variant,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        mf_bound=_mass_fraction_bound(64 * F32_U),
+        record_property=record_property,
+        species_floor=True,
+        label="NIST test_GetPrjInfo (two AHS, two duct systems), 12 steps",
+        atol=1e-12,
+    )
 
 
 DCV = DATA / "dcv_three_zone.prj"
@@ -1069,7 +1211,8 @@ def _control_outputs_match(ref, out, rtol, record_property, label, atol=0.0):
     worst = int(torch.argmax(share.amax(0)))
     record_property("measured_control_of_allowed", share.max().item())
     assert bool((err <= allowed).all()), (
-        f"{label}: control output {worst} off by {err[:, worst].max().item():.3e}")
+        f"{label}: control output {worst} off by {err[:, worst].max().item():.3e}"
+    )
 
 
 def _pi_loop_response_sums(a, b, kp, ki_dt, steps):
@@ -1138,33 +1281,61 @@ def test_demand_controlled_ventilation_matches_contamx(contamx, tmp_path, record
     r_max, r_min = reading.max().item(), reading.min().item()
     inside = (pi > 0) & (pi < 1)
     excess = reading[inside] - 600.0
-    assert bool(((pi < 0.2) & inside).any())            # the open loop is visited
+    assert bool(((pi < 0.2) & inside).any())  # the open loop is visited
     q_top = rating * ref["control"][:, 2].max().item()
-    points = [(0.0, 0.0)] + [                           # (Q, c); the first: the open loop
-        (0.2 * rating + (q_top - 0.2 * rating) * i / 16,
-         excess.min().item() + (excess.max() - excess.min()).item() * j / 16)
-        for i in range(17) for j in range(17)]
-    sums = torch.tensor([_pi_loop_response_sums(
-        air_mass / (air_mass + dt * q), dt * rating * c / (air_mass + dt * q), kp, ki_dt,
-        len(pi)) for q, c in points], dtype=F64)
+    points = [(0.0, 0.0)] + [  # (Q, c); the first: the open loop
+        (
+            0.2 * rating + (q_top - 0.2 * rating) * i / 16,
+            excess.min().item() + (excess.max() - excess.min()).item() * j / 16,
+        )
+        for i in range(17)
+        for j in range(17)
+    ]
+    sums = torch.tensor(
+        [
+            _pi_loop_response_sums(
+                air_mass / (air_mass + dt * q),
+                dt * rating * c / (air_mass + dt * q),
+                kp,
+                ki_dt,
+                len(pi),
+            )
+            for q, c in points
+        ],
+        dtype=F64,
+    )
     y_n, r_n, y_p, r_p = sums.amax(0).tolist()
     where = [points[i] for i in sums.argmax(0).tolist()]
     n = 66 * F32_U * r_max
     p = (1 + (pi[1:] - pi[:-1]).abs().max().item()) * F32_U
     dy, dr = y_n * n + y_p * p, r_n * n + r_p * p
     rtol_mf = 64 * F32_U + dr / r_min
-    record_property("loop", f"maxima {y_n:.3g} {r_n:.3g} {y_p:.3g} {r_p:.3g} at (Q/R, c) "
-                            + ", ".join(f"({q / rating:.3f}, {c:.1f})" for q, c in where)
-                            + f"; dy {dy / F32_U:.0f} u, dr/r_min {dr / r_min / F32_U:.0f} u")
-    ref, out = _project_parity(DCV, tmp_path, rtol_flow=64 * F32_U, rtol_mf=rtol_mf,
-                               atol_flow=dy * rating, ref=ref,
-                               record_property=record_property, species_floor=True,
-                               label="Demand-controlled ventilation (PI), 288 steps")
+    record_property(
+        "loop",
+        f"maxima {y_n:.3g} {r_n:.3g} {y_p:.3g} {r_p:.3g} at (Q/R, c) "
+        + ", ".join(f"({q / rating:.3f}, {c:.1f})" for q, c in where)
+        + f"; dy {dy / F32_U:.0f} u, dr/r_min {dr / r_min / F32_U:.0f} u",
+    )
+    ref, out = _project_parity(
+        DCV,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        rtol_mf=rtol_mf,
+        atol_flow=dy * rating,
+        ref=ref,
+        record_property=record_property,
+        species_floor=True,
+        label="Demand-controlled ventilation (PI), 288 steps",
+    )
     reading_err = (rtol_mf + 2 * F32_U) * r_max
     _control_outputs_match(
-        ref, out, torch.tensor([rtol_mf + 2 * F32_U, 0.0, 0.0, 0.0], dtype=F64),
-        record_property, "dcv",
-        atol=torch.tensor([0.0, dy, dy, 0.6584 * reading_err], dtype=F64))
+        ref,
+        out,
+        torch.tensor([rtol_mf + 2 * F32_U, 0.0, 0.0, 0.0], dtype=F64),
+        record_property,
+        "dcv",
+        atol=torch.tensor([0.0, dy, dy, 0.6584 * reading_err], dtype=F64),
+    )
 
 
 @pytest.mark.external
@@ -1180,11 +1351,16 @@ def test_a_pressure_controlled_exhaust_matches_contamx(contamx, tmp_path, record
     their columns' floors as long as the largest P output exceeds 0.58 / 64 = 0.009 (it is
     0.40: a floor of 25.6 u) and the largest flow exceeds 0.009 R (it is 0.125 kg/s); both
     conditions are checked from the measured |p|max."""
-    ref, out = _project_parity(PRESSURE_EXHAUST, tmp_path, rtol_flow=64 * F32_U,
-                               rtol_mf=64 * F32_U, record_property=record_property,
-                               species_floor=True,
-                               label="Pressure-controlled exhaust (P), 288 steps")
-    p_output_err = 0.8 * (ref["control"][:, 0].abs().max().item() + 0.5)     # in u
+    ref, out = _project_parity(
+        PRESSURE_EXHAUST,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        rtol_mf=64 * F32_U,
+        record_property=record_property,
+        species_floor=True,
+        label="Pressure-controlled exhaust (P), 288 steps",
+    )
+    p_output_err = 0.8 * (ref["control"][:, 0].abs().max().item() + 0.5)  # in u
     assert ref["control"][:, 1].max() > p_output_err / 64
     assert ref["flow"].abs().max() > p_output_err / 64 * 0.100342
     _control_outputs_match(ref, out, 64 * F32_U, record_property, "pressure exhaust")
@@ -1220,12 +1396,20 @@ def test_a_hysteresis_window_matches_contamx(contamx, tmp_path, record_property)
     dx = (0.1 * (303.15 + 293.15) + 2) * F32_U
     opening, window_flow = ref["control"][:, 4], ref["flow"][:, 4]
     f_open = (window_flow.abs()[opening > 0] / opening[opening > 0]).max().item()
-    ref, out = _project_parity(WINDOW, tmp_path, rtol_flow=64 * F32_U, rtol_mf=64 * F32_U,
-                               atol_flow=slope * dx * f_open, ref=ref,
-                               record_property=record_property, species_floor=True,
-                               label="Hysteresis window, 288 steps")
-    _control_outputs_match(ref, out, 64 * F32_U, record_property, "hysteresis window",
-                           atol=(1 + slope) * dx)
+    ref, out = _project_parity(
+        WINDOW,
+        tmp_path,
+        rtol_flow=64 * F32_U,
+        rtol_mf=64 * F32_U,
+        atol_flow=slope * dx * f_open,
+        ref=ref,
+        record_property=record_property,
+        species_floor=True,
+        label="Hysteresis window, 288 steps",
+    )
+    _control_outputs_match(
+        ref, out, 64 * F32_U, record_property, "hysteresis window", atol=(1 + slope) * dx
+    )
 
 
 def _through_schedule_nodes(src, records, tmp_path):
@@ -1237,9 +1421,12 @@ def _through_schedule_nodes(src, records, tmp_path):
         assert text.count(old) == 1, old
         text = text.replace(old, new)
         body += f"  {i} sch {i} 0 0 0 0 <none>\nschedule node\n {week}\n"
-    text = re.sub(r"^\d+ ! control nodes:\n.*?^-999\n",
-                  f"{len(records)} ! control nodes:\n{body}-999\n", text,
-                  flags=re.DOTALL | re.MULTILINE)
+    text = re.sub(
+        r"^\d+ ! control nodes:\n.*?^-999\n",
+        f"{len(records)} ! control nodes:\n{body}-999\n",
+        text,
+        flags=re.DOTALL | re.MULTILINE,
+    )
     out = tmp_path / "controlled" / src.name
     out.parent.mkdir(parents=True)
     out.write_bytes(text.replace("\n", "\r\n").encode())
@@ -1249,17 +1436,28 @@ def _through_schedule_nodes(src, records, tmp_path):
     return out
 
 
-AHS_RECORDS = [("   8   16   4   5   0   1   0   0   1   0   1",
-                "   8   16   4   5   0   1   0   0   0   1   1", 1),
-               ("   5    8   5   1   0   0   0   1   2   0   1",
-                "   5    8   5   1   0   0   0   1   0   2   1", 2)]
-DUCT_RECORDS = [("  2  0   2   3   3   0   1   0", "  2  0   2   3   3   0   0   1", 1),
-                ("  6  0 1  2   0   0   2   0", "  6  0 1  2   0   0   0   2", 2)]
+AHS_RECORDS = [
+    (
+        "   8   16   4   5   0   1   0   0   1   0   1",
+        "   8   16   4   5   0   1   0   0   0   1   1",
+        1,
+    ),
+    (
+        "   5    8   5   1   0   0   0   1   2   0   1",
+        "   5    8   5   1   0   0   0   1   0   2   1",
+        2,
+    ),
+]
+DUCT_RECORDS = [
+    ("  2  0   2   3   3   0   1   0", "  2  0   2   3   3   0   0   1", 1),
+    ("  6  0 1  2   0   0   2   0", "  6  0 1  2   0   0   0   2", 2),
+]
 
 
-@pytest.mark.parametrize(("src", "records"),
-                         [(AHS, AHS_RECORDS),
-                          pytest.param(DUCTS, DUCT_RECORDS, marks=pytest.mark.slow)])
+@pytest.mark.parametrize(
+    ("src", "records"),
+    [(AHS, AHS_RECORDS), pytest.param(DUCTS, DUCT_RECORDS, marks=pytest.mark.slow)],
+)
 def test_a_control_through_a_schedule_node_equals_the_schedule(src, records, tmp_path):
     """The AHS outdoor-air fraction and supply point, a duct fan's speed and a terminal's
     opening driven through schedule nodes: noodl's run is the scheduled run exactly, as
@@ -1274,31 +1472,44 @@ def test_a_control_through_a_schedule_node_equals_the_schedule(src, records, tmp
 
 
 @pytest.mark.external
-@pytest.mark.parametrize(("src", "records", "rtol_flow"),
-                         [(AHS, AHS_RECORDS, 32 * F32_U),
-                          pytest.param(DUCTS, DUCT_RECORDS, 64 * F32_U,
-                                       marks=pytest.mark.slow)])
-def test_controls_through_schedule_nodes_match_contamx(contamx, src, records, rtol_flow,
-                                                       tmp_path, record_property):
+@pytest.mark.parametrize(
+    ("src", "records", "rtol_flow"),
+    [
+        (AHS, AHS_RECORDS, 32 * F32_U),
+        pytest.param(DUCTS, DUCT_RECORDS, 64 * F32_U, marks=pytest.mark.slow),
+    ],
+)
+def test_controls_through_schedule_nodes_match_contamx(
+    contamx, src, records, rtol_flow, tmp_path, record_property
+):
     """The same variants against ContamX, at the budgets of the scheduled originals' parity
     tests (`test_a_simple_ahs_matches_contamx`: 32 u on flows;
     `test_a_duct_network_matches_contamx`: 64 u; mass fractions `_mass_fraction_bound` of
     those), since the variants change nothing ContamX computes."""
     controlled = _through_schedule_nodes(src, records, tmp_path)
-    _project_parity(controlled, tmp_path, rtol_flow=rtol_flow,
-                    mf_bound=_mass_fraction_bound(rtol_flow),
-                    record_property=record_property, species_floor=True,
-                    label=f"{src.stem} through controls")
+    _project_parity(
+        controlled,
+        tmp_path,
+        rtol_flow=rtol_flow,
+        mf_bound=_mass_fraction_bound(rtol_flow),
+        record_property=record_property,
+        species_floor=True,
+        label=f"{src.stem} through controls",
+    )
 
 
 OCCUPANTS = DATA / "occupants_three_zone.prj"
 # ContamX writes its exposure, age and air-change-rate files with `%e` (7 significant
 # digits): a printed value is within half a unit of its last digit, at most 5e-7 of itself.
 PRINT = 5e-7
-AGE_FLAG = ("!vol ach -bw cbw exp -bw age -bw\n  0   1   0   0   0   0   0   0",
-            "!vol ach -bw cbw exp -bw age -bw\n  0   1   0   0   0   0   1   0")
-ZONE_TWO_OUTSIDE = ("   2  3   0   0   0   1   0.000   600 293.15 0 two",
-                    "   2 19   0   0   0   1   0.000   600 293.15 0 two")
+AGE_FLAG = (
+    "!vol ach -bw cbw exp -bw age -bw\n  0   1   0   0   0   0   0   0",
+    "!vol ach -bw cbw exp -bw age -bw\n  0   1   0   0   0   0   1   0",
+)
+ZONE_TWO_OUTSIDE = (
+    "   2  3   0   0   0   1   0.000   600 293.15 0 two",
+    "   2 19   0   0   0   1   0.000   600 293.15 0 two",
+)
 # The duct project's exhaust terminal (junction 9) moved from the ambient into zone one: the
 # constant-volume exhaust fan then draws air out of zone three through junctions 7, 8 and 9
 # and returns it to zone one.
@@ -1361,32 +1572,38 @@ def _age_and_air_change_allowed(model, out, conditioned, eps_flow, eps_mass, eps
                     if down in pos:
                         a[pos[down], pos[up]] -= abs(q)
                 ends = [(up, down)]
-            else:                              # a zero flow: either way, to first order
+            else:  # a zero flow: either way, to first order
                 ends = [(src[e], tgt[e]), (tgt[e], src[e])]
             for up, down in ends:
                 if down in pos:
                     r[pos[down]] += dq[e].item() * abs(age(down) - age(up))
         allowed_tau[k] = eps_mass * tau[k] + torch.linalg.solve(a, r)
     inside = {int(net.node_index(n)) for n in conditioned}
-    into = torch.tensor([float(t in inside) - float(s in inside)     # +1 along the edge
-                         for s, t in zip(src, tgt, strict=True)], dtype=F64)  # into it
+    into = torch.tensor(
+        [
+            float(t in inside) - float(s in inside)  # +1 along the edge
+            for s, t in zip(src, tgt, strict=True)
+        ],
+        dtype=F64,
+    )  # into it
     # Entering on noodl physics' run, or within its own error of zero (either way).
     entering = ((f * into >= 0) | (f.abs() <= dq)) & (into != 0)
     volume = sum(float(net.node_attr("volume", default=0.0)[i]) for i in inside)
     ach = building_air_change_rate(out, model)[1:]
-    allowed_ach = ((dq * entering).sum(-1) / (1.2041 * volume) * 3600.0
-                   + eps_volume * ach)
+    allowed_ach = (dq * entering).sum(-1) / (1.2041 * volume) * 3600.0 + eps_volume * ach
     return tau, allowed_tau, ach, allowed_ach, volume
 
 
-def _age_and_air_change_match(ref, out, project, model, *, eps_flow, eps_mass, eps_volume,
-                              record_property):
+def _age_and_air_change_match(
+    ref, out, project, model, *, eps_flow, eps_mass, eps_volume, record_property
+):
     """noodl physics' local mean age (in ContamX's zone order) and building air change rate
     against ContamX's `.age` and `.ach`, each within its derived first-order bound plus
     print precision; the conditioned volume against the `.ach` header (printed to 0.01 m3).
     Returns noodl physics' age (h) and rate (1/h)."""
     tau, allowed_tau, ach, allowed_ach, volume = _age_and_air_change_allowed(
-        model, out, project.building_zones, eps_flow, eps_mass, eps_volume)
+        model, out, project.building_zones, eps_flow, eps_mass, eps_volume
+    )
     interior = model.transport["species"].interior_idx.tolist()
     cols = [interior.index(model.net.node_index(z)) for z in project.zones]
     age, ref_age = tau[:, cols] / 3600.0, ref["age"]
@@ -1396,23 +1613,24 @@ def _age_and_air_change_match(ref, out, project, model, *, eps_flow, eps_mass, e
     age_err, ach_err = (age - ref_age).abs(), (ach - ref["air_change_rate"]).abs()
     record_property("measured_rel_age", (age_err / ref_age.abs()).max().item())
     record_property("measured_age_of_allowed", (age_err / age_allowed).max().item())
-    record_property("measured_rel_ach",
-                    (ach_err / ref["air_change_rate"].abs()).max().item())
+    record_property("measured_rel_ach", (ach_err / ref["air_change_rate"].abs()).max().item())
     record_property("measured_ach_of_allowed", (ach_err / ach_allowed).max().item())
     record_property("age_budget_rel_max", (age_allowed / ref_age.abs()).max().item())
-    record_property("ach_budget_rel_max",
-                    (ach_allowed / ref["air_change_rate"].abs()).max().item())
+    record_property("ach_budget_rel_max", (ach_allowed / ref["air_change_rate"].abs()).max().item())
     assert bool((age_err <= age_allowed).all()), (
-        f"age: worst error {(age_err / age_allowed).max().item():.3g} of allowed")
+        f"age: worst error {(age_err / age_allowed).max().item():.3g} of allowed"
+    )
     assert bool((ach_err <= ach_allowed).all()), (
-        f"air change rate: worst error {(ach_err / ach_allowed).max().item():.3g} of allowed")
+        f"air change rate: worst error {(ach_err / ach_allowed).max().item():.3g} of allowed"
+    )
     assert abs(volume - ref["building_volume"]) <= 0.005
     return age, ach
 
 
 @pytest.mark.external
 def test_occupant_exposure_age_of_air_and_air_change_rate_match_contamx(
-        contamx, tmp_path, record_property):
+    contamx, tmp_path, record_property
+):
     """`occupants_three_zone.prj`: two occupants (one moving mid-step at 01:02:30, out of the
     building from 02:00 to 03:00, generating 1e-6 kg/s of sarin on a schedule that jumps
     0 -> 0.5 at 00:32:30), zones at 303.15 / 293.15 / 283.15 K in a 263.15 K ambient, zone
@@ -1445,9 +1663,14 @@ def test_occupant_exposure_age_of_air_and_air_change_rate_match_contamx(
     (900 m3), 33 u, over 1.2041 (1 u) V (exact): 34 u, plus print."""
     project = read_prj(OCCUPANTS)
     assert project.building_zones == ["one", "two"]
-    ref, out = _project_parity(OCCUPANTS, tmp_path, rtol_flow=33 * F32_U,
-                               rtol_mf=107 * F32_U, record_property=record_property,
-                               label="Three-zone project with two occupants, 48 steps")
+    ref, out = _project_parity(
+        OCCUPANTS,
+        tmp_path,
+        rtol_flow=33 * F32_U,
+        rtol_mf=107 * F32_U,
+        record_property=record_property,
+        label="Three-zone project with two occupants, 48 steps",
+    )
     assert ref["building_volume"] == 900.0
     noodl_project = read_prj(tmp_path / "noodl" / OCCUPANTS.name)
     model, _, _ = project_to_model(noodl_project)
@@ -1459,14 +1682,21 @@ def test_occupant_exposure_age_of_air_and_air_change_rate_match_contamx(
     allowed = (107 * F32_U + PRINT) * theirs.abs() + floor
     err = (ours - theirs).abs()
     nonzero = theirs != 0
-    record_property("measured_rel_exposure",
-                    (err[nonzero] / theirs[nonzero].abs()).max().item())
+    record_property("measured_rel_exposure", (err[nonzero] / theirs[nonzero].abs()).max().item())
     record_property("measured_exposure_of_allowed", (err / allowed).max().item())
     assert bool((err <= allowed).all()), (
-        f"exposure: worst error {(err / allowed).max().item():.3g} of allowed")
-    _age_and_air_change_match(ref, out, noodl_project, model, eps_flow=33 * F32_U,
-                              eps_mass=2 * F32_U, eps_volume=F32_U,
-                              record_property=record_property)
+        f"exposure: worst error {(err / allowed).max().item():.3g} of allowed"
+    )
+    _age_and_air_change_match(
+        ref,
+        out,
+        noodl_project,
+        model,
+        eps_flow=33 * F32_U,
+        eps_mass=2 * F32_U,
+        eps_volume=F32_U,
+        record_property=record_property,
+    )
 
 
 AGE_ACH_VARIANTS = {
@@ -1479,9 +1709,13 @@ AGE_ACH_VARIANTS = {
 
 
 @pytest.mark.external
-@pytest.mark.parametrize("case", [
-    pytest.param(c, marks=pytest.mark.slow) if "ducts" in c or "return" in c else c
-    for c in AGE_ACH_VARIANTS])
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(c, marks=pytest.mark.slow) if "ducts" in c or "return" in c else c
+        for c in AGE_ACH_VARIANTS
+    ],
+)
 def test_age_and_air_change_rate_match_contamx(contamx, case, tmp_path, record_property):
     """The duct and simple-AHS projects with ContamX's age file switched on; each also with
     zone two flagged outside the building volume (flag 16); and the duct project with a
@@ -1521,20 +1755,33 @@ def test_age_and_air_change_rate_match_contamx(contamx, case, tmp_path, record_p
     variant = _variant(src, tmp_path, "variant", edits)
     ref = run_project(variant, airflow_convergence=PROJECT_AIRFLOW)
     assert ref["age"].shape[0] == ref["air_change_rate"].shape[0] == len(ref["time"]) - 1
-    ref, out = _project_parity(variant, tmp_path, rtol_flow=rtol_flow,
-                               mf_bound=_mass_fraction_bound(rtol_flow),
-                               record_property=record_property, species_floor=True, ref=ref,
-                               label=f"{src.stem} ({case}): age of air and air change rate")
+    ref, out = _project_parity(
+        variant,
+        tmp_path,
+        rtol_flow=rtol_flow,
+        mf_bound=_mass_fraction_bound(rtol_flow),
+        record_property=record_property,
+        species_floor=True,
+        ref=ref,
+        label=f"{src.stem} ({case}): age of air and air change rate",
+    )
     project = read_prj(tmp_path / "noodl" / src.name)
     model, _, _ = project_to_model(project)
     assert ("two" in project.building_zones) == ("outside" not in case)
-    _age_and_air_change_match(ref, out, project, model, eps_flow=rtol_flow,
-                              eps_mass=_mass_roundoff(project, model),
-                              eps_volume=2 * F32_U,
-                              record_property=record_property)
+    _age_and_air_change_match(
+        ref,
+        out,
+        project,
+        model,
+        eps_flow=rtol_flow,
+        eps_mass=_mass_roundoff(project, model),
+        eps_volume=2 * F32_U,
+        record_property=record_property,
+    )
     if case == "return duct":
         # The space without the junctions counts the terminals' flows as entering: far
         # off ContamX, which keeps them inside.
         zones_only = building_air_change_rate(out, model, conditioned=project.zones)[1:]
-        assert bool(((zones_only - ref["air_change_rate"]).abs()
-                     > 0.1 * ref["air_change_rate"]).all())
+        assert bool(
+            ((zones_only - ref["air_change_rate"]).abs() > 0.1 * ref["air_change_rate"]).all()
+        )

@@ -86,14 +86,14 @@ class Weather:
     `day_types` {day of year: 1-12}. `at(t)` interpolates; `signal(name)` and
     `inputs(model)` feed `simulate`."""
 
-    t: torch.Tensor      # seconds from 00:00 of day `start_day`
-    Ta: torch.Tensor     # K
-    Pb: torch.Tensor     # Pa
-    Ws: torch.Tensor     # m/s
-    Wd: torch.Tensor     # deg
+    t: torch.Tensor  # seconds from 00:00 of day `start_day`
+    Ta: torch.Tensor  # K
+    Pb: torch.Tensor  # Pa
+    Ws: torch.Tensor  # m/s
+    Wd: torch.Tensor  # deg
     start_day: int = 1
     day_types: dict[int, int] = field(default_factory=dict)
-    humidity_ratio: torch.Tensor | None = None    # kg/kg
+    humidity_ratio: torch.Tensor | None = None  # kg/kg
     _wd_cache: tuple[torch.Tensor, int, np.ndarray] | None = field(
         default=None, init=False, repr=False, compare=False
     )
@@ -142,7 +142,8 @@ class Weather:
         return {
             f"{thermal}.x_boundary": torch.tensor([a["Ta"]], dtype=torch.float64),
             "P_ref": f(a["Pb"]),
-            "V_met": f(a["Ws"]), "theta_w": f(a["Wd"]),
+            "V_met": f(a["Ws"]),
+            "theta_w": f(a["Wd"]),
         }
 
     def signal(self, name: str) -> _WeatherSignal:
@@ -167,10 +168,12 @@ class Weather:
                     f"temperature with an Input of your own"
                 )
             temperature = Input(self.signal("Ta"), f"{thermal[0]}.x_boundary", name="weather Ta")
-        return [temperature,
-                Input(self.signal("Pb"), "P_ref", name="weather Pb"),
-                Input(self.signal("Ws"), "V_met", name="weather Ws"),
-                Input(self.signal("Wd"), "theta_w", name="weather Wd")]
+        return [
+            temperature,
+            Input(self.signal("Pb"), "P_ref", name="weather Pb"),
+            Input(self.signal("Ws"), "V_met", name="weather Ws"),
+            Input(self.signal("Wd"), "theta_w", name="weather Wd"),
+        ]
 
 
 class _WeatherSignal:
@@ -183,16 +186,15 @@ class _WeatherSignal:
         column = getattr(weather, name)
         self._column = (
             torch.as_tensor(weather._wd_unwrapped(), dtype=torch.float64)
-            if name == "Wd" else column
+            if name == "Wd"
+            else column
         )
 
     def __repr__(self) -> str:
         return f"weather {self.name}"
 
     def value(self, t: float, calendar: Calendar) -> torch.Tensor:
-        s = _seconds_into_file(
-            f"weather {self.name}", t, calendar, self.weather.start_day, self._t
-        )
+        s = _seconds_into_file(f"weather {self.name}", t, calendar, self.weather.start_day, self._t)
         v = _piecewise(self._t, self._column, s, linear=True, left=False)
         return torch.rad2deg(v) % 360.0 if self.name == "Wd" else v
 
@@ -246,5 +248,13 @@ def read_wth(path) -> Weather:
         raise ValueError(f"wth: {path} has no weather rows")
     cols = list(zip(*rows, strict=True))
     f = lambda c: torch.tensor(c, dtype=torch.float64)  # noqa: E731
-    return Weather(t=f(cols[0]), Ta=f(cols[1]), Pb=f(cols[2]), Ws=f(cols[3]), Wd=f(cols[4]),
-                   start_day=day0, day_types=day_types, humidity_ratio=f(cols[5]))
+    return Weather(
+        t=f(cols[0]),
+        Ta=f(cols[1]),
+        Pb=f(cols[2]),
+        Ws=f(cols[3]),
+        Wd=f(cols[4]),
+        start_day=day0,
+        day_types=day_types,
+        humidity_ratio=f(cols[5]),
+    )

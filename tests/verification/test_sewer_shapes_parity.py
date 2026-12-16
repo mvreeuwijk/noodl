@@ -65,8 +65,12 @@ def _swmm(tmp_path, name, steps):
         assert str(sim.engine_version) == "5.2.4"
         conn = {link.linkid: link.connections for link in pyswmm.Links(sim)}
         for _ in sim:
-            rows.append(({link.linkid: link.flow * qf for link in pyswmm.Links(sim)},
-                         {node.nodeid: node.depth * lf for node in pyswmm.Nodes(sim)}))
+            rows.append(
+                (
+                    {link.linkid: link.flow * qf for link in pyswmm.Links(sim)},
+                    {node.nodeid: node.depth * lf for node in pyswmm.Nodes(sim)},
+                )
+            )
             if len(rows) >= steps:
                 break
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", (tmp_path / "r.rpt").read_text())
@@ -82,15 +86,18 @@ def comparison(request, tmp_path_factory):
     assert not_converging == 0.0, f"SWMM did not converge on every step ({not_converging} %)"
     net, _, _ = read_swmm_inp(DATA / name)
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=len(rows),
-                                    record=("water.phi", "water.q"))
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=len(rows), record=("water.phi", "water.q")
+    )
     hyd = model.dynamic_wave
     nodes = list(model.net.nodes)
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
     names = list(hyd.junction_names) + list(hyd.outfall_names)
     invert = hyd.node_invert[idx]
-    ends = {n: (nodes[int(u)], nodes[int(v)]) for n, u, v in
-            zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)}
+    ends = {
+        n: (nodes[int(u)], nodes[int(v)])
+        for n, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)
+    }
     sign = {n: (1.0 if tuple(conn[n]) == pair else -1.0) for n, pair in ends.items()}
     worst = {}
     for k, (flows, depths) in enumerate(rows):
@@ -98,8 +105,9 @@ def comparison(request, tmp_path_factory):
         depth_diff = {n: abs(y[j].item() - depths[n]) for j, n in enumerate(names)}
         for i, link in enumerate(model.link_names):
             ref = sign[link] * flows[link]
-            excess = (abs(hist["water.q"][k, i].item() - ref)
-                      - (TOL_FLOW_REL * abs(ref) + TOL_FLOW_ABS))
+            excess = abs(hist["water.q"][k, i].item() - ref) - (
+                TOL_FLOW_REL * abs(ref) + TOL_FLOW_ABS
+            )
             d = max(depth_diff[n] for n in ends[link])
             w_d, w_f = worst.get(link, (0.0, -TOL_FLOW_ABS))
             worst[link] = (max(w_d, d), max(w_f, excess))

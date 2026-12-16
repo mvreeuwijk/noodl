@@ -378,17 +378,25 @@ class DynamicWaveHydraulics:
     """
 
     integrates = True
-    state_keys = ("sewer.junction_depth", "sewer.pipe_flow", "sewer.mid_area",
-                  "sewer.net_inflow")
+    state_keys = ("sewer.junction_depth", "sewer.pipe_flow", "sewer.mid_area", "sewer.net_inflow")
     output_units: ClassVar[dict[str, str]] = {
-        "sewer.junction_depth": "m", "sewer.pipe_flow": "m3/s",
-        "sewer.mid_area": "m2", "sewer.net_inflow": "m3/s",
+        "sewer.junction_depth": "m",
+        "sewer.pipe_flow": "m3/s",
+        "sewer.mid_area": "m2",
+        "sewer.net_inflow": "m3/s",
         "sewer.quality_volume": "m3",
     }
 
-    def __init__(self, graph: Network, net: SewerNetwork, *, layer: str = "water",
-                 quality_layer: str | None = None, air: bool = False,
-                 air_quality_layer: str = "air_quality") -> None:
+    def __init__(
+        self,
+        graph: Network,
+        net: SewerNetwork,
+        *,
+        layer: str = "water",
+        quality_layer: str | None = None,
+        air: bool = False,
+        air_quality_layer: str = "air_quality",
+    ) -> None:
         self.net = graph
         self.layer = layer
         self.quality_layer = quality_layer
@@ -415,11 +423,14 @@ class DynamicWaveHydraulics:
         }
         # the headspace air's node ``"ambient"`` carries no invert (it is on no conduit)
         self.node_invert = torch.tensor(
-            [float(graph.graph.nodes[n].get("invert", 0.0)) for n in nodes], dtype=F64)
+            [float(graph.graph.nodes[n].get("invert", 0.0)) for n in nodes], dtype=F64
+        )
         self.junction_idx = torch.tensor(
-            [nodes.index(n) for n in self.junction_names], dtype=torch.long)
+            [nodes.index(n) for n in self.junction_names], dtype=torch.long
+        )
         self.outfall_idx = torch.tensor(
-            [nodes.index(n) for n in self.outfall_names], dtype=torch.long)
+            [nodes.index(n) for n in self.outfall_names], dtype=torch.long
+        )
         is_outfall = torch.zeros(len(nodes), dtype=torch.bool)
         is_outfall[self.outfall_idx] = True
         self.is_outfall = is_outfall
@@ -434,28 +445,37 @@ class DynamicWaveHydraulics:
         sections = [p.xsect for p in net.pipes]
         self.sections = sections if any(x is not None for x in sections) else None
         #: per pipe: whether its section is the circle (exact reporting geometry applies)
-        self.is_circle = torch.tensor([x is None or x.kind == "CIRCULAR" for x in sections],
-                                      dtype=torch.bool)
+        self.is_circle = torch.tensor(
+            [x is None or x.kind == "CIRCULAR" for x in sections], dtype=torch.bool
+        )
         # a FILLED_CIRCULAR's offsets rise by its fill (link.c:1069-1074)
-        fill = torch.tensor([x.params()["y_bot"] * LCF if x is not None
-                             and x.kind == "FILLED_CIRCULAR" else 0.0 for x in sections],
-                            dtype=F64)
+        fill = torch.tensor(
+            [
+                x.params()["y_bot"] * LCF if x is not None and x.kind == "FILLED_CIRCULAR" else 0.0
+                for x in sections
+            ],
+            dtype=F64,
+        )
         self.offset1 = torch.tensor([p.inlet_offset for p in net.pipes], dtype=F64) + fill
         self.offset2 = torch.tensor([p.outlet_offset for p in net.pipes], dtype=F64) + fill
         #: per pipe: SWMM's entry, exit and average loss coefficients (None: none set)
-        losses = tuple(torch.tensor([getattr(p, f"loss_{k}") for p in net.pipes], dtype=F64)
-                       for k in ("inlet", "outlet", "average"))
+        losses = tuple(
+            torch.tensor([getattr(p, f"loss_{k}") for p in net.pipes], dtype=F64)
+            for k in ("inlet", "outlet", "average")
+        )
         self.losses = losses if any(bool((c != 0).any()) for c in losses) else None
         self._init_wet_losses(net)
-        self.transect_factor = torch.tensor([p.transect_length_factor for p in net.pipes],
-                                            dtype=F64)
+        self.transect_factor = torch.tensor(
+            [p.transect_length_factor for p in net.pipes], dtype=F64
+        )
         #: per pipe: its culvert code (0 for none)
         self.culverts = torch.tensor([p.culvert for p in net.pipes], dtype=torch.long)
         self.barrels = torch.tensor([float(p.barrels) for p in net.pipes], dtype=F64)
         #: per-pipe flow limit (m3/s, total over the barrels: SWMM limits one barrel's flow
         #: to MaxFlow, dwflow.c:270-273; +inf for none)
         self.max_flow = self.barrels * torch.tensor(
-            [torch.inf if p.max_flow is None else p.max_flow for p in net.pipes], dtype=F64)
+            [torch.inf if p.max_flow is None else p.max_flow for p in net.pipes], dtype=F64
+        )
         #: per-pipe InitFlow (m3/s, total, positive from u to v)
         self.initial_flow = torch.tensor([p.initial_flow for p in net.pipes], dtype=F64)
         # link_setFlapGate (link.c:658-667): a conduit's own gate closes on flow against its
@@ -465,25 +485,41 @@ class DynamicWaveHydraulics:
         own = [p.flap_gate for p in net.pipes]
         rev = [p.flap_gate_reversed for p in net.pipes]
         self.flap_block_reverse = torch.tensor(
-            [(g and not r) or p.v in outfall_gated
-             for p, g, r in zip(net.pipes, own, rev, strict=True)], dtype=torch.bool)
+            [
+                (g and not r) or p.v in outfall_gated
+                for p, g, r in zip(net.pipes, own, rev, strict=True)
+            ],
+            dtype=torch.bool,
+        )
         self.flap_block_forward = torch.tensor(
-            [(g and r) or p.u in outfall_gated
-             for p, g, r in zip(net.pipes, own, rev, strict=True)], dtype=torch.bool)
+            [
+                (g and r) or p.u in outfall_gated
+                for p, g, r in zip(net.pipes, own, rev, strict=True)
+            ],
+            dtype=torch.bool,
+        )
         if not net.pipes:
-            raise ValueError("DynamicWaveHydraulics: the network has no conduit; dynamic-wave "
-                             "routing needs at least one")
+            raise ValueError(
+                "DynamicWaveHydraulics: the network has no conduit; dynamic-wave "
+                "routing needs at least one"
+            )
         self._rebuild_geometry()
         #: the number of pipes: the first columns of ``"water.q"``
         self.n_pipes = len(net.pipes)
         # The flow regulators, one `_Structures` per kind present, their columns after the
         # pipes' in STRUCTURE_KINDS order (the layer's element order).
-        route = (self.options.routing_step if self.options.lengthening_routing_step is None
-                 else self.options.lengthening_routing_step)                # link.c:1721, 2149
+        route = (
+            self.options.routing_step
+            if self.options.lengthening_routing_step is None
+            else self.options.lengthening_routing_step
+        )  # link.c:1721, 2149
         self.structures: dict[str, _Structures] = {
-            kind: _build_structures(kind, net.structures[kind], nodes, self.node_invert,
-                                    outfall_gated, route)
-            for kind in STRUCTURE_KINDS if net.structures[kind]}
+            kind: _build_structures(
+                kind, net.structures[kind], nodes, self.node_invert, outfall_gated, route
+            )
+            for kind in STRUCTURE_KINDS
+            if net.structures[kind]
+        }
         # the link settings (regulators and pumps) are one vector in this order
         first = 0
         for kind, st in list(self.structures.items()):
@@ -499,16 +535,19 @@ class DynamicWaveHydraulics:
         self.controls = net.controls
         if self.controlled:
             self.state_keys = (*self.state_keys, *CONTROL_KEYS)
-            self.key_labels.update({
-                "sewer.setting": list(self.setting_names),
-                "sewer.target_setting": list(self.setting_names),
-                "sewer.time_last_set": list(self.setting_names),
-            })
+            self.key_labels.update(
+                {
+                    "sewer.setting": list(self.setting_names),
+                    "sewer.target_setting": list(self.setting_names),
+                    "sewer.time_last_set": list(self.setting_names),
+                }
+            )
         #: the edge kinds of the ``"water"`` layer, in column order
         self.edge_kinds = ("pipe", *self.structures)
         #: every ``"water.q"`` column's link name: the pipes, then the regulators by kind
         self.link_names = list(self.pipe_names) + [
-            name for s in self.structures.values() for name in s.names]
+            name for s in self.structures.values() for name in s.names
+        ]
         self.edge_u = torch.cat([self.u, *(s.u for s in self.structures.values())])
         self.edge_v = torch.cat([self.v, *(s.v for s in self.structures.values())])
 
@@ -518,20 +557,26 @@ class DynamicWaveHydraulics:
         pipe_of, at_v, via, reg_offset, link_of = [], [], [], [], []
         for name in self.outfall_names:
             ends = [(i, p.v == name) for i, p in enumerate(net.pipes) if name in (p.u, p.v)]
-            regs = [(s, j) for s in self.structures.values() for j in range(len(s.names))
-                    if name in (nodes[int(s.u[j])], nodes[int(s.v[j])])]
+            regs = [
+                (s, j)
+                for s in self.structures.values()
+                for j in range(len(s.names))
+                if name in (nodes[int(s.u[j])], nodes[int(s.v[j])])
+            ]
             if len(ends) + len(regs) != 1:
                 raise ValueError(
                     f"DynamicWaveHydraulics: outfall {name!r} is attached to "
-                    f"{len(ends) + len(regs)} links; dynamic-wave routing takes exactly one")
+                    f"{len(ends) + len(regs)} links; dynamic-wave routing takes exactly one"
+                )
             if regs:
                 s, j = regs[0]
                 if {nodes[int(s.u[j])], nodes[int(s.v[j])]} <= set(self.outfall_names):
                     raise ValueError(
                         f"DynamicWaveHydraulics: {s.kind} {s.names[j]!r} joins two outfalls; "
-                        f"SWMM sets the depth of only one of them")
+                        f"SWMM sets the depth of only one of them"
+                    )
                 downstream = nodes[int(s.v[j])] == name
-                pipe_of.append(0)                    # a placeholder, masked by `via`
+                pipe_of.append(0)  # a placeholder, masked by `via`
                 link_of.append(self.link_names.index(s.names[j]))
                 at_v.append(downstream)
                 via.append(True)
@@ -542,7 +587,8 @@ class DynamicWaveHydraulics:
             if pipe.u in self.outfall_names and pipe.v in self.outfall_names:
                 raise ValueError(
                     f"DynamicWaveHydraulics: conduit {pipe.name!r} joins two outfalls "
-                    f"({pipe.u!r}, {pipe.v!r}); SWMM sets the depth of only one of them")
+                    f"({pipe.u!r}, {pipe.v!r}); SWMM sets the depth of only one of them"
+                )
             pipe_of.append(i)
             link_of.append(i)
             at_v.append(downstream)
@@ -560,22 +606,28 @@ class DynamicWaveHydraulics:
         #: per outfall: whether its link is a regulator (its depth then has yN = yC = 0)
         self.outfall_on_structure = torch.tensor(via, dtype=torch.bool)
         self.outfall_offset_ft = torch.where(
-            self.outfall_on_structure, torch.tensor(reg_offset, dtype=F64),
-            torch.where(at_v_t, self.offset2[self._outfall_pipe],
-                        self.offset1[self._outfall_pipe]) / LCF)
+            self.outfall_on_structure,
+            torch.tensor(reg_offset, dtype=F64),
+            torch.where(at_v_t, self.offset2[self._outfall_pipe], self.offset1[self._outfall_pipe])
+            / LCF,
+        )
         self.outfall_kind = torch.tensor(
-            [_OUTFALL_CODES[o.kind] for o in net.outfalls], dtype=torch.long)
+            [_OUTFALL_CODES[o.kind] for o in net.outfalls], dtype=torch.long
+        )
         self.outfall_stage_ft = torch.tensor(
-            [(o.stage if o.stage is not None else o.invert) / LCF for o in net.outfalls],
-            dtype=F64)
+            [(o.stage if o.stage is not None else o.invert) / LCF for o in net.outfalls], dtype=F64
+        )
         #: per outfall: whether its stage is the ``"outfall_stage"`` driver's (TIDAL and
         #: TIMESERIES)
         self.outfall_staged = torch.tensor(
-            [o.kind in _STAGED_KINDS for o in net.outfalls], dtype=torch.bool)
+            [o.kind in _STAGED_KINDS for o in net.outfalls], dtype=torch.bool
+        )
         self._outfalls = tuple(net.outfalls)
         self.min_area_ft2 = (
-            DEFAULT_MIN_SURFACE_AREA_FT2 if self.options.min_surface_area is None
-            else self.options.min_surface_area / LCF**2)            # dynwave.c:186-187
+            DEFAULT_MIN_SURFACE_AREA_FT2
+            if self.options.min_surface_area is None
+            else self.options.min_surface_area / LCF**2
+        )  # dynwave.c:186-187
         # Each junction's crown: the highest conduit top over the conduit ends it carries,
         # crownElev - invertElev (dynwave.c:137-153); 0 for a junction with none.
         geo = self.geo
@@ -589,27 +641,30 @@ class DynamicWaveHydraulics:
             crown = crown.scatter_reduce(0, s.u, s.offset1 + s.y_full, "amax")  # dynwave.c:148
             crown = crown.scatter_reduce(0, s.v, s.offset2 + s.y_full, "amax")  # dynwave.c:152
             top = torch.where(s.extends, s.offset1 + s.y_full, torch.zeros_like(s.y_full))
-            reach = reach.scatter_reduce(0, s.u, top, "amax")                 # link.c:452
+            reach = reach.scatter_reduce(0, s.u, top, "amax")  # link.c:452
         self.crown_ft = crown[self.junction_idx]
         #: per-junction crown depth (m), in junction order
         self.crown_depth = self.crown_ft * LCF
         # The full depth: MaxDepth, extended to every attached conduit's top and to the
         # crown of a regulator leaving it (link.c:440-463) -- at a storage unit only when it
         # has a SurDepth (link.c:450, 458).
-        max_depth = torch.tensor([0.0 if m.ground is None else m.ground - m.invert
-                                  for m in net.manholes], dtype=F64)
+        max_depth = torch.tensor(
+            [0.0 if m.ground is None else m.ground - m.invert for m in net.manholes], dtype=F64
+        )
         sur_depth = torch.tensor([m.surcharge_depth for m in net.manholes], dtype=F64)
         #: per junction: a SWMM storage unit (`Manhole.storage`)
-        self.is_storage = torch.tensor([m.storage is not None for m in net.manholes],
-                                       dtype=torch.bool)
+        self.is_storage = torch.tensor(
+            [m.storage is not None for m in net.manholes], dtype=torch.bool
+        )
         node_storage = torch.zeros(len(nodes), dtype=torch.bool)
         node_storage[self.junction_idx] = self.is_storage
         #: per node: a storage unit (a regulator's end area is zeroed there, dynwave.c:520)
         self.node_storage = node_storage
-        extend = ~self.is_storage | (sur_depth > 0.0)                         # link.c:450
+        extend = ~self.is_storage | (sur_depth > 0.0)  # link.c:450
         #: per-junction full depth (m): MaxDepth extended to the crown
         self.full_depth = torch.where(
-            extend, torch.maximum(max_depth, reach[self.junction_idx] * LCF), max_depth)
+            extend, torch.maximum(max_depth, reach[self.junction_idx] * LCF), max_depth
+        )
         #: per-junction flood depth y_max (m): the full depth plus SurDepth, above which
         #: the junction floods (no ponding, dynwave.c:746-748)
         self.flood_depth = self.full_depth + sur_depth
@@ -617,38 +672,53 @@ class DynamicWaveHydraulics:
         #: of a storage unit (dynwave.c:683-690); `surchargeable` is False where SWMM never
         #: surcharges (a storage unit without SurDepth, a junction with no crown)
         self.surcharge_at = torch.where(self.is_storage, self.full_depth, self.crown_depth)
-        self.surchargeable = torch.where(self.is_storage, sur_depth > 0.0,
-                                         self.crown_depth > 0.0)
+        self.surchargeable = torch.where(self.is_storage, sur_depth > 0.0, self.crown_depth > 0.0)
         #: the storage units' area and volume curves (`storage.StorageCurves`), per junction
         self.storage_curves = (
-            StorageCurves([m.storage for m in net.manholes], self.full_depth,
-                          names=self.junction_names)
-            if bool(self.is_storage.any()) else None)
+            StorageCurves(
+                [m.storage for m in net.manholes], self.full_depth, names=self.junction_names
+            )
+            if bool(self.is_storage.any())
+            else None
+        )
         if self._storage_inputs is not None:
             self.storage_losses = StorageLosses(
-                self._storage_inputs, self.storage_curves,
-                us_units=self.climate is not None and self.climate.us_units)
+                self._storage_inputs,
+                self.storage_curves,
+                us_units=self.climate is not None and self.climate.us_units,
+            )
         if air:
             outgoing = {p.u: i for i, p in enumerate(net.pipes)}
             #: per junction: its outgoing conduit's position among the pipes (air.py has
             #: refused every other topology)
-            self.out_pipe = torch.tensor([outgoing[n] for n in self.junction_names],
-                                         dtype=torch.long)
+            self.out_pipe = torch.tensor(
+                [outgoing[n] for n in self.junction_names], dtype=torch.long
+            )
             has_ground = all(m.ground is not None for m in net.manholes)
             #: per junction: the shaft's plan area (m2), 0 where no shaft air is counted
-            self.shaft_area = torch.tensor(
-                [SHAFT_AREA_DEFAULT if m.surface_area is None else m.surface_area
-                 for m in net.manholes], dtype=F64) if has_ground else None
+            self.shaft_area = (
+                torch.tensor(
+                    [
+                        SHAFT_AREA_DEFAULT if m.surface_area is None else m.surface_area
+                        for m in net.manholes
+                    ],
+                    dtype=F64,
+                )
+                if has_ground
+                else None
+            )
         #: per-junction InitDepth (m)
         self.initial_junction_depth = torch.tensor(
-            [m.initial_depth for m in net.manholes], dtype=F64)
-        too_deep = self.initial_junction_depth > self.flood_depth                 # node.c:216
+            [m.initial_depth for m in net.manholes], dtype=F64
+        )
+        too_deep = self.initial_junction_depth > self.flood_depth  # node.c:216
         if bool(too_deep.any()):
             bad = [self.junction_names[i] for i in too_deep.nonzero().flatten().tolist()]
             raise ValueError(
                 f"DynamicWaveHydraulics: junction(s) {bad} start deeper (initial_depth) than "
                 f"their full depth plus surcharge depth (SWMM: initial depth exceeds max. "
-                f"depth)")
+                f"depth)"
+            )
         jinv = self.node_invert[self.junction_idx]
         # Ponding (ALLOW_PONDING, a junction with a positive Aponded; dynwave.c:661): such a
         # junction's flood depth is its full depth, SurDepth plays no part (dynwave.c:748), and
@@ -663,17 +733,22 @@ class DynamicWaveHydraulics:
             raise ValueError(
                 "DynamicWaveHydraulics: ponding (allow_ponding with a ponded area) is not "
                 "modelled together with water quality or air; the ponded water would have to "
-                "stay in the junction's transport volume")
-        pond_head = torch.where(self.can_pond, jinv + self.full_depth,
-                                torch.full_like(jinv, torch.inf))
+                "stay in the junction's transport volume"
+            )
+        pond_head = torch.where(
+            self.can_pond, jinv + self.full_depth, torch.full_like(jinv, torch.inf)
+        )
         #: the junctions' `JunctionStorage` (the head layer's storage; `junction_residual`)
         self.storage = JunctionStorage(
-            self.junction_idx, jinv, bed_area=self.min_area_ft2 * _AREA_SI,
-            crown=jinv + self.surcharge_at if self.options.surcharge_method == "extran"
-            else None, top=top,
-            surchargeable=self.surchargeable & ~(self.can_pond
-                                                 & ~(self.full_depth > self.crown_depth)),
-            pond_head=pond_head)
+            self.junction_idx,
+            jinv,
+            bed_area=self.min_area_ft2 * _AREA_SI,
+            crown=jinv + self.surcharge_at if self.options.surcharge_method == "extran" else None,
+            top=top,
+            surchargeable=self.surchargeable
+            & ~(self.can_pond & ~(self.full_depth > self.crown_depth)),
+            pond_head=pond_head,
+        )
         if self.controlled:
             self._init_controls(net)
 
@@ -688,17 +763,24 @@ class DynamicWaveHydraulics:
         self.storage_losses: StorageLosses | None = None
         seep = torch.tensor([p.seepage for p in net.pipes], dtype=F64)
         evaporates = torch.tensor(
-            [source is not None and evaporation_can_be_positive(source)
-             and p.xsect is not None and p.xsect.open for p in net.pipes], dtype=torch.bool)
-        self._seep_rate = seep / LCF if bool((seep > 0.0).any()) else None      # ft/s
+            [
+                source is not None
+                and evaporation_can_be_positive(source)
+                and p.xsect is not None
+                and p.xsect.open
+                for p in net.pipes
+            ],
+            dtype=torch.bool,
+        )
+        self._seep_rate = seep / LCF if bool((seep > 0.0).any()) else None  # ft/s
         self._loss_evap = evaporates if bool(evaporates.any()) else None
         self.pipe_losses = self._seep_rate is not None or self._loss_evap is not None
         if self.pipe_losses:
             self.state_keys = (*self.state_keys, "sewer.pipe_depth")
             self.key_labels["sewer.pipe_depth"] = list(self.pipe_names)
-        if (any(m.exfiltration is not None for m in net.manholes)
-                or (source is not None and any(m.evaporation_factor != 0.0
-                                               for m in net.manholes))):
+        if any(m.exfiltration is not None for m in net.manholes) or (
+            source is not None and any(m.evaporation_factor != 0.0 for m in net.manholes)
+        ):
             self._storage_inputs = list(net.manholes)
         else:
             self._storage_inputs = None
@@ -721,25 +803,28 @@ class DynamicWaveHydraulics:
         #: a conduit the reader reversed): what the control rules read link flows through
         self.node_index = {name: i for i, name in enumerate(nodes)}
         self.link_column = {name: i for i, name in enumerate(self.link_names)}
-        self.link_direction = [-1.0 if p.flap_gate_reversed else 1.0 for p in net.pipes] + [
-            1.0] * (len(self.link_names) - len(net.pipes))
+        self.link_direction = [-1.0 if p.flap_gate_reversed else 1.0 for p in net.pipes] + [1.0] * (
+            len(self.link_names) - len(net.pipes)
+        )
         self.link_kind = {p.name: "conduit" for p in net.pipes}
         for kind, st in self.structures.items():
-            self.link_kind.update({name: kind for name in st.names})
+            self.link_kind.update(dict.fromkeys(st.names, kind))
         self.setting_index = {name: i for i, name in enumerate(self.setting_names)}
         initial = torch.ones(self.n_settings, dtype=F64)
         for kind, st in self.structures.items():
             if kind == "pump":
                 on = torch.tensor([p.initial_on for p in net.pumps], dtype=F64)
-                initial[st.first:st.first + len(st.names)] = on             # link.c:1542
+                initial[st.first : st.first + len(st.names)] = on  # link.c:1542
         #: the settings a run starts with (pumps at their Status, the rest fully open)
         self.initial_setting = initial
         orifices = self.structures.get("orifice")
         #: per orifice: its opening rate (s per unit of setting; 0: instantaneous), SWMM's
         #: ``orate`` (CloseTime in hours, link.c:369)
-        self.orifice_rate = (torch.tensor([o.close_time * 3600.0 for o in net.orifices],
-                                          dtype=F64) if orifices is not None
-                             else torch.zeros(0, dtype=F64))
+        self.orifice_rate = (
+            torch.tensor([o.close_time * 3600.0 for o in net.orifices], dtype=F64)
+            if orifices is not None
+            else torch.zeros(0, dtype=F64)
+        )
         pumps = self.structures.get("pump")
         #: the junctions (positions) an ideal pump draws from
         self.ideal_inlet = torch.zeros(0, dtype=torch.long)
@@ -751,12 +836,18 @@ class DynamicWaveHydraulics:
         for st in self.structures.values():
             lo = n_pipes + st.first
             # SWMM's link index: the file's order, the column order where it gives none
-            order[lo:lo + len(st.names)] = st.order * (n_edges + 1) + column[lo:lo + len(st.names)]
+            order[lo : lo + len(st.names)] = (
+                st.order * (n_edges + 1) + column[lo : lo + len(st.names)]
+            )
         pump_cols = n_pipes + pumps.first + torch.arange(len(pumps.names))
-        orifice_cols = (n_pipes + orifices.first + torch.arange(len(orifices.names))
-                        if orifices is not None else torch.zeros(0, dtype=torch.long))
-        self.pump_station = PumpStation(pumps.u, pump_cols, self.edge_u, self.edge_v, n_pipes,
-                                        order, orifice_cols)
+        orifice_cols = (
+            n_pipes + orifices.first + torch.arange(len(orifices.names))
+            if orifices is not None
+            else torch.zeros(0, dtype=torch.long)
+        )
+        self.pump_station = PumpStation(
+            pumps.u, pump_cols, self.edge_u, self.edge_v, n_pipes, order, orifice_cols
+        )
         #: per pump: the inlet node's position among the junctions
         self.pump_inlet = jpos[pumps.u]
         #: per pump: the inlet node is a storage unit
@@ -790,23 +881,32 @@ class DynamicWaveHydraulics:
             return
         depth = state["sewer.junction_depth"][..., self.ideal_inlet]
         if bool((depth >= self.flood_depth[self.ideal_inlet] - 1e-9).any()):
-            bad = sorted({self.junction_names[int(j)] for j in
-                          self.ideal_inlet[(depth >= self.flood_depth[self.ideal_inlet]
-                                            - 1e-9).reshape(-1, self.ideal_inlet.numel())
-                                           .any(0)]})
+            bad = sorted(
+                {
+                    self.junction_names[int(j)]
+                    for j in self.ideal_inlet[
+                        (depth >= self.flood_depth[self.ideal_inlet] - 1e-9)
+                        .reshape(-1, self.ideal_inlet.numel())
+                        .any(0)
+                    ]
+                }
+            )
             raise RuntimeError(
                 f"DynamicWaveHydraulics: the inlet junction(s) {bad} of an ideal pump flood; "
-                f"SWMM's ideal pump also pumps the node's overflow, which is not modelled")
+                f"SWMM's ideal pump also pumps the node's overflow, which is not modelled"
+            )
 
     def _node_volume_ft3(self, heads: Tensor) -> Tensor:
         """Each junction's volume (ft3) at full-node `heads` (m), SWMM's ``Node.newVolume``: a
         storage unit's curve, a plain junction's linear share of its PUMP1 wet-well volume
         (`node_getVolume`, node.c:362-379), else 0."""
-        depth_m = torch.clamp(heads[..., self.junction_idx] - self.node_invert[self.junction_idx],
-                              min=0.0)
+        depth_m = torch.clamp(
+            heads[..., self.junction_idx] - self.node_invert[self.junction_idx], min=0.0
+        )
         safe = torch.where(self.full_depth > 0.0, self.full_depth, torch.ones_like(depth_m))
-        well = torch.where(depth_m >= self.flood_depth, self.well_volume_ft3,
-                           self.well_volume_ft3 * depth_m / safe)       # dynwave.c:783
+        well = torch.where(
+            depth_m >= self.flood_depth, self.well_volume_ft3, self.well_volume_ft3 * depth_m / safe
+        )  # dynwave.c:783
         well = torch.where(self.full_depth > 0.0, well, torch.zeros_like(well))
         if self.storage_curves is None:
             return well
@@ -816,21 +916,42 @@ class DynamicWaveHydraulics:
     def _rebuild_geometry(self) -> None:
         opts = self.options
         factor = None
-        if opts.lengthening_step > 0.0:                                       # link.c:1105-1108
-            route = (opts.routing_step if opts.lengthening_routing_step is None
-                     else opts.lengthening_routing_step)
-            step = min(route, opts.lengthening_step)                          # link.c:1248
-            factor = lengthening_factor(self.diameter, self.roughness, self.slope,
-                                        self.length, step, sections=self.sections,
-                                        force_main_equation=opts.force_main_equation)
+        if opts.lengthening_step > 0.0:  # link.c:1105-1108
+            route = (
+                opts.routing_step
+                if opts.lengthening_routing_step is None
+                else opts.lengthening_routing_step
+            )
+            step = min(route, opts.lengthening_step)  # link.c:1248
+            factor = lengthening_factor(
+                self.diameter,
+                self.roughness,
+                self.slope,
+                self.length,
+                step,
+                sections=self.sections,
+                force_main_equation=opts.force_main_equation,
+            )
         self.geo = ConduitGeometry.from_si(
-            self.diameter, self.roughness, self.slope, self.length,
-            self.node_invert[self.u], self.node_invert[self.v], self.offset1, self.offset2,
-            self.is_outfall[self.u], self.is_outfall[self.v], barrels=self.barrels,
-            length_factor=factor, sections=self.sections,
-            force_main_equation=opts.force_main_equation, losses=self.losses,
-            transect_factor=self.transect_factor, culverts=self.culverts)
-        if self.pipe_losses:                   # link.c:1359-1378, `losses.py`
+            self.diameter,
+            self.roughness,
+            self.slope,
+            self.length,
+            self.node_invert[self.u],
+            self.node_invert[self.v],
+            self.offset1,
+            self.offset2,
+            self.is_outfall[self.u],
+            self.is_outfall[self.v],
+            barrels=self.barrels,
+            length_factor=factor,
+            sections=self.sections,
+            force_main_equation=opts.force_main_equation,
+            losses=self.losses,
+            transect_factor=self.transect_factor,
+            culverts=self.culverts,
+        )
+        if self.pipe_losses:  # link.c:1359-1378, `losses.py`
             fields: dict = {}
             if self._loss_evap is not None:
                 fields["loss_evap"] = self._loss_evap
@@ -838,8 +959,11 @@ class DynamicWaveHydraulics:
                 geo = self.geo
                 kinds = [] if geo.xsect is None else geo.xsect.kinds
                 rect = torch.tensor([k == "RECT_CLOSED" for k in kinds], dtype=torch.bool)
-                fields.update(seep_rate=self._seep_rate, seep_depth=seepage_depth_limit(geo),
-                              seep_rect=rect if bool(rect.any()) else None)
+                fields.update(
+                    seep_rate=self._seep_rate,
+                    seep_depth=seepage_depth_limit(geo),
+                    seep_rect=rect if bool(rect.any()) else None,
+                )
             self.geo = replace(self.geo, **fields)
 
     def set_roughness(self, i: int, value) -> None:
@@ -847,8 +971,9 @@ class DynamicWaveHydraulics:
         requires grad; the geometry is rebuilt so the gradient reaches it. The other pipes'
         n are detached, so only the latest call's `value` carries a gradient."""
         value = torch.as_tensor(value, dtype=F64).reshape(1)
-        self.roughness = torch.cat([self.roughness[:i].detach(), value,
-                                    self.roughness[i + 1:].detach()])
+        self.roughness = torch.cat(
+            [self.roughness[:i].detach(), value, self.roughness[i + 1 :].detach()]
+        )
         self._rebuild_geometry()
 
     # ------------------------------------------------------------------- helpers
@@ -856,8 +981,10 @@ class DynamicWaveHydraulics:
         try:
             inflow = drivers["inflow"]
         except KeyError as exc:
-            raise KeyError("DynamicWaveHydraulics: driver 'inflow' (m3/s, full-node lateral "
-                           "inflow) is required") from exc
+            raise KeyError(
+                "DynamicWaveHydraulics: driver 'inflow' (m3/s, full-node lateral "
+                "inflow) is required"
+            ) from exc
         if not bool(torch.isfinite(inflow).all()):
             bad = ~torch.isfinite(inflow).reshape(-1, inflow.shape[-1]).all(0)
             names = [self.net.nodes[i] for i in bad.nonzero().flatten().tolist()]
@@ -868,7 +995,8 @@ class DynamicWaveHydraulics:
             names = [self.outfall_names[i] for i in bad.nonzero().flatten().tolist()]
             raise ValueError(
                 f"DynamicWaveHydraulics: inflow at outfall(s) {names} must be 0; an outfall "
-                f"head is set by its conduit, not by a node balance")
+                f"head is set by its conduit, not by a node balance"
+            )
         return inflow
 
     def _loss_inputs(self, state: Mapping, drivers: Mapping | None) -> LossInputs | None:
@@ -882,7 +1010,8 @@ class DynamicWaveHydraulics:
                 raise KeyError(
                     f"DynamicWaveHydraulics: driver {key!r} is required: the network has "
                     f"conduits that evaporate or seep (`simulate_dynamic_wave` sets it each "
-                    f"step from the file's climate)")
+                    f"step from the file's climate)"
+                )
         evap = torch.as_tensor(drivers[EVAP_DRIVER], dtype=F64) / LCF
         hydcon = torch.as_tensor(drivers[HYDCON_DRIVER], dtype=F64)
         return LossInputs(evap, hydcon, state["sewer.pipe_depth"] / LCF)
@@ -896,13 +1025,15 @@ class DynamicWaveHydraulics:
             raise KeyError(
                 f"DynamicWaveHydraulics: driver {STORAGE_DRIVER!r} (m3/s per junction) is "
                 f"required: the network has storage units that evaporate or exfiltrate "
-                f"(`simulate_dynamic_wave` sets it each step; see `storage_loss`)")
+                f"(`simulate_dynamic_wave` sets it each step; see `storage_loss`)"
+            )
         loss = torch.as_tensor(drivers[STORAGE_DRIVER], dtype=F64)
         full = torch.zeros(loss.shape[:-1] + self.node_invert.shape, dtype=F64)
         return full.index_copy(-1, self.junction_idx, loss)
 
-    def _conduit_loss_nodes(self, terms: ConduitTerms, *, seepage_only: bool = False
-                            ) -> Tensor | None:
+    def _conduit_loss_nodes(
+        self, terms: ConduitTerms, *, seepage_only: bool = False
+    ) -> Tensor | None:
         """The rate (m3/s) the conduits' evaporation and seepage take from every node
         (`dynwave.c::updateNodeFlows`, dynwave.c:555-572): the conduit's rate times its
         barrels, half from each end, or all from the end that is not an outfall; ``None``
@@ -937,23 +1068,35 @@ class DynamicWaveHydraulics:
         depth_ft = state["sewer.junction_depth"] / LCF
         return self.storage_losses.rates(depth_ft, dt, climate) * QCF
 
-    def _terms(self, state: Mapping, dt: float,
-               hold: tuple[Tensor, Tensor] | None = None,
-               flow_depths: tuple[Tensor, Tensor] | None = None,
-               drivers: Mapping | None = None) -> ConduitTerms:
+    def _terms(
+        self,
+        state: Mapping,
+        dt: float,
+        hold: tuple[Tensor, Tensor] | None = None,
+        flow_depths: tuple[Tensor, Tensor] | None = None,
+        drivers: Mapping | None = None,
+    ) -> ConduitTerms:
         heads = state[f"{self.layer}.phi"]
-        q = state[f"{self.layer}.q"][..., :self.n_pipes]
+        q = state[f"{self.layer}.q"][..., : self.n_pipes]
         # SWMM's node depth is never negative (dynwave.c:743); the stiff bed lets a dry
         # junction's head sit a hair below its invert.
         depth_ft = torch.clamp(heads - self.node_invert, min=0.0) / LCF
         return conduit_terms(
-            self.geo, depth_ft[..., self.u], depth_ft[..., self.v], q / QCF,
-            state["sewer.pipe_flow"] / QCF, state["sewer.mid_area"] / _AREA_SI, dt,
+            self.geo,
+            depth_ft[..., self.u],
+            depth_ft[..., self.v],
+            q / QCF,
+            state["sewer.pipe_flow"] / QCF,
+            state["sewer.mid_area"] / _AREA_SI,
+            dt,
             damping=self.options.inertial_damping,
             normal_flow_limited=self.options.normal_flow_limited,
             surcharge_method=self.options.surcharge_method,
-            hold1=None if hold is None else hold[0], hold2=None if hold is None else hold[1],
-            flow_depths=flow_depths, loss=self._loss_inputs(state, drivers))
+            hold1=None if hold is None else hold[0],
+            hold2=None if hold is None else hold[1],
+            flow_depths=flow_depths,
+            loss=self._loss_inputs(state, drivers),
+        )
 
     def _depth_constants(self) -> tuple[Tensor, ...]:
         """The section constants of `_flow_depths`' joint evaluation: every pipe's, then
@@ -964,8 +1107,10 @@ class DynamicWaveHydraulics:
             return cached[1]
         geo, op = self.geo, self._outfall_pipe
         if geo.xsect is None:
-            consts = tuple(torch.cat([x, x[op]]) for x in (
-                geo.y_full, geo.a_full, geo.s_full, geo.beta, geo.critical_flows))
+            consts = tuple(
+                torch.cat([x, x[op]])
+                for x in (geo.y_full, geo.a_full, geo.s_full, geo.beta, geo.critical_flows)
+            )
         else:
             # Only a conduit with an offset reads its yN, yC for the flow class (zr > 0,
             # dwflow.c:327-411), and an outfall conduit's are the outfall head's. So the
@@ -989,8 +1134,8 @@ class DynamicWaveHydraulics:
         n, op = self.n_pipes, self._outfall_pipe
         q_abs = q.abs()
         step = 1e-6 * torch.clamp(q_abs[..., op], min=1e-3)
-        per_barrel = (q / QCF / self.geo.barrels).abs()                     # dwflow.c:102
-        bumped = ((q_abs[..., op] + step) / QCF / self.barrels[op]).abs()    # link.c:759
+        per_barrel = (q / QCF / self.geo.barrels).abs()  # dwflow.c:102
+        bumped = ((q_abs[..., op] + step) / QCF / self.barrels[op]).abs()  # link.c:759
         flows = torch.cat([per_barrel, bumped], -1)
         if self.geo.xsect is None:
             y_full, a_full, s_full, beta, stations = self._depth_constants()
@@ -1002,9 +1147,13 @@ class DynamicWaveHydraulics:
             f_pick = flows[..., pick]
             y_norm = torch.zeros_like(flows).index_copy(-1, pick, xsect.normal_depth(f_pick, beta))
             y_crit = torch.zeros_like(flows).index_copy(-1, pick, xsect.critical_depth(f_pick))
-        return {"normal": y_norm[..., :n], "critical": y_crit[..., :n],
-                "normal_bumped": y_norm[..., n:], "critical_bumped": y_crit[..., n:],
-                "step": step}
+        return {
+            "normal": y_norm[..., :n],
+            "critical": y_crit[..., :n],
+            "normal_bumped": y_norm[..., n:],
+            "critical_bumped": y_crit[..., n:],
+            "step": step,
+        }
 
     def _junction_depth_ft(self, heads: Tensor) -> Tensor:
         """The junction depths (ft, >= 0) at full-node `heads` (m), SWMM's (dynwave.c:743)."""
@@ -1017,7 +1166,7 @@ class DynamicWaveHydraulics:
         depth_ft = self._junction_depth_ft(heads)
         if self.storage_curves is None:
             return torch.zeros_like(depth_ft)
-        return self.storage_curves.area(depth_ft * LCF) / LCF**2              # node.c:1017
+        return self.storage_curves.area(depth_ft * LCF) / LCF**2  # node.c:1017
 
     def _storage_volume(self, heads: Tensor) -> Tensor:
         """Each junction's stored volume (m3; 0 at a plain junction, as SWMM's junction
@@ -1028,8 +1177,14 @@ class DynamicWaveHydraulics:
             return torch.zeros_like(depth_ft)
         return self.storage_curves.volume(depth_ft * LCF)
 
-    def _drop_switch(self, state: Mapping, terms: ConduitTerms, net_inflow: Tensor,
-                     dt: float, storage_ft2: Tensor) -> dict[str, Tensor]:
+    def _drop_switch(
+        self,
+        state: Mapping,
+        terms: ConduitTerms,
+        net_inflow: Tensor,
+        dt: float,
+        storage_ft2: Tensor,
+    ) -> dict[str, Tensor]:
         """The drop-end area switch at each junction (`JunctionStorage`, the tie rule), from
         the fed state and one pass's `terms`. Per junction: the threshold head ``"head"`` H*
         (m) of the attached drop end whose threshold is nearest the fed head; the storage
@@ -1060,15 +1215,26 @@ class DynamicWaveHydraulics:
             no = torch.zeros(area.shape, dtype=torch.bool)
             hold = torch.full(depth.shape, -1.0, dtype=F64)
             p = self.u.shape[-1]
-            return {"head": start, "below": area, "above": area, "applies": no, "held": no,
-                    "hold1": hold[..., :p], "hold2": hold[..., p:]}
-        head_thr = torch.where(finite, (z + torch.where(finite, depth, torch.zeros_like(depth)))
-                               * LCF, torch.zeros_like(depth))
+            return {
+                "head": start,
+                "below": area,
+                "above": area,
+                "applies": no,
+                "held": no,
+                "hold1": hold[..., :p],
+                "hold2": hold[..., p:],
+            }
+        head_thr = torch.where(
+            finite,
+            (z + torch.where(finite, depth, torch.zeros_like(depth))) * LCF,
+            torch.zeros_like(depth),
+        )
         batch = head_thr.shape[:-1]
         index = nodes.expand(batch + nodes.shape)
         inf = torch.full(batch + (n,), torch.inf, dtype=F64)
-        dist = torch.where(finite, (heads[..., nodes] - head_thr).abs(),
-                           torch.full_like(head_thr, torch.inf))
+        dist = torch.where(
+            finite, (heads[..., nodes] - head_thr).abs(), torch.full_like(head_thr, torch.inf)
+        )
         nearest = inf.scatter_reduce(-1, index, dist, "amin")
         chosen = finite & (dist == nearest[..., nodes])
         # an exact distance tie (two ends with one threshold head) takes the lowest end index
@@ -1087,8 +1253,10 @@ class DynamicWaveHydraulics:
         h_star = pick(head_thr, -torch.inf)[..., jidx]
         jump = pick(torch.cat([terms.drop_area1, terms.drop_area2], -1), 0.0)[..., jidx]
         own = pick(torch.cat([terms.surface_area1, terms.surface_area2], -1), 0.0)[..., jidx]
-        above = pick(torch.cat([terms.drop_above1, terms.drop_above2], -1).to(F64),
-                     0.0)[..., jidx] > 0.5
+        above = (
+            pick(torch.cat([terms.drop_above1, terms.drop_above2], -1).to(F64), 0.0)[..., jidx]
+            > 0.5
+        )
         surf = torch.zeros(batch + (n,), dtype=F64)
         surf = surf.index_add(-1, self.u, terms.surface_area1)
         surf = surf.index_add(-1, self.v, terms.surface_area2)[..., jidx] + storage_ft2
@@ -1109,13 +1277,25 @@ class DynamicWaveHydraulics:
         theta_node[..., jidx] = theta
         hold = torch.where(chosen, theta_node[..., nodes], torch.full_like(head_thr, -1.0))
         p = self.u.shape[-1]
-        return {"head": safe_star, "below": lo, "above": hi, "applies": applies,
-                "held": held, "hold1": hold[..., :p], "hold2": hold[..., p:]}
+        return {
+            "head": safe_star,
+            "below": lo,
+            "above": hi,
+            "applies": applies,
+            "held": held,
+            "hold1": hold[..., :p],
+            "hold2": hold[..., p:],
+        }
 
-    def _structure_terms(self, heads: Tensor, state: Mapping | None = None,
-                         inflow: Tensor | None = None, dt: float | None = None,
-                         terms: ConduitTerms | None = None,
-                         storage_ft2: Tensor | None = None) -> tuple[dict, Tensor]:
+    def _structure_terms(
+        self,
+        heads: Tensor,
+        state: Mapping | None = None,
+        inflow: Tensor | None = None,
+        dt: float | None = None,
+        terms: ConduitTerms | None = None,
+        storage_ft2: Tensor | None = None,
+    ) -> tuple[dict, Tensor]:
         """The regulators and pumps at full-node `heads` (m): per kind ``(StructureFlow,
         slope)`` (ft units: SWMM's flow and its ``dqdh``, an outlet's a central difference,
         `structures.outlet_dqdh`), and every node's regulator surface area (ft2):
@@ -1132,7 +1312,7 @@ class DynamicWaveHydraulics:
         at its inlet (`pumps.mod_pump_flow`) and an ideal pump's flow are those of the
         inlet's partial sums in the trial (`pumps.PumpStation`)."""
         inv = self.node_invert
-        h_ft = (inv + torch.clamp(heads - inv, min=0.0)) / LCF               # dynwave.c:743
+        h_ft = (inv + torch.clamp(heads - inv, min=0.0)) / LCF  # dynwave.c:743
         z_ft = inv / LCF
         area = torch.zeros(heads.shape[:-1] + inv.shape[-1:], dtype=F64)
         found: dict = {}
@@ -1141,18 +1321,24 @@ class DynamicWaveHydraulics:
         for kind, s in self.structures.items():
             h1, h2 = h_ft[..., s.u], h_ft[..., s.v]
             z1, z2 = z_ft[s.u], z_ft[s.v]
-            crest = z1 + s.offset1                                            # link.c:1865
+            crest = z1 + s.offset1  # link.c:1865
             gates = (s.block_forward, s.block_reverse)
-            k = None if setting is None else setting[..., s.first:s.first + len(s.names)]
+            k = None if setting is None else setting[..., s.first : s.first + len(s.names)]
             if kind == "orifice":
                 params = s.params if k is None else s.params.at_setting(k)
                 flow = orifice_flow(params, h1, h2, z1, z2, crest, *gates)
                 slope = flow.dqdh
-                half = flow.surf_area / 2.0                                   # dynwave.c:511
-                end1 = torch.where((flow.flow_class == UP_CRITICAL) | self.node_storage[s.u],
-                                   torch.zeros_like(half), half)              # dynwave.c:518-520
-                end2 = torch.where((flow.flow_class == DN_CRITICAL) | self.node_storage[s.v],
-                                   torch.zeros_like(half), half)              # dynwave.c:521-523
+                half = flow.surf_area / 2.0  # dynwave.c:511
+                end1 = torch.where(
+                    (flow.flow_class == UP_CRITICAL) | self.node_storage[s.u],
+                    torch.zeros_like(half),
+                    half,
+                )  # dynwave.c:518-520
+                end2 = torch.where(
+                    (flow.flow_class == DN_CRITICAL) | self.node_storage[s.v],
+                    torch.zeros_like(half),
+                    half,
+                )  # dynwave.c:521-523
                 if k is not None:
                     hold = state["sewer.orifice_hold"] / _AREA_SI
                     n = len(s.names)
@@ -1169,14 +1355,26 @@ class DynamicWaveHydraulics:
                 flow = outlet_flow(s.params, h1, h2, z1, z2, crest, *gates, setting=k)
                 slope = outlet_dqdh(s.params, h1, h2, z1, z2, crest, *gates, setting=k)
             else:
-                flow, slope = self._pump_flow(s, k, heads, h1, h2, state, inflow, dt, terms,
-                                              storage_ft2, ends)
+                flow, slope = self._pump_flow(
+                    s, k, heads, h1, h2, state, inflow, dt, terms, storage_ft2, ends
+                )
             found[kind] = (flow, slope)
         return found, area
 
-    def _pump_flow(self, s: _Structures, k: Tensor, heads: Tensor, h1: Tensor, h2: Tensor,
-                   state: Mapping, inflow: Tensor, dt: float, terms: ConduitTerms,
-                   storage_ft2: Tensor, ends: tuple | None):
+    def _pump_flow(
+        self,
+        s: _Structures,
+        k: Tensor,
+        heads: Tensor,
+        h1: Tensor,
+        h2: Tensor,
+        state: Mapping,
+        inflow: Tensor,
+        dt: float,
+        terms: ConduitTerms,
+        storage_ft2: Tensor,
+        ends: tuple | None,
+    ):
         """The pumps' `StructureFlow` and slope (cfs, cfs/ft) at `heads`, the pumps' settings
         `k`, the previous pass's flows in `state` and the conduit `terms` of the pass:
         ``pump_getInflow`` then ``getModPumpFlow`` (`pumps`), the node sums those of the
@@ -1186,8 +1384,9 @@ class DynamicWaveHydraulics:
         in_p, out_p = st.inflow_outflow(q_all, inflow / QCF)
         n_nodes = self.node_invert.shape[0]
         conduit_area = torch.zeros(heads.shape[:-1] + (n_nodes,), dtype=F64)
-        conduit_area = (conduit_area.index_add(-1, self.u, terms.surface_area1)
-                        .index_add(-1, self.v, terms.surface_area2))           # dynwave.c:545-546
+        conduit_area = conduit_area.index_add(-1, self.u, terms.surface_area1).index_add(
+            -1, self.v, terms.surface_area2
+        )  # dynwave.c:545-546
         own = storage_ft2[..., self.pump_inlet]
         first, second = (None, None) if ends is None else ends
         surf = st.surface_area(own, conduit_area[..., s.u], first, second)
@@ -1196,18 +1395,28 @@ class DynamicWaveHydraulics:
         volume_ft3 = self._node_volume_ft3(heads)
         start_depth = state["sewer.junction_depth"]
         start_heads = jinv + start_depth
-        q_curve, dqdh = pump_curve_flow(ps, k, depth_ft[..., self.pump_inlet],
-                                        volume_ft3[..., self.pump_inlet], h1, h2)
-        q = torch.where(ps.kind == IDEAL_PUMP, in_p * k, q_curve)              # link.c:1572
+        q_curve, dqdh = pump_curve_flow(
+            ps, k, depth_ft[..., self.pump_inlet], volume_ft3[..., self.pump_inlet], h1, h2
+        )
+        q = torch.where(ps.kind == IDEAL_PUMP, in_p * k, q_curve)  # link.c:1572
         q = mod_pump_flow(
-            ps.kind, q, self.pump_storage, self.pump_full_volume_ft3, in_p, out_p,
+            ps.kind,
+            q,
+            self.pump_storage,
+            self.pump_full_volume_ft3,
+            in_p,
+            out_p,
             state["sewer.net_inflow"][..., self.pump_inlet] / QCF,
             start_depth[..., self.pump_inlet] / LCF,
-            self._node_volume_ft3(start_heads)[..., self.pump_inlet], surf, dt)
-        q = torch.where(k == 0.0, torch.zeros_like(q), q)                      # link.c:550
+            self._node_volume_ft3(start_heads)[..., self.pump_inlet],
+            surf,
+            dt,
+        )
+        q = torch.where(k == 0.0, torch.zeros_like(q), q)  # link.c:550
         by_head = (ps.kind == TYPE3_PUMP) | (ps.kind == TYPE5_PUMP)
-        slope = torch.where(by_head & (k != 0.0), torch.clamp(dqdh, min=0.0),
-                            torch.zeros_like(dqdh))
+        slope = torch.where(
+            by_head & (k != 0.0), torch.clamp(dqdh, min=0.0), torch.zeros_like(dqdh)
+        )
         zero = torch.zeros_like(q)
         return StructureFlow(q, slope, zero.long(), zero, zero), slope
 
@@ -1220,15 +1429,25 @@ class DynamicWaveHydraulics:
         heads = state[f"{self.layer}.phi"]
         h_ft = (inv + torch.clamp(heads - inv, min=0.0)) / LCF
         z_ft = inv / LCF
-        k = state["sewer.setting"][..., s.first:s.first + len(s.names)]
+        k = state["sewer.setting"][..., s.first : s.first + len(s.names)]
         z1, z2 = z_ft[s.u], z_ft[s.v]
-        flow = orifice_flow(s.params.at_setting(k), h_ft[..., s.u], h_ft[..., s.v], z1, z2,
-                            z1 + s.offset1, s.block_forward, s.block_reverse)
+        flow = orifice_flow(
+            s.params.at_setting(k),
+            h_ft[..., s.u],
+            h_ft[..., s.v],
+            z1,
+            z2,
+            z1 + s.offset1,
+            s.block_forward,
+            s.block_reverse,
+        )
         half = flow.surf_area / 2.0
-        end1 = torch.where((flow.flow_class == UP_CRITICAL) | self.node_storage[s.u],
-                           torch.zeros_like(half), half)
-        end2 = torch.where((flow.flow_class == DN_CRITICAL) | self.node_storage[s.v],
-                           torch.zeros_like(half), half)
+        end1 = torch.where(
+            (flow.flow_class == UP_CRITICAL) | self.node_storage[s.u], torch.zeros_like(half), half
+        )
+        end2 = torch.where(
+            (flow.flow_class == DN_CRITICAL) | self.node_storage[s.v], torch.zeros_like(half), half
+        )
         return end1, end2
 
     def _surcharged(self, heads: Tensor) -> Tensor:
@@ -1241,8 +1460,13 @@ class DynamicWaveHydraulics:
         at_ft = torch.where(self.is_storage, self.full_depth / LCF, self.crown_ft)
         return self.surchargeable & (depth_ft > at_ft)
 
-    def _carried(self, state: Mapping, terms: ConduitTerms, inflow: Tensor,
-                 storage_loss: Tensor | None = None) -> State:
+    def _carried(
+        self,
+        state: Mapping,
+        terms: ConduitTerms,
+        inflow: Tensor,
+        storage_loss: Tensor | None = None,
+    ) -> State:
         heads = state[f"{self.layer}.phi"]
         q = state[f"{self.layer}.q"]
         jidx = self.junction_idx
@@ -1252,22 +1476,21 @@ class DynamicWaveHydraulics:
         q_b = q.expand(batch + q.shape[-1:])
         # every link's flow, conduits and regulators (dynwave.c:528-541, 382-412)
         through = through.index_add(-1, self.edge_v, q_b).index_add(-1, self.edge_u, -q_b)
-        net_inflow = inflow + through                                  # dynwave.c:528-541
+        net_inflow = inflow + through  # dynwave.c:528-541
         conduit_loss = self._conduit_loss_nodes(terms)
-        if conduit_loss is not None:                                   # dynwave.c:555-572
+        if conduit_loss is not None:  # dynwave.c:555-572
             net_inflow = net_inflow - conduit_loss
-        if storage_loss is not None:                                   # dynwave.c:320
+        if storage_loss is not None:  # dynwave.c:320
             net_inflow = net_inflow - storage_loss
         carried = {
-            "sewer.junction_depth": torch.clamp(heads[..., jidx] - self.node_invert[jidx],
-                                                min=0.0),
-            "sewer.pipe_flow": q[..., :self.n_pipes],
+            "sewer.junction_depth": torch.clamp(heads[..., jidx] - self.node_invert[jidx], min=0.0),
+            "sewer.pipe_flow": q[..., : self.n_pipes],
             "sewer.mid_area": terms.mid_area * _AREA_SI,
             "sewer.net_inflow": net_inflow[..., jidx],
         }
-        if self.pipe_losses:              # the next step's Link.oldDepth
+        if self.pipe_losses:  # the next step's Link.oldDepth
             carried["sewer.pipe_depth"] = terms.depth * LCF
-        if self.controlled:               # the link settings only change between steps
+        if self.controlled:  # the link settings only change between steps
             for key in CONTROL_KEYS:
                 carried[key] = state[key]
         return carried
@@ -1290,7 +1513,8 @@ class DynamicWaveHydraulics:
                 if not math.isfinite(value):
                     raise ValueError(
                         f"DynamicWaveHydraulics: outfall_stage of timeseries outfall "
-                        f"{o.name!r} is {value!r} at t={t} s; it must be finite (m elevation)")
+                        f"{o.name!r} is {value!r} at t={t} s; it must be finite (m elevation)"
+                    )
             else:
                 value = o.stage if o.stage is not None else o.invert
             stage.append(value)
@@ -1305,17 +1529,22 @@ class DynamicWaveHydraulics:
         kinds = {o.name: o.kind for o in self._outfalls}
         for name in series:
             if name not in wanted:
-                what = ("is not an outfall" if name not in kinds else
-                        f"is a {kinds[name]} outfall, whose stage is "
-                        + ("its tide curve's" if kinds[name] == "tidal" else "not time-varying"))
+                what = (
+                    "is not an outfall"
+                    if name not in kinds
+                    else f"is a {kinds[name]} outfall, whose stage is "
+                    + ("its tide curve's" if kinds[name] == "tidal" else "not time-varying")
+                )
                 raise ValueError(
                     f"DynamicWaveHydraulics: outfall_stage names {name!r}, which {what}; it "
-                    f"takes the timeseries outfalls {sorted(wanted)}")
+                    f"takes the timeseries outfalls {sorted(wanted)}"
+                )
         missing = sorted(wanted - set(series))
         if missing:
             raise ValueError(
                 f"DynamicWaveHydraulics: timeseries outfall(s) {missing} need an "
-                f"outfall_stage (m elevation, or a function of t in s) each")
+                f"outfall_stage (m elevation, or a function of t in s) each"
+            )
         return series
 
     def _stage_ft(self, drivers: Mapping | None) -> Tensor:
@@ -1328,20 +1557,29 @@ class DynamicWaveHydraulics:
                 f"DynamicWaveHydraulics: driver 'outfall_stage' (m elevation, one per "
                 f"outfall) is required by outfall(s) "
                 f"{[o.name for o in self._outfalls if o.kind in _STAGED_KINDS]}; "
-                f"simulate_dynamic_wave and build_model set it")
+                f"simulate_dynamic_wave and build_model set it"
+            )
         given = torch.as_tensor(drivers["outfall_stage"], dtype=F64)
         if given.shape[-1] != len(self._outfalls):
             raise ValueError(
                 f"DynamicWaveHydraulics: outfall_stage must have one value per outfall "
-                f"({len(self._outfalls)}), got shape {tuple(given.shape)}")
+                f"({len(self._outfalls)}), got shape {tuple(given.shape)}"
+            )
         if not bool(torch.isfinite(given[..., self.outfall_staged]).all()):
-            bad = [o.name for o, k in zip(self._outfalls, self.outfall_staged.tolist(),
-                                           strict=True) if k]
+            bad = [
+                o.name
+                for o, k in zip(self._outfalls, self.outfall_staged.tolist(), strict=True)
+                if k
+            ]
             raise ValueError(f"DynamicWaveHydraulics: non-finite outfall_stage at {bad}")
         return torch.where(self.outfall_staged, given / LCF, self.outfall_stage_ft)
 
-    def _outfall_heads(self, q: Tensor | None, stage_ft: Tensor | None = None,
-                       depths: tuple[Tensor, Tensor] | None = None) -> Tensor:
+    def _outfall_heads(
+        self,
+        q: Tensor | None,
+        stage_ft: Tensor | None = None,
+        depths: tuple[Tensor, Tensor] | None = None,
+    ) -> Tensor:
         """`link.c::link_setOutfallDepth` + `node.c::outfall_setOutletDepth` (link.c:728-766,
         node.c:1413-1492), from each outfall conduit's flow `q` (m3/s, the pipes' columns)
         and the outfalls' stages `stage_ft` (ft, `_stage_ft`; default the static ones):
@@ -1353,12 +1591,14 @@ class DynamicWaveHydraulics:
         geo = self.geo
         if depths is None:
             if geo.xsect is None:
-                q_ft = (q[..., op] / QCF / self.barrels[op]).abs()        # link.c:759
+                q_ft = (q[..., op] / QCF / self.barrels[op]).abs()  # link.c:759
                 yf, af = geo.y_full[op], geo.a_full[op]
-                depths = (normal_depth_ft(q_ft, yf, af, geo.s_full[op], geo.beta[op]),
-                          critical_depth(q_ft, yf, af, geo.critical_flows[op]))
+                depths = (
+                    normal_depth_ft(q_ft, yf, af, geo.s_full[op], geo.beta[op]),
+                    critical_depth(q_ft, yf, af, geo.critical_flows[op]),
+                )
             else:
-                q_ft = (q[..., :self.n_pipes] / QCF / self.barrels).abs()
+                q_ft = (q[..., : self.n_pipes] / QCF / self.barrels).abs()
                 depths = (geo.normal_depth(q_ft)[..., op], geo.critical_depth(q_ft)[..., op])
         y_norm, y_crit = depths
         # a regulator's outfall: yNorm = yCrit = 0 (link.c:753-765)
@@ -1367,26 +1607,29 @@ class DynamicWaveHydraulics:
         y_crit = torch.where(reg, torch.zeros_like(y_crit), y_crit)
         z = self.outfall_offset_ft
         zero = torch.zeros_like(y_norm)
-        free = torch.where(z > 0.0, zero, torch.minimum(y_norm, y_crit))      # node.c:1431
-        normal = torch.where(z > 0.0, zero, y_norm)                           # node.c:1436
+        free = torch.where(z > 0.0, zero, torch.minimum(y_norm, y_crit))  # node.c:1431
+        normal = torch.where(z > 0.0, zero, y_norm)  # node.c:1436
         invert = self.node_invert[self.outfall_idx] / LCF
         stage = self.outfall_stage_ft if stage_ft is None else stage_ft
-        yc = torch.minimum(y_crit, y_norm)                                    # node.c:1469
+        yc = torch.minimum(y_crit, y_norm)  # node.c:1469
         fixed = torch.where(
-            yc + z + invert < stage, (stage - invert).expand_as(yc),         # node.c:1473
+            yc + z + invert < stage,
+            (stage - invert).expand_as(yc),  # node.c:1473
             torch.where(
                 z > 0.0,
-                torch.where(stage < invert + z,
-                            torch.clamp(stage - invert, min=0.0).expand_as(yc),
-                            z + yc),                                          # node.c:1481-1485
-                yc))                                                          # node.c:1490
+                torch.where(
+                    stage < invert + z, torch.clamp(stage - invert, min=0.0).expand_as(yc), z + yc
+                ),  # node.c:1481-1485
+                yc,
+            ),
+        )  # node.c:1490
         kind = self.outfall_kind
-        depth = torch.where(kind == 0, free,
-                            torch.where(kind == 1, normal, fixed))    # kinds >= 2 are staged
+        depth = torch.where(
+            kind == 0, free, torch.where(kind == 1, normal, fixed)
+        )  # kinds >= 2 are staged
         return self.node_invert[self.outfall_idx] + depth * LCF
 
-    def _wall_cap(self, terms: ConduitTerms, area_ft2: Tensor, surf: Tensor, dt: float
-                  ) -> Tensor:
+    def _wall_cap(self, terms: ConduitTerms, area_ft2: Tensor, surf: Tensor, dt: float) -> Tensor:
         """``S_max`` (m2/s, per pipe): `K_SWITCH` times the smaller end junction's grounding
         (storage slope ``2 A_s/dt`` plus its conduits' conveyance), the cap on a wall's slope
         (`_switch_slope`) and on the culvert cap's."""
@@ -1396,8 +1639,15 @@ class DynamicWaveHydraulics:
         ground = torch.where(self.is_outfall, torch.full_like(ground, torch.inf), ground)
         return K_SWITCH * torch.minimum(ground[..., self.u], ground[..., self.v])
 
-    def _switch_slope(self, terms: ConduitTerms, area_ft2: Tensor, surf: Tensor, dt: float,
-                      stage_ft: Tensor, depths: Mapping) -> tuple[Tensor, Tensor]:
+    def _switch_slope(
+        self,
+        terms: ConduitTerms,
+        area_ft2: Tensor,
+        surf: Tensor,
+        dt: float,
+        stage_ft: Tensor,
+        depths: Mapping,
+    ) -> tuple[Tensor, Tensor]:
         """``(S, heads)``: the outfall heads at the fed flows (m, `_outfall_heads`, from the
         pass's `_flow_depths` `depths`, in one call with the bumped flows below) and the
         slope switch's wall slope S (m2/s, per pipe; `DynamicWaveConduit`): the
@@ -1414,19 +1664,29 @@ class DynamicWaveHydraulics:
         op = self._outfall_pipe
         step = depths["step"]
         # the heads at the fed and the bumped flows, in one evaluation
-        heads = self._outfall_heads(None, stage_ft, (
-            torch.stack([depths["normal"][..., op], depths["normal_bumped"]]),
-            torch.stack([depths["critical"][..., op], depths["critical_bumped"]])))
+        heads = self._outfall_heads(
+            None,
+            stage_ft,
+            (
+                torch.stack([depths["normal"][..., op], depths["normal_bumped"]]),
+                torch.stack([depths["critical"][..., op], depths["critical_bumped"]]),
+            ),
+        )
         rise = (heads[1] - heads[0]) / step
-        rise = torch.where(self.outfall_at_v & ~self.outfall_on_structure,
-                           torch.clamp(rise, min=0.0), torch.zeros_like(rise))
-        compliance = torch.zeros_like(s_max).index_add(-1, op, rise.expand(
-            s_max.shape[:-1] + rise.shape[-1:]))
+        rise = torch.where(
+            self.outfall_at_v & ~self.outfall_on_structure,
+            torch.clamp(rise, min=0.0),
+            torch.zeros_like(rise),
+        )
+        compliance = torch.zeros_like(s_max).index_add(
+            -1, op, rise.expand(s_max.shape[:-1] + rise.shape[-1:])
+        )
         return 1.0 / (compliance + 1.0 / s_max), heads[0]
 
     # ------------------------------------------------------------------ protocol
-    def __call__(self, state: Mapping, drivers: Mapping,
-                 ctx: StepContext | None = None) -> dict[str, Tensor]:
+    def __call__(
+        self, state: Mapping, drivers: Mapping, ctx: StepContext | None = None
+    ) -> dict[str, Tensor]:
         """One pass's drivers (see the class docstring); a query (no `ctx`, or
         ``ctx.dt is None``) returns the carried and reporting keys only."""
         dt = None if ctx is None else ctx.dt
@@ -1440,107 +1700,127 @@ class DynamicWaveHydraulics:
             out = self._carried(state, terms, inflow, storage_loss)
         else:
             terms, out, drop, regulators, storage_ft2, depths = self._pass_terms(
-                state, inflow, dt, drivers, storage_loss)
+                state, inflow, dt, drivers, storage_loss
+            )
         q_all = state[f"{self.layer}.q"]
-        q = q_all[..., :self.n_pipes]
+        q = q_all[..., : self.n_pipes]
         depth_ft = terms.depth
         a_link = self.geo.area(depth_ft)
-        moving = (depth_ft > _VELOCITY_MIN_DEPTH) & (a_link > FUDGE)          # link.c:834-840
+        moving = (depth_ft > _VELOCITY_MIN_DEPTH) & (a_link > FUDGE)  # link.c:834-840
         v_ft = (q / QCF / self.barrels) / torch.where(moving, a_link, torch.ones_like(a_link))
-        out.update({
-            "sewer.q": q,
-            "sewer.h": depth_ft * LCF,
-            "sewer.v": torch.where(moving, v_ft, torch.zeros_like(v_ft)) * LCF,
-            "sewer.V_wet": terms.volume * QCF,
-            "sewer.surcharged": self._surcharged(heads).to(F64),
-            "sewer.storage_volume": self._storage_volume(heads),
-            **self._hydraulic_radius_depth(depth_ft),
-        })
+        out.update(
+            {
+                "sewer.q": q,
+                "sewer.h": depth_ft * LCF,
+                "sewer.v": torch.where(moving, v_ft, torch.zeros_like(v_ft)) * LCF,
+                "sewer.V_wet": terms.volume * QCF,
+                "sewer.surcharged": self._surcharged(heads).to(F64),
+                "sewer.storage_volume": self._storage_volume(heads),
+                **self._hydraulic_radius_depth(depth_ft),
+            }
+        )
         out.update(self._headspace(depth_ft * LCF, heads, drivers))
         if self.quality_layer is not None and dt is None:
             # a query: the transport control volumes at the state's own time
             volume = state["sewer.quality_volume"]
-            out.update({"sewer.quality_volume": volume,
-                        f"{self.quality_layer}.capacity": volume})
+            out.update({"sewer.quality_volume": volume, f"{self.quality_layer}.capacity": volume})
         if dt is None:
             return out
         jidx = self.junction_idx
         n = self.node_invert.shape[-1]
-        sources = inflow            # the lateral inflow less the conduits' and storage losses
+        sources = inflow  # the lateral inflow less the conduits' and storage losses
         for loss in (self._conduit_loss_nodes(terms), storage_loss):
             if loss is not None:
                 sources = sources - loss
         surf = torch.zeros(terms.surface_area1.shape[:-1] + (n,), dtype=F64)
-        surf = surf.index_add(-1, self.u, terms.surface_area1)                # dynwave.c:582-583
+        surf = surf.index_add(-1, self.u, terms.surface_area1)  # dynwave.c:582-583
         surf = surf.index_add(-1, self.v, terms.surface_area2)
         # the storage unit's own area plus its conduit ends' (not zeroed at a storage node,
         # dwflow.c:546-547; only a regulator's are, dynwave.c:520-523) and its regulators'
         # ends' (in `storage_ft2`, `_pass_terms`), then the floor
-        area_ft2 = torch.clamp(surf[..., jidx] + storage_ft2,
-                               min=self.min_area_ft2)                         # dynwave.c:670
+        area_ft2 = torch.clamp(
+            surf[..., jidx] + storage_ft2, min=self.min_area_ft2
+        )  # dynwave.c:670
         # conveyance the pass lags into c0 (other end pinned), per junction (dynwave.c:578)
         lagged = torch.zeros_like(surf).index_add(-1, self.u, terms.lagged_conveyance1)
         lagged = lagged.index_add(-1, self.v, terms.lagged_conveyance2)[..., jidx]
         anchor = lagged * (QCF / LCF) + K_ANCHOR * 2.0 / dt * area_ft2 * _AREA_SI
         switch = terms.slope_switch
         stage_ft = self._stage_ft(drivers)
-        switch_slope, outfall_heads = self._switch_slope(terms, area_ft2, surf, dt, stage_ft,
-                                                         depths)
+        switch_slope, outfall_heads = self._switch_slope(
+            terms, area_ft2, surf, dt, stage_ft, depths
+        )
         # the drop switch's wall slope: K_SWITCH times the junction's grounding above it
         k_si = terms.conveyance * (QCF / LCF)
         sum_k = torch.zeros_like(surf).index_add(-1, self.u, k_si).index_add(-1, self.v, k_si)
         drop_slope = K_SWITCH * (2.0 / dt * drop["above"] + sum_k[..., jidx])
-        drop_head = torch.where(drop["applies"], drop["head"],
-                                torch.full_like(drop["head"], torch.inf))
-        if self.storage.ponds:                    # the ponding junctions' second line
+        drop_head = torch.where(
+            drop["applies"], drop["head"], torch.full_like(drop["head"], torch.inf)
+        )
+        if self.storage.ponds:  # the ponding junctions' second line
             raw_ft2 = surf[..., jidx] + storage_ft2
-            pond_area = torch.where(
-                self.can_pond, torch.clamp(raw_ft2 + self.pond_area_ft2, min=self.min_area_ft2),
-                area_ft2) * _AREA_SI                                        # dynwave.c:309-312
-            out_pond = {"water.pond_area": pond_area,
-                        "water.pond_switch_slope":
-                            K_SWITCH * (2.0 / dt * pond_area + sum_k[..., jidx])}
+            pond_area = (
+                torch.where(
+                    self.can_pond,
+                    torch.clamp(raw_ft2 + self.pond_area_ft2, min=self.min_area_ft2),
+                    area_ft2,
+                )
+                * _AREA_SI
+            )  # dynwave.c:309-312
+            out_pond = {
+                "water.pond_area": pond_area,
+                "water.pond_switch_slope": K_SWITCH * (2.0 / dt * pond_area + sum_k[..., jidx]),
+            }
         else:
             out_pond = {}
-        out.update({
-            f"{self.layer}.sources": sources,
-            f"{self.layer}.phi_boundary": outfall_heads,
-            "water.flow_offset": terms.flow_offset * QCF,
-            "water.conveyance": terms.conveyance * (QCF / LCF),
-            "water.normal_flow": torch.where(switch, terms.switch_normal_flow,
-                                             terms.normal_flow) * QCF,
-            "water.limited": (terms.limited & ~switch).to(F64),
-            "water.slope_switch": switch.to(F64),
-            "water.switch_drop": terms.switch_drop * LCF,
-            "water.switch_slope": torch.where(switch, switch_slope,
-                                              torch.zeros_like(switch_slope)),
-            "water.flow_last": q,
-            "water.dry_flow_cap": FUDGE_FLOW * self.barrels,
-            "water.dry_upstream": terms.dry_upstream.to(F64),
-            "water.dry_downstream": terms.dry_downstream.to(F64),
-            "water.storage_area": area_ft2 * _AREA_SI,
-            # not the layer's step-start phi: the carried depth is clamped at 0 (`yNew < 0 ->
-            # 0`, dynwave.c:743), so below its invert a junction restarts from the invert
-            "water.head_start": self.node_invert[jidx] + state["sewer.junction_depth"],
-            "water.net_inflow_start": state["sewer.net_inflow"],
-            "water.surcharge_slope": anchor,
-            "water.head_last": state[f"{self.layer}.phi"][..., jidx],
-            "water.net_inflow_last": out["sewer.net_inflow"],
-            "water.area_switch_head": drop_head,
-            "water.area_below": drop["below"],
-            "water.area_above": drop["above"],
-            "water.area_switch_slope": drop_slope,
-            **out_pond,
-        })
+        out.update(
+            {
+                f"{self.layer}.sources": sources,
+                f"{self.layer}.phi_boundary": outfall_heads,
+                "water.flow_offset": terms.flow_offset * QCF,
+                "water.conveyance": terms.conveyance * (QCF / LCF),
+                "water.normal_flow": torch.where(
+                    switch, terms.switch_normal_flow, terms.normal_flow
+                )
+                * QCF,
+                "water.limited": (terms.limited & ~switch).to(F64),
+                "water.slope_switch": switch.to(F64),
+                "water.switch_drop": terms.switch_drop * LCF,
+                "water.switch_slope": torch.where(
+                    switch, switch_slope, torch.zeros_like(switch_slope)
+                ),
+                "water.flow_last": q,
+                "water.dry_flow_cap": FUDGE_FLOW * self.barrels,
+                "water.dry_upstream": terms.dry_upstream.to(F64),
+                "water.dry_downstream": terms.dry_downstream.to(F64),
+                "water.storage_area": area_ft2 * _AREA_SI,
+                # not the layer's step-start phi: the carried depth is clamped at 0 (`yNew < 0 ->
+                # 0`, dynwave.c:743), so below its invert a junction restarts from the invert
+                "water.head_start": self.node_invert[jidx] + state["sewer.junction_depth"],
+                "water.net_inflow_start": state["sewer.net_inflow"],
+                "water.surcharge_slope": anchor,
+                "water.head_last": state[f"{self.layer}.phi"][..., jidx],
+                "water.net_inflow_last": out["sewer.net_inflow"],
+                "water.area_switch_head": drop_head,
+                "water.area_below": drop["below"],
+                "water.area_above": drop["above"],
+                "water.area_switch_slope": drop_slope,
+                **out_pond,
+            }
+        )
         if self.storage.ponds:
             out["water.ponded"] = self.storage.ponded(out)
-        if terms.cap_flow is not None:        # the culverts' inlet control (`culvert.py`)
+        if terms.cap_flow is not None:  # the culverts' inlet control (`culvert.py`)
             cap_slope = terms.cap_slope * (QCF / LCF)
-            out.update({
-                "water.cap_flow": terms.cap_flow * QCF,
-                "water.cap_drop": terms.cap_drop * LCF,
-                "water.cap_slope": torch.minimum(
-                    cap_slope, self._wall_cap(terms, area_ft2, surf, dt))})
+            out.update(
+                {
+                    "water.cap_flow": terms.cap_flow * QCF,
+                    "water.cap_drop": terms.cap_drop * LCF,
+                    "water.cap_slope": torch.minimum(
+                        cap_slope, self._wall_cap(terms, area_ft2, surf, dt)
+                    ),
+                }
+            )
         # the conduit limits a network has at all (`DynamicWaveConduit`: absent is none)
         if bool(torch.isfinite(self.max_flow).any()):
             out["water.max_flow"] = self.max_flow
@@ -1550,13 +1830,15 @@ class DynamicWaveHydraulics:
             out["water.flap_block_forward"] = self.flap_block_forward.to(F64)
         for kind, (flow, slope) in regulators.items():
             s = self.structures[kind]
-            out.update({
-                f"water.{kind}.flow_offset": flow.flow * QCF,
-                f"water.{kind}.slope": slope * (QCF / LCF),
-                f"water.{kind}.dp_fed": heads[..., s.u] - heads[..., s.v],
-                f"water.{kind}.flap_block_reverse": s.block_reverse.to(F64),
-                f"water.{kind}.flap_block_forward": s.block_forward.to(F64),
-            })
+            out.update(
+                {
+                    f"water.{kind}.flow_offset": flow.flow * QCF,
+                    f"water.{kind}.slope": slope * (QCF / LCF),
+                    f"water.{kind}.dp_fed": heads[..., s.u] - heads[..., s.v],
+                    f"water.{kind}.flap_block_reverse": s.block_reverse.to(F64),
+                    f"water.{kind}.flap_block_forward": s.block_forward.to(F64),
+                }
+            )
         # the pass constants of the junction withdrawal, evaluated once (`JunctionStorage`)
         law_ctx = _junction_step(dt)
         out["water.hold_stiffness"] = self.storage._stiff(out, law_ctx)
@@ -1571,20 +1853,27 @@ class DynamicWaveHydraulics:
         # (dynwave.c:673-674, 783-791); it never enters the next step's oldNetInflow
         # (node.c:303 takes inflow - outflow, which exclude it).
         overflow = 0.5 * (state["sewer.net_inflow"] + out["sewer.net_inflow"])
-        overflow = torch.where(flooded & (overflow >= FUDGE_FLOW), overflow,
-                               torch.zeros_like(overflow))
+        overflow = torch.where(
+            flooded & (overflow >= FUDGE_FLOW), overflow, torch.zeros_like(overflow)
+        )
         if self.storage.ponds:
             # a ponding junction floods whenever it ends above its full depth, and the
             # volume it gains then is its flooding (getFloodedDepth, dynwave.c:787-792: the
             # ponded volume rises by dV and falls back without a negative overflow)
             ponded = out["water.ponded"] > 0.5
             trapezoid = 0.5 * (state["sewer.net_inflow"] + out["sewer.net_inflow"])
-            pond_overflow = torch.where(ponded & (trapezoid >= FUDGE_FLOW), trapezoid,
-                                        torch.zeros_like(trapezoid))
+            pond_overflow = torch.where(
+                ponded & (trapezoid >= FUDGE_FLOW), trapezoid, torch.zeros_like(trapezoid)
+            )
             flooded = torch.where(self.can_pond, ponded, flooded)
             overflow = torch.where(self.can_pond, pond_overflow, overflow)
-        out.update({"water.flood_excess": excess, "water.flooded": flooded.to(F64),
-                    "sewer.overflow": overflow})
+        out.update(
+            {
+                "water.flood_excess": excess,
+                "water.flooded": flooded.to(F64),
+                "sewer.overflow": overflow,
+            }
+        )
         if self.quality_layer is not None:
             # `where`, not `clamp`: the derivative stays on the withdrawal side at zero inflow
             lateral = inflow[..., self.junction_idx]
@@ -1594,16 +1883,19 @@ class DynamicWaveHydraulics:
             seepage = self._conduit_loss_nodes(terms, seepage_only=True)
             if seepage is not None:
                 withdrawal = withdrawal + seepage[..., self.junction_idx]
-            out.update(self._quality_volume(state, out["sewer.net_inflow"], overflow, dt,
-                                            withdrawal))
+            out.update(
+                self._quality_volume(state, out["sewer.net_inflow"], overflow, dt, withdrawal)
+            )
         return out
 
     def _hydraulic_radius_depth(self, depth_ft: Tensor) -> dict[str, Tensor]:
         """``"sewer.R_h"`` (hydraulic radius, m) and ``"sewer.d_m"`` (hydraulic mean depth
         A/T, m, 0 for a conduit flowing full) at the link depths `depth_ft`: the exact
         circle's for a circular pipe, SWMM's section tables' (`XsectSet`) otherwise."""
-        out = {"sewer.R_h": geom.hydraulic_radius(depth_ft * LCF, self.diameter),
-               "sewer.d_m": geom.hydraulic_mean_depth(depth_ft * LCF, self.diameter)}
+        out = {
+            "sewer.R_h": geom.hydraulic_radius(depth_ft * LCF, self.diameter),
+            "sewer.d_m": geom.hydraulic_mean_depth(depth_ft * LCF, self.diameter),
+        }
         if self.geo.xsect is None:
             return out
         xs, geo = self.geo.xsect, self.geo
@@ -1611,11 +1903,19 @@ class DynamicWaveHydraulics:
         y = torch.where(dead, 0.5 * geo.y_full, depth_ft)
         area, width = xs.area_width(y)
         radius = torch.where(depth_ft >= geo.y_full, geo.r_full, xs.radius(y))
-        d_m = torch.where(dead, torch.zeros_like(y), area / torch.where(
-            width > 0.0, width, torch.ones_like(width))) * LCF
+        d_m = (
+            torch.where(
+                dead,
+                torch.zeros_like(y),
+                area / torch.where(width > 0.0, width, torch.ones_like(width)),
+            )
+            * LCF
+        )
         circle = self.is_circle
-        return {"sewer.R_h": torch.where(circle, out["sewer.R_h"], radius * LCF),
-                "sewer.d_m": torch.where(circle, out["sewer.d_m"], d_m)}
+        return {
+            "sewer.R_h": torch.where(circle, out["sewer.R_h"], radius * LCF),
+            "sewer.d_m": torch.where(circle, out["sewer.d_m"], d_m),
+        }
 
     def _headspace(self, depth: Tensor, heads: Tensor, drivers: Mapping) -> dict[str, Tensor]:
         """The headspace keys at the link depths `depth` (m, one barrel's, per pipe) and the
@@ -1643,12 +1943,17 @@ class DynamicWaveHydraulics:
             top = torch.where(circle, top, width * LCF)
         a_total = self.barrels * a_air
         volume = a_total * self.length
-        out = {"sewer.A_air": a_total, "sewer.D_h": d_h, "sewer.T": self.barrels * top,
-               "sewer.V_air": volume}
+        out = {
+            "sewer.A_air": a_total,
+            "sewer.D_h": d_h,
+            "sewer.T": self.barrels * top,
+            "sewer.V_air": volume,
+        }
         if not self.air:
             return out
         out["rho_air_nodes"] = air_density_nodes(
-            drivers, self.junction_idx, self.node_invert.shape[-1], name="DynamicWaveHydraulics")
+            drivers, self.junction_idx, self.node_invert.shape[-1], name="DynamicWaveHydraulics"
+        )
         capacity = volume.index_select(-1, self.out_pipe) + self._shaft_air(heads)
         out[f"{self.air_quality_layer}.capacity"] = capacity
         return out
@@ -1664,12 +1969,19 @@ class DynamicWaveHydraulics:
         plain = self.shaft_area * torch.clamp(self.full_depth - depth, min=0.0)
         if self.storage_curves is None:
             return plain
-        stored = torch.clamp(self.storage_curves.full_volume - self.storage_curves.volume(depth),
-                             min=0.0)
+        stored = torch.clamp(
+            self.storage_curves.full_volume - self.storage_curves.volume(depth), min=0.0
+        )
         return torch.where(self.is_storage, stored, plain)
 
-    def _quality_volume(self, state: Mapping, net_inflow: Tensor, overflow: Tensor,
-                        dt: float, withdrawal: Tensor | None = None) -> dict[str, Tensor]:
+    def _quality_volume(
+        self,
+        state: Mapping,
+        net_inflow: Tensor,
+        overflow: Tensor,
+        dt: float,
+        withdrawal: Tensor | None = None,
+    ) -> dict[str, Tensor]:
         """The transport control volumes at the end of the step and the flooded fraction
         (class docstring, "Quality"): ``V_end = max(V_start + dt (N - overflow),
         CAPACITY_FLOOR)`` from the pinned step-start ``"sewer.quality_volume"``, and
@@ -1696,8 +2008,11 @@ class DynamicWaveHydraulics:
         start = state["sewer.quality_volume"]
         end = torch.clamp(start + dt * (net_inflow - overflow), min=CAPACITY_FLOOR)
         lost = torch.clamp(dt * overflow / start, max=1.0)
-        out = {"sewer.quality_volume": end, f"{self.quality_layer}.capacity": end,
-               f"{self.quality_layer}.overflow_loss": lost}
+        out = {
+            "sewer.quality_volume": end,
+            f"{self.quality_layer}.capacity": end,
+            f"{self.quality_layer}.overflow_loss": lost,
+        }
         if withdrawal is not None:
             held = 0.5 * (start + end) if self.quality_scheme == "trapezoidal" else end
             rate = withdrawal / held
@@ -1719,8 +2034,14 @@ class DynamicWaveHydraulics:
         nodes = nodes.index_add(-1, self.u, half).index_add(-1, self.v, half)
         return torch.clamp(nodes[..., self.junction_idx] + stored, min=CAPACITY_FLOOR)
 
-    def carried(self, state: Mapping, drivers: Mapping, *, dt: float | None = None,
-                start: Mapping | None = None) -> State:
+    def carried(
+        self,
+        state: Mapping,
+        drivers: Mapping,
+        *,
+        dt: float | None = None,
+        start: Mapping | None = None,
+    ) -> State:
         """The four carried keys evaluated AT `state` (``water.phi``, ``water.q``), for
         re-synchronising after a step of `dt` s (default: the routing step): the pass's own
         copy is its input's, which equals its output only to the iteration tolerance.
@@ -1734,21 +2055,27 @@ class DynamicWaveHydraulics:
         inflow = self._inflow(drivers)
         storage_loss = self._storage_loss(drivers)
         if start is None:
-            return self._carried(state, self._terms(state, dt, drivers=drivers), inflow,
-                                 storage_loss)
+            return self._carried(
+                state, self._terms(state, dt, drivers=drivers), inflow, storage_loss
+            )
         pinned = dict(state, **{k: start[k] for k in self.state_keys})
         terms = self._pass_terms(pinned, inflow, dt, drivers, storage_loss)[0]
         return self._carried(state, terms, inflow, storage_loss)
 
-    def _pass_terms(self, state: Mapping, inflow: Tensor, dt: float,
-                    drivers: Mapping | None = None, storage_loss: Tensor | None = None
-                    ) -> tuple[ConduitTerms, State, dict, dict, Tensor, dict]:
+    def _pass_terms(
+        self,
+        state: Mapping,
+        inflow: Tensor,
+        dt: float,
+        drivers: Mapping | None = None,
+        storage_loss: Tensor | None = None,
+    ) -> tuple[ConduitTerms, State, dict, dict, Tensor, dict]:
         """One pass's conduit terms at `state` (its carried keys the step start's), with
         the drop-end area switch's hold: ``(terms, carried, drop, regulators,
         storage_ft2, depths)``, `drop` from `_drop_switch`, the regulators from
         `_structure_terms`, each junction's own storage area (ft2, its regulators' ends
         included) and the pass's `_flow_depths`."""
-        depths = self._flow_depths(state[f"{self.layer}.q"][..., :self.n_pipes])
+        depths = self._flow_depths(state[f"{self.layer}.q"][..., : self.n_pipes])
         flow_depths = (depths["normal"], depths["critical"])
         terms = self._terms(state, dt, flow_depths=flow_depths, drivers=drivers)
         out = self._carried(state, terms, inflow, storage_loss)
@@ -1759,8 +2086,9 @@ class DynamicWaveHydraulics:
         if self.structures:
             # the regulators at the previous pass's heads (dynwave.c:423-454): their flows,
             # slopes and end areas, which join the storage units' own (dynwave.c:503-524)
-            regulators, reg_ft2 = self._structure_terms(heads, state, inflow, dt, terms,
-                                                        storage_ft2)
+            regulators, reg_ft2 = self._structure_terms(
+                heads, state, inflow, dt, terms, storage_ft2
+            )
             storage_ft2 = storage_ft2 + reg_ft2[..., self.junction_idx]
         # the drop-end area switch (JunctionStorage): a junction held on its threshold
         # has its chosen drop end classified on the upper side, SWMM's class AT it. The
@@ -1770,8 +2098,7 @@ class DynamicWaveHydraulics:
         # would let the class it sets feed back into its own decision within one pass.
         drop = self._drop_switch(state, terms, out["sewer.net_inflow"], dt, storage_ft2)
         if bool(drop["held"].any()):
-            terms = self._terms(state, dt, (drop["hold1"], drop["hold2"]), flow_depths,
-                                drivers)
+            terms = self._terms(state, dt, (drop["hold1"], drop["hold2"]), flow_depths, drivers)
             out = self._carried(state, terms, inflow, storage_loss)
             drop = self._drop_switch(state, terms, out["sewer.net_inflow"], dt, storage_ft2)
         return terms, out, drop, regulators, storage_ft2, depths
@@ -1783,8 +2110,10 @@ class DynamicWaveHydraulics:
         if drivers is not None and "outfall_stage" in drivers:
             return self._stage_ft(drivers)
         if any(o.kind == "timeseries" for o in self._outfalls):
-            raise KeyError("DynamicWaveHydraulics: the initial state needs the "
-                           "'outfall_stage' driver for a timeseries outfall")
+            raise KeyError(
+                "DynamicWaveHydraulics: the initial state needs the "
+                "'outfall_stage' driver for a timeseries outfall"
+            )
         return self._stage_ft({"outfall_stage": self.outfall_stage(0.0)})
 
     def initial_state(self, drivers: Mapping | None = None) -> State:
@@ -1830,20 +2159,23 @@ class DynamicWaveHydraulics:
         count = count.index_add(0, self.edge_v, torch.ones(self.edge_v.shape, dtype=F64))
         jidx = self.junction_idx
         given = self.initial_junction_depth / LCF
-        average = torch.where(count[jidx] > 0.0, total[jidx] / count[jidx].clamp(min=1.0),
-                              torch.zeros_like(given))                        # flowrout.c:378
+        average = torch.where(
+            count[jidx] > 0.0, total[jidx] / count[jidx].clamp(min=1.0), torch.zeros_like(given)
+        )  # flowrout.c:378
         # a storage unit keeps its own InitDepth, 0 included (flowrout.c:375-376)
         depth_j = torch.where((given > 0.0) | self.is_storage, given, average)
         phi = self.node_invert.clone()
         phi[jidx] = self.node_invert[jidx] + depth_j * LCF
         phi[self.outfall_idx] = self._outfall_heads(
-            q0, self._initial_stage_ft(drivers))                              # flowrout.c:383
+            q0, self._initial_stage_ft(drivers)
+        )  # flowrout.c:383
         depth_ft = (phi - self.node_invert) / LCF
         y1 = torch.clamp(depth_ft[self.u] - geo.offset1, min=0.0)
         y2 = torch.clamp(depth_ft[self.v] - geo.offset2, min=0.0)
-        y_mean = torch.clamp(0.5 * (torch.minimum(y1, geo.y_full)
-                                    + torch.minimum(y2, geo.y_full)), min=FUDGE)  # :402-416
-        y = torch.where(q0 == 0.0, y_mean, y_link)                            # flowrout.c:407, :418
+        y_mean = torch.clamp(
+            0.5 * (torch.minimum(y1, geo.y_full) + torch.minimum(y2, geo.y_full)), min=FUDGE
+        )  # :402-416
+        y = torch.where(q0 == 0.0, y_mean, y_link)  # flowrout.c:407, :418
         through = torch.zeros_like(total).index_add(0, self.v, q0).index_add(0, self.u, -q0)
         n_reg = self.edge_u.shape[0] - self.n_pipes
         state = {
@@ -1851,43 +2183,47 @@ class DynamicWaveHydraulics:
             f"{self.layer}.q": torch.cat([q0, torch.zeros(n_reg, dtype=F64)]),  # link.c:518
             "sewer.junction_depth": depth_j * LCF,
             "sewer.pipe_flow": q0.clone(),
-            "sewer.mid_area": geo.area(y) * _AREA_SI,                         # :497
-            "sewer.net_inflow": through[jidx],                                # flowrout.c:458
+            "sewer.mid_area": geo.area(y) * _AREA_SI,  # :497
+            "sewer.net_inflow": through[jidx],  # flowrout.c:458
             # the flow into each junction's storage at the step start: an output of every
             # step, which `JunctionStorage` does not read (its step start is SWMM's own)
             f"{self.layer}.storage_flow": torch.zeros(jidx.shape[-1], dtype=F64),
         }
-        if self.pipe_losses:                    # Link.newDepth (flowrout.c:389-420)
+        if self.pipe_losses:  # Link.newDepth (flowrout.c:389-420)
             state["sewer.pipe_depth"] = y * LCF
         if self.controlled:
-            start = (control_start(self.controls) if self.controls is not None else 0.0)
-            state.update({
-                "sewer.setting": self.initial_setting.clone(),               # link.c:1542-1543
-                "sewer.target_setting": self.initial_setting.clone(),
-                "sewer.time_last_set": torch.full((self.n_settings,), start, dtype=F64),
-                "sewer.orifice_hold": torch.zeros(2 * self.orifice_rate.shape[0], dtype=F64),
-            })
+            start = control_start(self.controls) if self.controls is not None else 0.0
+            state.update(
+                {
+                    "sewer.setting": self.initial_setting.clone(),  # link.c:1542-1543
+                    "sewer.target_setting": self.initial_setting.clone(),
+                    "sewer.time_last_set": torch.full((self.n_settings,), start, dtype=F64),
+                    "sewer.orifice_hold": torch.zeros(2 * self.orifice_rate.shape[0], dtype=F64),
+                }
+            )
         if self.quality_layer is not None:
             # the half-volumes at the initial depths: the conduit volumes SWMM starts
             # from (as "sewer.V_wet" at this state) and a storage unit's own
             terms = self._terms(state, self.options.routing_step)
             state["sewer.quality_volume"] = self.quality_capacity(
-                terms.volume * QCF, self._storage_volume(phi))
+                terms.volume * QCF, self._storage_volume(phi)
+            )
         return state
 
-    def overflow(self, before: Mapping, after: Mapping, drivers: Mapping, *,
-                 dt: float | None = None) -> Tensor:
+    def overflow(
+        self, before: Mapping, after: Mapping, drivers: Mapping, *, dt: float | None = None
+    ) -> Tensor:
         """SWMM's junction overflow (m3/s, >= 0) over the step from `before` to `after`
         (``dt`` s, default the routing step): ``0.5 (N_before + N_after)`` at each junction
         flooded at `after` (its lagged flood excess positive), 0 below SWMM's FUDGE flow
         and elsewhere (`dynwave.c:783-791`); the pass's ``"sewer.overflow"`` fed `after`."""
         dt = self.options.routing_step if dt is None else float(dt)
-        drv = self(after | {k: before[k] for k in self.state_keys}, drivers,
-                   StepContext(dt=dt))
+        drv = self(after | {k: before[k] for k in self.state_keys}, drivers, StepContext(dt=dt))
         return drv["sewer.overflow"]
 
-    def junction_residual(self, before: Mapping, after: Mapping, drivers: Mapping, *,
-                          dt: float | None = None) -> Tensor:
+    def junction_residual(
+        self, before: Mapping, after: Mapping, drivers: Mapping, *, dt: float | None = None
+    ) -> Tensor:
         """``0.5 dt (w(H_after) - N_after)`` per junction (m3): the `JunctionStorage`
         withdrawal w (m3/s) against the net inflow N_after (m3/s), both at `after`, with
         the drivers of a pass fed `after` from the step start `before`; ``dt`` (s) defaults
@@ -1897,10 +2233,8 @@ class DynamicWaveHydraulics:
         residual is its balance with that outflow (the overflow), ``0.5 dt S (H_after -
         H_top)``. Zero to the iteration tolerance wherever the junction is wet."""
         dt = self.options.routing_step if dt is None else float(dt)
-        drv = self(after | {k: before[k] for k in self.state_keys}, drivers,
-                   StepContext(dt=dt))
+        drv = self(after | {k: before[k] for k in self.state_keys}, drivers, StepContext(dt=dt))
         now = self.carried(after, drivers, dt=dt)
         heads = after[f"{self.layer}.phi"][..., self.junction_idx]
         withdrawal = self.storage.rate(heads, heads, None, _junction_step(dt), drv)
         return 0.5 * dt * (withdrawal - now["sewer.net_inflow"])
-

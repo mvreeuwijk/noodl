@@ -27,20 +27,28 @@ def _base(seed=0):
     g = torch.Generator().manual_seed(seed)
     K = 2
     return {
-        "conductance": torch.rand(1, generator=g, dtype=F64) + 0.1,           # (n_c,)
-        "removal": torch.rand(3, K, generator=g, dtype=F64),                   # (n_i, K)
-        "kinetics": 0.3 * torch.randn(3, K, K, generator=g, dtype=F64),        # (n_i, K, K)
-        "transmission": torch.rand(4, K, generator=g, dtype=F64) + 0.5,        # (b, K)
-        "capacity": torch.rand(3, generator=g, dtype=F64) + 0.5,               # (n_i,)
-        "flow": torch.randn(4, generator=g, dtype=F64),                        # (b,)
+        "conductance": torch.rand(1, generator=g, dtype=F64) + 0.1,  # (n_c,)
+        "removal": torch.rand(3, K, generator=g, dtype=F64),  # (n_i, K)
+        "kinetics": 0.3 * torch.randn(3, K, K, generator=g, dtype=F64),  # (n_i, K, K)
+        "transmission": torch.rand(4, K, generator=g, dtype=F64) + 0.5,  # (b, K)
+        "capacity": torch.rand(3, generator=g, dtype=F64) + 0.5,  # (n_i,)
+        "flow": torch.randn(4, generator=g, dtype=F64),  # (b,)
     }
 
 
 def _layer(coef, scheme):
     return TransportLayer(
-        _net(), "c", capacity=coef["capacity"], flow_kind="flow", boundary=["ambient"],
-        n_species=2, transmission=coef["transmission"], conduction_kind="wall",
-        conductance=coef["conductance"], removal=coef["removal"], kinetics=coef["kinetics"],
+        _net(),
+        "c",
+        capacity=coef["capacity"],
+        flow_kind="flow",
+        boundary=["ambient"],
+        n_species=2,
+        transmission=coef["transmission"],
+        conduction_kind="wall",
+        conductance=coef["conductance"],
+        removal=coef["removal"],
+        kinetics=coef["kinetics"],
         scheme=scheme,
     )
 
@@ -54,14 +62,17 @@ def _step(layer, q):
 
 @pytest.mark.parametrize(
     "family, scheme",
-    [(family, scheme) for family in FAMILIES
-     for scheme in ("exact", "backward_euler", "trapezoidal")],
+    [
+        (family, scheme)
+        for family in FAMILIES
+        for scheme in ("exact", "backward_euler", "trapezoidal")
+    ],
 )
 def test_an_ensemble_batched_in_one_family_matches_the_per_instance_layers(family, scheme):
     base = _base()
     alt = _base(seed=1)
     batched = dict(base)
-    batched[family] = torch.stack([base[family], alt[family]])       # (2, ...)
+    batched[family] = torch.stack([base[family], alt[family]])  # (2, ...)
     per_instance = [dict(base), dict(base)]
     per_instance[1][family] = alt[family]
     q_b = batched.pop("flow") if family == "flow" else base["flow"]

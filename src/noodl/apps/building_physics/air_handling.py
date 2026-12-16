@@ -48,20 +48,35 @@ class AirHandlerFlows:
     too: it raises naming the handler.
     """
 
-    def __init__(self, kind: str, *, roles, design_flows, outdoor_air_fraction: float = 1.0,
-                 min_outdoor_air: float = 0.0, name: str = "") -> None:
+    def __init__(
+        self,
+        kind: str,
+        *,
+        roles,
+        design_flows,
+        outdoor_air_fraction: float = 1.0,
+        min_outdoor_air: float = 0.0,
+        name: str = "",
+    ) -> None:
         self.kind, self.name = kind, name or kind
         self.roles = _role_codes(roles, f"AirHandlerFlows {self.name!r}")
         self.design_flows = torch.as_tensor(design_flows, dtype=F64).reshape(-1)
         if self.design_flows.shape != self.roles.shape:
-            raise ValueError(f"AirHandlerFlows {self.name!r}: design_flows must give one "
-                             f"value per edge ({self.roles.numel()} roles), got "
-                             f"{self.design_flows.numel()}")
-        for role, label in ((RECIRCULATION, "recirculation"), (OUTDOOR_AIR, "outdoor-air"),
-                            (EXHAUST, "exhaust")):
+            raise ValueError(
+                f"AirHandlerFlows {self.name!r}: design_flows must give one "
+                f"value per edge ({self.roles.numel()} roles), got "
+                f"{self.design_flows.numel()}"
+            )
+        for role, label in (
+            (RECIRCULATION, "recirculation"),
+            (OUTDOOR_AIR, "outdoor-air"),
+            (EXHAUST, "exhaust"),
+        ):
             if int((self.roles == role).sum()) != 1:
-                raise ValueError(f"AirHandlerFlows {self.name!r}: needs exactly one "
-                                 f"{label} edge, got {int((self.roles == role).sum())}")
+                raise ValueError(
+                    f"AirHandlerFlows {self.name!r}: needs exactly one "
+                    f"{label} edge, got {int((self.roles == role).sum())}"
+                )
         self.outdoor_air_fraction = float(outdoor_air_fraction)
         self.min_outdoor_air = float(min_outdoor_air)
         self.multiplier_key = f"flow_multiplier.{kind}"
@@ -77,11 +92,17 @@ class AirHandlerFlows:
         return {
             self.multiplier_key: dict(
                 description="multiplier of each supply and return point's design flow (a "
-                            "schedule or control)", unit="-", over=("edges", self.kind),
-                required=False),
+                "schedule or control)",
+                unit="-",
+                over=("edges", self.kind),
+                required=False,
+            ),
             self.fraction_key: dict(
                 description=f"outdoor-air fraction of the supply (default "
-                            f"{self.outdoor_air_fraction:g})", unit="-", required=False),
+                f"{self.outdoor_air_fraction:g})",
+                unit="-",
+                required=False,
+            ),
         }
 
     def __call__(self, state, drivers) -> dict[str, Tensor]:
@@ -89,16 +110,20 @@ class AirHandlerFlows:
         m = drivers.get(self.multiplier_key)
         m = torch.ones_like(design) if m is None else torch.as_tensor(m).to(design.dtype)
         f_o = drivers.get(self.fraction_key)
-        f_o = (torch.tensor(self.outdoor_air_fraction, dtype=design.dtype) if f_o is None
-               else torch.as_tensor(f_o).to(design.dtype))
+        f_o = (
+            torch.tensor(self.outdoor_air_fraction, dtype=design.dtype)
+            if f_o is None
+            else torch.as_tensor(f_o).to(design.dtype)
+        )
         # A per-instance `(B, 1)` column, not the species layout (no node axis here), so
         # `noodl.layout` does not apply.
         if f_o.dim() == 2 and f_o.shape[-1] == 1:
-            f_o = f_o.squeeze(-1)                   # (B, 1), a column of instances: (B,)
+            f_o = f_o.squeeze(-1)  # (B, 1), a column of instances: (B,)
         if f_o.dim() > 1:
             raise ValueError(
                 f"AirHandlerFlows {self.name!r}: outdoor-air fraction must be one value per "
-                f"instance (shape () or (B,), or (B, 1)), got shape {tuple(f_o.shape)}")
+                f"instance (shape () or (B,), or (B, 1)), got shape {tuple(f_o.shape)}"
+            )
         points = design * m
         is_point = (self.roles == SUPPLY) | (self.roles == RETURN)
         negative = ((points.detach() < 0) & is_point).reshape(-1, points.shape[-1]).any(0)
@@ -107,7 +132,8 @@ class AirHandlerFlows:
             raise ValueError(
                 f"AirHandlerFlows {self.name!r}: supply or return points {edges} (edge "
                 f"positions in kind {self.kind!r}) have a negative flow (multiplier times "
-                f"design flow); a point's flow must not be negative")
+                f"design flow); a point's flow must not be negative"
+            )
         supply = (self.roles == SUPPLY).to(design.dtype)
         ret = (self.roles == RETURN).to(design.dtype)
         Ws = (points * supply).sum(-1)
@@ -119,7 +145,8 @@ class AirHandlerFlows:
             raise ValueError(
                 f"AirHandlerFlows {self.name!r}: outdoor-air fraction "
                 f"{f_o.detach().tolist()} makes the recirculation negative "
-                f"({Wrec.detach().tolist()} kg/s); it must not exceed 1")
+                f"({Wrec.detach().tolist()} kg/s); it must not exceed 1"
+            )
         Wo, Wex = Ws - Wrec, Wret - Wrec
         roles = self.roles
         out = torch.where(is_point, points, torch.zeros_like(points))
@@ -135,23 +162,37 @@ def _role_codes(roles, who: str) -> Tensor:
     if r.is_floating_point():
         bad = (~torch.isfinite(r)) | (r != r.round())
         if bool(bad.any()):
-            raise ValueError(f"{who}: role codes must be integers 0..4, got "
-                             f"{r[bad].tolist()} at edge positions "
-                             f"{bad.nonzero().reshape(-1).tolist()}")
+            raise ValueError(
+                f"{who}: role codes must be integers 0..4, got "
+                f"{r[bad].tolist()} at edge positions "
+                f"{bad.nonzero().reshape(-1).tolist()}"
+            )
     r = r.to(torch.long)
     bad = (r < SUPPLY) | (r > EXHAUST)
     if bool(bad.any()):
-        raise ValueError(f"{who}: unknown role codes {r[bad].tolist()} at edge positions "
-                         f"{bad.nonzero().reshape(-1).tolist()}; the codes are 0 supply, "
-                         f"1 return, 2 recirculation, 3 outdoor air, 4 exhaust")
+        raise ValueError(
+            f"{who}: unknown role codes {r[bad].tolist()} at edge positions "
+            f"{bad.nonzero().reshape(-1).tolist()}; the codes are 0 supply, "
+            f"1 return, 2 recirculation, 3 outdoor air, 4 exhaust"
+        )
     return r
 
 
-def add_air_handler(target, *, supplies: Mapping, returns: Mapping, kind: str = "air_handler",
-                    supply_plenum="ahs_supply", return_plenum="ahs_return",
-                    outdoor_air_fraction: float = 1.0, min_outdoor_air: float = 0.0,
-                    supply_volume: float = 0.0, return_volume: float = 0.0,
-                    T0: float = T_REF, ambient="ambient") -> None:
+def add_air_handler(
+    target,
+    *,
+    supplies: Mapping,
+    returns: Mapping,
+    kind: str = "air_handler",
+    supply_plenum="ahs_supply",
+    return_plenum="ahs_return",
+    outdoor_air_fraction: float = 1.0,
+    min_outdoor_air: float = 0.0,
+    supply_volume: float = 0.0,
+    return_volume: float = 0.0,
+    T0: float = T_REF,
+    ambient="ambient",
+) -> None:
     """Add an air handler to `target` (a `Network` or a `Component`): its two plenums
     (volumes in m3, temperature `T0` in K) and its edges of `kind`. `supplies` maps each
     supplied zone to its design flow (kg/s), `returns` each zone it draws from.
@@ -160,19 +201,25 @@ def add_air_handler(target, *, supplies: Mapping, returns: Mapping, kind: str = 
     shared ambient through `outer(ambient)`. Give each air handler of a building its own
     `kind`."""
     amb = target.outer(ambient) if isinstance(target, Component) else ambient
-    target.add_node(supply_plenum, volume=float(supply_volume), T0=float(T0), z_ref=0.0,
-                    heat_capacity=0.0)
-    target.add_node(return_plenum, volume=float(return_volume), T0=float(T0), z_ref=0.0,
-                    heat_capacity=0.0)
+    target.add_node(
+        supply_plenum, volume=float(supply_volume), T0=float(T0), z_ref=0.0, heat_capacity=0.0
+    )
+    target.add_node(
+        return_plenum, volume=float(return_volume), T0=float(T0), z_ref=0.0, heat_capacity=0.0
+    )
     for zone, flow in supplies.items():
-        target.add_edge(supply_plenum, zone, kind=kind, role=float(SUPPLY),
-                        design_flow=float(flow))
+        target.add_edge(supply_plenum, zone, kind=kind, role=float(SUPPLY), design_flow=float(flow))
     for zone, flow in returns.items():
-        target.add_edge(zone, return_plenum, kind=kind, role=float(RETURN),
-                        design_flow=float(flow))
-    target.add_edge(return_plenum, supply_plenum, kind=kind, role=float(RECIRCULATION),
-                    design_flow=0.0, outdoor_air_fraction=float(outdoor_air_fraction),
-                    min_outdoor_air=float(min_outdoor_air))
+        target.add_edge(zone, return_plenum, kind=kind, role=float(RETURN), design_flow=float(flow))
+    target.add_edge(
+        return_plenum,
+        supply_plenum,
+        kind=kind,
+        role=float(RECIRCULATION),
+        design_flow=0.0,
+        outdoor_air_fraction=float(outdoor_air_fraction),
+        min_outdoor_air=float(min_outdoor_air),
+    )
     target.add_edge(amb, supply_plenum, kind=kind, role=float(OUTDOOR_AIR), design_flow=0.0)
     target.add_edge(return_plenum, amb, kind=kind, role=float(EXHAUST), design_flow=0.0)
 
@@ -183,13 +230,20 @@ def air_handler_from_edges(net, kind: str) -> tuple[PrescribedFlow, AirHandlerFl
     roles = _role_codes(net.edge_attr("role", kind), f"air handler {kind!r}")
     recirculation = roles == RECIRCULATION
     if int(recirculation.sum()) != 1:
-        raise ValueError(f"air handler {kind!r}: needs exactly one recirculation edge "
-                         f"(role 2), got {int(recirculation.sum())}")
+        raise ValueError(
+            f"air handler {kind!r}: needs exactly one recirculation edge "
+            f"(role 2), got {int(recirculation.sum())}"
+        )
     fraction = net.edge_attr("outdoor_air_fraction", kind, default=1.0)[recirculation]
     minimum = net.edge_attr("min_outdoor_air", kind, default=0.0)[recirculation]
-    closure = AirHandlerFlows(kind, roles=roles, design_flows=net.edge_attr("design_flow", kind),
-                              outdoor_air_fraction=float(fraction.reshape(-1)[0]),
-                              min_outdoor_air=float(minimum.reshape(-1)[0]), name=kind)
+    closure = AirHandlerFlows(
+        kind,
+        roles=roles,
+        design_flows=net.edge_attr("design_flow", kind),
+        outdoor_air_fraction=float(fraction.reshape(-1)[0]),
+        min_outdoor_air=float(minimum.reshape(-1)[0]),
+        name=kind,
+    )
     return PrescribedFlow(closure.flow_key, kind=kind, dtype=net.dtype), closure
 
 
@@ -200,7 +254,9 @@ def air_handler_plenums(net, kind: str) -> tuple:
     src, tgt = net.endpoints(kind)
     found = (roles == RECIRCULATION).nonzero().reshape(-1)
     if found.numel() != 1:
-        raise ValueError(f"air handler {kind!r}: its plenums are the ends of its one "
-                         f"recirculation edge (role 2), but it has {found.numel()}")
+        raise ValueError(
+            f"air handler {kind!r}: its plenums are the ends of its one "
+            f"recirculation edge (role 2), but it has {found.numel()}"
+        )
     k = int(found[0])
     return net.nodes[int(tgt[k])], net.nodes[int(src[k])]

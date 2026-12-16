@@ -43,9 +43,7 @@ class AdvectionOperator:
         # count in `transmission` would construct silently and surface as an opaque
         # broadcast RuntimeError at the first matvec, and an `n_interior` inconsistent
         # with `interior_of_node` would never be detected at all.
-        transmission = (
-            transmission if transmission.dim() >= 2 else transmission.unsqueeze(0)
-        )
+        transmission = transmission if transmission.dim() >= 2 else transmission.unsqueeze(0)
         if src.shape != tgt.shape:
             raise ValueError(
                 f"AdvectionOperator: src and tgt must have the same shape, got "
@@ -161,8 +159,8 @@ class AdvectionOperator:
         if cached is None:
             positive = self.flow.to(dtype) >= 0
             cached = (
-                torch.where(positive, self._src, self._tgt),      # (..., b) upwind
-                torch.where(positive, self._tgt, self._src),      # (..., b) downwind
+                torch.where(positive, self._src, self._tgt),  # (..., b) upwind
+                torch.where(positive, self._tgt, self._src),  # (..., b) downwind
             )
             self._upwind_cache[dtype] = cached
         return cached
@@ -229,7 +227,7 @@ class AdvectionOperator:
 
         v_b = v.expand(*batch_shape, K, self._n)
         x_g = torch.gather(v_b, -1, gather_idx_b)
-        weight = self.transmission.to(dtype) * w.unsqueeze(-2)   # (..., K, b)
+        weight = self.transmission.to(dtype) * w.unsqueeze(-2)  # (..., K, b)
         in_val = weight.expand(*batch_shape, K, self._n_edges) * x_g
         in_action = torch.zeros(*batch_shape, K, self._n, dtype=dtype, device=v.device)
         in_action.scatter_add_(-1, scatter_idx_b, in_val)
@@ -345,7 +343,7 @@ class AdvectionOperator:
         batch_shape = self.batch_shape
         out_diag_full = self._out_weight(dtype, w.device).unsqueeze(-2)
 
-        self_loop = (self._src == self._tgt)
+        self_loop = self._src == self._tgt
         weight = self.transmission.to(dtype) * w.unsqueeze(-2)
         weight = weight.expand(*batch_shape, K, self._n_edges)
         masked = torch.where(
@@ -359,8 +357,9 @@ class AdvectionOperator:
         if self.conduction is not None:
             csrc, ctgt, g = self.conduction
             g_b = g.to(dtype)
-            g_b = g_b.unsqueeze(-2).expand(*batch_shape, K, csrc.shape[-1]) if g_b.dim() >= 1 \
-                else g_b
+            g_b = (
+                g_b.unsqueeze(-2).expand(*batch_shape, K, csrc.shape[-1]) if g_b.dim() >= 1 else g_b
+            )
             csrc_b = _bcast_index(csrc, batch_shape, K)
             ctgt_b = _bcast_index(ctgt, batch_shape, K)
             l_diag_full = laplacian_diagonal(csrc_b, ctgt_b, g_b, self._n)
@@ -412,7 +411,7 @@ class AdvectionOperator:
         not_self_loop = (self._src != self._tgt).expand(*batch_shape, self._n_edges)
         weight = self.transmission.to(dtype).expand(*batch_shape, K, self._n_edges)
         weight = weight * w.unsqueeze(-2)
-        in_val = weight * torch.gather(inv_cap, -1, down).unsqueeze(-2)          # (..., K, b)
+        in_val = weight * torch.gather(inv_cap, -1, down).unsqueeze(-2)  # (..., K, b)
         in_val = torch.where(not_self_loop.unsqueeze(-2), in_val, torch.zeros_like(in_val))
         up_k = up.unsqueeze(-2).expand(*batch_shape, K, self._n_edges)
         in_col = torch.zeros(*batch_shape, K, n, dtype=dtype, device=w.device)
@@ -427,12 +426,12 @@ class AdvectionOperator:
             cond_col = cond_col.scatter_add(-1, csrc_b, g * torch.gather(inv_cap, -1, ctgt_b))
             cond_col = cond_col.scatter_add(-1, ctgt_b, g * torch.gather(inv_cap, -1, csrc_b))
 
-        off = cond_col.unsqueeze(-2) + in_col                                    # (..., K, n)
-        off = off.index_select(-1, self._interior_idx)                            # (..., K, n_i)
+        off = cond_col.unsqueeze(-2) + in_col  # (..., K, n)
+        off = off.index_select(-1, self._interior_idx)  # (..., K, n_i)
         if self.kinetics is not None:
             kin_abs = self.kinetics.to(dtype).abs()
-            kin_self = torch.diagonal(kin_abs, dim1=-2, dim2=-1)                  # (..., n_i, K)
-            kin_off = kin_abs.sum(-2) - kin_self                                  # sum rows l != k
+            kin_self = torch.diagonal(kin_abs, dim1=-2, dim2=-1)  # (..., n_i, K)
+            kin_off = kin_abs.sum(-2) - kin_self  # sum rows l != k
             off = off + kin_off.transpose(-1, -2)
         off = off.reshape(*off.shape[:-2], K * n_i)
         return off + self.diagonal().abs()
@@ -450,11 +449,11 @@ class AdvectionOperator:
         eye_n = torch.eye(n, dtype=dtype, device=flow.device)
         up = torch.where(flow >= 0, self._src, self._tgt)
         down = torch.where(flow >= 0, self._tgt, self._src)
-        Up = eye_n[up]      # (..., b, n) one-hot
-        Dn = eye_n[down]    # (..., b, n) one-hot
+        Up = eye_n[up]  # (..., b, n) one-hot
+        Dn = eye_n[down]  # (..., b, n) one-hot
         w = flow.abs()
         Out = torch.einsum("...ei,...e,...ej->...ij", Up, w, Up)
-        weight = self.transmission.to(dtype) * w.unsqueeze(-2)     # (..., K, b)
+        weight = self.transmission.to(dtype) * w.unsqueeze(-2)  # (..., K, b)
         In = torch.einsum("...ei,...ke,...ej->...kij", Dn, weight, Up)
         L = torch.zeros(n, n, dtype=dtype, device=flow.device)
         if self.conduction is not None:
@@ -464,8 +463,11 @@ class AdvectionOperator:
             A_c[csrc, edge_idx] += 1
             A_c[ctgt, edge_idx] -= 1
             L = torch.einsum("nc,...c,mc->...nm", A_c, g.to(dtype), A_c)
-        G = In - Out.unsqueeze(-3) - L.unsqueeze(-3) if L.dim() > 2 else \
-            In - Out.unsqueeze(-3) - L.expand(n, n).unsqueeze(-3)
+        G = (
+            In - Out.unsqueeze(-3) - L.unsqueeze(-3)
+            if L.dim() > 2
+            else In - Out.unsqueeze(-3) - L.expand(n, n).unsqueeze(-3)
+        )
         Gii = G.index_select(-2, self._interior_idx).index_select(-1, self._interior_idx)
         cap = self.capacity.to(dtype).unsqueeze(-2).unsqueeze(-1)
         Gii = Gii / cap
@@ -475,12 +477,8 @@ class AdvectionOperator:
         M_block = torch.einsum("kl,...kij->...kilj", eyeK, Gii)
         if self.kinetics is not None:
             eye_i = torch.eye(n_i, dtype=dtype, device=flow.device)
-            M_block = M_block + torch.einsum(
-                "...ikl,ij->...kilj", self.kinetics.to(dtype), eye_i
-            )
-        return M_block.expand(*batch_shape, K, n_i, K, n_i).reshape(
-            *batch_shape, K * n_i, K * n_i
-        )
+            M_block = M_block + torch.einsum("...ikl,ij->...kilj", self.kinetics.to(dtype), eye_i)
+        return M_block.expand(*batch_shape, K, n_i, K, n_i).reshape(*batch_shape, K * n_i, K * n_i)
 
     def assemble_sparse(self):
         """COO `(row, col, values)` for the interior generator M.
@@ -568,8 +566,10 @@ class AdvectionOperator:
                 row_parts.append(conduction_row)
                 col_parts.append(conduction_col)
                 keep_parts += [
-                    (u_c >= 0).repeat(K), (v_c >= 0).repeat(K),
-                    keep_uv.repeat(K), keep_uv.repeat(K),
+                    (u_c >= 0).repeat(K),
+                    (v_c >= 0).repeat(K),
+                    keep_uv.repeat(K),
+                    keep_uv.repeat(K),
                 ]
 
             if self.removal is not None:
@@ -591,8 +591,13 @@ class AdvectionOperator:
             col_raw = torch.cat(col_parts).to(torch.int64)
             keep_idx = torch.nonzero(torch.cat(keep_parts), as_tuple=False).flatten()
             cache = {
-                "row": row_raw[keep_idx], "col": col_raw[keep_idx], "keep_idx": keep_idx,
-                "up_c_A": up_c_A, "down_c_A": down_c_A, "u_c": u_c, "v_c": v_c,
+                "row": row_raw[keep_idx],
+                "col": col_raw[keep_idx],
+                "keep_idx": keep_idx,
+                "up_c_A": up_c_A,
+                "down_c_A": down_c_A,
+                "u_c": u_c,
+                "v_c": v_c,
             }
             self._coo_cache = cache
 
@@ -621,10 +626,10 @@ class AdvectionOperator:
 
         cap_up, cap_down = cap_at(up_c_A), cap_at(down_c_A)
         val_parts = [
-            tile_species(-(w / cap_up) * pos, n_e),        # Out, orientation A
-            tile_species(-(w / cap_down) * neg, n_e),       # Out, orientation B
-            flat_species(t * (w / cap_down * pos).unsqueeze(-2), n_e),   # In, orientation A
-            flat_species(t * (w / cap_up * neg).unsqueeze(-2), n_e),    # In, orientation B
+            tile_species(-(w / cap_up) * pos, n_e),  # Out, orientation A
+            tile_species(-(w / cap_down) * neg, n_e),  # Out, orientation B
+            flat_species(t * (w / cap_down * pos).unsqueeze(-2), n_e),  # In, orientation A
+            flat_species(t * (w / cap_up * neg).unsqueeze(-2), n_e),  # In, orientation B
         ]
 
         if self.conduction is not None:

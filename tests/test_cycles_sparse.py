@@ -132,9 +132,7 @@ def test_branch_flows_matches_dense_reference_on_multi_kind_network():
     assert not torch.all(q == 0)  # a nonzero chord amplitude is really injected
 
     A_air = net.incidence(kind="airpath")
-    torch.testing.assert_close(
-        A_air @ q, torch.zeros(7, dtype=torch.float64), atol=1e-12, rtol=0.0
-    )
+    torch.testing.assert_close(A_air @ q, torch.zeros(7, dtype=torch.float64), atol=1e-12, rtol=0.0)
 
 
 def test_gradcheck_branch_flows(triangle):

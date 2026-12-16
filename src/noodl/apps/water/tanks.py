@@ -96,8 +96,9 @@ F64 = torch.float64
 QZERO = 1e-6 * M_PER_FT**3
 
 
-def _interp(x: Tensor, y: Tensor, last: Tensor, xx: Tensor, *,
-            right: bool = False) -> tuple[Tensor, Tensor]:
+def _interp(
+    x: Tensor, y: Tensor, last: Tensor, xx: Tensor, *, right: bool = False
+) -> tuple[Tensor, Tensor]:
     """EPANET 2.2's `interp` (`project.c`), per curve, and the slope it takes.
 
     `x`, `y`: `(n, width)`, one curve per row, `x` ascending, padded beyond each row's
@@ -163,8 +164,9 @@ class TankVolumeCurve(NodeStorage):
 
     linear = False
 
-    def __init__(self, nodes, bottom, levels, volumes, *, head_scale: float = 1.0,
-                 learnable: bool = False) -> None:
+    def __init__(
+        self, nodes, bottom, levels, volumes, *, head_scale: float = 1.0, learnable: bool = False
+    ) -> None:
         super().__init__(nodes)
         rows_x = [[float(v) for v in row] for row in levels]
         rows_y = [[float(v) for v in row] for row in volumes]
@@ -172,29 +174,37 @@ class TankVolumeCurve(NodeStorage):
         if len(rows_x) != n or len(rows_y) != n:
             raise ValueError(
                 f"TankVolumeCurve: {n} nodes need {n} curves, got {len(rows_x)} level and "
-                f"{len(rows_y)} volume rows")
+                f"{len(rows_y)} volume rows"
+            )
         for i, (xs, ys) in enumerate(zip(rows_x, rows_y, strict=True)):
             if len(xs) != len(ys):
                 raise ValueError(
-                    f"TankVolumeCurve: curve {i} has {len(xs)} levels and {len(ys)} volumes")
+                    f"TankVolumeCurve: curve {i} has {len(xs)} levels and {len(ys)} volumes"
+                )
             if len(xs) < 2:
                 raise ValueError(
                     f"TankVolumeCurve: curve {i} has {len(xs)} point(s); a volume curve needs "
-                    f"at least two")
+                    f"at least two"
+                )
             if any(b <= a for a, b in zip(xs, xs[1:], strict=False)) or any(
-                    b < a for a, b in zip(ys, ys[1:], strict=False)):
+                b < a for a, b in zip(ys, ys[1:], strict=False)
+            ):
                 raise ValueError(
                     f"TankVolumeCurve: curve {i} must have strictly increasing levels and "
                     f"volumes that do not decrease (a decreasing volume, which EPANET "
-                    f"accepts, is not physical), got levels {xs} and volumes {ys}")
+                    f"accepts, is not physical), got levels {xs} and volumes {ys}"
+                )
         width = max(len(xs) for xs in rows_x)
-        pad = [(xs + [xs[-1]] * (width - len(xs)), ys + [ys[-1]] * (width - len(ys)))
-               for xs, ys in zip(rows_x, rows_y, strict=True)]
+        pad = [
+            (xs + [xs[-1]] * (width - len(xs)), ys + [ys[-1]] * (width - len(ys)))
+            for xs, ys in zip(rows_x, rows_y, strict=True)
+        ]
         self.register_buffer("levels", torch.tensor([x for x, _ in pad], dtype=F64))
         self.register_buffer("last", torch.tensor([len(xs) - 1 for xs in rows_x]))
         self.register_buffer("bottom", torch.as_tensor(bottom, dtype=F64).clone())
-        self.volumes = ConstitutiveLaw._param(torch.tensor([y for _, y in pad], dtype=F64),
-                                              learnable)
+        self.volumes = ConstitutiveLaw._param(
+            torch.tensor([y for _, y in pad], dtype=F64), learnable
+        )
         self.head_scale = float(head_scale)
 
     def _level(self, phi_nodes: Tensor) -> Tensor:
@@ -204,8 +214,10 @@ class TankVolumeCurve(NodeStorage):
         return _interp(self.levels, self.volumes, self.last, self._level(phi_nodes))[0]
 
     def capacity(self, phi_nodes, phi_start, drivers=None):
-        return _interp(self.levels, self.volumes, self.last,
-                       self._level(phi_nodes))[1] / self.head_scale
+        return (
+            _interp(self.levels, self.volumes, self.last, self._level(phi_nodes))[1]
+            / self.head_scale
+        )
 
     def potential_of(self, amount, drivers=None):
         level = _interp(self.volumes, self.levels, self.last, amount)[0]
@@ -377,15 +389,17 @@ class TankLevels:
         names = [t.name for t in self.tanks]
         self.link_names = list(links.names)
         # The labels of the closure-carried state, in its order (`noodl.refs`).
-        self.key_labels = {"water.link_status": list(self.link_names),
-                           "water.link_setting": list(self.link_names)}
+        self.key_labels = {
+            "water.link_status": list(self.link_names),
+            "water.link_setting": list(self.link_names),
+        }
         for control in self.controls:
             if control.link not in self.link_names:
                 raise ValueError(
                     f"TankLevels: control names link {control.link!r}, which is not a link "
-                    f"of this network")
-            if control.trigger == "node" and control.node not in (
-                    names + list(self.junctions)):
+                    f"of this network"
+                )
+            if control.trigger == "node" and control.node not in (names + list(self.junctions)):
                 raise ValueError(
                     f"TankLevels: control on link {control.link!r} tests node "
                     f"{control.node!r}, which is not a tank or junction of this "
@@ -396,11 +410,14 @@ class TankLevels:
         # Every link's status and setting as built (`model.link_names` order), the pumps'
         # places in it and every link's kind for the controls' actions.
         self.link_status = torch.as_tensor(links.status, dtype=F64)
-        self.link_setting = (torch.zeros(len(self.link_names), dtype=F64)
-                             if links.setting is None
-                             else torch.as_tensor(links.setting, dtype=F64))
-        self.pump_links = torch.tensor([self.link_names.index(n) for n in self.pump_names],
-                                       dtype=torch.long)
+        self.link_setting = (
+            torch.zeros(len(self.link_names), dtype=F64)
+            if links.setting is None
+            else torch.as_tensor(links.setting, dtype=F64)
+        )
+        self.pump_links = torch.tensor(
+            [self.link_names.index(n) for n in self.pump_names], dtype=torch.long
+        )
         link_kinds = links.kinds
         if link_kinds is None:
             # the pumps are known here, the valves are not: a control on another link needs
@@ -410,55 +427,68 @@ class TankLevels:
             if others:
                 raise ValueError(
                     f"TankLevels: controls and rules name link(s) {sorted(set(others))}, which are "
-                    f"not pumps; give LinkData.kinds (\"PIPE\", \"PUMP\" or \"VALVE\" per link)")
+                    f'not pumps; give LinkData.kinds ("PIPE", "PUMP" or "VALVE" per link)'
+                )
             link_kinds = ["PUMP" if n in self.pump_of else "PIPE" for n in self.link_names]
         self.link_kinds = list(link_kinds)
         # a control's numeric setting is in SI; the link's setting in the layer's units
-        self.setting_scale = ([1.0] * len(self.link_names) if links.setting_scale is None
-                              else [float(x) for x in links.setting_scale])
+        self.setting_scale = (
+            [1.0] * len(self.link_names)
+            if links.setting_scale is None
+            else [float(x) for x in links.setting_scale]
+        )
         # EPANET's tolerance on a setting a rule sets (`takeactions`), in the carried unit
-        self.setting_tolerance = ([SETTING_TOLERANCE] * len(self.link_names)
-                                  if links.setting_tolerance is None
-                                  else [float(x) for x in links.setting_tolerance])
+        self.setting_tolerance = (
+            [SETTING_TOLERANCE] * len(self.link_names)
+            if links.setting_tolerance is None
+            else [float(x) for x in links.setting_tolerance]
+        )
         # the links whose status the closure writes: the pumps and every link a control names
         named = [self.link_names.index(c.link) for c in self.controls]
         named += [self.link_names.index(n) for n in rule_links]
-        self._status_links = torch.tensor(sorted({*self.pump_links.tolist(), *named}),
-                                          dtype=torch.long)
+        self._status_links = torch.tensor(
+            sorted({*self.pump_links.tolist(), *named}), dtype=torch.long
+        )
         # the links whose setting a control may change
-        set_by = {self.link_names.index(c.link) for c in self.controls
-                  if c.setting is not None
-                  or (c.status == OPEN
-                      and self.link_kinds[self.link_names.index(c.link)] == "PUMP")}
+        set_by = {
+            self.link_names.index(c.link)
+            for c in self.controls
+            if c.setting is not None
+            or (c.status == OPEN and self.link_kinds[self.link_names.index(c.link)] == "PUMP")
+        }
         # a rule's SETTING on a pump or a valve (on a pipe it is a status), its OPEN on a pump
         for rule in self.rules:
             for a in (*rule.then_actions, *rule.else_actions):
                 j = self.link_names.index(a.link)
                 kind = self.link_kinds[j]
-                if kind != "PIPE" and (a.attribute == "SETTING" or (
-                        kind == "PUMP" and a.value == OPEN)):
+                if kind != "PIPE" and (
+                    a.attribute == "SETTING" or (kind == "PUMP" and a.value == OPEN)
+                ):
                     set_by.add(j)
         # a pump with a speed pattern: `water_run` sets its carried speed every step
         set_by.update(self.link_names.index(n) for n in speed_patterns)
         self._setting_links = torch.tensor(sorted(set_by), dtype=torch.long)
-        self.pressure_controls = [c for c in self.controls
-                                  if c.trigger == "node" and c.node in self.junctions]
+        self.pressure_controls = [
+            c for c in self.controls if c.trigger == "node" and c.node in self.junctions
+        ]
         self._has_clock = any(c.trigger != "node" for c in self.controls)
         self._held = False
         self.bottom = torch.tensor([t.elevation for t in self.tanks], dtype=F64)
         self.y_min = torch.tensor([t.min_level for t in self.tanks], dtype=F64)
         self.y_max = torch.tensor([t.max_level for t in self.tanks], dtype=F64)
-        self.overflow = torch.tensor([bool(getattr(t, "overflow", False))
-                                      for t in self.tanks])
+        self.overflow = torch.tensor([bool(getattr(t, "overflow", False)) for t in self.tanks])
         # the tanks' storage, read for their volumes when it is not a cylinder's
         self.storage = storage
         # EPANET's `tankstatus` rules, per link that touches a tank (see the class docstring)
         rules = list(tank_links)
-        self.one_way = (torch.zeros(len(self.link_names), dtype=F64) if links.one_way is None
-                        else torch.as_tensor(links.one_way, dtype=F64))
+        self.one_way = (
+            torch.zeros(len(self.link_names), dtype=F64)
+            if links.one_way is None
+            else torch.as_tensor(links.one_way, dtype=F64)
+        )
         self._rule_links = torch.tensor([r[0] for r in rules], dtype=torch.long)
         self._rule_tanks = torch.tensor([r[1] for r in rules], dtype=torch.long)
-        self._rule_out = torch.tensor([bool(r[2]) for r in rules])   # tank at the start
+        self._rule_out = torch.tensor([bool(r[2]) for r in rules])  # tank at the start
         self._rule_valve = torch.tensor([r[3] == "valve" for r in rules])
         self._is_pump = torch.zeros(len(self.link_names), dtype=torch.bool)
         self._is_pump[self.pump_links] = True
@@ -493,10 +523,17 @@ class TankLevels:
         # Every driver `_evaluate` reads is among them; a tensor is known by weak reference
         # and version counter (the answer keeps no graph of the inputs alive), anything else
         # by value.
-        raw = (state.get("water.phi"), status, setting, drivers.get(STATUS_KEY),
-               drivers.get(SETTING_KEY), drivers.get(ONE_WAY_KEY),
-               drivers.get(TANK_INFLOW_KEY), drivers.get(TIME_KEY),
-               drivers.get(RESERVOIR_HEAD_KEY))
+        raw = (
+            state.get("water.phi"),
+            status,
+            setting,
+            drivers.get(STATUS_KEY),
+            drivers.get(SETTING_KEY),
+            drivers.get(ONE_WAY_KEY),
+            drivers.get(TANK_INFLOW_KEY),
+            drivers.get(TIME_KEY),
+            drivers.get(RESERVOIR_HEAD_KEY),
+        )
         key = _identity(raw)
         fast = getattr(self, "_fast", None)
         if key is not None and fast is not None and _same(key, fast[0]):
@@ -514,8 +551,7 @@ class TankLevels:
     @classmethod
     def _graph_free(cls, out: dict[str, Tensor]) -> dict[str, Tensor]:
         """`out` without the `_GRAPH_KEYS` entries that carry a graph."""
-        return {k: v for k, v in out.items()
-                if not (k in cls._GRAPH_KEYS and v.requires_grad)}
+        return {k: v for k, v in out.items() if not (k in cls._GRAPH_KEYS and v.requires_grad)}
 
     def _completed(self, remembered: dict[str, Tensor], state, drivers) -> dict[str, Tensor]:
         """A remembered answer with its `_GRAPH_KEYS` entries built from this call's
@@ -540,30 +576,43 @@ class TankLevels:
         # `"water.storage_flow"`, which the solve itself overwrites
         inflow = drivers.get(TANK_INFLOW_KEY) if self.storage is not None else None
         time = self._time(drivers)
-        read = (level.detach(), status.detach(), setting.detach(), drivers.get(STATUS_KEY),
-                drivers.get(SETTING_KEY), drivers.get(ONE_WAY_KEY),
-                None if inflow is None else inflow.detach(), time,
-                drivers.get(RESERVOIR_HEAD_KEY))
+        read = (
+            level.detach(),
+            status.detach(),
+            setting.detach(),
+            drivers.get(STATUS_KEY),
+            drivers.get(SETTING_KEY),
+            drivers.get(ONE_WAY_KEY),
+            None if inflow is None else inflow.detach(),
+            time,
+            drivers.get(RESERVOIR_HEAD_KEY),
+        )
         memo = getattr(self, "_memo", None)
         if memo is not None and all(
-                (a is None and b is None) or (a is not None and b is not None
-                                              and a.shape == b.shape and torch.equal(a, b))
-                for a, b in zip(read, memo[0], strict=True)):
+            (a is None and b is None)
+            or (a is not None and b is not None and a.shape == b.shape and torch.equal(a, b))
+            for a, b in zip(read, memo[0], strict=True)
+        ):
             return self._completed(memo[1], state, drivers)
         with torch.no_grad():
             if not self._held:
                 status, setting = self._apply_controls(level, status, setting, inflow, time)
         self._refuse_outside(level)
-        out = {"water.phi_boundary": self._boundary(drivers, level),
-               STATUS_KEY: self._link_status(drivers, status),
-               "water.link_status": status, "water.link_setting": setting}
+        out = {
+            "water.phi_boundary": self._boundary(drivers, level),
+            STATUS_KEY: self._link_status(drivers, status),
+            "water.link_status": status,
+            "water.link_setting": setting,
+        }
         if self._setting_links.numel():
             out[SETTING_KEY] = self._link_setting(drivers, setting)
         limited = self._full_and_empty(level, drivers, out[STATUS_KEY])
         if limited is not None:
             out[STATUS_KEY], out[ONE_WAY_KEY] = limited
-        self._memo = (tuple(None if t is None else t.detach().clone() for t in read),
-                      self._graph_free(out))
+        self._memo = (
+            tuple(None if t is None else t.detach().clone() for t in read),
+            self._graph_free(out),
+        )
         return out
 
     def _time(self, drivers) -> Tensor | None:
@@ -575,7 +624,8 @@ class TankLevels:
             raise KeyError(
                 f"{type(self).__name__}: driver {TIME_KEY!r} (s since the simulation start) "
                 f"is required by the network's AT TIME / AT CLOCKTIME controls; take the "
-                f"drivers from initial_drivers(model) and set it each step")
+                f"drivers from initial_drivers(model) and set it each step"
+            )
         return torch.as_tensor(time).detach().to(F64)
 
     def _link_status(self, drivers, link_status: Tensor) -> Tensor:
@@ -636,15 +686,20 @@ class TankLevels:
         (`apply_controls`, EPANET's `pswitch`) are tested on the converged `state`: the
         pressure head of a junction is its head less its elevation, within `Htol` of the
         setting. Where `changed`, the step is solved again with the new status."""
-        pressures = {name: state["water.phi"][..., node].detach() / self.head_scale - elev
-                     for name, (node, elev) in self.junctions.items()}
+        pressures = {
+            name: state["water.phi"][..., node].detach() / self.head_scale - elev
+            for name, (node, elev) in self.junctions.items()
+        }
         with torch.no_grad():
             return apply_controls(
-                self.pressure_controls, pressures=pressures,
+                self.pressure_controls,
+                pressures=pressures,
                 status=state["water.link_status"].detach(),
                 setting=state["water.link_setting"].detach(),
-                link_names=self.link_names, link_kinds=self.link_kinds,
-                setting_scale=self.setting_scale)
+                link_names=self.link_names,
+                link_kinds=self.link_kinds,
+                setting_scale=self.setting_scale,
+            )
 
     def _reservoir_heads(self, drivers) -> Tensor:
         """The reservoir heads: the driver `RESERVOIR_HEAD_KEY` when given, else as built."""
@@ -681,8 +736,7 @@ class TankLevels:
                 return None
             n_links = len(self.link_names)
             way = drivers.get(ONE_WAY_KEY, self.one_way).detach().to(F64)
-            batch = torch.broadcast_shapes(level.shape[:-1], link_status.shape[:-1],
-                                           way.shape[:-1])
+            batch = torch.broadcast_shapes(level.shape[:-1], link_status.shape[:-1], way.shape[:-1])
             open_ = link_status.expand(batch + (n_links,))[..., self._rule_links] != CLOSED
             valve = (forward | reverse) & self._rule_valve & open_
             if bool(valve.any()):
@@ -691,7 +745,8 @@ class TankLevels:
                 raise ValueError(
                     f"TankLevels: valve(s) {names} are at a full or empty tank, which "
                     f"EPANET closes against filling or draining it (`tankstatus`); a valve "
-                    f"takes no flow direction here")
+                    f"takes no flow direction here"
+                )
             pos = torch.zeros(batch + (n_links,), dtype=torch.bool)
             neg = torch.zeros(batch + (n_links,), dtype=torch.bool)
             pos[..., self._rule_links] = forward.expand(batch + forward.shape[-1:])
@@ -699,16 +754,15 @@ class TankLevels:
             way = way.expand(batch + (n_links,))
             pump = self._is_pump
             # a pump runs forward only: one that may only run in reverse is closed
-            closed = (pump & neg) | (~pump & ((pos & (neg | (way < 0)))
-                                              | (neg & (pos | (way > 0)))))
+            closed = (pump & neg) | (
+                ~pump & ((pos & (neg | (way < 0))) | (neg & (pos | (way > 0))))
+            )
             pipe = ~pump & ~closed
             way = torch.where(pipe & pos, 1.0, torch.where(pipe & neg, -1.0, way))
-            status = torch.where(closed, float(CLOSED),
-                                 link_status.expand(batch + (n_links,)))
+            status = torch.where(closed, float(CLOSED), link_status.expand(batch + (n_links,)))
         return status, way
 
-    def time_to_limit(self, level: Tensor, rate: Tensor,
-                      inflow: Tensor | None = None) -> Tensor:
+    def time_to_limit(self, level: Tensor, rate: Tensor, inflow: Tensor | None = None) -> Tensor:
         """Seconds each tank takes to reach its maximum level (rising, `rate > 0`) or its
         minimum (falling) at the constant rate `rate` (dy/dt, m/s), `inf` where it stands
         still or is at or beyond the limit it moves towards. EPANET's `tanktimestep`
@@ -722,8 +776,7 @@ class TankLevels:
         with torch.no_grad():
             level, rate = level.detach(), rate.detach()
             if inflow is not None:
-                rate = torch.where(inflow.detach().abs() <= QZERO, torch.zeros_like(rate),
-                                   rate)
+                rate = torch.where(inflow.detach().abs() <= QZERO, torch.zeros_like(rate), rate)
             rising, falling = rate > 0, rate < 0
             moving = (rising & (level < self.y_max)) | (falling & (level > self.y_min))
             target = torch.where(rising, self.y_max, self.y_min)
@@ -739,8 +792,9 @@ class TankLevels:
         """True when the tanks are on volume curves (their storage is not linear)."""
         return self.storage is not None and not self.storage.linear
 
-    def _volume_time(self, target: Tensor, level: Tensor, rate: Tensor,
-                     inflow: Tensor | None = None) -> Tensor:
+    def _volume_time(
+        self, target: Tensor, level: Tensor, rate: Tensor, inflow: Tensor | None = None
+    ) -> Tensor:
         """Seconds from `level` to `target` (m, per tank) by volume, EPANET's
         `(V(target) - V(level)) / q` (`tanktimestep`, `controltimestep`): `q` the tanks'
         inflow `inflow` (m3/s), or, when not given, `rate * area_toward(level)`, the level
@@ -749,8 +803,7 @@ class TankLevels:
         phi = (self.bottom + level) * self.head_scale
         volume = self.storage.amount(phi)
         to = self.storage.amount((self.bottom + target) * self.head_scale)
-        flow = (rate * self.storage.area_toward(phi, rate) if inflow is None
-                else inflow.detach())
+        flow = rate * self.storage.area_toward(phi, rate) if inflow is None else inflow.detach()
         return (to - volume) / flow
 
     def _refuse_outside(self, level: Tensor) -> None:
@@ -763,9 +816,7 @@ class TankLevels:
         if bool(outside.any()):
             bad = [
                 self.tanks[i].name
-                for i, flag in enumerate(
-                    outside.reshape(-1, len(self.tanks)).any(0).tolist()
-                )
+                for i, flag in enumerate(outside.reshape(-1, len(self.tanks)).any(0).tolist())
                 if flag
             ]
             raise ValueError(
@@ -778,8 +829,14 @@ class TankLevels:
         """The tank levels by name (m)."""
         return {t.name: level[..., i] for i, t in enumerate(self.tanks)}
 
-    def _apply_controls(self, level: Tensor, status: Tensor, setting: Tensor,
-                        inflow: Tensor | None = None, time: Tensor | None = None):
+    def _apply_controls(
+        self,
+        level: Tensor,
+        status: Tensor,
+        setting: Tensor,
+        inflow: Tensor | None = None,
+        time: Tensor | None = None,
+    ):
         """`(status, setting)` with every time and tank-level control whose
         condition holds applied, in file order (a later control on the same link wins)
         (`apply_controls`). Every tank is tested by volume, as EPANET 2.2's `controls`
@@ -800,8 +857,11 @@ class TankLevels:
         if self.storage is not None and self.storage.linear:
             # a cylinder: V = A level, so the volume test is `level >= value - |q| / A`
             area = self.storage.capacity(level, level) * self.head_scale
-            slack = (torch.zeros_like(level) if inflow is None
-                     else inflow.detach().abs().expand(level.shape) / area)
+            slack = (
+                torch.zeros_like(level)
+                if inflow is None
+                else inflow.detach().abs().expand(level.shape) / area
+            )
 
             def tested(control):
                 i = self.tank_of.get(control.node)
@@ -813,8 +873,11 @@ class TankLevels:
         elif self.storage is not None:
             phi = (self.bottom + level) * self.head_scale
             volume = self.storage.amount(phi)
-            margin = (torch.zeros_like(volume) if inflow is None
-                      else inflow.detach().abs().expand(volume.shape))
+            margin = (
+                torch.zeros_like(volume)
+                if inflow is None
+                else inflow.detach().abs().expand(volume.shape)
+            )
 
             def tested(control):
                 i = self.tank_of.get(control.node)
@@ -824,14 +887,24 @@ class TankLevels:
                 v2 = self.storage.amount((self.bottom + at) * self.head_scale)[..., i]
                 v1, vplus = volume[..., i], margin[..., i]
                 return v1 >= v2 - vplus if control.above else v1 <= v2 + vplus
+
         out, new, _ = apply_controls(
-            self.controls, time=time, clocktime=self.start_clocktime, levels=levels,
-            status=status, setting=setting, link_names=self.link_names,
-            link_kinds=self.link_kinds, setting_scale=self.setting_scale, tested=tested)
+            self.controls,
+            time=time,
+            clocktime=self.start_clocktime,
+            levels=levels,
+            status=status,
+            setting=setting,
+            link_names=self.link_names,
+            link_kinds=self.link_kinds,
+            setting_scale=self.setting_scale,
+            tested=tested,
+        )
         return out, new
 
-    def control_time(self, level: Tensor, rate: Tensor, drivers, state,
-                     inflow: Tensor | None = None) -> float:
+    def control_time(
+        self, level: Tensor, rate: Tensor, drivers, state, inflow: Tensor | None = None
+    ) -> float:
         """Seconds to the next control that fires (`next_control_time`, EPANET's
         `controltimestep`), `inf` if none: the next time or clock-time control and every
         tank level, changing linearly at `rate` (dy/dt, m/s, per tank), that reaches a
@@ -845,6 +918,7 @@ class TankLevels:
         time = self._time(drivers)
         crossing = None
         if self._curved:
+
             def crossing(control):
                 i = self.tank_of.get(control.node)
                 if i is None:
@@ -852,15 +926,22 @@ class TankLevels:
                 target = level.clone()
                 target[..., i] = control.value
                 return self._volume_time(target, level, rate, inflow)[..., i]
+
         levels = self._levels(level)
         rates = {t.name: rate[..., i] for i, t in enumerate(self.tanks)}
         ahead = next_control_time(
-            self.controls, time=torch.zeros((), dtype=F64) if time is None else time,
-            clocktime=self.start_clocktime, levels=levels, rates=rates, crossing=crossing,
+            self.controls,
+            time=torch.zeros((), dtype=F64) if time is None else time,
+            clocktime=self.start_clocktime,
+            levels=levels,
+            rates=rates,
+            crossing=crossing,
             status=state["water.link_status"].detach(),
             setting=state["water.link_setting"].detach(),
-            link_names=self.link_names, link_kinds=self.link_kinds,
-            setting_scale=self.setting_scale)
+            link_names=self.link_names,
+            link_kinds=self.link_kinds,
+            setting_scale=self.setting_scale,
+        )
         return float(ahead.detach().min())
 
 

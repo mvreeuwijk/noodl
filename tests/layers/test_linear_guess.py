@@ -75,12 +75,20 @@ def test_fan_guess_solves_the_surrogate_and_a_solve_from_it_finds_the_root():
     assert layer._residual(x, GROUND, drivers, src)[0].abs().max() > 1e-3
 
     diag: dict = {}
-    phi, q = layer.solve(GROUND, drivers, src, phi0=phi_i, q0=q_f, differentiable=False,
-                         diagnostics=diag)
+    phi, q = layer.solve(
+        GROUND, drivers, src, phi0=phi_i, q0=q_f, differentiable=False, diagnostics=diag
+    )
     assert bool(diag["converged"].all())
-    warm_phi, warm_q = layer.solve(GROUND, drivers, src, phi0=phi[..., layer.interior] * 1.05,
-                                   q0=q[..., layer.implicit_edges] * 0.9,
-                                   differentiable=False, atol=1e-14, rtol=0.0)
+    warm_phi, warm_q = layer.solve(
+        GROUND,
+        drivers,
+        src,
+        phi0=phi[..., layer.interior] * 1.05,
+        q0=q[..., layer.implicit_edges] * 0.9,
+        differentiable=False,
+        atol=1e-14,
+        rtol=0.0,
+    )
     _close(phi, warm_phi, 1e-10)
     _close(q, warm_q, 1e-10)
 
@@ -90,9 +98,12 @@ def _diode_circuits():
     edges = [("a", "gnd", "voltage_source"), ("a", "b", "resistor"), ("b", "gnd", "diode")]
     for V, R in ((1.0, 100.0), (5.0, 1000.0), (-2.0, 10.0)):
         net = _net(["gnd", "a", "b"], edges)
-        yield KirchhoffLayer(net, "e", [PrescribedVoltage(torch.tensor([V])),
-                                        Resistance(torch.tensor([R])), JunctionDiode()],
-                             boundary=["gnd"])
+        yield KirchhoffLayer(
+            net,
+            "e",
+            [PrescribedVoltage(torch.tensor([V])), Resistance(torch.tensor([R])), JunctionDiode()],
+            boundary=["gnd"],
+        )
 
 
 @pytest.mark.parametrize("layer", list(_diode_circuits()))
@@ -100,8 +111,9 @@ def test_diode_solve_from_the_guess_converges_to_the_root_of_the_cold_solve(laye
     assert not layer.linear and layer.implicit_edges.numel() > 0
     phi_i, q_f = layer.linear_init(GROUND, {}, None, q=True)
     diag: dict = {}
-    phi, q = layer.solve(GROUND, phi0=phi_i, q0=q_f, differentiable=False, diagnostics=diag,
-                         atol=1e-15, rtol=0.0)
+    phi, q = layer.solve(
+        GROUND, phi0=phi_i, q0=q_f, differentiable=False, diagnostics=diag, atol=1e-15, rtol=0.0
+    )
     assert bool(diag["converged"].all())
     # the cold solve starts from zeros
     phi_z, q_z = layer.solve(GROUND, differentiable=False, atol=1e-15, rtol=0.0)
@@ -111,12 +123,22 @@ def test_diode_solve_from_the_guess_converges_to_the_root_of_the_cold_solve(laye
 
 def test_phasor_linear_guess_is_the_solution():
     R, L, C = 2.0, 1e-3, 1e-6
-    net = _net(["gnd", "a", "b", "c"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                        ("b", "c", "ind"), ("c", "gnd", "cap")])
+    net = _net(
+        ["gnd", "a", "b", "c"],
+        [("a", "gnd", "source"), ("a", "b", "r"), ("b", "c", "ind"), ("c", "gnd", "cap")],
+    )
     layer = KirchhoffLayer(
-        net, "e", [Source(torch.tensor([1.0])), Conductance(torch.tensor([1.0 / R]), kind="r"),
-                   Ind(torch.tensor([L])), Cap(torch.tensor([C]))],
-        boundary=["gnd"], phasor=True)
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0])),
+            Conductance(torch.tensor([1.0 / R]), kind="r"),
+            Ind(torch.tensor([L])),
+            Cap(torch.tensor([C])),
+        ],
+        boundary=["gnd"],
+        phasor=True,
+    )
     drivers = {"e.frequency": torch.tensor([50.0, 5032.92, 1e5])}
     phi, q = layer.solve(GROUND, drivers, differentiable=False)
     phi_i, q_f = layer.linear_init(GROUND, drivers, None, q=True)
@@ -132,12 +154,21 @@ def test_linear_guess_holds_the_held_rows_of_the_initial_point():
     # source s -> gnd (5 V), R s -> a; storage at a holds it at 1.5 V; a nonlinear orifice
     # a -> gnd
     V0 = 1.5
-    net = _net(["gnd", "s", "a"], [("s", "gnd", "voltage_source"), ("s", "a", "resistor"),
-                                   ("a", "gnd", "ori")])
+    net = _net(
+        ["gnd", "s", "a"],
+        [("s", "gnd", "voltage_source"), ("s", "a", "resistor"), ("a", "gnd", "ori")],
+    )
     layer = KirchhoffLayer(
-        net, "el", [PrescribedVoltage(5.0, kind="voltage_source"),
-                    Resistance(2.0, kind="resistor"), Orifice()],
-        boundary=["gnd"], storage=[LinearStorage([2], 0.3, initial=V0)])
+        net,
+        "el",
+        [
+            PrescribedVoltage(5.0, kind="voltage_source"),
+            Resistance(2.0, kind="resistor"),
+            Orifice(),
+        ],
+        boundary=["gnd"],
+        storage=[LinearStorage([2], 0.3, initial=V0)],
+    )
     drivers = {"c": torch.tensor([0.7])}
     step = layer._step("initial", None, None, layer.scheme, None, None, drivers)
     phi_i = layer._linear_init_at(step, GROUND, drivers, None)
@@ -150,10 +181,10 @@ def test_linear_guess_holds_the_held_rows_of_the_initial_point():
 def test_a_singular_linear_guess_is_diagnosed():
     # two ideal sources in parallel: the system is singular, which the guess reports by the
     # rank test, as a failed solve does
-    net = _net(["gnd", "a"], [("a", "gnd", "source"), ("a", "gnd", "source"),
-                              ("a", "gnd", "ori")])
-    layer = KirchhoffLayer(net, "e", [Source(torch.tensor([1.0, 1.0])), Orifice()],
-                           boundary=["gnd"])
+    net = _net(["gnd", "a"], [("a", "gnd", "source"), ("a", "gnd", "source"), ("a", "gnd", "ori")])
+    layer = KirchhoffLayer(
+        net, "e", [Source(torch.tensor([1.0, 1.0])), Orifice()], boundary=["gnd"]
+    )
     with pytest.raises(RuntimeError, match="singular"):
         layer.linear_init(GROUND, {"c": torch.tensor([0.7])}, None)
     with pytest.raises(RuntimeError, match="singular"):
@@ -168,8 +199,7 @@ def test_the_guess_of_a_layer_with_flow_unknowns_is_detached():
     out = layer.linear_init(pb, {}, None)
     assert not out.requires_grad
     net = _net(["gnd", "a"], [("gnd", "a", "r")])
-    fast = KirchhoffLayer(net, "f", [Conductance(torch.tensor([1.0]), kind="r")],
-                          boundary=["gnd"])
+    fast = KirchhoffLayer(net, "f", [Conductance(torch.tensor([1.0]), kind="r")], boundary=["gnd"])
     assert fast.linear_init(pb, {}, torch.tensor([0.0, 1.0], requires_grad=True)).requires_grad
 
 
@@ -211,8 +241,9 @@ class _QuadraticLoss(ImplicitLaw):
 def _loss_layer(law):
     # in(10) -loss- mid -g=1- out(0)
     net = _net(["in", "mid", "out"], [("in", "mid", "loss"), ("mid", "out", "pipe")])
-    return KirchhoffLayer(net, "w", [law, Conductance(torch.tensor([1.0]), kind="pipe")],
-                          boundary=["in", "out"])
+    return KirchhoffLayer(
+        net, "w", [law, Conductance(torch.tensor([1.0]), kind="pipe")], boundary=["in", "out"]
+    )
 
 
 PB = torch.tensor([10.0, 0.0], dtype=F64)
@@ -222,12 +253,14 @@ def test_the_guess_linearises_an_implicit_law_at_its_start_flow():
     # By hand, at q_s: 10 - phi - r q_s^2 - 2 r q_s (q - q_s) = 0 and q = g phi, so
     # phi = (10 + r q_s^2) / (1 + 2 r q_s g); r = 2, g = 1, q_s = 1 gives 12 / 5.
     phi_i, q_f = _loss_layer(_QuadraticLoss(torch.tensor([2.0]), 1.0)).linear_init(
-        PB, {}, None, q=True)
+        PB, {}, None, q=True
+    )
     _close(phi_i, torch.tensor([2.4]), 1e-12)
     _close(q_f, torch.tensor([2.4]), 1e-12)
     # at the root, q_s = 2, the linearisation is exact: the guess is the solution
     phi_i, q_f = _loss_layer(_QuadraticLoss(torch.tensor([2.0]), 2.0)).linear_init(
-        PB, {}, None, q=True)
+        PB, {}, None, q=True
+    )
     _close(phi_i, torch.tensor([2.0]), 1e-12)
     _close(q_f, torch.tensor([2.0]), 1e-12)
 
@@ -235,8 +268,7 @@ def test_the_guess_linearises_an_implicit_law_at_its_start_flow():
 def test_a_law_without_a_start_flow_keeps_the_zero_flow_guess_bit_for_bit():
     # zero flow: no slope, so the loss carries the whole 10 at q = 10
     none = _loss_layer(_QuadraticLoss(torch.tensor([2.0]))).linear_init(PB, {}, None, q=True)
-    zero = _loss_layer(_QuadraticLoss(torch.tensor([2.0]), 0.0)).linear_init(
-        PB, {}, None, q=True)
+    zero = _loss_layer(_QuadraticLoss(torch.tensor([2.0]), 0.0)).linear_init(PB, {}, None, q=True)
     _close(none[1], torch.tensor([10.0]), 1e-12)
     assert torch.equal(none[0], zero[0]) and torch.equal(none[1], zero[1])
 
@@ -256,8 +288,11 @@ def test_a_start_flow_of_the_wrong_width_is_refused_by_name():
 def test_a_start_flow_whose_batch_does_not_broadcast_is_refused_by_name():
     layer = _loss_layer(_QuadraticLoss(torch.tensor([2.0]), "q_start"))
     pb = torch.stack([PB, PB])
-    with pytest.raises(ValueError, match=r"the start flow of the 'loss' law has batch "
-                                         r"\(3,\) but the layer's batch is \(2,\)"):
+    with pytest.raises(
+        ValueError,
+        match=r"the start flow of the 'loss' law has batch "
+        r"\(3,\) but the layer's batch is \(2,\)",
+    ):
         layer.linear_init(pb, {"q_start": torch.ones(3, 1)}, None)
     # one that broadcasts is taken
     _, q_f = layer.linear_init(pb, {"q_start": torch.ones(1, 1)}, None, q=True)
@@ -267,6 +302,5 @@ def test_a_start_flow_whose_batch_does_not_broadcast_is_refused_by_name():
 def test_the_start_flow_moves_no_solve_from_zeros():
     # a cold solve still starts from zeros, with or without a start flow
     plain = _loss_layer(_QuadraticLoss(torch.tensor([2.0]))).solve(PB, differentiable=False)
-    given = _loss_layer(_QuadraticLoss(torch.tensor([2.0]), 1.0)).solve(
-        PB, differentiable=False)
+    given = _loss_layer(_QuadraticLoss(torch.tensor([2.0]), 1.0)).solve(PB, differentiable=False)
     assert torch.equal(plain[0], given[0]) and torch.equal(plain[1], given[1])

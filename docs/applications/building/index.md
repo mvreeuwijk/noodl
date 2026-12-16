@@ -57,16 +57,19 @@ model = build_model(
 )
 
 air, th = model.refs.air, model.refs.thermal
-state = initial_state(model)                    # room temperatures from each zone's T0
-drivers = initial_drivers(model, values={
-    th.boundary_temperature: {"ambient": 283.15},
-    th.sources: {"A": 1000.0},                  # a 1 kW heat source in room A
-})
+state = initial_state(model)  # room temperatures from each zone's T0
+drivers = initial_drivers(
+    model,
+    values={
+        th.boundary_temperature: {"ambient": 283.15},
+        th.sources: {"A": 1000.0},  # a 1 kW heat source in room A
+    },
+)
 model.check(state, drivers).raise_for_errors(strict=True)
 state = model.step(state, drivers, dt=60.0)
 
-print(th.temperature.named(state[th.temperature]))   # {"A": T_A, "B": T_B} in K
-print(state[air.flow][0])                             # doorway low-opening flow, kg/s
+print(th.temperature.named(state[th.temperature]))  # {"A": T_A, "B": T_B} in K
+print(state[air.flow][0])  # doorway low-opening flow, kg/s
 ```
 
 `state` and `drivers` are plain dictionaries of tensors. The references only name their keys (`th.temperature` is `"thermal.x"`, `th.sources` is `"thermal.sources"`, `air.flow` is `"air.q"`) and build each tensor in that key's node order: full node order for sources, the layer's boundary order for `boundary_temperature`, its active interior order for `temperature`. Hand-built tensors in those orders still work, and `model.check` catches one in the wrong shape. [The workflow](../../guide/workflow.md) covers the details.

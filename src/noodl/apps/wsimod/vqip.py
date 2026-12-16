@@ -184,8 +184,8 @@ def v_change_vqip(p: Pollutants, t: Tensor, v: Tensor) -> Tensor:
     if not bool(pos.any()):
         return v if p.K == 0 else torch.cat([v, t[..., 1:]], dim=-1)
     ratio = v / safe_den(vol)
-    scaled = t * ratio if not p.non_additive else torch.where(
-        p.volume_or_additive_mask, t * ratio, t
+    scaled = (
+        t * ratio if not p.non_additive else torch.where(p.volume_or_additive_mask, t * ratio, t)
     )
     return torch.where(pos, scaled, torch.cat([v, t[..., 1:]], dim=-1))
 

@@ -72,9 +72,9 @@ def test_boundary_edges_of_a_room_and_of_the_floor():
     _, names = floor_plan()
     room = names.boundary_edges("f.r2", "airpath")
     assert room.labels == ["f.d.path", "f.lk.path"]
-    assert room.sign.tolist() == [1.0, 1.0]          # d: r1 -> r2, lk: ambient -> r2
+    assert room.sign.tolist() == [1.0, 1.0]  # d: r1 -> r2, lk: ambient -> r2
     floor = names.boundary_edges("f", "airpath")
-    assert floor.labels == ["f.lk.path", "s.path"]   # the door is internal to the floor
+    assert floor.labels == ["f.lk.path", "s.path"]  # the door is internal to the floor
     assert floor.sign.tolist() == [1.0, 1.0]
     assert names.boundary_edges("", "airpath").labels == []
 
@@ -95,8 +95,9 @@ def test_children_boundary_flows_add_up_to_the_parents():
     torch.testing.assert_close(total, names.boundary_flows("f", "airpath", q))
 
 
-@settings(max_examples=40, deadline=None,
-          suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(
+    max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
 @given(plans(), st.integers(0, 2**31 - 1))
 def test_boundary_flow_is_minus_the_net_outflow_of_the_subtree(plan, seed):
     b, _, n_edges = build(*plan)
@@ -134,7 +135,7 @@ def test_unconnected_ports():
     b.add(zone("lonely", volume=1.0))
     d = b.add(link("d"))
     b.connect(r.ports.air, d.ports.a)
-    b.expose(out=r.ports.air)                         # root ports are never "unconnected"
+    b.expose(out=r.ports.air)  # root ports are never "unconnected"
     _, names = b.flatten()
     assert names.unconnected_ports == ["lonely.air", "d.b"]
 
@@ -190,4 +191,4 @@ def test_nodes_of_a_leaf_reads_only_that_leafs_own_nodes_on_a_large_tree():
     nodes = [n for p in zones for n in names.nodes_of(p)]
     assert len(zones) == 1000
     assert len(nodes) == 1000
-    assert Counting.reads == len(zones)      # one read per query: linear in the queries made
+    assert Counting.reads == len(zones)  # one read per query: linear in the queries made

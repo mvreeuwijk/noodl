@@ -47,9 +47,7 @@ def _to_dense(sparse_form, n: int, instance: int) -> torch.Tensor:
     """`scipy.sparse.coo_matrix((values[b], (row, col))).toarray()` as a torch tensor."""
     row, col, values = sparse_form
     v = values[instance] if values.dim() > 1 else values
-    coo = scipy.sparse.coo_matrix(
-        (v.detach().numpy(), (row.numpy(), col.numpy())), shape=(n, n)
-    )
+    coo = scipy.sparse.coo_matrix((v.detach().numpy(), (row.numpy(), col.numpy())), shape=(n, n))
     return torch.from_numpy(coo.toarray())
 
 
@@ -59,9 +57,7 @@ def test_graph_assemble_sparse_matches_assemble_on_the_batched_chain_fixture():
     dense = op.assemble()
     sparse_form = op.assemble_sparse()
     for b in range(slopes.shape[0]):
-        torch.testing.assert_close(
-            _to_dense(sparse_form, 2, b), dense[b], rtol=0.0, atol=1e-12
-        )
+        torch.testing.assert_close(_to_dense(sparse_form, 2, b), dense[b], rtol=0.0, atol=1e-12)
 
 
 def test_graph_assemble_sparse_returns_shared_int64_indices_and_batch_leading_values():
@@ -88,18 +84,12 @@ def test_graph_assemble_sparse_matches_assemble_on_a_multi_edge_graph_with_bound
     tgt = torch.tensor([1, 1, 2, 3, 0, 4])  # edge (3,4) joins two BOUNDARY nodes
     boundary_mask = torch.tensor([False, False, False, True, True])
     interior_of_node = torch.tensor([0, 1, 2, -1, -1])
-    slopes = torch.tensor(
-        [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [0.5, 0.25, 7.0, 1.5, 2.5, 0.125]]
-    )
-    op = GraphLaplacianOperator(
-        src, tgt, slopes, 3, interior_of_node, boundary_mask=boundary_mask
-    )
+    slopes = torch.tensor([[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [0.5, 0.25, 7.0, 1.5, 2.5, 0.125]])
+    op = GraphLaplacianOperator(src, tgt, slopes, 3, interior_of_node, boundary_mask=boundary_mask)
     dense = op.assemble()
     sparse_form = op.assemble_sparse()
     for b in range(slopes.shape[0]):
-        torch.testing.assert_close(
-            _to_dense(sparse_form, 3, b), dense[b], rtol=0.0, atol=1e-12
-        )
+        torch.testing.assert_close(_to_dense(sparse_form, 3, b), dense[b], rtol=0.0, atol=1e-12)
 
 
 def test_graph_assemble_sparse_works_for_an_unbatched_slope_vector():
@@ -107,12 +97,8 @@ def test_graph_assemble_sparse_works_for_an_unbatched_slope_vector():
     op = _chain_op(slopes)
     row, col, values = op.assemble_sparse()
     assert values.shape == (row.shape[0],)
-    coo = scipy.sparse.coo_matrix(
-        (values.numpy(), (row.numpy(), col.numpy())), shape=(2, 2)
-    )
-    torch.testing.assert_close(
-        torch.from_numpy(coo.toarray()), op.assemble(), rtol=0.0, atol=1e-12
-    )
+    coo = scipy.sparse.coo_matrix((values.numpy(), (row.numpy(), col.numpy())), shape=(2, 2))
+    torch.testing.assert_close(torch.from_numpy(coo.toarray()), op.assemble(), rtol=0.0, atol=1e-12)
 
 
 def test_graph_assemble_sparse_emits_at_most_four_entries_per_edge():

@@ -268,8 +268,6 @@ class ComponentGraph:
     series: tuple[SeriesChain, ...] = ()
 
 
-
-
 class _ChainRefused(Exception):
     """`quiet`: the chain ends at a port wired to a refused component, which is already
     named in the error; the chain adds no message of its own."""
@@ -303,6 +301,7 @@ def _split(ref: str, errors: list[str] | None = None) -> tuple[str, str] | None:
 
 
 _PRESSURE_DROP = "Buildings.Fluid.FixedResistances.PressureDrop"
+
 
 def _kind_of(cls: str, role: str | None) -> str:
     if cls in schema.INLINE_SENSORS or cls in schema.SHORTS:
@@ -436,8 +435,9 @@ def _classify_components(doc: ModelicaDoc) -> _Ctx:
     return _Ctx(by_name=by_name, kind_of=kind_of, errors=errors)
 
 
-def _sensor_wire(ctx: _Ctx, ref_a: str, ref_b: str,
-                 signal_of: dict[str, Signal]) -> tuple[str, str] | None:
+def _sensor_wire(
+    ctx: _Ctx, ref_a: str, ref_b: str, signal_of: dict[str, Signal]
+) -> tuple[str, str] | None:
     """`(sensor output, signal input)` when one end is a signal block's input and the other a
     component's output, or None when neither end is a signal block. Only a temperature
     sensor's `T` may feed a signal, and only into one of the block's inputs
@@ -448,16 +448,19 @@ def _sensor_wire(ctx: _Ctx, ref_a: str, ref_b: str,
         d_inst, _, d_port = dst.partition(".")
         if d_inst in signal_of and s_inst in ctx.by_name:
             if ctx.kind_of[s_inst] != "heat_sensor" or s_port != "T":
-                ctx.errors.append(f"{src} -> {dst}: a component output wired into a signal "
-                                  f"is supported only from a temperature sensor's T "
-                                  f"({', '.join(sorted(schema.HEAT_SENSORS))})")
+                ctx.errors.append(
+                    f"{src} -> {dst}: a component output wired into a signal "
+                    f"is supported only from a temperature sensor's T "
+                    f"({', '.join(sorted(schema.HEAT_SENSORS))})"
+                )
                 return "", ""
             sig = signal_of[d_inst]
             inputs = signals.block_inputs(sig)
             if d_port not in inputs:
                 has = f"its inputs are {', '.join(inputs)}" if inputs else "it has no inputs"
-                ctx.errors.append(f"{src} -> {dst}: {d_port} is not an input of {d_inst} "
-                                  f"({sig.cls}); {has}")
+                ctx.errors.append(
+                    f"{src} -> {dst}: {d_port} is not an input of {d_inst} ({sig.cls}); {has}"
+                )
                 return "", ""
             return src, dst
     return None
@@ -532,15 +535,19 @@ def _assign_nodes(ctx: _Ctx) -> None:
     # connection, so it adds nothing to a junction's degree (module docstring). A group of
     # sensor ports alone (a sensor connected to nothing else) is no node at all.
     ctx.members_of_root = {
-        root: kept for root, members in ctx.uf.groups().items()
+        root: kept
+        for root, members in ctx.uf.groups().items()
         if (kept := {m for m in members if ctx.kind_of[_split(m)[0]] != "inline"})
     }
     junction_groups: list[tuple[str, set[str]]] = []
     for root, members in ctx.members_of_root.items():
-        zb_names = sorted({
-            ctx.by_name[_split(m)[0]].name for m in members
-            if ctx.kind_of[_split(m)[0]] in ("zone", "boundary")
-        })
+        zb_names = sorted(
+            {
+                ctx.by_name[_split(m)[0]].name
+                for m in members
+                if ctx.kind_of[_split(m)[0]] in ("zone", "boundary")
+            }
+        )
         zone_names = [n for n in zb_names if ctx.kind_of[n] == "zone"]
         bou = next((n for n in zb_names if n not in zone_names), None)
         bou_refs = sorted(ctx.fluid_refs_by_instance.get(bou, [])) if bou else []
@@ -676,12 +683,17 @@ def _resolve_sensors(doc: ModelicaDoc, ctx: _Ctx) -> list[InlineSensor]:
         for side, s in (("port_a", -1), ("port_b", 1)):
             found = beyond(f"{name}.{side}")
             if len(found) == 1 and ctx.kind_of[_split(found[0])[0]] in (
-                "one_way", "mover", "door", "zonal", "column"
+                "one_way",
+                "mover",
+                "door",
+                "zonal",
+                "column",
             ):
                 port, sign = found[0], s
                 break
-        sensors.append(InlineSensor(component=comp, node=ctx.root_to_name[root], port=port,
-                                    sign=sign))
+        sensors.append(
+            InlineSensor(component=comp, node=ctx.root_to_name[root], port=port, sign=sign)
+        )
     return sensors
 
 
@@ -780,7 +792,8 @@ def _fuse_paths(ctx: _Ctx) -> tuple[list[FlowPath], list[str]]:
         if columns and ctx.kind_of[name] == "mover":
             ctx.errors.append(
                 f"{name} ({comp.cls}): a hydrostatic column wired to a mover with no flow "
-                f"element between them is not supported")
+                f"element between them is not supported"
+            )
             continue
         paths.append(FlowPath(element=comp, src=src, tgt=tgt, columns=columns))
 
@@ -791,8 +804,9 @@ def _fuse_paths(ctx: _Ctx) -> tuple[list[FlowPath], list[str]]:
             f"(a hydrostatic-column chain needs a flow element)"
         )
     all_junction_roots = {root for root, kind in ctx.root_to_kind.items() if kind == "junction"}
-    for root in sorted(all_junction_roots - visited_junction_roots,
-                        key=lambda r: min(ctx.members_of_root[r])):
+    for root in sorted(
+        all_junction_roots - visited_junction_roots, key=lambda r: min(ctx.members_of_root[r])
+    ):
         ctx.errors.append(
             f"{sorted(ctx.members_of_root[root])}: connects components with no flow element"
         )
@@ -800,8 +814,7 @@ def _fuse_paths(ctx: _Ctx) -> tuple[list[FlowPath], list[str]]:
     return paths, sorted(junctions)
 
 
-def _series_chains(paths: list[FlowPath], junctions: list[str],
-                   ctx: _Ctx) -> list[SeriesChain]:
+def _series_chains(paths: list[FlowPath], junctions: list[str], ctx: _Ctx) -> list[SeriesChain]:
     """The runs of paths in series through `junctions` (`SeriesChain`); a run that closes
     on itself is refused, naming its elements."""
     is_junction = set(junctions)
@@ -822,8 +835,10 @@ def _series_chains(paths: list[FlowPath], junctions: list[str],
 
     seen: set[str] = set()
     chains: list[SeriesChain] = []
-    for start in sorted((p for p in paths if p.src in is_junction or p.tgt in is_junction),
-                        key=lambda p: p.element.name):
+    for start in sorted(
+        (p for p in paths if p.src in is_junction or p.tgt in is_junction),
+        key=lambda p: p.element.name,
+    ):
         if start.element.name in seen:
             continue
         # Walk to one end of the run, through the junctions on `start`'s src side.
@@ -864,14 +879,21 @@ def _series_chains(paths: list[FlowPath], junctions: list[str],
             joints.reverse()
             first, last = last, first
         seen.update(p.element.name for p in ordered)
-        chains.append(SeriesChain(paths=tuple(ordered), signs=tuple(signs), src=first,
-                                  tgt=last, junctions=tuple(joints)))
+        chains.append(
+            SeriesChain(
+                paths=tuple(ordered),
+                signs=tuple(signs),
+                src=first,
+                tgt=last,
+                junctions=tuple(joints),
+            )
+        )
     return chains
 
 
-def _resolve_pins(doc: ModelicaDoc, ctx: _Ctx) -> tuple[
-    list[Pin], list[tuple[Component, str]], list[tuple[Component, str]]
-]:
+def _resolve_pins(
+    doc: ModelicaDoc, ctx: _Ctx
+) -> tuple[list[Pin], list[tuple[Component, str]], list[tuple[Component, str]]]:
     """`FixedTemperature.port` -> `ThermalConductor.port_a`/`port_b` -> zone `heatPort`,
     `PrescribedHeatFlow.port` -> zone `heatPort` and `TemperatureSensor.port` -> zone
     `heatPort`: `(pins, heat sources, heat sensors)`. A zone's `heatPort` may carry several
@@ -901,7 +923,8 @@ def _resolve_pins(doc: ModelicaDoc, ctx: _Ctx) -> tuple[
             ctx.errors.append(f"{name} ({comp.cls}): both ports must be connected")
             continue
         fixed = [
-            e for e in ends
+            e
+            for e in ends
             if ctx.kind_of[e[0]] == "pin" and ctx.by_name[e[0]].cls == _FIXED_TEMPERATURE
         ]
         zone_ends = [e for e in ends if ctx.kind_of[e[0]] == "zone"]
@@ -930,8 +953,10 @@ def _resolve_pins(doc: ModelicaDoc, ctx: _Ctx) -> tuple[
             continue
         partner = heat_partner.get((name, "port"))
         if partner is None or ctx.kind_of[partner[0]] != "zone":
-            ctx.errors.append(f"{name} ({comp.cls}): unsupported heat-port wiring (its port "
-                              f"must connect to a volume's heatPort)")
+            ctx.errors.append(
+                f"{name} ({comp.cls}): unsupported heat-port wiring (its port "
+                f"must connect to a volume's heatPort)"
+            )
             continue
         heat_sources.append((comp, partner[0]))
 
@@ -941,8 +966,10 @@ def _resolve_pins(doc: ModelicaDoc, ctx: _Ctx) -> tuple[
             continue
         partner = heat_partner.get((name, "port"))
         if partner is None or ctx.kind_of[partner[0]] != "zone":
-            ctx.errors.append(f"{name} ({comp.cls}): unsupported heat-port wiring (its port "
-                              f"must connect to a volume's heatPort)")
+            ctx.errors.append(
+                f"{name} ({comp.cls}): unsupported heat-port wiring (its port "
+                f"must connect to a volume's heatPort)"
+            )
             continue
         heat_sensors.append((comp, partner[0]))
     return pins, heat_sources, heat_sensors
@@ -989,15 +1016,18 @@ def _resolve_weather(doc: ModelicaDoc, ctx: _Ctx) -> list[tuple[str, Component]]
         if not named:
             ctx.errors.append(f"{a}: connection references unknown instance(s) ({a}, {b})")
             continue
-        kinds = {ref.split(".", 1)[0]: ctx.kind_of.get(ref.split(".", 1)[0])
-                 for ref in (a, b)}
+        kinds = {ref.split(".", 1)[0]: ctx.kind_of.get(ref.split(".", 1)[0]) for ref in (a, b)}
         if "unknown" in kinds.values() or "observer" in kinds.values():
             continue  # an unsupported class is named already; an observer is ignored
         ea, eb = ends[a], ends[b]
-        if (ea is not None and eb is not None and ea[1] is None and eb[1] is None
-                and {ctx.kind_of.get(ea[0]), ctx.kind_of.get(eb[0])} == {"weather", "boundary"}):
-            reader, bnd = ((ea[0], eb[0]) if ctx.kind_of[ea[0]] == "weather"
-                           else (eb[0], ea[0]))
+        if (
+            ea is not None
+            and eb is not None
+            and ea[1] is None
+            and eb[1] is None
+            and {ctx.kind_of.get(ea[0]), ctx.kind_of.get(eb[0])} == {"weather", "boundary"}
+        ):
+            reader, bnd = (ea[0], eb[0]) if ctx.kind_of[ea[0]] == "weather" else (eb[0], ea[0])
             if ctx.by_name[bnd].cls in schema.OUTSIDE_FAMILY:
                 readers_of.setdefault(bnd, []).append(reader)
                 continue
@@ -1040,8 +1070,11 @@ def build(doc: ModelicaDoc) -> ComponentGraph:
     }
     zones = tuple(c.name for c in doc.components if ctx.kind_of[c.name] == "zone")
     attached_boundaries = set(ctx.attached.values())
-    boundaries = tuple(c.name for c in doc.components
-                       if ctx.kind_of[c.name] == "boundary" and c.name not in attached_boundaries)
+    boundaries = tuple(
+        c.name
+        for c in doc.components
+        if ctx.kind_of[c.name] == "boundary" and c.name not in attached_boundaries
+    )
     attached = tuple((zone, ctx.by_name[b]) for zone, b in ctx.attached.items())
 
     doors = tuple(_two_way_edges(ctx, "door"))
@@ -1057,9 +1090,20 @@ def build(doc: ModelicaDoc) -> ComponentGraph:
     _raise(ctx.errors)
 
     return ComponentGraph(
-        nodes=nodes, zones=zones, boundaries=boundaries, paths=paths, doors=doors,
-        zonal=zonal, pins=pins, sources=sources, sensors=sensors, heat_sources=heat_sources,
-        attached=attached, weather=weather, heat_sensors=heat_sensors,
-        signal_wires=tuple(ctx.signal_wires), junctions=tuple(junction_list),
+        nodes=nodes,
+        zones=zones,
+        boundaries=boundaries,
+        paths=paths,
+        doors=doors,
+        zonal=zonal,
+        pins=pins,
+        sources=sources,
+        sensors=sensors,
+        heat_sources=heat_sources,
+        attached=attached,
+        weather=weather,
+        heat_sensors=heat_sensors,
+        signal_wires=tuple(ctx.signal_wires),
+        junctions=tuple(junction_list),
         series=series,
     )

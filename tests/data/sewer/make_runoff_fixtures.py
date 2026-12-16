@@ -134,13 +134,36 @@ Outfall          200                150
 """
 
 
-def build(path, *, title, units, network, hydrology, infiltration="HORTON",
-          start=("01/01/2026", "06:00:00"), end=("01/01/2026", "06:20:00"),
-          wet="00:01:00", dry="00:05:00", routing=10, report="00:01:00", extra_options=""):
+def build(
+    path,
+    *,
+    title,
+    units,
+    network,
+    hydrology,
+    infiltration="HORTON",
+    start=("01/01/2026", "06:00:00"),
+    end=("01/01/2026", "06:20:00"),
+    wet="00:01:00",
+    dry="00:05:00",
+    routing=10,
+    report="00:01:00",
+    extra_options="",
+):
     text = HEAD.format(
-        title=title, units=units, infiltration=infiltration, start_date=start[0],
-        start_time=start[1], end_date=end[0], end_time=end[1], wet=wet, dry=dry,
-        routing=routing, report=report, extra_options=extra_options)
+        title=title,
+        units=units,
+        infiltration=infiltration,
+        start_date=start[0],
+        start_time=start[1],
+        end_date=end[0],
+        end_time=end[1],
+        wet=wet,
+        dry=dry,
+        routing=routing,
+        report=report,
+        extra_options=extra_options,
+    )
     text += "\n" + hydrology.strip("\n") + "\n\n" + network + TAIL
     (HERE / path).write_text(text)
 
@@ -366,24 +389,53 @@ Rg                          06:16      2.0
 
 
 def main() -> None:
-    build("runoff_cn_mixed_lps_dynwave.inp",
-          title="Curve Number, modified Horton and Horton subcatchments, LPS, co-gages",
-          units="LPS", network=NETWORK_SI, hydrology=CN_LPS, infiltration="CURVE_NUMBER",
-          start=("03/05/2026", "12:00:00"), end=("03/05/2026", "12:20:00"),
-          wet="00:00:45", dry="00:03:00")
-    build("runoff_greenampt_us_dynwave.inp",
-          title="Green-Ampt subcatchments, CFS, cumulative gage, dry-only evaporation",
-          units="CFS", network=NETWORK_US, hydrology=GA_US, infiltration="GREEN_AMPT",
-          end=("01/01/2026", "06:40:00"), wet="00:02:00", dry="00:10:00", routing=15)
-    build("runoff_calendar_dynwave.inp",
-          title="Month boundary, adjustments, soil recovery pattern, fast gage",
-          units="CMS", network=NETWORK_SI, hydrology=CAL_SI,
-          start=("01/31/2026", "23:40:00"), end=("02/01/2026", "00:08:00"),
-          wet="00:05:00", dry="00:10:00", routing=120, report="00:02:00")
-    build("runoff_evap_series_dynwave.inp",
-          title="Time-series evaporation (mm/day), Green-Ampt, MODIFIED_GREEN_AMPT default",
-          units="CMS", network=NETWORK_SI, hydrology=EVS_SI,
-          infiltration="MODIFIED_GREEN_AMPT", wet="00:01:00", dry="00:05:00")
+    build(
+        "runoff_cn_mixed_lps_dynwave.inp",
+        title="Curve Number, modified Horton and Horton subcatchments, LPS, co-gages",
+        units="LPS",
+        network=NETWORK_SI,
+        hydrology=CN_LPS,
+        infiltration="CURVE_NUMBER",
+        start=("03/05/2026", "12:00:00"),
+        end=("03/05/2026", "12:20:00"),
+        wet="00:00:45",
+        dry="00:03:00",
+    )
+    build(
+        "runoff_greenampt_us_dynwave.inp",
+        title="Green-Ampt subcatchments, CFS, cumulative gage, dry-only evaporation",
+        units="CFS",
+        network=NETWORK_US,
+        hydrology=GA_US,
+        infiltration="GREEN_AMPT",
+        end=("01/01/2026", "06:40:00"),
+        wet="00:02:00",
+        dry="00:10:00",
+        routing=15,
+    )
+    build(
+        "runoff_calendar_dynwave.inp",
+        title="Month boundary, adjustments, soil recovery pattern, fast gage",
+        units="CMS",
+        network=NETWORK_SI,
+        hydrology=CAL_SI,
+        start=("01/31/2026", "23:40:00"),
+        end=("02/01/2026", "00:08:00"),
+        wet="00:05:00",
+        dry="00:10:00",
+        routing=120,
+        report="00:02:00",
+    )
+    build(
+        "runoff_evap_series_dynwave.inp",
+        title="Time-series evaporation (mm/day), Green-Ampt, MODIFIED_GREEN_AMPT default",
+        units="CMS",
+        network=NETWORK_SI,
+        hydrology=EVS_SI,
+        infiltration="MODIFIED_GREEN_AMPT",
+        wet="00:01:00",
+        dry="00:05:00",
+    )
 
 
 if __name__ == "__main__":

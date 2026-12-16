@@ -39,21 +39,24 @@ from noodl.apps.street_aq import build_model, from_test_network, initial_drivers
 
 DT = torch.float64
 
-net = from_test_network()                     # a 4-junction, 3-street toy network
+net = from_test_network()  # a 4-junction, 3-street toy network
 model, state, _ = build_model(net, pblh_floor=False)
 street = model.refs.street
 
-drivers = initial_drivers(model, values={
-    street.boundary_concentration: {"atmosphere": 1.0e-4},   # background, kg/m3
-    street.sources: {"r1": 1.0, "r2": 2.0, "r3": 3.0},       # emissions, kg/s
-    "U_ref": torch.tensor(2.0, dtype=DT),                     # wind speed, m/s
-    "theta_w": torch.tensor(0.25 * math.pi, dtype=DT),        # rad CCW from east, blowing TOWARD
-    "h_abl": torch.tensor(1200.0, dtype=DT),                  # boundary-layer depth, m
-})
+drivers = initial_drivers(
+    model,
+    values={
+        street.boundary_concentration: {"atmosphere": 1.0e-4},  # background, kg/m3
+        street.sources: {"r1": 1.0, "r2": 2.0, "r3": 3.0},  # emissions, kg/s
+        "U_ref": torch.tensor(2.0, dtype=DT),  # wind speed, m/s
+        "theta_w": torch.tensor(0.25 * math.pi, dtype=DT),  # rad CCW from east, blowing TOWARD
+        "h_abl": torch.tensor(1200.0, dtype=DT),  # boundary-layer depth, m
+    },
+)
 model.check(state, drivers).raise_for_errors(strict=True)
 
 solved = model.steady(state, drivers)
-print(street.concentration.named(solved[street.concentration]))   # kg/m3, by street
+print(street.concentration.named(solved[street.concentration]))  # kg/m3, by street
 ```
 
 Emissions and the background are given by street and boundary name; the meteorology is the street closures' own input and is given as plain tensors. In the dictionaries, the concentration is `"street.x"` (street order), the emissions `"street.sources"` (full node order) and the background `"street.x_boundary"` (boundary order); see [The workflow](../../guide/workflow.md). The drivers `build_model` returns are templates only: you must supply `U_ref`, `theta_w` and `h_abl` yourself. The other drivers, and the per-street meteorology and background, are on [Build and run a street network](networks.md#supply-the-drivers).
