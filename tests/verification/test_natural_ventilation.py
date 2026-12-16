@@ -54,7 +54,8 @@ def _positive_real_roots(coeffs) -> list[float]:
 
 
 def _single_zone(*, A: float, h: float, E: float, UA: float = 0.0, cp_low: float = 0.0,
-                 cp_high: float = 0.0, T_start: float = T_O, coupling: str = "iterate"):
+                 cp_high: float = 0.0, T_start: float = T_O, coupling: str = "iterate",
+                 iterate_acceleration=None):
     net = Network(dtype=F64)
     net.add_node("ambient", z_ref=0.0)
     add_zone(net, Zone("z", volume=100.0, T0=T_start))
@@ -70,6 +71,7 @@ def _single_zone(*, A: float, h: float, E: float, UA: float = 0.0, cp_low: float
         net, air_laws=[el], heads=heads, density="linear",
         density_kwargs={"rho_0": RHO_0, "T_0": T_O},
         coupling=coupling, iterate_tol={"thermal": 1e-9}, iterate_max=300,
+        iterate_acceleration=iterate_acceleration,
     )
     sources = torch.zeros(net.n, dtype=F64)
     sources[net.node_index("z")] = E
@@ -150,7 +152,7 @@ def test_assisting_wind_matches_the_cubic_root(record_property):
     record_property("measured_rel", float(abs(q / root - 1.0)))
 
 
-def _opposing_wind_case(coupling: str = "iterate"):
+def _opposing_wind_case(coupling: str = "iterate", iterate_acceleration=None):
     """Li and Delsante's beta = 0, alpha = 0.9, gamma = 1 three-root example, built HERE for
     both tests below so the two can never drift into describing different cases.
 
@@ -163,7 +165,8 @@ def _opposing_wind_case(coupling: str = "iterate"):
     cp_low, cp_high = -0.3, 0.5                      # top windward: opposes the upflow
     V = math.sqrt(1.5 / (0.5 * 0.8))                 # |dP_w| = 1.5 -> gamma = 1
     _, model, state, drivers = _single_zone(
-        A=A, h=h, E=E, cp_low=cp_low, cp_high=cp_high, coupling=coupling
+        A=A, h=h, E=E, cp_low=cp_low, cp_high=cp_high, coupling=coupling,
+        iterate_acceleration=iterate_acceleration,
     )
     drivers["V_met"] = torch.tensor(V, dtype=F64)
     return model, state, drivers, alpha, E
@@ -186,7 +189,8 @@ def _opposing_wind_case(coupling: str = "iterate"):
         "46.305, 46.291, 46.295, converging on the root. So: no TOLERANCE reaches it (which "
         "is what this xfail is about, and why nothing here was loosened), but adaptive or "
         "user-settable under-relaxation is a candidate remedy alongside a monolithic "
-        "Newton coupling, and the evidence does not choose between them. The physics "
+        "Newton coupling; iterate_acceleration='newton' reaches it (test_opposing_wind_"
+        "three_root_case_newton_reaches_each_stable_root). The physics "
         "is sound -- the model resolves all three roots under TIME STEPPING, see "
         "test_opposing_wind_multiplicity_resolves_per_instance_under_time_stepping, which "
         "is the per-instance multiplicity check this case is here to make."
@@ -248,6 +252,108 @@ def test_opposing_wind_multiplicity_resolves_per_instance_under_time_stepping():
     assert q[2].item() == pytest.approx(up[0], rel=1e-6)          # +0.5 K off the middle root
     assert q[3].item() == pytest.approx(-down[1], rel=1e-6)       # -0.5 K off it
     assert min(abs(abs(v) - down[0]) for v in q.tolist()) > 0.05  # never the unstable middle
+
+
+def test_opposing_wind_three_root_case_newton_reaches_each_stable_root(record_property):
+    """The same batch as the xfail above, with ``iterate_acceleration="newton"``: the hot
+    start reaches the upward root the relaxation walks away from (pass slope g' = -7.756
+    there), the cold start the stable downward one. Pseudo-transient continuation draws the
+    steps to fixed points where the pass Jacobian has real part below 1, which both stable
+    roots are and the unstable middle root is not."""
+    model, state, drivers, alpha, _ = _opposing_wind_case(iterate_acceleration="newton")
+    starts = dict(state, **{"thermal.x": torch.tensor([[T_O], [T_O + 40.0]], dtype=F64)})
+    diag: dict = {}
+    ss = model.steady(starts, drivers, diagnostics=diag, **TIGHT)
+    assert bool(diag["converged"].all()), diag
+    q = model.kirchhoff["air"].flows_of_kind(ss["air.q"], "airpath")[..., 0] / RHO_0
+    up = _positive_real_roots([1.0, 0.0, 3.0, -2.0 * alpha**3])
+    down = _positive_real_roots([1.0, 0.0, -3.0, 2.0 * alpha**3])
+    assert q[1].item() == pytest.approx(up[0], rel=1e-9)               # hot start: up
+    assert -q[0].item() == pytest.approx(down[1], rel=1e-9)            # cold: stable down
+    record_property("check", "Li & Delsante three-root case, Newton coupling, per instance")
+    record_property("measured_rel", max(abs(q[1].item() / up[0] - 1),
+                                        abs(-q[0].item() / down[1] - 1)))
+
+
+def _acred_hunt_atrium(R: float, iterate_acceleration=None):
+    """Acred and Hunt (2014), Building and Environment 71:121-130, Sect. 4.3: three storeys
+    of height H, each fed from a ground-level plenum through a floor-level opening and
+    exhausting through a ceiling-level opening into an atrium that rises dH above the top
+    storey; equal heat B_s per storey, unheated plenum and atrium (dH / H = 1, B_a = 0).
+    Combined effective areas A*_s (each storey, its two openings) and A*_pa (plenum inlet and
+    atrium outlet), R = A*_s / A*_pa, with Cd A = A* for every opening."""
+    H, dH = 3.0, 3.0
+    net = Network(dtype=F64)
+    net.add_node("ambient", z_ref=0.0)
+    add_zone(net, Zone("P", volume=100.0, T0=T_O + 0.5))
+    for i in (1, 2, 3):
+        add_zone(net, Zone(f"S{i}", volume=100.0, T0=T_O + 5.0, z_ref=(i - 1) * H))
+    add_zone(net, Zone("A", volume=300.0, T0=T_O + 5.0))
+    a_pa, a_s = 1.0 / CD, R / CD
+    net.add_edge("ambient", "P", kind="airpath", z_path=0.0, Cd=CD, area=a_pa)
+    for i in (1, 2, 3):
+        net.add_edge("P", f"S{i}", kind="airpath", z_path=(i - 1) * H, Cd=CD, area=a_s)
+        net.add_edge(f"S{i}", "A", kind="airpath", z_path=i * H, Cd=CD, area=a_s)
+    net.add_edge("A", "ambient", kind="airpath", z_path=3 * H + dH, Cd=CD, area=a_pa)
+    model = build_model(
+        net, air_laws=[orifice_law_from_edges(net, "airpath")],
+        heads=[Stack.from_network(net, "airpath")], density="linear",
+        density_kwargs={"rho_0": RHO_0, "T_0": T_O}, coupling="iterate",
+        iterate_tol={"thermal": 1e-8}, iterate_max=200,
+        iterate_acceleration=iterate_acceleration,
+    )
+    W_s = 1000.0
+    sources = torch.zeros(net.n, dtype=F64)
+    for i in (1, 2, 3):
+        sources[net.node_index(f"S{i}")] = W_s
+    drivers = {
+        "air.phi_boundary": torch.zeros(1, dtype=F64),
+        "thermal.x_boundary": torch.tensor([T_O], dtype=F64),
+        "thermal.sources": sources,
+    }
+    B_tot = 3 * W_s * G / (RHO_0 * CP_AIR * T_O)
+    scale = (B_tot * dH) ** (1.0 / 3.0)            # Q-hat = Q / (B_tot A*_pa^2 dH)^(1/3)
+    return model, initial_state(model), drivers, scale
+
+
+def _acred_hunt_loop_equations(R: float) -> list[float]:
+    """Their loop equations (8)-(10) for this building, dimensionless (B_tot = A*_pa = dH =
+    1, h = H / dH = 1, B_s = 1/3): for storey i, with Q_t the total flow,
+    Q_t^2 + Q_i^2 / R^2 = B_s h / Q_i + ((3 - i) h + 1) / Q_t."""
+    from scipy.optimize import fsolve
+
+    def loops(x):
+        qt = sum(x)
+        return [qt**2 + x[i] ** 2 / R**2 - (1.0 / 3.0) / x[i] - ((2 - i) + 1) / qt
+                for i in range(3)]
+
+    q = fsolve(loops, [0.5, 0.4, 0.3], xtol=1e-14)
+    assert max(abs(v) for v in loops(q)) < 1e-12
+    return [float(v) for v in q]
+
+
+def test_atrium_building_where_the_relaxation_diverges_matches_acred_hunt(record_property):
+    """At R = 1 the pass Jacobian of the airflow-heat coupling has an eigenvalue near -40:
+    the relaxed passes diverge, and the non-convergence message says so. Newton steps
+    converge, and the storey flows match Acred and Hunt's loop equations. Their Fig. 5
+    plots the same flows; the forward solution's top two storeys already lose flow as R
+    grows here, the counterintuitive effect the paper reports for R > 0.4."""
+    model, state, drivers, scale = _acred_hunt_atrium(1.0)
+    with pytest.raises(RuntimeError, match="DIVERGE or cycle.*iterate_acceleration='newton'"):
+        model.steady(state, drivers, atol=1e-10, rtol=1e-10)
+    model, state, drivers, scale = _acred_hunt_atrium(1.0, iterate_acceleration="newton")
+    diag: dict = {}
+    ss = model.steady(state, drivers, diagnostics=diag, atol=1e-10, rtol=1e-10)
+    assert bool(diag["converged"].all()) and diag["newton"]["active"]
+    q = model.kirchhoff["air"].flows_of_kind(ss["air.q"], "airpath") / RHO_0
+    q_hat = [q[1 + 2 * i].item() / scale for i in range(3)]       # plenum -> storey i
+    ref = _acred_hunt_loop_equations(1.0)
+    worst = max(abs(a / b - 1.0) for a, b in zip(q_hat, ref, strict=True))
+    assert worst < 1e-7, (q_hat, ref)
+    record_property("check", "Acred & Hunt (2014) atrium building, R = 1, Newton coupling, "
+                             "against their loop equations")
+    record_property("tolerance", "rel 1e-7")
+    record_property("measured_rel", float(worst))
 
 
 def _two_zone_doorway():

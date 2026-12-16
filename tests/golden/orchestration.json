@@ -4,6 +4,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.0418592221166795,
         "converged": {
           "data": [
             true,
@@ -73,6 +74,7 @@
             ]
           }
         },
+        "newton": null,
         "passes": 10
       },
       "diagnostics_order": [
@@ -81,7 +83,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "k0": {
@@ -139,6 +143,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.05481676085989033,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -178,6 +183,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 9
       },
       "diagnostics_order": [
@@ -186,7 +192,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "k0": {
@@ -235,6 +243,7 @@
       "diagnostics": {
         "adjoint": null,
         "adjoint_batched": false,
+        "contraction": 0.2682451288392781,
         "converged": {
           "data": false,
           "dtype": "torch.bool",
@@ -274,6 +283,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 3
       },
       "diagnostics_order": [
@@ -282,7 +292,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "state": {
         "toy.phi": {
@@ -812,6 +824,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.2344724430853454,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -854,6 +867,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 11
       },
       "diagnostics_order": [
@@ -862,7 +876,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -1028,6 +1044,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": NaN,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -1070,6 +1087,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 2
       },
       "diagnostics_order": [
@@ -1078,7 +1096,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -1139,6 +1159,7 @@
       "diagnostics": {
         "adjoint": null,
         "adjoint_batched": false,
+        "contraction": NaN,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -1181,6 +1202,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 2
       },
       "diagnostics_order": [
@@ -1189,7 +1211,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "state": {
         "air.phi": {
@@ -1237,6 +1261,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.2507842731901547,
         "converged": {
           "data": [
             true,
@@ -1299,6 +1324,7 @@
             ]
           }
         },
+        "newton": null,
         "passes": 16
       },
       "diagnostics_order": [
@@ -1307,7 +1333,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -1405,6 +1433,7 @@
       "diagnostics": {
         "adjoint": null,
         "adjoint_batched": false,
+        "contraction": NaN,
         "converged": {
           "data": [
             true,
@@ -1472,6 +1501,7 @@
             ]
           }
         },
+        "newton": null,
         "passes": 2
       },
       "diagnostics_order": [
@@ -1480,7 +1510,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "state": {
         "air.phi": {
@@ -1617,6 +1649,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.08155468639002729,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -1659,6 +1692,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 9
       },
       "diagnostics_order": [
@@ -1667,7 +1701,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -1728,6 +1764,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.12228800405531144,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -1766,6 +1803,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 11
       },
       "diagnostics_order": [
@@ -1774,7 +1812,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -1835,6 +1875,7 @@
       "diagnostics": {
         "adjoint": null,
         "adjoint_batched": false,
+        "contraction": 0.16324976659709878,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -1873,6 +1914,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 12
       },
       "diagnostics_order": [
@@ -1881,7 +1923,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "state": {
         "air.phi": {
@@ -1929,6 +1973,7 @@
       "diagnostics": {
         "adjoint": null,
         "adjoint_batched": false,
+        "contraction": 0.16324976659709878,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -1967,6 +2012,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 12
       },
       "diagnostics_order": [
@@ -1975,7 +2021,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "state": {
         "air.phi": {
@@ -2029,6 +2077,7 @@
       "diagnostics": {
         "adjoint": null,
         "adjoint_batched": false,
+        "contraction": NaN,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -2071,6 +2120,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 2
       },
       "diagnostics_order": [
@@ -2079,7 +2129,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "state": {
         "air.phi": {
@@ -2170,6 +2222,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.16324976659709878,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -2208,6 +2261,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 12
       },
       "diagnostics_order": [
@@ -2216,7 +2270,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -2277,6 +2333,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.16324976659709878,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -2315,6 +2372,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 12
       },
       "diagnostics_order": [
@@ -2323,7 +2381,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -2384,6 +2444,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.06220465003522989,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -2422,6 +2483,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 9
       },
       "diagnostics_order": [
@@ -2430,7 +2492,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -2491,6 +2555,7 @@
       "diagnostics": {
         "adjoint": null,
         "adjoint_batched": false,
+        "contraction": NaN,
         "converged": {
           "data": false,
           "dtype": "torch.bool",
@@ -2533,6 +2598,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 3
       },
       "diagnostics_order": [
@@ -2541,7 +2607,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "state": {
         "air.phi": {
@@ -2589,6 +2657,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": NaN,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -2631,6 +2700,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 2
       },
       "diagnostics_order": [
@@ -2639,7 +2709,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -2700,6 +2772,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.1342881990283083,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -2738,6 +2811,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 11
       },
       "diagnostics_order": [
@@ -2746,7 +2820,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -2807,6 +2883,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.15694073616083354,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -2837,6 +2914,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 11
       },
       "diagnostics_order": [
@@ -2845,7 +2923,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "C": {
@@ -3056,6 +3136,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.060522926035786434,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -3090,6 +3171,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 9
       },
       "diagnostics_order": [
@@ -3098,7 +3180,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "L": {
@@ -3700,6 +3784,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.4310841530126438,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -3739,6 +3824,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 39
       },
       "diagnostics_order": [
@@ -3747,7 +3833,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "k0": {
@@ -3790,6 +3878,7 @@
       "diagnostics": {
         "adjoint": "implicit",
         "adjoint_batched": true,
+        "contraction": 0.4310841530126438,
         "converged": {
           "data": true,
           "dtype": "torch.bool",
@@ -3824,6 +3913,7 @@
             "shape": []
           }
         },
+        "newton": null,
         "passes": 39
       },
       "diagnostics_order": [
@@ -3832,7 +3922,9 @@
         "max_change",
         "layers",
         "adjoint",
-        "adjoint_batched"
+        "adjoint_batched",
+        "contraction",
+        "newton"
       ],
       "grads": {
         "k0": {
@@ -5567,11 +5659,11 @@
       "grads": {
         "C": {
           "data": [
-            196.81670700590965,
-            35.77048595708496,
-            12.723246180819388,
-            -15.450081039894604,
-            -4.396206928950039
+            196.8167070059098,
+            35.77048595708497,
+            12.723246180819404,
+            -15.450081039894622,
+            -4.396206928950049
           ],
           "dtype": "torch.float64",
           "shape": [
@@ -5580,8 +5672,8 @@
         },
         "q_required": {
           "data": [
-            -46.3068322257177,
-            -29.56455745133292
+            -46.30683222571773,
+            -29.56455745133293
           ],
           "dtype": "torch.float64",
           "shape": [
@@ -5594,7 +5686,7 @@
           6.0,
           1.2580532492811078,
           0.4776383051252751,
-          0.6079349280054012,
+          0.6079349280054013,
           0.5
         ],
         "dtype": "torch.float64",
@@ -5606,8 +5698,8 @@
         "data": [
           0.027502478720027347,
           0.0068092865729294854,
-          -0.0031907134256421244,
-          0.0021173751581000707,
+          -0.0031907134256421265,
+          0.0021173751581000724,
           0.008314530841034411
         ],
         "dtype": "torch.float64",
@@ -5624,6 +5716,7 @@
         {
           "adjoint": null,
           "adjoint_batched": false,
+          "contraction": 0.2966640816935842,
           "converged": {
             "data": true,
             "dtype": "torch.bool",
@@ -5641,7 +5734,7 @@
               "method": "direct",
               "newton_iterations": 0,
               "residual_norm": {
-                "data": 2.106120805533962e-09,
+                "data": 2.1061232896579796e-09,
                 "dtype": "torch.float64",
                 "shape": []
               }
@@ -5649,21 +5742,23 @@
           },
           "max_change": {
             "water": {
-              "data": 1.1548273448624968e-10,
+              "data": 1.1548451084308908e-10,
               "dtype": "torch.float64",
               "shape": []
             },
             "water.q": {
-              "data": 1.375189745742413e-10,
+              "data": 1.37519028581062e-10,
               "dtype": "torch.float64",
               "shape": []
             }
           },
+          "newton": null,
           "passes": 18
         },
         {
           "adjoint": null,
           "adjoint_batched": false,
+          "contraction": 0.19117619442176026,
           "converged": {
             "data": true,
             "dtype": "torch.bool",
@@ -5681,7 +5776,7 @@
               "method": "direct",
               "newton_iterations": 0,
               "residual_norm": {
-                "data": 1.1309811177862006e-09,
+                "data": 1.130954725703237e-09,
                 "dtype": "torch.float64",
                 "shape": []
               }
@@ -5689,21 +5784,23 @@
           },
           "max_change": {
             "water": {
-              "data": 9.952749735475663e-11,
+              "data": 9.952572099791723e-11,
               "dtype": "torch.float64",
               "shape": []
             },
             "water.q": {
-              "data": 2.687720481338457e-10,
+              "data": 2.6877198544006685e-10,
               "dtype": "torch.float64",
               "shape": []
             }
           },
+          "newton": null,
           "passes": 12
         },
         {
           "adjoint": null,
           "adjoint_batched": false,
+          "contraction": 0.21407937609216254,
           "converged": {
             "data": true,
             "dtype": "torch.bool",
@@ -5721,7 +5818,7 @@
               "method": "direct",
               "newton_iterations": 0,
               "residual_norm": {
-                "data": 8.977818046276842e-10,
+                "data": 8.977917870939267e-10,
                 "dtype": "torch.float64",
                 "shape": []
               }
@@ -5734,16 +5831,18 @@
               "shape": []
             },
             "water.q": {
-              "data": 1.193566643090116e-11,
+              "data": 1.193579761936403e-11,
               "dtype": "torch.float64",
               "shape": []
             }
           },
+          "newton": null,
           "passes": 14
         },
         {
           "adjoint": null,
           "adjoint_batched": false,
+          "contraction": 0.20837165653334344,
           "converged": {
             "data": true,
             "dtype": "torch.bool",
@@ -5761,7 +5860,7 @@
               "method": "direct",
               "newton_iterations": 0,
               "residual_norm": {
-                "data": 1.282548695719088e-09,
+                "data": 1.2825479983602506e-09,
                 "dtype": "torch.float64",
                 "shape": []
               }
@@ -5769,16 +5868,17 @@
           },
           "max_change": {
             "water": {
-              "data": 8.310330201766192e-11,
+              "data": 8.310152566082252e-11,
               "dtype": "torch.float64",
               "shape": []
             },
             "water.q": {
-              "data": 8.816699244125416e-13,
+              "data": 8.816763125232716e-13,
               "dtype": "torch.float64",
               "shape": []
             }
           },
+          "newton": null,
           "passes": 13
         }
       ],
@@ -5787,10 +5887,10 @@
           "sewer.junction_depth": {
             "data": [
               0.03360114278403792,
-              0.04609802844918853,
-              0.023946204175711472,
-              0.001571105744792689,
-              0.0006497533829055158
+              0.04609802844918498,
+              0.023946204175715025,
+              0.0015711057447944654,
+              0.000649753382901963
             ],
             "dtype": "torch.float64",
             "shape": [
@@ -5799,11 +5899,11 @@
           },
           "sewer.mid_area": {
             "data": [
-              0.0016743136143109873,
-              0.0026186949738387626,
-              5.819877606005162e-05,
-              0.0009860767437562033,
-              1.68020452543032e-05
+              0.001674313614311128,
+              0.002618694973838598,
+              5.819877606002088e-05,
+              0.0009860767437562736,
+              1.68020452542208e-05
             ],
             "dtype": "torch.float64",
             "shape": [
@@ -5812,11 +5912,11 @@
           },
           "sewer.net_inflow": {
             "data": [
-              0.02362549619427917,
-              0.03744452306367255,
-              0.014317885521836,
-              0.003925213144829268,
-              0.0006858153293080428
+              0.02362549619427913,
+              0.03744452306367298,
+              0.014317885521835808,
+              0.003925213144828874,
+              0.0006858153293082363
             ],
             "dtype": "torch.float64",
             "shape": [
@@ -5825,11 +5925,11 @@
           },
           "sewer.pipe_flow": {
             "data": [
-              0.0013745038057208316,
-              0.0025554769363274566,
-              4.767597219021276e-06,
-              0.0006821144781639998,
-              1.0667460749781093e-06
+              0.0013745038057208694,
+              0.002555476936327025,
+              4.767597219020753e-06,
+              0.0006821144781641909,
+              1.066746074975468e-06
             ],
             "dtype": "torch.float64",
             "shape": [
@@ -5839,10 +5939,10 @@
           "water.phi": {
             "data": [
               12.033601142784038,
-              12.046098028449189,
-              11.023946204175711,
-              10.001571105744793,
-              9.000649753382906,
+              12.046098028449185,
+              11.023946204175715,
+              10.001571105744794,
+              9.000649753382902,
               8.000026158554958
             ],
             "dtype": "torch.float64",
@@ -5852,11 +5952,11 @@
           },
           "water.q": {
             "data": [
-              0.0013745038057208316,
-              0.0025554769363274566,
-              4.767597219021276e-06,
-              0.0006821144781639998,
-              1.0667460749781093e-06
+              0.0013745038057208694,
+              0.002555476936327025,
+              4.767597219020753e-06,
+              0.0006821144781641909,
+              1.066746074975468e-06
             ],
             "dtype": "torch.float64",
             "shape": [
@@ -5865,11 +5965,11 @@
           },
           "water.storage_flow": {
             "data": [
-              0.023625494911730473,
-              0.037444521906049376,
-              0.014317886492023259,
-              0.003925213046966709,
-              0.0006858144117374294
+              0.023625494911731132,
+              0.03744452190604658,
+              0.014317886492025079,
+              0.003925213046968552,
+              0.0006858144117360728
             ],
             "dtype": "torch.float64",
             "shape": [
@@ -5929,33 +6029,33 @@
             [
               12.007927712061882,
               12.010617357300292,
-              11.005796508453688,
-              10.000061226054775,
-              9.000033291988261,
+              11.005796508453686,
+              10.000061226054777,
+              9.00003329198826,
               8.0
             ],
             [
               12.018031645051963,
-              12.024577408031393,
-              11.012930597099045,
-              10.000298819616896,
-              9.000137448865008,
+              12.02457740803139,
+              11.012930597099048,
+              10.0002988196169,
+              9.000137448865006,
               8.0
             ],
             [
               12.026350125525871,
-              12.036062187219398,
-              11.018808439763628,
-              10.000804172839707,
-              9.000346891647654,
+              12.036062187219395,
+              11.018808439763632,
+              10.00080417283971,
+              9.00034689164765,
               8.0
             ],
             [
               12.033601142784038,
-              12.046098028449189,
-              11.023946204175711,
-              10.001571105744793,
-              9.000649753382906,
+              12.046098028449185,
+              11.023946204175715,
+              10.001571105744794,
+              9.000649753382902,
               8.000026158554958
             ]
           ],
@@ -5968,32 +6068,32 @@
         "water.q": {
           "data": [
             [
-              6.279272083195052e-05,
-              0.00011227203521030245,
+              6.279272083193973e-05,
+              0.00011227203521032534,
               0.0,
-              3.353731547265047e-05,
+              3.3537315472599894e-05,
               0.0
             ],
             [
-              0.000342963955907285,
-              0.0006339698646288243,
-              6.062233475507871e-07,
-              0.0001747907515930852,
+              0.0003429639559073308,
+              0.0006339698646287794,
+              6.062233475829785e-07,
+              0.000174790751593275,
               0.0
             ],
             [
-              0.0007975065320524273,
-              0.001474183764553949,
-              2.1291308745749732e-06,
-              0.0003986837769025591,
+              0.0007975065320524272,
+              0.0014741837645536153,
+              2.1291308745957547e-06,
+              0.00039868377690264307,
               0.0
             ],
             [
-              0.0013745038057208316,
-              0.0025554769363274566,
-              4.767597219021276e-06,
-              0.0006821144781639998,
-              1.0667460749781093e-06
+              0.0013745038057208694,
+              0.002555476936327025,
+              4.767597219020753e-06,
+              0.0006821144781641909,
+              1.066746074975468e-06
             ]
           ],
           "dtype": "torch.float64",

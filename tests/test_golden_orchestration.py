@@ -30,7 +30,12 @@ entry of the same tensor) keeps entries that are zero or cancel to rounding from
 against a bare relative tolerance. Convergence figures (`residual_norm`, `residual`,
 `max_change`) are rounding noise once a solve has converged (1e-16 .. 1e-12) and differ by
 order-one factors between platforms: they are compared with an absolute floor of `NOISE_ATOL`
-= 1e-8 as well, which still tells "converged" from "not converged".
+= 1e-8 as well, which still tells "converged" from "not converged". `contraction` is a root
+of a ratio whose numerator is that final `max_change`, so a 1-ulp shift in the converged
+state moves it by `O(ulp / tol) / k` (measured: ~1e-6 on `sewer_dynwave_tree_anderson`
+between Linux and Windows): under `not EXACT` it is compared to `CONTRACTION_ATOL` = 1e-3
+(still checking the rate to three digits and `< 1` vs `>= 1`), and exact under
+`NOODL_GOLDEN_EXACT=1`.
 
 STOPPING MARGINS. Pass counts and `converged` stay exact, so every fixed-point tolerance here is
 chosen to decide its stopping pass far from rounding: the tolerance is at least ~1e4 ulps of
@@ -77,16 +82,18 @@ F64 = torch.float64
 EXACT = os.environ.get("NOODL_GOLDEN_EXACT", "") not in ("", "0")
 RTOL = 1e-12
 NOISE_ATOL = 1e-8
+CONTRACTION_ATOL = 1e-3
 _NOISE_KEYS = frozenset({"residual_norm", "residual", "max_change"})
 
 
-def _close(a: float, b: float, scale: float, noise: bool) -> bool:
+def _close(a: float, b: float, scale: float, noise: bool,
+           atol_floor: float = 0.0) -> bool:
     """`a` (actual) against `b` (golden) within the documented platform tolerance."""
     if a == b or (math.isnan(a) and math.isnan(b)):
         return True
     if math.isnan(a) or math.isnan(b) or math.isinf(a) or math.isinf(b):
         return False
-    atol = RTOL * scale + (NOISE_ATOL if noise else 0.0)
+    atol = RTOL * scale + (NOISE_ATOL if noise else 0.0) + atol_floor
     return abs(a - b) <= RTOL * abs(b) + atol
 
 
@@ -98,11 +105,12 @@ def _flat_floats(x: Any):
         yield abs(x)
 
 
-def _same(a: Any, b: Any, scale: float = 0.0, noise: bool = False) -> bool:
+def _same(a: Any, b: Any, scale: float = 0.0, noise: bool = False,
+          atol_floor: float = 0.0) -> bool:
     """Equality: exact, or (floats only, unless EXACT) within the platform tolerance.
 
     `scale` is the largest golden magnitude of the tensor being compared; `noise` marks a
-    convergence figure."""
+    convergence figure; `atol_floor` is a per-key floor (e.g. `CONTRACTION_ATOL`)."""
     if isinstance(a, dict):
         if not (isinstance(b, dict) and set(a) == set(b)):
             return False
@@ -111,15 +119,19 @@ def _same(a: Any, b: Any, scale: float = 0.0, noise: bool = False) -> bool:
         if set(a) == {"dtype", "shape", "data"}:  # a recorded tensor
             return (a["dtype"] == b["dtype"] and a["shape"] == b["shape"]
                     and _same(a["data"], b["data"], max(_flat_floats(b["data"]), default=0.0),
-                              noise))
-        return all(_same(a[k], b[k], scale, k in _NOISE_KEYS or noise) for k in a)
+                              noise, atol_floor))
+        return all(
+            _same(a[k], b[k], scale, k in _NOISE_KEYS or noise,
+                  CONTRACTION_ATOL if k == "contraction" else atol_floor)
+            for k in a
+        )
     if isinstance(a, list):
         return isinstance(b, list) and len(a) == len(b) and all(
-            _same(x, y, scale, noise) for x, y in zip(a, b, strict=True))
+            _same(x, y, scale, noise, atol_floor) for x, y in zip(a, b, strict=True))
     if isinstance(a, float) and isinstance(b, float):
         if EXACT:
             return a == b or (math.isnan(a) and math.isnan(b))
-        return _close(a, b, max(scale, abs(b) if scale == 0.0 else 0.0), noise)
+        return _close(a, b, max(scale, abs(b) if scale == 0.0 else 0.0), noise, atol_floor)
     return type(a) is type(b) and a == b
 
 
@@ -131,9 +143,13 @@ def first_difference(a: Any, b: Any, path: str = "") -> str | None:
         if not EXACT and set(a) == {"dtype", "shape", "data"}:
             return None if _same(a, b) else f"{path}: {a!r} != {b!r}"
         for k in a:
-            d = first_difference(a[k], b[k], f"{path}/{k}") if not (
-                not EXACT and k in _NOISE_KEYS) else (
-                None if _same(a[k], b[k], 0.0, True) else f"{path}/{k}: {a[k]!r} != {b[k]!r}")
+            if not EXACT and k in _NOISE_KEYS:
+                d = None if _same(a[k], b[k], 0.0, True) else f"{path}/{k}: {a[k]!r} != {b[k]!r}"
+            elif not EXACT and k == "contraction":
+                d = (None if _same(a[k], b[k], 0.0, False, CONTRACTION_ATOL)
+                     else f"{path}/{k}: {a[k]!r} != {b[k]!r}")
+            else:
+                d = first_difference(a[k], b[k], f"{path}/{k}")
             if d:
                 return d
         return None

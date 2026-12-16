@@ -197,13 +197,15 @@ class CouplingOptions:
             raise ValueError(
                 f"Model: iterate_relaxation must lie in (0, 1], got {iterate_relaxation!r}"
             )
-        # How the fed state of the Kirchhoff layers named in `iterate_tol` is formed from
-        # the passes so far (`_iterate`): None is the relaxation above, "anderson" Anderson
-        # type-II mixing over the last `iterate_memory` passes, falling back to it.
-        if iterate_acceleration not in (None, "anderson"):
+        # How the fed state is formed from the passes so far (`_iterate`): None is the
+        # relaxation above; "anderson" Anderson type-II mixing of the named Kirchhoff
+        # layers over the last `iterate_memory` passes, falling back to it; "newton" Newton
+        # steps on the named layers' states (`_NewtonCoupling`); "auto" the relaxation,
+        # switching to Newton once the passes diverge.
+        if iterate_acceleration not in (None, "anderson", "newton", "auto"):
             raise ValueError(
-                f"Model: iterate_acceleration must be None or 'anderson', got "
-                f"{iterate_acceleration!r}"
+                f"Model: iterate_acceleration must be None, 'anderson', 'newton' or 'auto', "
+                f"got {iterate_acceleration!r}"
             )
         if (isinstance(iterate_memory, bool) or not isinstance(iterate_memory, int)
                 or iterate_memory < 1):
@@ -238,6 +240,9 @@ class CouplingOptions:
                     f"({sorted(transport)}) nor Kirchhoff layers "
                     f"({sorted(kirchhoff)}) of this model"
                 )
+            bad_tol = {k: v for k, v in tol.items() if not float(v) > 0.0}
+            if bad_tol:
+                raise ValueError(f"Model: iterate_tol must be positive, got {bad_tol}")
             # Refused HERE rather than left to fail at the first `step`: one pass has no
             # second pass to compare against, so it can never report convergence -- a budget
             # below two is a configuration that always raises, and a `iterate_max=0` would
@@ -279,6 +284,18 @@ class CouplingOptions:
                 f"Model: iterate_acceleration={iterate_acceleration!r} needs "
                 f"coupling='iterate', got coupling={coupling!r}"
             )
+        if iterate_acceleration in ("newton", "auto"):
+            # Newton's unknowns are the named layers' states, real-valued: a phasor layer's
+            # complex potential has no real Jacobian to factor.
+            phasor = sorted(k for k in self.iterate_tol
+                            if k in kirchhoff and kirchhoff[k].phasor)
+            if phasor:
+                raise ValueError(
+                    f"Model: iterate_acceleration={iterate_acceleration!r} cannot take "
+                    f"Newton steps on the complex potentials of the phasor layer(s) "
+                    f"{phasor}; use the relaxation (iterate_acceleration=None)"
+                )
+            return
         if not any(name in kirchhoff for name in self.iterate_tol):
             raise ValueError(
                 f"Model: iterate_acceleration={iterate_acceleration!r} mixes the potential "

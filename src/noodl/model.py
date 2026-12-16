@@ -99,6 +99,8 @@ from noodl.layers.transport import TransportLayer
 from noodl.solvers.anderson import _AndersonHistory
 from noodl.solvers.errors import ConvergenceError
 from noodl.solvers.fixed_point import differentiate_fixed_point
+from noodl.solvers.newton_coupling import _contraction, _NewtonCoupling
+from noodl.solvers.newton_coupling import diverging as _diverging
 from noodl.topology import Network
 
 Tensor = torch.Tensor
@@ -204,6 +206,15 @@ class Model:
     `_AndersonHistory`). A conduction-only transport layer (`flow_kind=()`, a heat network)
     named in `iterate_tol` is mixed and judged on its fixed-point residual like a Kirchhoff
     layer's `phi`; advective transport layers stay relaxed.
+
+    `iterate_acceleration="newton"` takes Newton steps, globalised by pseudo-transient
+    continuation, on the states of the layers named in `iterate_tol`, for layers too strongly
+    coupled for any relaxation to contract; `"auto"` relaxes and switches to those steps once
+    the passes diverge (`solvers.newton_coupling`). Both change only the fed states too, and
+    the convergence test then judges the fixed-point residual. `diagnostics["contraction"]`
+    reports the measured contraction of the passes and `diagnostics["newton"]` the Newton
+    steps; a run that does not converge says in its error whether the passes diverge or
+    cycle, and names `"newton"` when they do.
 
     The onion's fixed point is differentiated IMPLICITLY, not by unrolling the passes: the
     primal passes carry no graph, and after convergence the certified pass runs once more on
@@ -880,6 +891,7 @@ class Model:
                 + (f", flow tolerances {self.iterate_flow_tol}" if self.iterate_flow_tol else "")
                 + ("; the last pass's potential solve did not converge either"
                    if unsolved else "")
+                + _coupling_advice(self, problem)
             )
             # A potential solve that stopped at its iteration limit is non-convergence, which
             # a caller may retry from another starting point (`simulate` retries the airflow
@@ -997,7 +1009,9 @@ class Model:
         if diagnostics is not None:
             diagnostics.update(
                 {"passes": passes, "converged": converged, "max_change": change,
-                 "layers": diag, "adjoint": adjoint, "adjoint_batched": adjoint_batched}
+                 "layers": diag, "adjoint": adjoint, "adjoint_batched": adjoint_batched,
+                 "contraction": problem.contraction,
+                 "newton": problem.newton.report() if problem.newton is not None else None}
             )
             _report_fallbacks(diagnostics, problem.fallbacks)
         return new
@@ -1232,6 +1246,41 @@ def _report_fallbacks(diagnostics: dict, counts: Mapping[str, int]) -> None:
         diagnostics["fallbacks"] = dict(counts)
 
 
+def _coupling_advice(model: Model, problem: _ModelPasses) -> str:
+    """The part of `_iterate`'s non-convergence message that says WHY: the measured
+    contraction of the passes, and when they diverge what to use instead."""
+    c = problem.contraction
+    if c != c:                                      # fewer than two judged passes
+        return ""
+    text = f"; measured contraction per pass {c:.3g}"
+    newton = problem.newton
+    if newton is not None and newton.active:
+        return text + (f" (Newton steps from pass {newton.switched_at})"
+                       if newton.switched_at is not None else " (Newton steps)")
+    finite = [x for x in problem.scaled_changes if x == x and x != float("inf")]
+    # Stagnation: the passes last improved on their smallest change 10 or more passes ago
+    # and are now well above it -- cycling or wandering, which a short-window contraction
+    # below 1 can hide.
+    best = min(range(len(finite)), key=finite.__getitem__) if finite else 0
+    moved_away = bool(finite) and (len(finite) - 1 - best >= 10
+                                   and finite[-1] > 2.0 * finite[best])
+    if moved_away:
+        text += (f" (the last change is {finite[-1] / finite[best]:.3g} times the smallest, "
+                 f"reached {len(finite) - 1 - best} passes earlier)")
+    if c >= 1.0 or moved_away:
+        text += (
+            f" -- the passes DIVERGE or cycle rather than converge: the layers named in "
+            f"iterate_tol are too strongly coupled for relaxed substitution at "
+            f"iterate_relaxation={model.iterate_relaxation}, and more passes or looser "
+            f"tolerances will not help. iterate_acceleration='newton' takes Newton steps on "
+            f"the coupled state instead ('auto' switches to them once the passes diverge)"
+        )
+    elif c > 0.9:
+        text += (" -- converging slowly: raise iterate_max, or use "
+                 "iterate_acceleration='auto' or 'newton'")
+    return text
+
+
 class _ModelPasses:
     """`Model._iterate`'s side of `noodl._fixed_point_loop.PassProblem`.
 
@@ -1262,6 +1311,46 @@ class _ModelPasses:
             _AndersonHistory(model, model.iterate_memory)
             if model.iterate_acceleration == "anderson" else None
         )
+        self.newton = (
+            _NewtonCoupling(model, self._primal_run, model._unsolved,
+                            auto=model.iterate_acceleration == "auto",
+                            jac_run=self._jac_run)
+            if model.iterate_acceleration in ("newton", "auto") else None
+        )
+        # Per judged pass, the largest change over the named layers in units of each
+        # layer's tolerance (the measure `contraction` and the "auto" switch read), and
+        # the pass with the smallest finite such change (where "auto" starts Newton from).
+        self.scaled_changes: list[float] = []
+        self.best: tuple[float, State, State] | None = None
+        self.batch: tuple[int, ...] = ()
+
+    def _primal_run(self, z: State) -> tuple[State, dict]:
+        """One pass for the Newton step's own evaluations: `run` without touching
+        `produced`, which belongs to the loop's passes."""
+        new, diag, _ = self.model._pass(
+            z, self.drivers, self.dt, self.pass_kwargs, step_from=self.state, t=self.t,
+            boundary_transfers=self.boundary_transfers, warm_start=self.warm_start,
+        )
+        return new, diag
+
+    def _jac_run(self, z: State) -> tuple[State, dict]:
+        """One differentiable pass for Newton's Jacobian: overrides a caller's
+        `differentiable=False` or `on_failure='return'` so the potential solves expose
+        their derivatives to `_NewtonCoupling._jacobian` and refuse an unconverged solve."""
+        kw = dict(self.pass_kwargs)
+        kw["differentiable"] = True
+        kw["on_failure"] = "raise"
+        new, diag, _ = self.model._pass(
+            z, self.drivers, self.dt, kw, step_from=self.state, t=self.t,
+            boundary_transfers=self.boundary_transfers, warm_start=self.warm_start,
+        )
+        return new, diag
+
+    @property
+    def contraction(self) -> float:
+        """The measured factor by which the scaled change shrinks per pass (above 1: the
+        passes diverge)."""
+        return _contraction(self.scaled_changes)
 
     def run(self, z: State) -> tuple[State, dict]:
         new, diag, _ = self.model._pass(
@@ -1290,10 +1379,16 @@ class _ModelPasses:
             return None
         change = self.change
         ok: Tensor | None = None
+        # Under Newton the fed states are not the previous outputs, so two consecutive
+        # outputs say nothing about a fixed point: judge the fixed-point residual alone.
+        newton = self.newton is not None and self.newton.active
         for name, tol in model.iterate_tol.items():
             if name in model.transport:
                 layer = model.transport[name]
                 d = (new[f"{name}.x"] - prev[f"{name}.x"]).abs()
+                if newton:
+                    key = f"{name}.x"
+                    d = (new[key] - z.get(key, prev[key])).abs()
                 if self.anderson is not None and name in self.anderson.mixed_transport:
                     # A mixed state's fixed-point residual, as a Kirchhoff layer's below.
                     key = f"{name}.x"
@@ -1303,6 +1398,9 @@ class _ModelPasses:
             else:
                 layer = model.kirchhoff[name]
                 d = (new[f"{name}.phi"] - prev[f"{name}.phi"]).abs()
+                if newton:
+                    key = f"{name}.phi"
+                    d = (new[key] - z.get(key, prev[key])).abs()
                 # Boundary entries too: a closure may write `phi_boundary`
                 # from the previous pass (the sewer's outfall heads).
                 nodes = torch.cat((layer.interior, layer.bound))
@@ -1334,6 +1432,18 @@ class _ModelPasses:
             stalled = ok & inner_failed
             ok = ok & ~inner_failed
         converged = ok
+        scaled = max(
+            [float((change[name] / tol).max()) for name, tol in model.iterate_tol.items()]
+            + [float((change[f"{name}.q"] / tol).max())
+               for name, tol in model.iterate_flow_tol.items()]
+        )
+        if inner_failed is not None and bool(inner_failed.any()):
+            scaled = float("inf")
+        self.scaled_changes.append(scaled)
+        self.batch = tuple(converged.shape)
+        if (self.newton is not None and scaled != float("inf")
+                and (self.best is None or scaled < self.best[0])):
+            self.best = (scaled, new, z)
         # Every instance not converged was fed a state within the tolerances of the
         # previous pass's and its potential solve failed again: the next pass would repeat
         # it. The step is going to raise anyway, so it raises now rather than after
@@ -1349,6 +1459,31 @@ class _ModelPasses:
         model = self.model
         new, _ = out
         prev = self.prev
+        newton = self.newton
+        if newton is not None and verdict is not None:
+            if not newton.active and (
+                    _diverging(self.scaled_changes)
+                    or self.scaled_changes[-1] == float("inf")
+                    or (len(self.scaled_changes) > 5 and self.contraction >= 1.0)
+                    or len(self.scaled_changes) + 1 >= model.iterate_max // 2):
+                # "auto": the relaxed passes diverge, stopped shrinking, or will not finish
+                # within half the budget: Newton from here on, from the best pass so far.
+                newton.active = True
+                newton.switched_at = len(self.scaled_changes) + 1
+                if self.best is not None:
+                    _, base, best_z = self.best
+                else:
+                    base, best_z = (prev if prev is not None else new), z
+                fed = newton.step(base, {k: best_z.get(k, base[k]) for k in newton.keys},
+                                  self.batch)
+            elif newton.active:
+                fed = newton.step(new, {k: z.get(k, new[k]) for k in newton.keys},
+                                  self.batch, converged=verdict.converged)
+            else:
+                fed = None
+            if fed is not None:
+                self.prev = new
+                return fed
         fed = dict(new)
         w = model.iterate_relaxation
         if prev is not None:
