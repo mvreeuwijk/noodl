@@ -40,7 +40,7 @@ from noodl.layers._held import _HeldMixin
 from noodl.layers._solve_policy import resolve
 from noodl.layers._step import _Step, _StepMixin, _StorageStep, check_scheme
 from noodl.layers._topology import TopologyGuard
-from noodl.operators.graph import GraphLaplacianOperator
+from noodl.operators.graph import GraphLaplacianOperator, _LaplacianTopology
 from noodl.operators.shifted import ShiftedOperator
 from noodl.operators.sparse import SparseOperator
 from noodl.solvers.errors import (
@@ -425,6 +425,9 @@ class KirchhoffLayer(
         )
         self._boundary_mask = torch.zeros(net.n, dtype=torch.bool, device=net.device)
         self._boundary_mask[self.bound] = True
+        self._laplacian_topology = _LaplacianTopology(
+            self._src, self._tgt, len(self.interior), self._interior_of_node, self._boundary_mask
+        )
 
         # POTENTIAL-DEPENDENT NODAL SOURCES. Empty by default, so every
         # existing layer is unchanged. Each source's nodes must be INTERIOR unknowns of
@@ -898,6 +901,7 @@ class KirchhoffLayer(
             len(self.interior),
             self._interior_of_node,
             boundary_mask=self._boundary_mask,
+            _topology=getattr(self, "_laplacian_topology", None),
         )
         if node_slopes is None:
             return op
@@ -1684,9 +1688,11 @@ class KirchhoffLayer(
         withdrawal from being reported ungrounded.
         """
         extra_grounded = self._extra_grounded(node_slopes)
+        topo = getattr(self, "_laplacian_topology", None)
         certified = spd_certificate(
             self._src, self._tgt, slopes, self._interior_of_node, self._boundary_mask,
             atol=0.0, extra_grounded=extra_grounded,
+            structurally_grounded=False if topo is None else topo.structurally_grounded,
         )
         if bool(torch.all(certified)):
             return
@@ -2070,28 +2076,46 @@ class KirchhoffLayer(
             # the threaded residual and operator of the fast path
             residual_fn = fn.residual_fn
             reuse_start = fn.layer_slopes and start is not None
+            start_box = [(x0, start)] if reuse_start else None
 
             def operator_fn(x, *params):
                 # At the starting point the grounding check's slopes are the first
                 # operator's, as on the primal path, where they are the same slopes
                 # (`layer_slopes`).
-                if x is x0 and reuse_start and not torch.is_grad_enabled():
-                    return self._operator_at(*start)
+                if start_box and not torch.is_grad_enabled():
+                    cached_x0, cached_start = start_box[0]
+                    if x is cached_x0:
+                        return self._operator_at(*cached_start)
                 return fn.operator_fn(x, *params)
         else:
+            start_box = None
+            track_last = [True]
+
             def residual_fn(x, *params):
                 r = fn.residual_fn(x, *params)
-                remember(r)
+                if track_last[0]:
+                    remember(r)
                 return r
 
             def operator_fn(x, *params):
-                last["op"] = fn.operator_fn(x, *params)
-                return last["op"]
+                op = fn.operator_fn(x, *params)
+                if track_last[0]:
+                    last["op"] = op
+                return op
 
-        x = self._newton_differentiable(fn, residual_fn, operator_fn, x0,
-                                        newton_kwargs, diagnostics, on_fail,
-                                        requested=requested)
-        parts = fn.root_parts(x)
+        try:
+            x = self._newton_differentiable(fn, residual_fn, operator_fn, x0,
+                                            newton_kwargs, diagnostics, on_fail,
+                                            requested=requested)
+            parts = fn.root_parts(x)
+        finally:
+            if start_box is not None:
+                start_box.clear()
+            if last is not None:
+                track_last[0] = False
+                last.clear()
+            fn.last = None
+            fn._rebuilt.clear()
         if parts is not None:
             return parts
         return self._output(x, phi_boundary, drivers, step, module_call)
@@ -2292,24 +2316,27 @@ class KirchhoffLayer(
                                            detach=False)
 
         try:
-            x = implicit_solve(residual, operator_fn, x0, all_params,
-                               diagnostics=diagnostics, **newton_kwargs)
-            if diagnostics is not None:
-                # `implicit_solve` writes the outcome; the method requested goes here
-                diagnostics["method"] = requested
-        except RuntimeError as exc:
-            if on_fail is not None:
-                on_fail(exc)
-            raise
-        # The adjoint linearises at the root, so the threading check must hold there: a law
-        # may read an un-threaded tensor only on a branch the starting guess did not reach.
-        # Newton's last residual is normally at the root it returns, and was checked.
-        root = x.detach()
-        last = fn.last
-        if not (last is not None and last[0].shape == root.shape
-                and torch.equal(last[0], root)):
-            self._require_threaded(lambda *params: residual_fn(root, *params), all_params)
-        return x
+            try:
+                x = implicit_solve(residual, operator_fn, x0, all_params,
+                                   diagnostics=diagnostics, **newton_kwargs)
+                if diagnostics is not None:
+                    # `implicit_solve` writes the outcome; the method requested goes here
+                    diagnostics["method"] = requested
+            except RuntimeError as exc:
+                if on_fail is not None:
+                    on_fail(exc)
+                raise
+            # The adjoint linearises at the root, so the threading check must hold there: a law
+            # may read an un-threaded tensor only on a branch the starting guess did not reach.
+            # Newton's last residual is normally at the root it returns, and was checked.
+            root = x.detach()
+            last = fn.last
+            if not (last is not None and last[0].shape == root.shape
+                    and torch.equal(last[0], root)):
+                self._require_threaded(lambda *params: residual_fn(root, *params), all_params)
+            return x
+        finally:
+            detached.clear()
 
     def adjoint(self, phi_interior, phi_boundary, drivers, grad_phi_interior, *, q=None,
                 dt=None, t=None, scheme=None, history=None, storage_flow=None):

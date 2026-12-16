@@ -172,6 +172,8 @@ _OPS = {
 
 
 def _f64(x) -> Tensor:
+    if isinstance(x, Tensor) and x.dtype == torch.float64:
+        return x
     return torch.as_tensor(x, dtype=torch.float64)
 
 
@@ -245,19 +247,39 @@ class Ctx:
     ) -> Tensor:
         """``lhs op rhs`` on detached values: a bool tensor of the batch shape. When recording,
         appends a :class:`Decision` with the ``active`` mask it was evaluated under (D12)."""
+        if not self.record_decisions:
+            if isinstance(lhs, Tensor) and isinstance(rhs, (int, float)):
+                raw = _OPS[op](lhs.detach(), rhs)
+            elif isinstance(rhs, Tensor) and isinstance(lhs, (int, float)):
+                raw = _OPS[op](lhs, rhs.detach())
+            else:
+                raw = _OPS[op](_f64(lhs).detach(), _f64(rhs).detach())
+            return raw if raw.shape == self.shape else torch.broadcast_to(raw, self.shape)
         lhs, rhs = _f64(lhs), _f64(rhs)
-        outcome = torch.broadcast_to(_OPS[op](lhs.detach(), rhs.detach()), self.shape)
-        if self.record_decisions:
-            mask = torch.broadcast_to(torch.as_tensor(active, dtype=torch.bool), self.shape)
-            margin = torch.broadcast_to((lhs - rhs).detach(), self.shape)
-            self.decisions.append(Decision(site, call, round, mask, outcome, margin))
+        raw = _OPS[op](lhs.detach(), rhs.detach())
+        outcome = raw if raw.shape == self.shape else torch.broadcast_to(raw, self.shape)
+        mask_t = active if isinstance(active, Tensor) and active.dtype == torch.bool else (
+            torch.as_tensor(active, dtype=torch.bool)
+        )
+        mask = mask_t if mask_t.shape == self.shape else torch.broadcast_to(mask_t, self.shape)
+        margin_raw = (lhs - rhs).detach()
+        margin = (
+            margin_raw
+            if margin_raw.shape == self.shape
+            else torch.broadcast_to(margin_raw, self.shape)
+        )
+        self.decisions.append(Decision(site, call, round, mask, outcome, margin))
         return outcome
 
     def event(self, condition: str, node: str, mask: Tensor) -> None:
         """Record that WSIMOD's warning ``condition`` holds at ``node`` where ``mask`` (D13)."""
-        mask = torch.broadcast_to(torch.as_tensor(mask, dtype=torch.bool), self.shape)
+        mask_t = mask if isinstance(mask, Tensor) and mask.dtype == torch.bool else (
+            torch.as_tensor(mask, dtype=torch.bool)
+        )
+        if mask_t.shape != self.shape:
+            mask_t = torch.broadcast_to(mask_t, self.shape)
         table = self.events.setdefault(condition, {})
-        table[node] = table[node] | mask if node in table else mask.clone()
+        table[node] = table[node] | mask_t if node in table else mask_t.clone()
 
     def drop(self, vqip: Tensor, mask: Tensor, *, arc: bool = False) -> None:
         """Water WSIMOD drops below ``FLOAT_ACCURACY`` (the mass balance's ``"dropped"``).

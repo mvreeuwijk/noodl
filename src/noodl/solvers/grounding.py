@@ -139,6 +139,7 @@ def _certified(
     *,
     atol: float = 0.0,
     extra_grounded: Tensor | None = None,
+    structurally_grounded: bool = False,
 ) -> Tensor:
     """(...,) bool: the module docstring's conditions 2 AND 3, per instance.
 
@@ -162,6 +163,44 @@ def _certified(
     open-circuit branch), `slopes > atol` there (only a STRICTLY positive slope actually
     conducts a ground). Assumes `_validate` has already been called.
     """
+    if structurally_grounded:
+        batch_shape = broadcast_shapes(
+            slopes.shape[:-1], () if extra_grounded is None else extra_grounded.shape[:-1]
+        )
+        all_active = (slopes > atol).all(dim=-1)
+        if atol >= 0.0:
+            fast_ok = all_active
+            if bool(fast_ok.all()):
+                return torch.ones(batch_shape, dtype=torch.bool, device=slopes.device)
+            nonneg = (slopes >= 0).all(dim=-1)
+        else:
+            nonneg = (slopes >= 0).all(dim=-1)
+            fast_ok = nonneg & all_active
+            if bool(fast_ok.all()):
+                return torch.ones(batch_shape, dtype=torch.bool, device=slopes.device)
+        need = (nonneg & ~all_active).expand(batch_shape)
+        if not bool(need.any()):
+            return fast_ok.expand(batch_shape).clone()
+        flat_need = need.reshape(-1)
+        idx = torch.nonzero(flat_need, as_tuple=False).flatten()
+        b = slopes.shape[-1]
+        slopes_sub = slopes.expand(batch_shape + (b,)).reshape(-1, b)[idx]
+        extra_sub = (
+            None
+            if extra_grounded is None
+            else extra_grounded.expand(
+                batch_shape + (extra_grounded.shape[-1],)
+            ).reshape(-1, extra_grounded.shape[-1])[idx]
+        )
+        grounded_sub = _grounded(
+            src, tgt, slopes_sub, interior_of_node, boundary_mask,
+            atol=atol, extra_grounded=extra_sub,
+        )
+        interior_mask = (interior_of_node >= 0).to(device=slopes.device)
+        out = fast_ok.expand(batch_shape).reshape(-1).clone()
+        out[idx] = grounded_sub[..., interior_mask].all(dim=-1)
+        return out.reshape(batch_shape)
+
     interior_mask = (interior_of_node >= 0).to(device=slopes.device)
     grounded = _grounded(
         src, tgt, slopes, interior_of_node, boundary_mask, atol=atol,
@@ -179,6 +218,7 @@ def spd_certificate(
     *,
     atol: float = 0.0,
     extra_grounded: Tensor | None = None,
+    structurally_grounded: bool = False,
 ) -> Tensor:
     """(...,) bool: per instance, every branch slope is non-negative AND every interior node
     reaches ground -- either a boundary node via strictly positive slopes, or a node
@@ -194,11 +234,14 @@ def spd_certificate(
     additional per-instance nodes considered grounded independent of any edge path -- a
     potential-dependent withdrawal's positive diagonal shift is exactly such a
     connection. `None` (the default) changes nothing for a layer with no withdrawals.
+    `structurally_grounded`: when True, the caller certifies that every interior node reaches
+    `boundary_mask` through `(src, tgt)` if every edge is active, allowing instances with
+    all slopes strictly above `atol` (and non-negative) to bypass label propagation.
     """
     _validate(src, tgt, slopes, interior_of_node, boundary_mask)
     return _certified(
         src, tgt, slopes, interior_of_node, boundary_mask, atol=atol,
-        extra_grounded=extra_grounded,
+        extra_grounded=extra_grounded, structurally_grounded=structurally_grounded,
     )
 
 

@@ -1086,16 +1086,9 @@ class WsimodDay:
                     continue
                 bound[element.name][name] = row
         if "wsimod.Arc.capacity" in self._drivers:
-            capacity = _f64(
-                drivers.get("wsimod.Arc.capacity", self._drivers["wsimod.Arc.capacity"].template)
-            )
-            preference = _f64(
-                drivers.get(
-                    "wsimod.Arc.preference", self._drivers["wsimod.Arc.preference"].template
-                )
-            )
-            for i, name in enumerate(self.arc_names):
-                self.engine.arcs[name].bind(capacity[..., i], preference[..., i])
+            for name in self.arc_names:
+                values = arc_bound[name]
+                self.engine.arcs[name].bind(values["capacity"], values["preference"])
         for name, node in nodes.items():
             parameters = bound[name]
             if node.spec.cls == "Catchment" and "concentration" not in parameters:

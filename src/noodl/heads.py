@@ -22,6 +22,8 @@ from typing import Protocol, runtime_checkable
 
 import torch
 
+from noodl._broadcast import broadcast_shapes
+
 Tensor = torch.Tensor
 
 
@@ -132,7 +134,7 @@ class EdgeHeads:
                 batch = value.shape[:-1] if value.ndim > 0 else ()
                 total = value.new_zeros(batch + (self.width,))
             else:
-                batch = torch.broadcast_shapes(total.shape[:-1], value.shape[:-1])
+                batch = broadcast_shapes(total.shape[:-1], value.shape[:-1])
                 if batch != total.shape[:-1]:
                     total = total.expand(batch + (self.width,))
             block = total[..., start:end] + value

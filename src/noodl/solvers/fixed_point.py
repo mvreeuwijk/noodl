@@ -217,12 +217,11 @@ class _FixedPointAdjoint(torch.autograd.Function):
         ctx.n_z, ctx.rtol, ctx.atol = n_z, rtol, atol
         ctx.max_iter, ctx.restart, ctx.where = max_iter, restart, where
         ctx.batch_shape = batch_shape
-        ctx.z = tensors[:n_z]
-        ctx.z_next = tensors[n_z : 2 * n_z]
-        ctx.outputs = tensors[2 * n_z :]
+        outputs = tensors[2 * n_z :]
+        ctx.save_for_backward(*tensors)
         # Identity on the outputs: a view of each, so autograd routes their cotangents
         # through `backward` below and then on into the pass's own graph.
-        wrapped = tuple(o.view_as(o) for o in ctx.outputs)
+        wrapped = tuple(o.view_as(o) for o in outputs)
         # A pass may hand on a tensor nothing differentiable reached. Without this, the
         # Function's own output would come back `requires_grad=True` with a `grad_fn`,
         # because ANY input requiring grad makes EVERY output of a Function require it --
@@ -230,7 +229,7 @@ class _FixedPointAdjoint(torch.autograd.Function):
         # fast path for an input that requires grad and turns an explicit
         # `method="sparse_direct"` into a RuntimeError. A boundary constant carried through a
         # Model pass would silently cost the fast path, or crash, for no real dependence.
-        dead = [w for w, o in zip(wrapped, ctx.outputs, strict=True) if not o.requires_grad]
+        dead = [w for w, o in zip(wrapped, outputs, strict=True) if not o.requires_grad]
         if dead:
             ctx.mark_non_differentiable(*dead)
         return wrapped
@@ -238,7 +237,9 @@ class _FixedPointAdjoint(torch.autograd.Function):
     @staticmethod
     def backward(ctx, *g_out):
         refuse_second_order(ctx.where, through="through the fixed-point adjoint ")
-        z, z_next, outputs = ctx.z, ctx.z_next, ctx.outputs
+        n_z = ctx.n_z
+        saved = ctx.saved_tensors
+        z, z_next, outputs = saved[:n_z], saved[n_z : 2 * n_z], saved[2 * n_z :]
         # An output nobody's loss touched arrives as a materialised zero under PyTorch's
         # default `materialize_grads`; `_or_zeros` keeps the `None` of the opposite setting
         # from reaching the VJPs below either way.

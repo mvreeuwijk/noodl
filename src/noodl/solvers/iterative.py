@@ -180,6 +180,54 @@ def _gmres_jacobi_preconditioner(op, batch_shape: torch.Size, m: int) -> Callabl
     return apply
 
 
+def _csc_batch_iter(row_np, col_np, values_np, m: int, scipy_sparse):
+    """Yield `m x m` canonical SciPy `csc_matrix` instances for each row of `values_np`
+    `(B, nnz)` sharing `(row_np, col_np)`. When `B > 1`, sorts and builds `(indptr, indices)`
+    once and reduces duplicates across the batch instead of re-sorting per instance."""
+    n_flat = values_np.shape[0]
+    if m <= 0 or n_flat <= 0:
+        return
+    if n_flat == 1:
+        yield scipy_sparse.csc_matrix((values_np[0], (row_np, col_np)), shape=(m, m))
+        return
+    import numpy as np
+
+    nnz = len(row_np)
+    if nnz == 0:
+        indptr = np.zeros(m + 1, dtype=np.int32)
+        indices = np.empty(0, dtype=np.int32)
+        empty = np.empty(0, dtype=values_np.dtype)
+        for _ in range(n_flat):
+            mat = scipy_sparse.csc_matrix((empty, indices, indptr), shape=(m, m), copy=False)
+            mat.has_sorted_indices = True
+            mat.has_canonical_format = True
+            yield mat
+        return
+
+    order = np.lexsort((row_np, col_np))
+    r_sorted = row_np[order]
+    c_sorted = col_np[order]
+    is_new = np.empty(nnz, dtype=bool)
+    is_new[0] = True
+    is_new[1:] = (c_sorted[1:] != c_sorted[:-1]) | (r_sorted[1:] != r_sorted[:-1])
+    starts = np.flatnonzero(is_new)
+    idx_dtype = np.int32 if max(m, len(starts)) < 2**31 else np.int64
+    indices = r_sorted[starts].astype(idx_dtype, copy=False)
+    counts = np.bincount(c_sorted[starts], minlength=m)
+    indptr = np.empty(m + 1, dtype=idx_dtype)
+    indptr[0] = 0
+    np.cumsum(counts, out=indptr[1:])
+    sorted_vals = np.take(values_np, order, axis=1)
+    csc_vals = np.ascontiguousarray(
+        np.add.reduceat(sorted_vals, starts, axis=1) if len(starts) < nnz else sorted_vals
+    )
+    for i in range(n_flat):
+        mat = scipy_sparse.csc_matrix((csc_vals[i], indices, indptr), shape=(m, m), copy=False)
+        mat.has_sorted_indices = True
+        mat.has_canonical_format = True
+        yield mat
+
+
 def _gmres_ilu_preconditioner(
     op, batch_shape: torch.Size, B: int, m: int, dtype: torch.dtype, device: torch.device
 ) -> Callable[[Tensor], Tensor]:
@@ -235,10 +283,10 @@ def _gmres_ilu_preconditioner(
     # back, mirroring `_sparse_direct`'s handling of the same constraint.
     values_np = values_flat.detach().cpu().to(torch.float64).numpy()
 
-    lus = []
-    for i in range(B if m > 0 else 0):
-        A_i = scipy.sparse.csc_matrix((values_np[i], (row_np, col_np)), shape=(m, m))
-        lus.append(scipy.sparse.linalg.spilu(A_i, drop_tol=0, fill_factor=1))
+    lus = [
+        scipy.sparse.linalg.spilu(A_i, drop_tol=0, fill_factor=1)
+        for A_i in _csc_batch_iter(row_np, col_np, values_np, m, scipy.sparse)
+    ]
 
     def apply(v_flat: Tensor) -> Tensor:
         v_np = v_flat.detach().cpu().to(torch.float64).numpy()

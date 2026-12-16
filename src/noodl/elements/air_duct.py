@@ -67,11 +67,14 @@ def _colebrook(Re: Tensor, relative_roughness: Tensor, n_iter: int = 6) -> tuple
     return 1.0 / (g * g), -2.0 * dg / (g * g * g)
 
 
-def _friction(Re: Tensor, rel: Tensor) -> tuple[Tensor, Tensor]:
+def _friction(
+    Re: Tensor, rel: Tensor, f_3500: Tensor | None = None
+) -> tuple[Tensor, Tensor]:
     """ContamX's friction factor above Re 2300 and its derivative in Re: linear in Re up to
     Re 3500, Colebrook from there. (Below 2300 the laminar law is used directly.)"""
     f_edge = 64.0 / LAMINAR_RE
-    f_3500, _ = _colebrook(torch.full_like(Re, TURBULENT_RE), rel)
+    if f_3500 is None:
+        f_3500, _ = _colebrook(torch.full_like(rel, TURBULENT_RE), rel)
     slope_mid = (f_3500 - f_edge) / (TURBULENT_RE - LAMINAR_RE)
     Re_mid = Re.clamp(min=LAMINAR_RE, max=TURBULENT_RE)
     f_mid = f_edge + (Re_mid - LAMINAR_RE) * slope_mid
@@ -81,10 +84,10 @@ def _friction(Re: Tensor, rel: Tensor) -> tuple[Tensor, Tensor]:
 
 
 def _duct_loss(F: Tensor, rho: Tensor, mu: Tensor, L: Tensor, D: Tensor, eps: Tensor,
-               C: Tensor, A: Tensor) -> Tensor:
+               C: Tensor, A: Tensor, f_3500: Tensor | None = None) -> Tensor:
     """dp (Pa) of a duct carrying F >= 0 kg/s, ContamX's friction factor."""
     Re = F * D / (mu * A)
-    f, _ = _friction(Re, eps / D)
+    f, _ = _friction(Re, eps / D, f_3500=f_3500)
     dynamic = F * F / (2.0 * rho * A * A)
     laminar = _laminar_resistance(rho, mu, L, D, A) * F
     return torch.where(Re <= LAMINAR_RE, laminar, f * L / D * dynamic) + C * dynamic
@@ -116,8 +119,8 @@ def _least_quadratic_loss(rho, L, D, eps, C, A) -> Tensor:
     return (f_least * L / D + C) / (2.0 * rho * A * A)
 
 
-def _scaled_residual(x, scale, target, rho, mu, L, D, eps, C, A):
-    return _duct_loss(scale * x, rho, mu, L, D, eps, C, A) - target
+def _scaled_residual(x, scale, target, rho, mu, L, D, eps, C, A, f_3500):
+    return _duct_loss(scale * x, rho, mu, L, D, eps, C, A, f_3500=f_3500) - target
 
 
 def _f64(value):
@@ -230,8 +233,13 @@ class AirDuct(_UpstreamAir):
         rho, mu = self._air(forward, drivers, dp.dtype)
         # `where`, not `abs`: d|dp|/ddp is 0 at dp = 0, which would zero the slope there.
         target = torch.where(forward, dp, -dp)
-        parts = torch.broadcast_tensors(target, rho, mu, *self._geometry(dp.dtype))
-        target, rho, mu, L, D, eps, C, A = parts
+        L_raw, D_raw, eps_raw, C_raw, A_raw = self._geometry(dp.dtype)
+        rel_raw = eps_raw / D_raw
+        f_3500_raw, _ = _colebrook(torch.full_like(rel_raw, TURBULENT_RE), rel_raw)
+        parts = torch.broadcast_tensors(
+            target, rho, mu, L_raw, D_raw, eps_raw, C_raw, A_raw, f_3500_raw
+        )
+        target, rho, mu, L, D, eps, C, A, f_3500 = parts
         positive = target > 0
         # The bound is built from a safe target: sqrt(target) at 0 has an infinite derivative,
         # which `where` would turn into NaN in the backward. At dp = 0 the bracket is [0, 0],
@@ -244,7 +252,7 @@ class AirDuct(_UpstreamAir):
         scale = torch.where(positive, bound, torch.ones_like(bound))
         hi = positive.to(dp.dtype)
         x = solve_monotone(_scaled_residual, torch.zeros_like(hi), hi, scale, target, rho, mu,
-                           L, D, eps, C, A, tol=4.0 * torch.finfo(dp.dtype).eps)
+                           L, D, eps, C, A, f_3500, tol=4.0 * torch.finfo(dp.dtype).eps)
         F = scale * x
         return torch.where(forward, F, -F)
 

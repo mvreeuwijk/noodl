@@ -104,6 +104,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
+from noodl._broadcast import broadcast_shapes
 from noodl.apps.wsimod.constants import (
     G_M2_TO_KG_M2,
     KG_M2_TO_KG_KM2,
@@ -636,7 +637,7 @@ class GrowingSurface(PerviousSurface):
         if self.nutrient_pool is not None:
             pool = {n: self._param(f"nutrient_pool.{n}") for n in NUTRIENT_POOL_PAIRS}
             scalars = {n: self._param(f"nutrient_pool.{n}") for n in NUTRIENT_POOL_SCALARS}
-            batch = torch.broadcast_shapes(
+            batch = broadcast_shapes(
                 *(v.shape[:-1] for v in pool.values()), *(v.shape for v in scalars.values())
             )
             pool = {n: v.expand((*batch, 2)) for n, v in pool.items()}
@@ -1502,6 +1503,8 @@ class GrowingSurface(PerviousSurface):
             running = running & ctx.decide(
                 f"{site}/newton:{j}/residual", fxn.abs(), ">", limit, active=running, call=call
             )
+            if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(running.any()):
+                break
             # xn >= 0: x0 = exp(...), the update or 1e-10, and 1 elsewhere; x0 underflows to 0
             # for a small nfr, where 0 ** (nfr - 1) raises as WSIMOD's :2210 does (Surface.run
             # names it, I1)

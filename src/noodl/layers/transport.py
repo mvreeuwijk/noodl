@@ -42,6 +42,7 @@ from typing import Literal, NamedTuple
 
 import torch
 
+from noodl._broadcast import broadcast_shapes
 from noodl.elements.base import SCHEMES
 from noodl.layers._folding import (
     Folded,
@@ -226,7 +227,9 @@ class _LinearSolve(torch.autograd.Function):
     """
 
     @staticmethod
-    def forward(ctx, build_system, where, resolve_solver, solver_kwargs, diagnostics, *params):
+    def forward(
+        ctx, build_system, build_op, where, resolve_solver, solver_kwargs, diagnostics, *params
+    ):
         with torch.no_grad():
             op, rhs = build_system(*params)
             resolved = (
@@ -248,6 +251,7 @@ class _LinearSolve(torch.autograd.Function):
                 "residual": float(result.residual.max()),
             }
         ctx.build_system = build_system
+        ctx.build_op = build_op
         ctx.where = where
         ctx.solver_kwargs = full_kwargs
         ctx.save_for_backward(result.x, *params)
@@ -260,7 +264,11 @@ class _LinearSolve(torch.autograd.Function):
         x, params = saved[0], list(saved[1:])
 
         def adjoint_vector():
-            op, _ = ctx.build_system(*params)
+            op = (
+                ctx.build_system(*params)[0]
+                if ctx.build_op is None
+                else ctx.build_op(*params)
+            )
             kwargs = dict(ctx.solver_kwargs)
             method = kwargs.pop("method", "auto")
             return _solve_operator(
@@ -272,15 +280,15 @@ class _LinearSolve(torch.autograd.Function):
             op_p, rhs_p = ctx.build_system(*p)
             return op_p.matvec(x.detach()) - rhs_p
 
-        return (None, None, None, None, None, *residual_vjp(params, residual, adjoint_vector))
+        return (None, None, None, None, None, None, *residual_vjp(params, residual, adjoint_vector))
 
 
 def _linear_solve(
     build_system, where: str, *params,
-    resolve_solver=None, diagnostics: dict | None = None, **solver_kwargs,
+    build_op=None, resolve_solver=None, diagnostics: dict | None = None, **solver_kwargs,
 ) -> torch.Tensor:
     return _LinearSolve.apply(
-        build_system, where, resolve_solver, solver_kwargs, diagnostics, *params
+        build_system, build_op, where, resolve_solver, solver_kwargs, diagnostics, *params
     )
 
 
@@ -1169,7 +1177,7 @@ class TransportLayer(TopologyGuard):
         kept = self._kept
         kept_removal = self._kept_removal(removal)    # refused at a folded node, kept or not
         if kept.n_i == 0:           # every node folded: the recovery alone
-            batch = torch.broadcast_shapes(sources_kept.shape[:-2], xb_n.shape[:-2])
+            batch = broadcast_shapes(sources_kept.shape[:-2], xb_n.shape[:-2])
             result = sources_kept.new_zeros(batch + (0, self.n_species))
         else:
             result = kept.steady(
@@ -1277,7 +1285,7 @@ class TransportLayer(TopologyGuard):
         )
 
     def _refuse_undefined_steady(self, q: torch.Tensor, cap: torch.Tensor,
-                                 coefficients: Mapping[str, torch.Tensor]) -> None:
+                                 coefficients: Mapping[str, torch.Tensor]) -> AdvectionOperator:
         """Refuse a steady solve whose operator is singular because a stored row has no way
         out. The operator's entries, times the row's capacity, are amount rates: entry
         (i, j) off the diagonal moves amount from row j into row i, and a column that does
@@ -1293,7 +1301,7 @@ class TransportLayer(TopologyGuard):
             row, col, values = op.assemble_sparse()
             m = self.n_species * self.n_i
             amount = values * cap.detach().to(values.dtype).index_select(-1, row % self.n_i)
-            batch = torch.broadcast_shapes(amount.shape[:-1], op.diagonal().shape[:-1])
+            batch = broadcast_shapes(amount.shape[:-1], op.diagonal().shape[:-1])
             # `numel()` rather than -1: a network with no off-diagonal entry at all (a lone
             # stored node) has no entries to infer the batch size from
             amount = amount.expand(batch + amount.shape[-1:]).reshape(
@@ -1309,7 +1317,7 @@ class TransportLayer(TopologyGuard):
             stored = ~self._storage_free_stacked(reach.device)
             closed = (~reach & stored).any(0)
             if not bool(closed.any()):
-                return
+                return op
             idle = (diag == 0).any(0) & closed
 
         def nodes(rows: torch.Tensor) -> list[Node]:
@@ -2128,13 +2136,20 @@ class TransportLayer(TopologyGuard):
         names, coef = self._coefficients(removal=self._removal_arg(removal),
                                          transmission=self._transmission_arg(transmission),
                                          conductance=self._conductance_arg(conductance))
+        coef_map = dict(zip(names, coef, strict=True))
         if self._has_storage_free:
-            self._refuse_idle_storage_free(
-                q, dict(zip(names, coef, strict=True)).get("conductance"))
-        self._refuse_undefined_steady(q, cap_t, dict(zip(names, coef, strict=True)))
+            self._refuse_idle_storage_free(q, coef_map.get("conductance"))
+        checked_op = self._refuse_undefined_steady(q, cap_t, coef_map)
+        checked_box = [checked_op]
+
+        def build_op(q_, sources_, xb_, cap_, *coef_):
+            return self._advection_operator(q_, cap_, dict(zip(names, coef_, strict=True)))
 
         def build_system(q_, sources_, xb_, cap_, *coef_):
-            op = self._advection_operator(q_, cap_, dict(zip(names, coef_, strict=True)))
+            if checked_box and not torch.is_grad_enabled() and q_ is q and cap_ is cap_t:
+                op = checked_box.pop()
+            else:
+                op = self._advection_operator(q_, cap_, dict(zip(names, coef_, strict=True)))
             xb_s, _ = self._to_stacked(xb_, self.n_b, "x_boundary")
             src_s, _ = self._to_stacked(self._sources_interior(sources_), self.n_i, "sources")
             cap = self._capacity_stacked(dtype, cap_)
@@ -2142,7 +2157,22 @@ class TransportLayer(TopologyGuard):
             return op, -b0
 
         if on_failure == "return":
-            op, rhs = build_system(q, sources, x_boundary, cap_t, *coef)
+            if (
+                checked_box
+                and not q.requires_grad
+                and not cap_t.requires_grad
+                and not any(c.requires_grad for c in coef)
+            ):
+                op = checked_box.pop()
+                xb_s, _ = self._to_stacked(x_boundary, self.n_b, "x_boundary")
+                src_s, _ = self._to_stacked(
+                    self._sources_interior(sources), self.n_i, "sources"
+                )
+                cap = self._capacity_stacked(dtype, cap_t)
+                rhs = -(op.boundary_forcing(xb_s) + src_s / cap)
+            else:
+                checked_box.clear()
+                op, rhs = build_system(q, sources, x_boundary, cap_t, *coef)
             solver_kwargs = self._resolve_solver(rhs.shape[:-1].numel(), op=op, rhs=rhs)
             method = solver_kwargs.pop("method")
             result = _solve_operator(
@@ -2150,11 +2180,14 @@ class TransportLayer(TopologyGuard):
                 where=f"TransportLayer '{self.name}' steady", **solver_kwargs,
             )
             return dataclasses.replace(result, x=result.x.to(out_dtype))
-        x_s = _linear_solve(
-            build_system, f"TransportLayer '{self.name}' steady",
-            q, sources, x_boundary, cap_t, *coef,
-            resolve_solver=self._resolve_solver, diagnostics=diagnostics,
-        )
+        try:
+            x_s = _linear_solve(
+                build_system, f"TransportLayer '{self.name}' steady",
+                q, sources, x_boundary, cap_t, *coef,
+                build_op=build_op, resolve_solver=self._resolve_solver, diagnostics=diagnostics,
+            )
+        finally:
+            checked_box.clear()
         return self._from_stacked(x_s.to(out_dtype), self.n_i, reduced)
 
     def _implicit_step_sparse(
@@ -2200,15 +2233,21 @@ class TransportLayer(TopologyGuard):
             diagnostics["held_sources_dropped"] = self._held_sources_dropped(
                 q, sources, dict(zip(names, coef, strict=True)).get("conductance"))
 
+        def build_op(x_, q_, sources_, xb_, cap_, cap_prev_, *coef_):
+            coef_map = dict(zip(names, coef_, strict=True))
+            op = self._advection_operator(q_, cap_, coef_map)
+            storage = self._storage_stacked(q_, dtype, coef_map.get("conductance"))
+            return ShiftedOperator.implicit_step(op, dt, storage=storage)
+
         def build_system(x_, q_, sources_, xb_, cap_, cap_prev_, *coef_):
-            op = self._advection_operator(q_, cap_, dict(zip(names, coef_, strict=True)))
+            coef_map = dict(zip(names, coef_, strict=True))
+            op = self._advection_operator(q_, cap_, coef_map)
             xb_s, _ = self._to_stacked(xb_, self.n_b, "x_boundary")
             src_s, _ = self._to_stacked(self._sources_interior(sources_), self.n_i, "sources")
             x_s, _ = self._to_stacked(x_, self.n_i, "x")
             cap = self._capacity_stacked(dtype, cap_)
             b0 = op.boundary_forcing(xb_s) + src_s / cap
             ratio = self._capacity_stacked(dtype, cap_prev_) / cap        # V_old / V_new
-            coef_map = dict(zip(names, coef_, strict=True))
             storage = self._storage_stacked(q_, dtype, coef_map.get("conductance"))
             if storage is None:
                 rhs = ratio * x_s + dt * b0
@@ -2232,7 +2271,7 @@ class TransportLayer(TopologyGuard):
         x_s = _linear_solve(
             build_system, f"TransportLayer '{self.name}' implicit step",
             x, q, sources, x_boundary, cap_t, cap_prev_t, *coef,
-            resolve_solver=self._resolve_solver, diagnostics=diagnostics,
+            build_op=build_op, resolve_solver=self._resolve_solver, diagnostics=diagnostics,
         )
         return x_s, reduced
 
@@ -2272,6 +2311,11 @@ class TransportLayer(TopologyGuard):
         names, coef = self._coefficients(
             removal=removal, transmission=transmission, conductance=conductance)
 
+        def build_op(x_, q_, sources_, xb_, cap_, cap_prev_, *coef_):
+            coef_map = dict(zip(names, coef_, strict=True))
+            op = self._advection_operator(q_, cap_, coef_map)
+            return ShiftedOperator.implicit_step(op, 0.5 * dt)
+
         def build_system(x_, q_, sources_, xb_, cap_, cap_prev_, *coef_):
             coef_map = dict(zip(names, coef_, strict=True))
             op = self._advection_operator(q_, cap_, coef_map)
@@ -2308,7 +2352,7 @@ class TransportLayer(TopologyGuard):
         x_s = _linear_solve(
             build_system, f"TransportLayer '{self.name}' trapezoidal step",
             x, q, sources, x_boundary, cap_t, cap_prev_t, *coef,
-            resolve_solver=self._resolve_solver, diagnostics=diagnostics,
+            build_op=build_op, resolve_solver=self._resolve_solver, diagnostics=diagnostics,
         )
         return x_s, reduced
 

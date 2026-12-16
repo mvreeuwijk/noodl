@@ -258,6 +258,14 @@ class Node:
         ctx = self.ctx
         call = ctx.call(f"node:{self.name}", f"get_connected/{direction}")
         f, arcs = self.get_direction_arcs(direction, of_type)
+        if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(
+            active.any() if isinstance(active, Tensor) else active
+        ):
+            for arc in arcs:
+                getattr(arc, f)(tag=tag, active=active)
+            z = ctx.zeros()
+            zeros = {arc.name: z for arc in arcs}
+            return Connected(z, z, zeros, zeros)
         avail = ctx.zeros()
         priority = ctx.zeros()
         allocation: dict[str, Tensor] = {}
@@ -300,6 +308,11 @@ class Node:
         zero = (connected.priority == 0).detach() & (connected.avail > ctx.fa).detach()
         ctx.event("zero_priority", self.name, running & zero)
 
+    def _ensure_zero_priority_event(self, running: Tensor) -> None:
+        events = self.ctx.events.get("zero_priority")
+        if events is None or self.name not in events:
+            self.ctx.event("zero_priority", self.name, running)
+
     def pull_distributed(
         self,
         vqip: Tensor,
@@ -330,6 +343,18 @@ class Node:
         running = torch.as_tensor(active, dtype=torch.bool)
         for r in range(1, MAXITER + 1):
             entering = running
+            if (
+                not ctx.record_decisions
+                and not torch.is_grad_enabled()
+                and not bool(entering.any())
+            ):
+                self._ensure_zero_priority_event(running)
+                idle = ctx.empty()
+                with ctx.frame(f"{where}#{call}/round {r}"):
+                    for key in connected.allocation:
+                        self.in_arcs[key].send_pull_request(idle, active=running, tag=tag)
+                connected = self.get_connected("pull", types, tag, active=running)
+                continue
             running = (
                 entering
                 & ctx.decide(
@@ -345,6 +370,14 @@ class Node:
                     round=r,
                 )
             )
+            if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(running.any()):
+                self._ensure_zero_priority_event(running)
+                idle = ctx.empty()
+                with ctx.frame(f"{where}#{call}/round {r}"):
+                    for key in connected.allocation:
+                        self.in_arcs[key].send_pull_request(idle, active=running, tag=tag)
+                connected = self.get_connected("pull", types, tag, active=running)
+                continue
             self._zero_priority(connected, running)
             den = safe_den(connected.priority)
             with ctx.frame(f"{where}#{call}/round {r}"):
@@ -400,6 +433,18 @@ class Node:
         running = torch.as_tensor(active, dtype=torch.bool)
         for r in range(1, MAXITER + 1):
             entering = running
+            if (
+                not ctx.record_decisions
+                and not torch.is_grad_enabled()
+                and not bool(entering.any())
+            ):
+                self._ensure_zero_priority_event(running)
+                idle = ctx.empty()
+                with ctx.frame(f"{where}#{call}/round {r}"):
+                    for key in connected.allocation:
+                        self.out_arcs[key].send_push_request(idle, active=running, tag=tag)
+                connected = self.get_connected("push", types, tag, active=running)
+                continue
             running = (
                 entering
                 & ctx.decide(
@@ -421,6 +466,14 @@ class Node:
                     round=r,
                 )
             )
+            if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(running.any()):
+                self._ensure_zero_priority_event(running)
+                idle = ctx.empty()
+                with ctx.frame(f"{where}#{call}/round {r}"):
+                    for key in connected.allocation:
+                        self.out_arcs[key].send_push_request(idle, active=running, tag=tag)
+                connected = self.get_connected("push", types, tag, active=running)
+                continue
             amount = dmin(
                 ctx,
                 f"{where}/amount",
@@ -457,6 +510,12 @@ class Node:
         forced push is summed as it is."""
         call = self.ctx.call(f"node:{self.name}", f"check_basic/{direction}")
         f, arcs = self.get_direction_arcs(direction, of_type)
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(
+            active.any() if isinstance(active, Tensor) else active
+        ):
+            for arc in arcs:
+                getattr(arc, f)(tag=tag, active=active)
+            return self.ctx.empty()
         avail = self.ctx.empty()
         for arc in arcs:
             avail = sum_vqip(self.p, avail, getattr(arc, f)(tag=tag, active=active))

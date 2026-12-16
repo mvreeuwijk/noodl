@@ -45,7 +45,7 @@ import torch
 
 from noodl._broadcast import broadcast_shapes
 from noodl.operators.base import SolveResult, SolverStatus
-from noodl.solvers.iterative import gmres, pcg
+from noodl.solvers.iterative import _csc_batch_iter, gmres, pcg
 
 Tensor = torch.Tensor
 
@@ -205,7 +205,7 @@ def _auto_sparse_triplet(op, b: Tensor):
     """
     global _WARNED_SPARSE_DIRECT_NEEDS_SCIPY
 
-    if b.shape[:-1].numel() > _SPARSE_DIRECT_MAX_BATCH:
+    if broadcast_shapes(op.shape[:-2], b.shape[:-1]).numel() > _SPARSE_DIRECT_MAX_BATCH:
         return None
     if getattr(op, "assemble_sparse", None) is None:
         return None
@@ -427,8 +427,7 @@ def _sparse_direct(op, b: Tensor, where: str, triplet=None) -> SolveResult:
     # `m == 0` is a system with no unknowns: already solved, and SuperLU has nothing to
     # factorise. The empty `x_np` below IS the unique solution, and the residual machinery
     # that follows reports it as converged with a zero residual, exactly as pcg did.
-    for i in range(n_flat if m > 0 else 0):
-        A_i = scipy.sparse.csc_matrix((values_np[i], (row_np, col_np)), shape=(m, m))
+    for i, A_i in enumerate(_csc_batch_iter(row_np, col_np, values_np, m, scipy.sparse)):
         try:
             lu = scipy.sparse.linalg.splu(A_i)
         except RuntimeError:
@@ -590,13 +589,14 @@ def solve(
         result = _sparse_direct(op, b, where)
     else:  # method == "auto"
         cert = op.spd_certificate()
-        if cert is not None and bool(torch.any(cert)) and not bool(torch.all(cert)):
+        all_ok = cert is not None and bool(torch.all(cert))
+        if cert is not None and not all_ok and bool(torch.any(cert)):
             raise RuntimeError(
                 f"{where}: method='auto' refuses to split the batch; "
                 f"{_describe_uncertified(op, cert, where)} while other instances certify. "
                 f"Certify all instances, or pass an explicit method."
             )
-        if cert is not None and bool(torch.all(cert)):
+        if all_ok:
             # Decided on the measurement in this module's docstring: a certified-SPD operator that
             # can hand over a sparse form is factorised rather than iterated, up to
             # `_SPARSE_DIRECT_MAX_BATCH` instances. `_auto_sparse_triplet` returns None -- and never

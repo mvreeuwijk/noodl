@@ -261,7 +261,8 @@ def _adjacency(n_nodes: int, ends: Sequence[tuple[int, int]]) -> list[list[tuple
     return adjacency
 
 
-def sort_nodes(n_nodes: int, ends: Sequence[tuple[int, int]], direction: Sequence[int]
+def sort_nodes(n_nodes: int, ends: Sequence[tuple[int, int]], direction: Sequence[int],
+               *, adjacency: list[list[tuple[int, int]]] | None = None
                ) -> tuple[list[int], int]:
     """The nodes `0 .. n_nodes - 1`
     (EPANET's indices less one) from upstream to downstream along the links `ends` (`(N1,
@@ -273,7 +274,8 @@ def sort_nodes(n_nodes: int, ends: Sequence[tuple[int, int]], direction: Sequenc
     cycle is broken (`selectnonstacknode`): the first node with inflow left that is
     adjacent to a sorted node, the most recently sorted first, else the first such node in
     index order, is pushed with its in-degree set to 0. `(order, cycle breaks)`."""
-    adjacency = _adjacency(n_nodes, ends)
+    if adjacency is None:
+        adjacency = _adjacency(n_nodes, ends)
     indegree = [0] * n_nodes
     for k, d in enumerate(direction):
         if d > 0:
@@ -434,6 +436,7 @@ class QualityRouter:
         self._epanet_ends = [(epanet_node[self.ends[k][0]], epanet_node[self.ends[k][1]])
                              for k in self._link_of_epanet]
         adjacency = _adjacency(n_nodes, self._epanet_ends)
+        self._epanet_adjacency = adjacency
         self.adjacency = [
             [self._link_of_epanet[k] for k, _ in adjacency[epanet_node[m]]]
             for m in range(n_nodes)]
@@ -780,7 +783,9 @@ class QualityRouter:
         """`sortnodes` over EPANET's indices, the order kept in `model.node_names`
         indices."""
         direction = [self.direction[k] for k in self._link_of_epanet]
-        order, breaks = sort_nodes(self.n_nodes, self._epanet_ends, direction)
+        order, breaks = sort_nodes(
+            self.n_nodes, self._epanet_ends, direction, adjacency=self._epanet_adjacency
+        )
         self.order = [self._node_of_epanet[e] for e in order]
         if self.diagnostics is not None:
             self.diagnostics["node_order"].append(
