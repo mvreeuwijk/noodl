@@ -385,17 +385,17 @@ class KirchhoffLayer(
                 raise KeyError(f"unknown boundary node {b!r} in layer {name!r}")
         boundary = net.canonical(boundary)
 
-        touched = torch.zeros(net.n, dtype=torch.bool)
+        touched = torch.zeros(net.n, dtype=torch.bool, device=net.device)
         touched[self._src] = True
         touched[self._tgt] = True
         # A node a withdrawal acts at is active too: its row is the source alone (a
         # junction no conduit reaches still has its storage, `sewer.dynwave.JunctionStorage`).
         for ns in withdrawals:
             if isinstance(ns, NodeWithdrawal):
-                touched[ns.nodes] = True
+                touched[ns.nodes.to(net.device)] = True
         # A storage node is active too, for the same reason.
         for st in self._storage:
-            touched[st.nodes] = True
+            touched[st.nodes.to(net.device)] = True
         all_interior = net.interior_index(boundary)
         # A node no edge of this layer's kinds touches is INACTIVE for this
         # layer -- not an unknown, and not a singular row. A wall-mass node in a building
@@ -419,11 +419,11 @@ class KirchhoffLayer(
         # (n,) and consumed by GraphLaplacianOperator's constructor and by
         # solvers.grounding; computing them once here, at construction time, avoids
         # rebuilding them on every solve() call.
-        self._interior_of_node = torch.full((net.n,), -1, dtype=torch.long)
+        self._interior_of_node = torch.full((net.n,), -1, dtype=torch.long, device=net.device)
         self._interior_of_node[self.interior] = torch.arange(
-            len(self.interior), dtype=torch.long
+            len(self.interior), dtype=torch.long, device=net.device
         )
-        self._boundary_mask = torch.zeros(net.n, dtype=torch.bool)
+        self._boundary_mask = torch.zeros(net.n, dtype=torch.bool, device=net.device)
         self._boundary_mask[self.bound] = True
 
         # POTENTIAL-DEPENDENT NODAL SOURCES. Empty by default, so every
@@ -441,7 +441,7 @@ class KirchhoffLayer(
                     f"KirchhoffLayer {name!r}: withdrawals entry "
                     f"{type(ns).__name__} is not a NodeWithdrawal"
                 )
-            pos = self._interior_of_node[ns.nodes]
+            pos = self._interior_of_node[ns.nodes.to(net.device)]
             if bool((pos < 0).any()):
                 bad = [
                     net.nodes[int(i)]
@@ -462,7 +462,7 @@ class KirchhoffLayer(
         self._storage_slices: list[tuple[int, int]] = []
         offset = 0
         for st in self._storage:
-            pos = self._interior_of_node[st.nodes]
+            pos = self._interior_of_node[st.nodes.to(net.device)]
             if bool((pos < 0).any()):
                 bad = [
                     net.nodes[int(i)]
@@ -482,7 +482,7 @@ class KirchhoffLayer(
         offset += sum(int(cols.numel()) for cols in self._boundary_storage_cols)
         # The boundary columns `phi_boundary` gives (every one but the boundary storage's,
         # which the solve reads from `history`), and the boundary storage's own.
-        held = torch.zeros(len(self.bound), dtype=torch.bool)
+        held = torch.zeros(len(self.bound), dtype=torch.bool, device=net.device)
         for cols in self._boundary_storage_cols:
             held[cols] = True
         self._held_cols = held.nonzero().flatten()
@@ -491,9 +491,11 @@ class KirchhoffLayer(
 
         # The edges of the laws that store (dynamic), and whether a step has anything to
         # take: a dynamic law, a storage or a law that reads the step's context.
-        dyn = [torch.arange(s, e) for el, (s, e) in
+        dyn = [torch.arange(s, e, device=net.device) for el, (s, e) in
                zip(self._laws, self._law_slices, strict=True) if el.dynamic]
-        self._dynamic_edges = torch.cat(dyn) if dyn else torch.zeros(0, dtype=torch.long)
+        self._dynamic_edges = (
+            torch.cat(dyn) if dyn else torch.zeros(0, dtype=torch.long, device=net.device)
+        )
         self._takes_step = bool(dyn) or bool(self._storage) or any(
             el._takes_ctx for el in self._laws)
         # whether a law reads the step-start potential differences and flows of its edges
@@ -577,7 +579,7 @@ class KirchhoffLayer(
         flow is an unknown of the layer (the edges of implicit and multi-port laws); empty
         on a layer without flow unknowns."""
         if self._unknowns is None:
-            return torch.zeros(0, dtype=torch.long)
+            return torch.zeros(0, dtype=torch.long, device=self.net.device)
         return self._unknowns.edges
 
     @property
@@ -1336,7 +1338,7 @@ class KirchhoffLayer(
             return phi_boundary, sources, phi0, q0
         dtype = cdtype(self)
         phi_boundary, sources, phi0, q0 = (
-            None if v is None else torch.as_tensor(v).to(dtype)
+            None if v is None else torch.as_tensor(v, device=self.net.device).to(dtype)
             for v in (phi_boundary, sources, phi0, q0))
         check_frequency(self, drivers, [
             v.shape[:-1] for v in (phi_boundary, sources, phi0, q0) if v is not None])

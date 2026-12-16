@@ -751,3 +751,129 @@ def test_a_forcing_polynomial_is_integrated_exactly_with_no_flow():
     out = _expm_action(op, x0, b0, h, forcing_poly=c).x
     exact = 1.0 + 2.0 * h + 3.0 * h**2 / 2 + 4.0 * h**3 / 3 + 5.0 * h**4 / 4
     assert float(out[0]) == pytest.approx(exact, rel=1e-14, abs=0.0)
+
+
+def test_operator_with_batched_kinetics_matches_advection_operator_and_unbatched():
+    """`TransportLayer.operator()` supports batched kinetics `(..., n_i, K, K)` and agrees
+    with `AdvectionOperator.assemble()` and per-instance unbatched `operator()`."""
+    net = Network(dtype=torch.float64)
+    for name in ("ambient", "z1", "z2"):
+        net.add_node(name)
+    net.add_edge("ambient", "z1", kind="airpath")
+    net.add_edge("z1", "z2", kind="airpath")
+    net.add_edge("z2", "ambient", kind="airpath")
+
+    B, n_i, K = 3, 2, 2
+    cap = torch.tensor([100.0, 200.0], dtype=torch.float64)
+    kin = torch.zeros(B, n_i, K, K, dtype=torch.float64)
+    for b in range(B):
+        r1 = 0.01 * (b + 1)
+        r2 = 0.02 * (b + 1)
+        kin[b, 0] = torch.tensor([[-r1, 0.0], [r1, -r2]], dtype=torch.float64)
+        kin[b, 1] = torch.tensor([[-0.5 * r1, 0.0], [0.5 * r1, -0.5 * r2]], dtype=torch.float64)
+
+    layer = TransportLayer(
+        net, "chem", capacity=cap, flow_kind="airpath", boundary=["ambient"],
+        n_species=K, kinetics=kin,
+    )
+
+    # Case 1: unbatched q with batched kinetics
+    q_unbatched = torch.tensor([0.3, 0.3, 0.3], dtype=torch.float64)
+    M_unb, _ = layer.operator(q_unbatched)
+    assert M_unb.shape == (B, K * n_i, K * n_i)
+    M_op_unb = layer._advection_operator(q_unbatched).assemble()
+    torch.testing.assert_close(M_unb, M_op_unb, rtol=1e-13, atol=1e-15)
+
+    # Case 2: batched q with batched kinetics
+    q_batched = torch.tensor(
+        [[0.2, 0.2, 0.2], [0.4, 0.4, 0.4], [0.6, 0.6, 0.6]], dtype=torch.float64
+    )
+    M_bat, _ = layer.operator(q_batched)
+    assert M_bat.shape == (B, K * n_i, K * n_i)
+    M_op_bat = layer._advection_operator(q_batched).assemble()
+    torch.testing.assert_close(M_bat, M_op_bat, rtol=1e-13, atol=1e-15)
+
+    # Compare against per-instance unbatched TransportLayer.operator()
+    per_instance = []
+    for b in range(B):
+        single = TransportLayer(
+            net, "chem", capacity=cap, flow_kind="airpath", boundary=["ambient"],
+            n_species=K, kinetics=kin[b],
+        )
+        Mb, _ = single.operator(q_batched[b])
+        per_instance.append(Mb)
+    torch.testing.assert_close(M_bat, torch.stack(per_instance), rtol=1e-13, atol=1e-15)
+
+    # Case 3: multi-dimensional leading batch (2, 3, n_i, K, K)
+    kin_2d = torch.stack([kin, 1.5 * kin], dim=0)
+    layer_2d = TransportLayer(
+        net, "chem2d", capacity=cap, flow_kind="airpath", boundary=["ambient"],
+        n_species=K, kinetics=kin_2d,
+    )
+    M_2d, _ = layer_2d.operator(q_unbatched)
+    assert M_2d.shape == (2, B, K * n_i, K * n_i)
+    torch.testing.assert_close(
+        M_2d, layer_2d._advection_operator(q_unbatched).assemble(), rtol=1e-13, atol=1e-15
+    )
+
+
+def test_steady_preserves_float32_dtype_and_matches_float64():
+    """`TransportLayer.steady()` computes in float64 internally and returns float32 for
+    float32 inputs (including `on_failure="return"` and folded storage-free nodes)."""
+    from noodl.operators.base import SolveResult
+
+    # Standard single-species advection layer
+    net64 = flow_through_zone()
+    layer64 = TransportLayer(
+        net64, "co2", capacity=torch.tensor([1000.0], dtype=torch.float64),
+        flow_kind="airpath", boundary=["ambient"],
+    )
+    q64 = torch.tensor([0.5, 0.5], dtype=torch.float64)
+    src64 = _full(layer64, torch.tensor([2.5], dtype=torch.float64))
+    xb64 = torch.tensor([420.0], dtype=torch.float64)
+    ref = layer64.steady(q64, src64, xb64)
+    assert ref.dtype == torch.float64
+
+    layer32 = TransportLayer(
+        flow_through_zone(), "co2", capacity=torch.tensor([1000.0], dtype=torch.float64),
+        flow_kind="airpath", boundary=["ambient"],
+    )
+    layer32.to(dtype=torch.float32)
+    q32, src32, xb32 = q64.to(torch.float32), src64.to(torch.float32), xb64.to(torch.float32)
+    got = layer32.steady(q32, src32, xb32)
+    assert got.dtype == torch.float32
+    torch.testing.assert_close(got.to(torch.float64), ref, rtol=1e-5, atol=1e-6)
+
+    res32 = layer32.steady(q32, src32, xb32, on_failure="return")
+    assert isinstance(res32, SolveResult)
+    assert res32.x.dtype == torch.float32
+    torch.testing.assert_close(res32.x, got, rtol=1e-6, atol=1e-6)
+
+    # Folded storage-free conduction layer
+    net_f = Network(dtype=torch.float64)
+    for name in ("ambient", "wall", "surf"):
+        net_f.add_node(name)
+    net_f.add_edge("ambient", "surf", kind="cond")
+    net_f.add_edge("surf", "wall", kind="cond")
+    net_f.add_edge("wall", "ambient", kind="cond")
+    fold64 = TransportLayer(
+        net_f, "T", capacity=torch.tensor([100.0, 0.0], dtype=torch.float64),
+        flow_kind=(), boundary=["ambient"], conduction_kind="cond",
+        conductance=torch.tensor([2.0, 3.0, 1.0], dtype=torch.float64),
+        storage_free=["surf"],
+    )
+    qf64 = torch.zeros(0, dtype=torch.float64)
+    sf64 = torch.tensor([0.0, 10.0, 4.0], dtype=torch.float64)
+    xbf64 = torch.tensor([290.0], dtype=torch.float64)
+    ref_fold = fold64.steady(qf64, sf64, xbf64)
+
+    fold64.to(dtype=torch.float32)
+    qf32, sf32, xbf32 = qf64.to(torch.float32), sf64.to(torch.float32), xbf64.to(torch.float32)
+    got_fold = fold64.steady(qf32, sf32, xbf32)
+    assert got_fold.dtype == torch.float32
+    torch.testing.assert_close(got_fold.to(torch.float64), ref_fold, rtol=1e-5, atol=1e-5)
+
+    res_fold = fold64.steady(qf32, sf32, xbf32, on_failure="return")
+    assert isinstance(res_fold, SolveResult)
+    assert res_fold.x.dtype == torch.float32
+    torch.testing.assert_close(res_fold.x, got_fold, rtol=1e-6, atol=1e-5)

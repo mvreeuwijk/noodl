@@ -150,7 +150,7 @@ def band_edges(x: Tensor, width) -> Tensor:
     """``((x - w)/w, (x + w)/w)`` side by side on the last dimension: the two edges
     ``x = -w`` and ``x = +w`` of a regularisation band ``|x| < w`` as switching values
     (:meth:`ConstitutiveLaw.switching`), in units of the band's width."""
-    w = torch.as_tensor(width, dtype=x.dtype)
+    w = torch.as_tensor(width, dtype=x.dtype, device=x.device)
     shape = broadcast_shapes(x.shape, w.shape)
     return torch.cat([torch.broadcast_to((x - w) / w, shape),
                       torch.broadcast_to((x + w) / w, shape)], dim=-1)
@@ -375,7 +375,7 @@ class ConstitutiveLaw(torch.nn.Module):
         self, drivers: Mapping[str, Tensor] | None = None
     ) -> tuple[Tensor, Tensor]:
         """(c, k): tangent flow ~ c + k * dp near dp = 0, default from flow/dflow at 0."""
-        zero = torch.zeros((), dtype=self._dtype())
+        zero = torch.zeros((), dtype=self._dtype(), device=self._device())
         return self.flow(zero, drivers), self.dflow(zero, drivers)
 
     @staticmethod
@@ -408,7 +408,17 @@ class ConstitutiveLaw(torch.nn.Module):
     def _dtype(self) -> torch.dtype:
         for p in self.parameters():
             return p.dtype
+        for b in self.buffers():
+            if b.is_floating_point():
+                return b.dtype
         return torch.get_default_dtype()
+
+    def _device(self) -> torch.device:
+        for p in self.parameters():
+            return p.device
+        for b in self.buffers():
+            return b.device
+        return torch.device("cpu")
 
 
 class ImplicitLaw(ConstitutiveLaw):

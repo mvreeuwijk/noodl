@@ -97,7 +97,7 @@ def _spline_derivatives(x: Tensor, y: Tensor) -> Tensor:
     for i in range(1, n - 1):  # :49, "for i in 2:n - 1"
         d[i] = (delta[i - 1] + delta[i]) / 2  # :50
 
-    small = torch.as_tensor(_SMALL, dtype=x.dtype)
+    small = torch.as_tensor(_SMALL, dtype=x.dtype, device=x.device)
     for i in range(n - 1):  # :56, "for i in 1:n - 1"
         if delta[i].abs() < small:  # :57
             d[i] = torch.zeros_like(delta[i])  # :58
@@ -172,9 +172,9 @@ class SplineFlowTable(ConstitutiveLaw):
         else:
             mass_points = flow
 
-        self.dp_points = dp
-        self.mass_points = mass_points
-        self.d = _spline_derivatives(dp, mass_points)
+        self.register_buffer("dp_points", dp)
+        self.register_buffer("mass_points", mass_points)
+        self.register_buffer("d", _spline_derivatives(dp, mass_points))
         self.form = form
         self.rho_default = None if rho_default is None else float(rho_default)
 
@@ -198,9 +198,9 @@ class SplineFlowTable(ConstitutiveLaw):
         which branch (`inside` vs `linear`) this implementation takes, matching MBL bit for
         bit rather than merely to floating-point tolerance.
         """
-        xd = self.dp_points.to(dtype=dp.dtype)
-        yd = self.mass_points.to(dtype=dp.dtype)
-        d = self.d.to(dtype=dp.dtype)
+        xd = self.dp_points.to(dtype=dp.dtype, device=dp.device)
+        yd = self.mass_points.to(dtype=dp.dtype, device=dp.device)
+        d = self.d.to(dtype=dp.dtype, device=dp.device)
 
         x0 = xd[:-1]
         count_less = torch.searchsorted(x0, dp, right=False)

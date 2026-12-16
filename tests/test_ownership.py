@@ -584,3 +584,225 @@ def test_a_copied_model_still_advances_an_integrating_closure(copier):
     assert model.step(state, drivers, 2.0)["clock"].item() == 2.0
     assert clone.step(state, drivers, 2.0)["clock"].item() == 2.0
     assert clone._integrating == {id(c) for c in clone.closures}
+
+
+# ---- Device propagation -------------------------------------------------------------------
+
+
+def test_core_allocations_follow_explicit_device_not_default_device():
+    """Every internal allocation in layers, solvers, operators, heads, cycles, components and
+    elements must pass `device=` matching the network / input tensor, never falling back to the
+    global default device. Running CPU-anchored objects under `with torch.device("meta"):`
+    catches any omitted `device=` immediately without needing a GPU."""
+    from noodl.cycles import project_measured
+    from noodl.elements import (
+        AirDuct,
+        Conductance,
+        Duct,
+        DuctTerminal,
+        FanCurve,
+        OpenDoor,
+        SplineFlowTable,
+    )
+    from noodl.elements.base import ImplicitLaw, band_edges
+    from noodl.elements.door_discretized import DoorPortStream, discretized_door
+    from noodl.elements.media import medium
+    from noodl.heads import Wind, WindProfile
+    from noodl.layers.transport import TransportLayer
+    from noodl.solvers.grounding import spd_diagnosis
+    from noodl.storage import LinearStorage
+    from tests.components.test_names import floor_plan
+
+    class _IdealSrc(ImplicitLaw):
+        def residual(self, dp, q, drivers=None, ctx=None):
+            return dp - 1.0
+
+    # Prepare all CPU inputs before switching the default device to meta.
+    air_med = medium("Buildings.Media.Air")
+    net = Network(dtype=F64)
+    net.add_node("ambient")
+    net.add_node("a")
+    net.add_node("b")
+    net.add_edge("ambient", "a", kind="air", azimuth=0.0, Cp=0.5, Ch=1.0, profile=1)
+    net.add_edge("a", "b", kind="air", azimuth=90.0, Cp=0.0, Ch=1.0, profile=0)
+    net.add_edge("b", "ambient", kind="air", azimuth=180.0, Cp=-0.3, Ch=1.0, profile=0)
+    net.add_edge("a", "b", kind="wall")
+
+    net_bs = Network(dtype=F64)
+    net_bs.add_node("res")
+    net_bs.add_node("tank")
+    net_bs.add_node("j")
+    net_bs.add_edge("res", "j", kind="p")
+    net_bs.add_edge("j", "tank", kind="p")
+    st = LinearStorage([1], torch.tensor([10.0], dtype=F64))
+
+    net_imp = Network(dtype=F64)
+    net_imp.add_node("g")
+    net_imp.add_node("n1")
+    net_imp.add_edge("n1", "g", kind="vs")
+    net_imp.add_edge("n1", "g", kind="r")
+
+    net_fold = Network(dtype=F64)
+    for nm in ("ambient", "wall", "surf"):
+        net_fold.add_node(nm)
+    net_fold.add_edge("ambient", "surf", kind="cond")
+    net_fold.add_edge("surf", "wall", kind="cond")
+
+    r_law = Conductance(torch.tensor(1.0, dtype=F64), kind="r")
+    air_law = Conductance(torch.tensor(1.0, dtype=F64), kind="air")
+    p_law = Conductance(torch.tensor(1.0, dtype=F64), kind="p")
+    prof = WindProfile([0.0, 180.0], [0.6, -0.3])
+    _, names = floor_plan()
+
+    fc = FanCurve(torch.tensor([10.0, -1.0, -0.1, -0.01], dtype=F64), torch.tensor(5.0, dtype=F64))
+    duct = Duct(
+        torch.tensor(10.0, dtype=F64),
+        torch.tensor(0.3, dtype=F64),
+        torch.tensor(1e-4, dtype=F64),
+    )
+    ad = AirDuct(10.0, 0.3, 1e-4, src=[0], tgt=[1])
+    dt_el = DuctTerminal(0.1, 1.0, src=[0], tgt=[1])
+    od = OpenDoor(direction="ab", src=[0], tgt=[1], medium=air_med)
+    comp_d, head_d = discretized_door(src=0, tgt=1, medium=air_med, nCom=3)
+    stream_d = DoorPortStream(comp_d, head_d, "ab", "door_ab")
+    tbl = SplineFlowTable([-1.0, 0.0, 1.0], [-1.0, 0.0, 1.0], form="mass")
+
+    q_cpu = torch.tensor([0.5, 0.5, 0.5], dtype=F64)
+    dp_cpu = torch.tensor([1.0], dtype=F64)
+    dp3_cpu = torch.tensor([1.0, 0.5, -0.5], dtype=F64)
+    rho_cpu = torch.tensor([1.2, 1.2], dtype=F64)
+    T_cpu = torch.tensor([293.15, 295.15], dtype=F64)
+    p_cpu = torch.tensor([101325.0, 101325.0], dtype=F64)
+    Xw_cpu = torch.tensor([0.01, 0.01], dtype=F64)
+    door_drv = {"T": T_cpu, "p_abs": p_cpu, "X_w": Xw_cpu}
+
+    src_g = torch.tensor([0, 1], dtype=torch.long)
+    tgt_g = torch.tensor([1, 2], dtype=torch.long)
+    sl_g = torch.tensor([1.0, 0.0], dtype=F64)
+    ion_g = torch.tensor([-1, 0, 1], dtype=torch.long)
+    bm_g = torch.tensor([True, False, False], dtype=torch.bool)
+    targ_pm = torch.tensor([1.0, 0.0, 0.0], dtype=F64)
+    mask_pm = torch.tensor([True, False, False], dtype=torch.bool)
+
+    with torch.device("meta"):
+        # KirchhoffLayer fast path
+        kl = KirchhoffLayer(net, "k", [air_law], boundary=["ambient"])
+        assert kl._interior_of_node.device.type == "cpu"
+        assert kl._boundary_mask.device.type == "cpu"
+        assert kl._dynamic_edges.device.type == "cpu"
+        assert kl.implicit_edges.device.type == "cpu"
+
+        # KirchhoffLayer boundary storage (forward_euler)
+        kl_bs = KirchhoffLayer(
+            net_bs, "w", [p_law], boundary=["res", "tank"],
+            scheme="forward_euler", storage=[st],
+        )
+        assert kl_bs._held_cols.device.type == "cpu"
+        assert all(c.device.type == "cpu" for c in kl_bs._boundary_storage_cols)
+
+        # KirchhoffLayer FlowUnknowns
+        kl_imp = KirchhoffLayer(net_imp, "e", [_IdealSrc("vs"), r_law], boundary=["g"])
+        assert kl_imp._unknowns.row.device.type == "cpu"
+        assert kl_imp._unknowns.col.device.type == "cpu"
+        assert kl_imp._unknowns.sign.device.type == "cpu"
+        assert kl_imp._unknowns.edges.device.type == "cpu"
+
+        # TransportLayer (__init__, per-call args, operator(), folding)
+        tl = TransportLayer(
+            net, "t", capacity=[10.0, 10.0], flow_kind="air", boundary=["ambient"],
+            conduction_kind="wall", conductance=[2.0], n_species=2,
+            kinetics=[[[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]]],
+        )
+        assert tl._interior_of_node.device.type == "cpu"
+        assert tl.capacity.device.type == "cpu"
+        assert tl.transmission.device.type == "cpu"
+        assert tl._removal_arg([[0.1, 0.1], [0.1, 0.1]]).device.type == "cpu"
+        assert tl._transmission_arg([1.0, 1.0, 1.0]).device.type == "cpu"
+        assert tl._conductance_arg([1.5]).device.type == "cpu"
+        assert tl._capacity_arg([5.0, 5.0]).device.type == "cpu"
+        M, N = tl.operator(q_cpu)
+        assert M.device.type == "cpu" and N.device.type == "cpu"
+
+        tl_fold = TransportLayer(
+            net_fold, "tf", capacity=[10.0, 0.0], flow_kind=(), boundary=["ambient"],
+            conduction_kind="cond", conductance=[1.0, 2.0], storage_free=["surf"],
+        )
+        assert tl_fold._kept._interior_of_node.device.type == "cpu"
+        assert tl_fold._kept._conduction_edges[2].device.type == "cpu"
+
+        # AdvectionOperator.assemble with conduction
+        M_op = tl._advection_operator(q_cpu).assemble()
+        assert M_op.device.type == "cpu"
+
+        # spd_diagnosis
+        recs = spd_diagnosis(src_g, tgt_g, sl_g, ion_g, bm_g)
+        assert recs == [{"instance": 0, "reason": "ungrounded", "edges": [], "nodes": [2]}]
+
+        # Wind.from_network
+        wind = Wind.from_network(net, "air", ambient="ambient", profiles=[prof])
+        assert wind.sign.device.type == "cpu" and wind.profile_index.device.type == "cpu"
+
+        # project_measured
+        q_proj = project_measured(net, targ_pm, mask_pm, kind="air")
+        assert q_proj.device.type == "cpu"
+
+        # Boundary (components._names)
+        bnd = names.boundary_edges("f.r2", "airpath")
+        assert bnd.positions.device.type == "cpu" and bnd.sign.device.type == "cpu"
+
+        # Elements
+        assert band_edges(dp_cpu, 0.1).device.type == "cpu"
+        assert fc.flow(dp_cpu).device.type == "cpu"
+        assert duct.flow(dp_cpu).device.type == "cpu"
+        assert ad.linear_init({"rho": rho_cpu})[1].device.type == "cpu"
+        assert dt_el.linear_init({"rho": rho_cpu})[1].device.type == "cpu"
+        assert od.linear_init({"T": T_cpu})[1].device.type == "cpu"
+        assert comp_d.linear_init(door_drv)[1].device.type == "cpu"
+        assert stream_d.linear_init(door_drv)[1].device.type == "cpu"
+        assert tbl.linear_init()[1].device.type == "cpu"
+        assert tbl.flow(dp_cpu).device.type == "cpu"
+        with torch.no_grad():
+            assert comp_d.stream_slope(dp3_cpu, door_drv).device.type == "cpu"
+            assert od.dflow(dp_cpu, {"T": T_cpu}).device.type == "cpu"
+
+
+def test_elements_stay_on_meta_device():
+    """Elements moved to `meta` keep their internal allocations on `meta`."""
+    from noodl.elements import AirDuct, Duct, DuctTerminal, FanCurve, SplineFlowTable
+    from noodl.elements.base import band_edges
+
+    dp_meta = torch.empty(3, dtype=F64, device="meta")
+    rho_meta = torch.empty(2, dtype=F64, device="meta")
+
+    assert band_edges(dp_meta, 0.1).device.type == "meta"
+
+    fc = FanCurve(
+        torch.tensor([10.0, -1.0, -0.1, -0.01], dtype=F64), torch.tensor(5.0, dtype=F64)
+    ).to("meta")
+    _, _, lo, hi, _, _ = fc._bracket(dp_meta)
+    assert lo.device.type == "meta" and hi.device.type == "meta"
+
+    duct = Duct(
+        torch.tensor(10.0, dtype=F64), torch.tensor(0.3, dtype=F64), torch.tensor(1e-4, dtype=F64)
+    ).to("meta")
+    F_t, dp_t = duct._transition()
+    assert F_t.device.type == "meta" and dp_t.device.type == "meta"
+
+    ad = AirDuct(10.0, 0.3, 1e-4, src=[0], tgt=[1]).to("meta")
+    assert ad.linear_init({"rho": rho_meta})[1].device.type == "meta"
+
+    dt_el = DuctTerminal(0.1, 1.0, src=[0], tgt=[1]).to("meta")
+    assert dt_el.linear_init({"rho": rho_meta})[1].device.type == "meta"
+
+    tbl = SplineFlowTable([-1.0, 0.0, 1.0], [-1.0, 0.0, 1.0], form="mass").to("meta")
+    assert tbl.dp_points.device.type == "meta" and tbl.d.device.type == "meta"
+
+
+def test_model_steady_on_float32_matches_float64():
+    """`Model.steady()` after `model.to(dtype=float32)` returns float32 for both Kirchhoff
+    and Transport layers and agrees with float64 to float32 tolerance."""
+    _, model, state, drivers, _, _ = _build()
+    ref = model.steady(state, drivers)
+    model.to(dtype=F32)
+    out = model.steady(_cast(state), _cast(drivers), atol=1e-6, rtol=1e-6)
+    _assert_float32_matches(out, ref, rtol=1e-5, atol=1e-6)

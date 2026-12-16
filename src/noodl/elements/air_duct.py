@@ -145,14 +145,16 @@ class _UpstreamAir(ConstitutiveLaw):
         if drivers is None or self.rho_key not in drivers:
             raise KeyError(f"{name}: driver {self.rho_key!r} not found; it needs the "
                            f"full-node air density")
-        rho = _upstream(torch.as_tensor(drivers[self.rho_key]).to(dtype),
-                        self.src, self.tgt, forward)
+        rho = _upstream(
+            torch.as_tensor(drivers[self.rho_key], device=forward.device).to(dtype),
+            self.src, self.tgt, forward,
+        )
         if self.temperature_key is None:
             return rho, air_viscosity(torch.full_like(rho, T_MU_REF))
         if self.temperature_key not in drivers:
             raise KeyError(f"{name}: driver {self.temperature_key!r} not found; it needs "
                            f"the full-node air temperature for the viscosity")
-        T = torch.as_tensor(drivers[self.temperature_key]).to(dtype)
+        T = torch.as_tensor(drivers[self.temperature_key], device=forward.device).to(dtype)
         return rho, air_viscosity(_upstream(T, self.src, self.tgt, forward))
 
 
@@ -255,7 +257,7 @@ class AirDuct(_UpstreamAir):
 
     def linear_init(self, drivers: Mapping[str, Tensor] | None = None) -> tuple[Tensor, Tensor]:
         dtype = self._dtype()
-        forward = torch.ones(self.src.numel(), dtype=torch.bool)
+        forward = torch.ones(self.src.numel(), dtype=torch.bool, device=self.src.device)
         rho, mu = self._air(forward, drivers, dtype)
         L, D, _, _, A = self._geometry(dtype)
         k = rho * A * D * D / (32.0 * mu * L)
@@ -299,7 +301,7 @@ class DuctTerminal(_UpstreamAir):
                 raise KeyError(f"DuctTerminal (kind {self.kind!r}): driver "
                                f"{self.opening_key!r} not found; it needs the opening, one "
                                f"value per edge")
-            S = torch.as_tensor(drivers[self.opening_key]).to(dtype)
+            S = torch.as_tensor(drivers[self.opening_key], device=forward.device).to(dtype)
             S = S.clamp(min=MIN_OPENING, max=1.0)
             Ce = Ce + (1.0 - S) / S
         return Ce / (2.0 * rho * A * A), TERMINAL_RE * mu * torch.sqrt(A)
@@ -325,7 +327,7 @@ class DuctTerminal(_UpstreamAir):
         return torch.where(above, 0.5 / torch.sqrt(c * safe), 1.0 / (c * F_t))
 
     def linear_init(self, drivers: Mapping[str, Tensor] | None = None) -> tuple[Tensor, Tensor]:
-        forward = torch.ones(self.src.numel(), dtype=torch.bool)
+        forward = torch.ones(self.src.numel(), dtype=torch.bool, device=self.src.device)
         c, F_t = self._law(forward, drivers, self._dtype())
         k = 1.0 / (c * F_t)
         return torch.zeros_like(k), k

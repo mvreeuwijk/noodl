@@ -336,3 +336,36 @@ def test_decreasing_knots_are_rejected():
 def test_too_few_knots_are_rejected():
     with pytest.raises(ValueError):
         SplineFlowTable([0.0], [0.0], form="mass")
+
+
+def test_buffers_are_registered_in_state_dict_and_move_with_to():
+    el = SplineFlowTable(_ONEWAYFLOW_DP, _ONEWAYFLOW_M_FLOW, form="mass")
+    assert set(dict(el.named_buffers())) == {"dp_points", "mass_points", "d"}
+    assert set(el.state_dict()) == {"dp_points", "mass_points", "d"}
+    assert all(b.dtype == torch.float64 for b in el.buffers())
+
+    dp64 = torch.tensor([-10.0, 0.0, 2.5, 60.0], dtype=torch.float64)
+    ref = el.flow(dp64)
+
+    # load_state_dict restores mutated buffers
+    saved = {k: v.clone() for k, v in el.state_dict().items()}
+    el.d.zero_()
+    el.load_state_dict(saved)
+    torch.testing.assert_close(el.flow(dp64), ref, rtol=0.0, atol=0.0)
+
+    # .to(dtype=float32) converts every buffer and preserves accuracy to float32 tolerance
+    el.to(dtype=torch.float32)
+    assert el.dp_points.dtype == torch.float32
+    assert el.mass_points.dtype == torch.float32
+    assert el.d.dtype == torch.float32
+    got = el.flow(dp64.to(torch.float32))
+    assert got.dtype == torch.float32
+    torch.testing.assert_close(got.to(torch.float64), ref, rtol=1e-5, atol=1e-6)
+    c0, k0 = el.linear_init()
+    assert c0.dtype == torch.float32 and k0.dtype == torch.float32
+
+    # .to(device="meta") moves every registered buffer cleanly
+    el.to(device="meta")
+    assert el.dp_points.device.type == "meta"
+    assert el.mass_points.device.type == "meta"
+    assert el.d.device.type == "meta"

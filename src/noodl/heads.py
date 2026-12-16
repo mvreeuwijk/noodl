@@ -179,10 +179,21 @@ class Stack:
         self, kind: str, *, src, tgt, z_path, z_ref, rho_key: str = "rho", g: float = 9.80665
     ) -> None:
         self.kind = kind
-        self.src = torch.as_tensor(src, dtype=torch.long)
-        self.tgt = torch.as_tensor(tgt, dtype=torch.long)
-        self.z_path = torch.as_tensor(z_path)
-        self.z_ref = torch.as_tensor(z_ref)
+        self.src = (
+            src.to(torch.long)
+            if isinstance(src, Tensor)
+            else torch.as_tensor(src, dtype=torch.long)
+        )
+        device = self.src.device
+        self.tgt = (
+            tgt.to(torch.long)
+            if isinstance(tgt, Tensor)
+            else torch.as_tensor(tgt, dtype=torch.long, device=device)
+        )
+        self.z_path = (
+            z_path if isinstance(z_path, Tensor) else torch.as_tensor(z_path, device=device)
+        )
+        self.z_ref = z_ref if isinstance(z_ref, Tensor) else torch.as_tensor(z_ref, device=device)
         if self.z_path.shape != self.src.shape:
             raise ValueError(
                 f"Stack (kind {kind!r}): z_path has shape {tuple(self.z_path.shape)}, "
@@ -252,9 +263,18 @@ class DuctStack:
     def __init__(self, kind: str, *, src, tgt, z_ref, rho_key: str = "rho",
                  g: float = 9.80665) -> None:
         self.kind = kind
-        self.src = torch.as_tensor(src, dtype=torch.long)
-        self.tgt = torch.as_tensor(tgt, dtype=torch.long)
-        self.z_ref = torch.as_tensor(z_ref)
+        self.src = (
+            src.to(torch.long)
+            if isinstance(src, Tensor)
+            else torch.as_tensor(src, dtype=torch.long)
+        )
+        device = self.src.device
+        self.tgt = (
+            tgt.to(torch.long)
+            if isinstance(tgt, Tensor)
+            else torch.as_tensor(tgt, dtype=torch.long, device=device)
+        )
+        self.z_ref = z_ref if isinstance(z_ref, Tensor) else torch.as_tensor(z_ref, device=device)
         if self.src.shape != self.tgt.shape:
             raise ValueError(
                 f"DuctStack (kind {kind!r}): src has shape {tuple(self.src.shape)} but tgt "
@@ -330,9 +350,13 @@ class WindProfile:
                           if curve == "spline" else None)
 
     def __call__(self, theta_deg: torch.Tensor) -> torch.Tensor:
-        t = torch.remainder(torch.as_tensor(theta_deg), 360.0)
-        ang = self.angles.to(t.dtype)
-        cp = self.cp.to(t.dtype)
+        t = (
+            torch.remainder(theta_deg, 360.0)
+            if isinstance(theta_deg, torch.Tensor)
+            else torch.remainder(torch.as_tensor(theta_deg, device=self.angles.device), 360.0)
+        )
+        ang = self.angles.to(dtype=t.dtype, device=t.device)
+        cp = self.cp.to(dtype=t.dtype, device=t.device)
         idx = (torch.searchsorted(ang, t.detach().contiguous(), right=True) - 1).clamp(
             0, ang.numel() - 2
         )
@@ -340,7 +364,7 @@ class WindProfile:
         c0, c1 = cp[idx], cp[idx + 1]
         if self.curvature is None:
             return c0 + (c1 - c0) * (t - a0) / (a1 - a0)
-        m = self.curvature.to(t.dtype)
+        m = self.curvature.to(dtype=t.dtype, device=t.device)
         m0, m1, h = m[idx], m[idx + 1], a1 - a0
         left, right = a1 - t, t - a0
         return ((m0 * left**3 + m1 * right**3) / (6.0 * h)
@@ -355,7 +379,7 @@ def _periodic_spline_curvature(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor
     n = x.numel() - 1
     h = x[1:] - x[:-1]
     d = (y[1:] - y[:-1]) / h
-    A = torch.zeros(n, n, dtype=x.dtype)
+    A = torch.zeros(n, n, dtype=x.dtype, device=x.device)
     for i in range(n):
         A[i, (i - 1) % n] += h[i - 1]
         A[i, i] += 2.0 * (h[i - 1] + h[i])
@@ -393,12 +417,23 @@ class Wind:
         direction_key: str = "theta_w",
     ) -> None:
         self.kind = kind
-        self.sign = torch.as_tensor(sign)
-        self.envelope = torch.as_tensor(envelope)
-        self.azimuth = torch.as_tensor(azimuth)
-        self.ch = torch.as_tensor(ch)
-        self.cp_const = torch.as_tensor(cp_const)
-        self.profile_index = torch.as_tensor(profile_index).to(torch.long)
+        self.sign = sign if isinstance(sign, Tensor) else torch.as_tensor(sign)
+        device = self.sign.device
+        self.envelope = (
+            envelope if isinstance(envelope, Tensor) else torch.as_tensor(envelope, device=device)
+        )
+        self.azimuth = (
+            azimuth if isinstance(azimuth, Tensor) else torch.as_tensor(azimuth, device=device)
+        )
+        self.ch = ch if isinstance(ch, Tensor) else torch.as_tensor(ch, device=device)
+        self.cp_const = (
+            cp_const if isinstance(cp_const, Tensor) else torch.as_tensor(cp_const, device=device)
+        )
+        self.profile_index = (
+            profile_index.to(torch.long)
+            if isinstance(profile_index, Tensor)
+            else torch.as_tensor(profile_index, dtype=torch.long, device=device)
+        )
         self.profiles = list(profiles)
         b = self.sign.shape
         named = (
@@ -467,7 +502,7 @@ class Wind:
         amb = net.node_index(ambient)  # KeyError names the node
         src, tgt = net.endpoints(kind)
         is_src, is_tgt = src == amb, tgt == amb
-        one = torch.ones(src.shape, dtype=net.dtype)
+        one = torch.ones(src.shape, dtype=net.dtype, device=net.device)
         envelope = (is_src | is_tgt).to(net.dtype)
         sign = torch.where(is_src, one, -one)
 
@@ -507,7 +542,7 @@ class Wind:
             azimuth=net.edge_attr(azimuth, kind, default=0.0),
             ch=net.edge_attr(ch, kind, default=ch_default),
             cp_const=net.edge_attr(cp, kind, default=0.0),
-            profile_index=torch.tensor(profile_index, dtype=torch.long),
+            profile_index=torch.tensor(profile_index, dtype=torch.long, device=net.device),
             profiles=profiles_list,
             rho_key=rho_key,
             speed_key=speed_key,
@@ -516,7 +551,8 @@ class Wind:
 
     def _driver(self, drivers, key):
         try:
-            return torch.as_tensor(drivers[key])
+            v = drivers[key]
+            return v if isinstance(v, torch.Tensor) else torch.as_tensor(v, device=self.sign.device)
         except KeyError as exc:
             raise KeyError(f"Wind head (kind {self.kind!r}): driver {key!r} not found") from exc
 

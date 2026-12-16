@@ -80,7 +80,7 @@ class FanCurve(ConstitutiveLaw):
         stalled = (-dp_b) < p_max_flow_b
         dp_solve = -torch.clamp(-dp_b, min=p_max_flow_b, max=p_shutoff_b)
 
-        lo = torch.zeros(shape, dtype=dp.dtype)
+        lo = torch.zeros(shape, dtype=dp.dtype, device=dp.device)
         hi = torch.broadcast_to(self.q_max, shape).clone()
         return shape, dp_solve, lo, hi, shut, stalled
 
@@ -155,14 +155,17 @@ class AffinityFan(ConstitutiveLaw):
         name = f"AffinityFan (kind {self.kind!r})"
         if drivers is None or self.rho_key not in drivers:
             raise KeyError(f"{name}: driver {self.rho_key!r} not found")
-        r = torch.as_tensor(drivers[self.rho_key]).to(dp.dtype)[..., self.src] / self.rho_ref
+        r = (
+            torch.as_tensor(drivers[self.rho_key], device=dp.device).to(dp.dtype)[..., self.src]
+            / self.rho_ref
+        )
         if self.speed_key is None:
             s = torch.ones_like(r)
         elif self.speed_key not in drivers:
             raise KeyError(f"{name}: driver {self.speed_key!r} not found; it carries the "
                            f"fan's speed ratio")
         else:
-            s = torch.as_tensor(drivers[self.speed_key]).to(dp.dtype)
+            s = torch.as_tensor(drivers[self.speed_key], device=dp.device).to(dp.dtype)
             negative = s < 0
             if bool(negative.any()):
                 raise ValueError(

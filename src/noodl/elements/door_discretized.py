@@ -153,7 +153,7 @@ class _InflowDensities:
                 f"{name} (kind {self.kind!r}): driver {key!r} not found; it needs the "
                 f"full-node {what} vector"
             )
-        v = torch.as_tensor(drivers[key])
+        v = torch.as_tensor(drivers[key], device=self.src.device)
         n_nodes = v.shape[-1] if v.ndim else 0
         needed = int(torch.maximum(self.src.max(), self.tgt.max())) + 1 if self.src.numel() else 0
         if n_nodes < needed:
@@ -211,8 +211,12 @@ class DoorCompartmentHead(_InflowDensities):
         self.kind = kind
         where = f"DoorCompartmentHead (kind {kind!r})"
         self.src, self.tgt = _endpoints(src, tgt, where=where)
-        self.hAg = torch.as_tensor(hAg, dtype=torch.float64).reshape(-1).detach()
-        self.hBg = torch.as_tensor(hBg, dtype=torch.float64).reshape(-1).detach()
+        self.hAg = torch.as_tensor(hAg, dtype=torch.float64, device=self.src.device).reshape(
+            -1
+        ).detach()
+        self.hBg = torch.as_tensor(hBg, dtype=torch.float64, device=self.src.device).reshape(
+            -1
+        ).detach()
         n = self.src.numel()
         if self.hAg.numel() != n or self.hBg.numel() != n:
             raise ValueError(
@@ -310,7 +314,7 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
         g_tb = g_e2 * (1 - gai)
         g_gai = -(g_e2 * tb) + one * (rho_A * dV)
         g_u = torch.where((u > 0.0).logical_and_(u < 1.0), g_gai,  # clamp: 0 at the bounds
-                          torch.zeros((), dtype=g_gai.dtype))
+                          torch.zeros((), dtype=g_gai.dtype, device=g_gai.device))
         g_r1 = g_u * dx
         g_r2 = g_r1 * xpow2
         c = (g_r1 * r2 + g_r2 * 6) * dx
@@ -359,7 +363,7 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
     def linear_init(self, drivers=None) -> tuple[Tensor, Tensor]:
         """Tangent at ``dp = 0`` on a per-edge zero (the base class's 0-d zero would sum
         the autograd slope over the compartments)."""
-        zero = torch.zeros(max(self.src.numel(), 1), dtype=self._dtype())
+        zero = torch.zeros(max(self.src.numel(), 1), dtype=self._dtype(), device=self._device())
         return self.flow(zero, drivers), self.dflow(zero, drivers)
 
 
@@ -483,7 +487,9 @@ class OperableDoorCompartment(_DoorCompartmentBase):
             kind=kind,
         )
         self.y_key = str(y_key)
-        self.register_buffer("nCom", torch.as_tensor(nCom, dtype=torch.float64))
+        self.register_buffer(
+            "nCom", torch.as_tensor(nCom, dtype=torch.float64, device=self.src.device)
+        )
         self.AOpe = self._param(_f64(AOpe), learnable)
         self.LClo = self._param(_f64(LClo), learnable)
         self.CDOpe = self._param(_f64(CDOpe), learnable)
@@ -499,7 +505,7 @@ class OperableDoorCompartment(_DoorCompartmentBase):
                 f"OperableDoorCompartment (kind {self.kind!r}): driver {self.y_key!r} not "
                 f"found; it needs the door opening signal y (0 closed, 1 open)"
             )
-        y = torch.as_tensor(drivers[self.y_key])
+        y = torch.as_tensor(drivers[self.y_key], device=self.src.device)
         n_edges = self.src.numel()
         if y.ndim and y.shape[-1] not in (1, n_edges):
             raise ValueError(
@@ -561,11 +567,11 @@ def _door_endpoints(nCom: int, src, tgt) -> tuple[Tensor, Tensor]:
     return s, t
 
 
-def _heights(nCom: int, hOpe, hA, hB) -> tuple[Tensor, Tensor]:
+def _heights(nCom: int, hOpe, hA, hB, *, device=None) -> tuple[Tensor, Tensor]:
     """``DoorDiscretized.mo:21,34-40``: ``dh = hOpe/nCom``, ``hAg[i] = g_n (hA - (i-0.5) dh)``,
     ``hBg[i] = g_n (hB - (i-0.5) dh)``."""
     dh = float(hOpe) / nCom
-    i = torch.arange(1, nCom + 1, dtype=torch.float64)
+    i = torch.arange(1, nCom + 1, dtype=torch.float64, device=device)
     return _G_N * (float(hA) - (i - 0.5) * dh), _G_N * (float(hB) - (i - 0.5) * dh)
 
 
@@ -605,8 +611,8 @@ def discretized_door(
     """
     n = _check_ncom(nCom)
     s, t = _door_endpoints(n, src, tgt)
-    hAg, hBg = _heights(n, hOpe, hA, hB)
-    dA = torch.full((n,), float(wOpe) * float(hOpe) / n, dtype=torch.float64)
+    hAg, hBg = _heights(n, hOpe, hA, hB, device=s.device)
+    dA = torch.full((n,), float(wOpe) * float(hOpe) / n, dtype=torch.float64, device=s.device)
     comp = DoorCompartment(
         src=s,
         tgt=t,
@@ -668,15 +674,15 @@ def discretized_operable_door(
     """
     n = _check_ncom(nCom)
     s, t = _door_endpoints(n, src, tgt)
-    hAg, hBg = _heights(n, hOpe, hA, hB)
+    hAg, hBg = _heights(n, hOpe, hA, hB, device=s.device)
     comp = OperableDoorCompartment(
         src=s,
         tgt=t,
         medium=medium,
         y_key=y_key,
-        AOpe=torch.full((n,), float(wOpe) * float(hOpe), dtype=torch.float64),
+        AOpe=torch.full((n,), float(wOpe) * float(hOpe), dtype=torch.float64, device=s.device),
         LClo=LClo,
-        nCom=torch.full((n,), float(n), dtype=torch.float64),
+        nCom=torch.full((n,), float(n), dtype=torch.float64, device=s.device),
         CDOpe=CDOpe,
         CDClo=CDClo,
         CDCloRat=CDCloRat,
@@ -825,7 +831,7 @@ class DoorPortStream(ConstitutiveLaw):
 
     def linear_init(self, drivers=None) -> tuple[Tensor, Tensor]:
         """Tangent at ``dp = 0`` on a one-edge zero."""
-        zero = torch.zeros(1, dtype=self._dtype())
+        zero = torch.zeros(1, dtype=self._dtype(), device=self._device())
         return self.flow(zero, drivers), self.dflow(zero, drivers)
 
 # Modelica Buildings Library (MBL) names, kept as aliases: they name the reference model

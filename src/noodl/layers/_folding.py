@@ -88,7 +88,7 @@ class Folded(NamedTuple):
 
 
 def _long(values) -> Tensor:
-    return torch.tensor(values, dtype=torch.long)
+    return torch.tensor(values, dtype=torch.long, device="cpu")
 
 
 def plan_folding(

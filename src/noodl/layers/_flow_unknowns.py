@@ -123,20 +123,23 @@ def flow_unknowns(layer) -> FlowUnknowns:
     fixed COO pattern of its Jacobian."""
     w = 2 if layer.phasor else 1
     b = len(layer.cols)
-    f_parts = [torch.arange(s, e) for implicit, (s, e) in
+    device = layer.net.device
+    f_parts = [torch.arange(s, e, device=device) for implicit, (s, e) in
                zip(layer._implicit, layer._law_slices, strict=True) if implicit]
-    edges = torch.cat(f_parts) if f_parts else torch.zeros(0, dtype=torch.long)
+    edges = torch.cat(f_parts) if f_parts else torch.zeros(0, dtype=torch.long, device=device)
     n_I = len(layer.interior)
     n_F = len(edges)
-    f_index = torch.full((b,), -1, dtype=torch.long)
-    f_index[edges] = torch.arange(n_F)
+    f_index = torch.full((b,), -1, dtype=torch.long, device=device)
+    f_index[edges] = torch.arange(n_F, device=device)
     node = torch.stack([layer._interior_of_node[layer._src],
                         layer._interior_of_node[layer._tgt]], dim=-1)   # (b, 2), -1 bound
 
-    sgn = torch.tensor([1.0, -1.0], dtype=torch.float64)
+    sgn = torch.tensor([1.0, -1.0], dtype=torch.float64, device=device)
     rows, cols, srcs, signs = [], [], [], []
     offset = 0
-    ar = torch.arange
+
+    def ar(n: int) -> Tensor:
+        return torch.arange(n, device=device)
     for el, implicit, (s, e) in zip(layer._laws, layer._implicit, layer._law_slices, strict=True):
         m = el.ports
         G = (e - s) // m
@@ -170,7 +173,7 @@ def flow_unknowns(layer) -> FlowUnknowns:
             rows.append(rrow[keep])
             cols.append(((n_I + f_index[el_]) * w + cl)[keep])
             srcs.append((offset + flat)[keep])
-            signs.append(torch.ones(int(keep.sum()), dtype=torch.float64))
+            signs.append(torch.ones(int(keep.sum()), dtype=torch.float64, device=device))
             offset += size
         else:
             # An implicit law that reads the heads at its end nodes (one port): its blocks are
@@ -183,12 +186,12 @@ def flow_unknowns(layer) -> FlowUnknowns:
             rows.append(rrow[keep])
             cols.append((cn * w + cl)[keep])
             srcs.append((offset + 2 * size * bb + flat)[keep])
-            signs.append(torch.ones(int(keep.sum()), dtype=torch.float64))
+            signs.append(torch.ones(int(keep.sum()), dtype=torch.float64, device=device))
             keep = (a == 0) & (bb == 0)
             rows.append(rrow[keep])
             cols.append(((n_I + f_index[el_]) * w + cl)[keep])
             srcs.append((offset + size + flat)[keep])
-            signs.append(torch.ones(int(keep.sum()), dtype=torch.float64))
+            signs.append(torch.ones(int(keep.sum()), dtype=torch.float64, device=device))
             offset += 3 * size
     # balance x q_F: the incidence of implicit edges, a constant +-1 (slot `one`)
     one_slot = offset
@@ -199,7 +202,7 @@ def flow_unknowns(layer) -> FlowUnknowns:
         keep = rn >= 0
         rows.append((rn * w + c)[keep])
         cols.append(((n_I + f) * w + c)[keep])
-        srcs.append(torch.full((int(keep.sum()),), one_slot))
+        srcs.append(torch.full((int(keep.sum()),), one_slot, dtype=torch.long, device=device))
         signs.append(sgn[a][keep])
     # withdrawals and storage (real layers only; a phasor layer refuses both): the
     # diagonal slope per interior row, the last n_I entries of the pattern
@@ -210,7 +213,7 @@ def flow_unknowns(layer) -> FlowUnknowns:
         rows.append(idx)
         cols.append(idx)
         srcs.append(offset + idx)
-        signs.append(torch.ones(n_I, dtype=torch.float64))
+        signs.append(torch.ones(n_I, dtype=torch.float64, device=device))
     return FlowUnknowns(
         w=w, n_I=n_I, edges=edges, index=f_index, row=torch.cat(rows), col=torch.cat(cols),
         src=torch.cat(srcs), sign=torch.cat(signs), one_slot=one_slot, node_slot=node_slot,
@@ -252,7 +255,7 @@ def angular_frequency(layer, drivers) -> Tensor:
         )
     f = drivers[key]
     if not isinstance(f, Tensor):
-        f = torch.tensor(f, dtype=torch.float64)
+        f = torch.tensor(f, dtype=torch.float64, device=layer.net.device)
     return 2.0 * math.pi * f.unsqueeze(-1)
 
 

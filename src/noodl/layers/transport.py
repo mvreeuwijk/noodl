@@ -410,7 +410,7 @@ class TransportLayer(TopologyGuard):
         """
         if removal is None:
             return self.removal
-        r = torch.as_tensor(removal, dtype=self.net.dtype)
+        r = torch.as_tensor(removal, dtype=self.net.dtype, device=self.net.device)
         K = self.n_species
         try:
             r, _ = as_stacked(r, self.n_i, K, name="removal", where="removal")
@@ -434,7 +434,7 @@ class TransportLayer(TopologyGuard):
         """
         if transmission is None:
             return self.transmission
-        t = torch.as_tensor(transmission, dtype=self.net.dtype)
+        t = torch.as_tensor(transmission, dtype=self.net.dtype, device=self.net.device)
         K, b_flow = self.n_species, self._flow_src.numel()
         if is_stacked(t, b_flow, K):
             return t.transpose(-1, -2)
@@ -479,7 +479,7 @@ class TransportLayer(TopologyGuard):
                 f"TransportLayer '{self.name}': a per-step conductance was given but the "
                 f"layer has no conduction_kind"
             )
-        g = torch.as_tensor(conductance, dtype=self.net.dtype)
+        g = torch.as_tensor(conductance, dtype=self.net.dtype, device=self.net.device)
         b_c = self._conduction_edges[0].numel()
         if g.dim() == 0 or g.shape[-1] != b_c:
             raise ValueError(
@@ -631,7 +631,7 @@ class TransportLayer(TopologyGuard):
         # device-synchronising `.any()` each time.
         self._has_storage_free = bool(self.storage_free_mask.any())
 
-        capacity = torch.as_tensor(capacity, dtype=net.dtype)
+        capacity = torch.as_tensor(capacity, dtype=net.dtype, device=net.device)
         if capacity.dim() == 0 or capacity.shape[-1] != self.n_i:
             cap_len = capacity.shape[-1] if capacity.dim() >= 1 else 0
             raise ValueError(
@@ -647,7 +647,7 @@ class TransportLayer(TopologyGuard):
                 f"TransportLayer '{name}': capacity must not be negative; negative at {names}"
             )
         self.capacity = self._effective(capacity)
-        self.carrier = torch.as_tensor(carrier, dtype=net.dtype)
+        self.carrier = torch.as_tensor(carrier, dtype=net.dtype, device=net.device)
 
         b_flow = 0
         self._flow_slices: list[tuple[int, int]] = []
@@ -666,8 +666,8 @@ class TransportLayer(TopologyGuard):
         self._flow_tgt = torch.cat([e[1] for e in ends]) if ends else empty
         K = n_species
         if transmission is None:
-            transmission = torch.ones(b_flow, dtype=net.dtype)
-        transmission = torch.as_tensor(transmission, dtype=net.dtype)
+            transmission = torch.ones(b_flow, dtype=net.dtype, device=net.device)
+        transmission = torch.as_tensor(transmission, dtype=net.dtype, device=net.device)
         if is_stacked(transmission, b_flow, K):
             transmission = transmission.transpose(-1, -2)
         elif transmission.shape[-1] == b_flow:      # broadcast over the K species, any K
@@ -680,7 +680,7 @@ class TransportLayer(TopologyGuard):
         self.transmission = transmission  # (..., K, b_flow)
 
         if kinetics is not None:
-            kinetics = torch.as_tensor(kinetics, dtype=net.dtype)
+            kinetics = torch.as_tensor(kinetics, dtype=net.dtype, device=net.device)
             if kinetics.shape[-2:] != (K, K):
                 raise ValueError(
                     f"TransportLayer '{name}': kinetics must have trailing shape "
@@ -696,7 +696,7 @@ class TransportLayer(TopologyGuard):
         self.kinetics = kinetics
 
         if removal is not None:
-            removal = torch.as_tensor(removal, dtype=net.dtype)
+            removal = torch.as_tensor(removal, dtype=net.dtype, device=net.device)
             if removal.dim() == 1:
                 if removal.shape[-1] != K:
                     raise ValueError(
@@ -725,7 +725,7 @@ class TransportLayer(TopologyGuard):
         # own capacity grows by `dilution * net`. With `dilution` set the capacity is a rate
         # COEFFICIENT, evaluated at the end of the step: `capacity_prev` is not used.
         if dilution is not None:
-            dilution = torch.as_tensor(dilution, dtype=net.dtype)
+            dilution = torch.as_tensor(dilution, dtype=net.dtype, device=net.device)
             if dilution.dim() == 0:
                 dilution = dilution.expand(K)
             if dilution.shape != (K,):
@@ -769,7 +769,7 @@ class TransportLayer(TopologyGuard):
             csrc = torch.cat([e[0] for e in ends]) if len(ends) > 1 else ends[0][0]
             ctgt = torch.cat([e[1] for e in ends]) if len(ends) > 1 else ends[0][1]
             b_c = len(csrc)
-            g = torch.as_tensor(conductance, dtype=net.dtype)
+            g = torch.as_tensor(conductance, dtype=net.dtype, device=net.device)
             # Validate explicitly rather than let a mismatched length reach the assembly:
             # with a single conduction_kind edge (b_c == 1), an einsum over the repeated "e"
             # subscript would broadcast a wrongly-shaped g (e.g. length 2) and sum it in,
@@ -796,8 +796,10 @@ class TransportLayer(TopologyGuard):
                 f"only preserves sign(q) and |carrier * q| == carrier * |q| when carrier > "
                 f"0); got minimum value {self.carrier.min().item()}"
             )
-        self._interior_of_node = torch.full((net.n,), -1, dtype=torch.long)
-        self._interior_of_node[self.interior_idx] = torch.arange(self.n_i, dtype=torch.long)
+        self._interior_of_node = torch.full((net.n,), -1, dtype=torch.long, device=net.device)
+        self._interior_of_node[self.interior_idx] = torch.arange(
+            self.n_i, dtype=torch.long, device=net.device
+        )
         self._plan_folding(scheme)
 
     def _storage_free_mask(self, net: Network, name: str,
@@ -877,8 +879,10 @@ class TransportLayer(TopologyGuard):
         kept_nodes = self.interior_idx.index_select(0, plan.kept)
         folded_nodes = self.interior_idx.index_select(0, plan.folded)
         kept_free = self.storage_free_mask.index_select(0, plan.kept)
-        of_node = torch.full((net.n,), -1, dtype=torch.long)
-        of_node[kept_nodes] = torch.arange(int(kept_nodes.numel()), dtype=torch.long)
+        of_node = torch.full((net.n,), -1, dtype=torch.long, device=net.device)
+        of_node[kept_nodes] = torch.arange(
+            int(kept_nodes.numel()), dtype=torch.long, device=net.device
+        )
         b_r = int(plan.src.numel())
         structure = {
             "interior_idx": kept_nodes,
@@ -893,7 +897,8 @@ class TransportLayer(TopologyGuard):
             # Its conductance is always handed in per call (`Folded.conductance`); the
             # stored value is never read.
             "_conduction_edges": (
-                (plan.src, plan.tgt, torch.zeros(b_r, dtype=self._conduction_edges[2].dtype))
+                (plan.src, plan.tgt,
+                 torch.zeros(b_r, dtype=self._conduction_edges[2].dtype, device=net.device))
                 if b_r else None),
             "conduction_kinds": ("folded",) if b_r else (),
             "_conduction_sizes": (b_r,) if b_r else (),
@@ -1141,6 +1146,8 @@ class TransportLayer(TopologyGuard):
         """`steady` for a layer with folded nodes: the kept nodes' steady state on the
         folded network, then the folded nodes recovered from it. A folded node nothing
         passes through is refused first, as every storage-free node is."""
+        out_dtype = torch.promote_types(torch.promote_types(q.dtype, sources.dtype),
+                                        x_boundary.dtype)
         dtype = torch.float64
         g, some_zero = self._folded_conductance_arg(conductance)
         self._refuse_idle_storage_free(q.to(dtype),
@@ -1162,12 +1169,13 @@ class TransportLayer(TopologyGuard):
                 diagnostics=diagnostics,
             )
         if isinstance(result, SolveResult):
-            full = self._recover(folded, ys, self._node_major(result.x, kept.n_i), xb_n, None)
-            return dataclasses.replace(result, x=self._stacked_of(full))
-        x = self._recover(folded, ys, result, xb_n, None)
+            full = self._recover(folded, ys, self._node_major(result.x.to(dtype), kept.n_i),
+                                 xb_n, None)
+            return dataclasses.replace(result, x=self._stacked_of(full).to(out_dtype))
+        x = self._recover(folded, ys, result.to(dtype), xb_n, None)
         if on_failure == "return":  # every node folded: the recovery alone, no solve
-            return _recovered_only(self._stacked_of(x))
-        return self._from_stacked(self._stacked_of(x), self.n_i, reduced)
+            return _recovered_only(self._stacked_of(x).to(out_dtype))
+        return self._from_stacked(self._stacked_of(x).to(out_dtype), self.n_i, reduced)
 
     def _held_steady(self, sources, x_boundary, hold, conductance) -> torch.Tensor:
         """`steady(..., hold=...)`: the stored nodes held at `hold`, the folded nodes
@@ -1370,7 +1378,7 @@ class TransportLayer(TopologyGuard):
         """
         if capacity is None:
             return self.capacity
-        cap = torch.as_tensor(capacity)
+        cap = torch.as_tensor(capacity, device=self.net.device)
         if cap.dim() == 0 or cap.shape[-1] != self.n_i:
             got = cap.shape[-1] if cap.dim() >= 1 else 0
             raise ValueError(
@@ -1538,14 +1546,14 @@ class TransportLayer(TopologyGuard):
         if removal is not None:
             Gii = Gii - torch.diag_embed(removal.transpose(-1, -2))
 
-        eyeK = torch.eye(K, dtype=dtype)
+        eyeK = torch.eye(K, dtype=dtype, device=q.device)
         M_block = torch.einsum("kl,...kij->...kilj", eyeK, Gii)   # (..., K, n_i, K, n_i)
         N_block = torch.einsum("kl,...kij->...kilj", eyeK, Gib)   # (..., K, n_i, K, n_b)
 
         kinetics = self._stored_only(self.kinetics, 2)
         if kinetics is not None:
-            eye_i = torch.eye(n_i, dtype=dtype)
-            M_block = M_block + torch.einsum("ikl,ij->kilj", kinetics.to(dtype), eye_i)
+            eye_i = torch.eye(n_i, dtype=dtype, device=q.device)
+            M_block = M_block + torch.einsum("...ikl,ij->...kilj", kinetics.to(dtype), eye_i)
 
         batch = M_block.shape[:-4]
         M = M_block.reshape(*batch, K * n_i, K * n_i)
@@ -2035,7 +2043,8 @@ class TransportLayer(TopologyGuard):
         diagnostics: dict | None = None,
         hold: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """Solve `0 = M x + N x_b + sources / capacity` for the steady-state `x`.
+        """Solve `0 = M x + N x_b + sources / capacity` for the steady-state `x` (computed in
+        float64 and returned in the inputs' dtype, matching `step` and `rate`).
 
         `hold` (keyword-only, default `None`): the values at which the nodes that store an
         amount are HELD, laid out as `x`. Given, only the nodes that store none are solved
@@ -2083,6 +2092,8 @@ class TransportLayer(TopologyGuard):
                 removal=removal, transmission=transmission, conductance=conductance,
                 diagnostics=diagnostics,
             )
+        out_dtype = torch.promote_types(torch.promote_types(q.dtype, sources.dtype),
+                                        x_boundary.dtype)
         dtype = torch.float64
         cap_t = self._capacity_arg(capacity).to(dtype)
         q = q.to(dtype)
@@ -2109,16 +2120,17 @@ class TransportLayer(TopologyGuard):
             op, rhs = build_system(q, sources, x_boundary, cap_t, *coef)
             solver_kwargs = self._resolve_solver(rhs.shape[:-1].numel(), op=op, rhs=rhs)
             method = solver_kwargs.pop("method")
-            return _solve_operator(
+            result = _solve_operator(
                 op, rhs, method=method, on_failure="return",
                 where=f"TransportLayer '{self.name}' steady", **solver_kwargs,
             )
+            return dataclasses.replace(result, x=result.x.to(out_dtype))
         x_s = _linear_solve(
             build_system, f"TransportLayer '{self.name}' steady",
             q, sources, x_boundary, cap_t, *coef,
             resolve_solver=self._resolve_solver, diagnostics=diagnostics,
         )
-        return self._from_stacked(x_s, self.n_i, reduced)
+        return self._from_stacked(x_s.to(out_dtype), self.n_i, reduced)
 
     def _implicit_step_sparse(
         self, x: torch.Tensor, q: torch.Tensor, sources: torch.Tensor,

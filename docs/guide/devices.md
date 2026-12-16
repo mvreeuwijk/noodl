@@ -123,7 +123,8 @@ float64 results to float32 accuracy, and a model moves to CUDA when a GPU is pre
 - An object from outside noodl without a `to` method, a NumPy array, and the node and edge
   attributes of the graph (source data, copied into tensors when the layers were built).
 - Tensors an application creates at run time with a fixed dtype. The transport layer computes
-  its step in float64 whatever its storage dtype and returns the state's dtype, by design.
+  its step and steady solve in float64 whatever its storage dtype and returns the inputs' dtype,
+  by design.
   The building application's controls and inputs write their values in the dtype of the
   driver they write into, so a moved model with controls keeps its precision.
 

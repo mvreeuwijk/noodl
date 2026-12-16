@@ -452,8 +452,9 @@ class AdvectionOperator:
         if self.conduction is not None:
             csrc, ctgt, g = self.conduction
             A_c = torch.zeros(n, csrc.shape[-1], dtype=dtype, device=flow.device)
-            A_c[csrc, torch.arange(csrc.shape[-1])] += 1
-            A_c[ctgt, torch.arange(ctgt.shape[-1])] -= 1
+            edge_idx = torch.arange(csrc.shape[-1], device=A_c.device)
+            A_c[csrc, edge_idx] += 1
+            A_c[ctgt, edge_idx] -= 1
             L = torch.einsum("nc,...c,mc->...nm", A_c, g.to(dtype), A_c)
         G = In - Out.unsqueeze(-3) - L.unsqueeze(-3) if L.dim() > 2 else \
             In - Out.unsqueeze(-3) - L.expand(n, n).unsqueeze(-3)

@@ -162,7 +162,7 @@ def _certified(
     open-circuit branch), `slopes > atol` there (only a STRICTLY positive slope actually
     conducts a ground). Assumes `_validate` has already been called.
     """
-    interior_mask = interior_of_node >= 0
+    interior_mask = (interior_of_node >= 0).to(device=slopes.device)
     grounded = _grounded(
         src, tgt, slopes, interior_of_node, boundary_mask, atol=atol,
         extra_grounded=extra_grounded,
@@ -222,8 +222,8 @@ def spd_diagnosis(
     acceptable here and nowhere else in grounding.py. `extra_grounded`: see `spd_certificate`.
     """
     _validate(src, tgt, slopes, interior_of_node, boundary_mask)
-    interior_mask = interior_of_node >= 0
-    node_indices = torch.arange(interior_of_node.shape[0])
+    interior_mask = (interior_of_node >= 0).to(device=slopes.device)
+    node_indices = torch.arange(interior_of_node.shape[0], device=slopes.device)
 
     grounded = _grounded(
         src, tgt, slopes, interior_of_node, boundary_mask, atol=atol,

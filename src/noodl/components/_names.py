@@ -106,15 +106,18 @@ class NameMap:
                 labels.append(net.graph.edges[u, v, k]["name"])
                 positions.append(pos)
                 sign.append(1.0 if inside_v else -1.0)
-        return Boundary(labels, torch.tensor(positions, dtype=torch.long),
-                        torch.tensor(sign, dtype=net.dtype))
+        return Boundary(
+            labels,
+            torch.tensor(positions, dtype=torch.long, device=net.device),
+            torch.tensor(sign, dtype=net.dtype, device=net.device),
+        )
 
     def boundary_flows(self, path: str, kind: str, flows: torch.Tensor) -> torch.Tensor:
         """Net inflow into the subtree at `path` through edges of `kind`: the signed sum of
         `flows` (last dimension in `net.edge_index(kind)` order) over its boundary edges.
         The flows a surrogate of the subtree would have to reproduce."""
         b = self.boundary_edges(path, kind)
-        flows = torch.as_tensor(flows)
+        flows = torch.as_tensor(flows, device=self.net.device)
         n = len(self.net.edge_index(kind))
         if flows.ndim == 0 or flows.shape[-1] != n:
             raise ValueError(

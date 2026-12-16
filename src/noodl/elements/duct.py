@@ -109,7 +109,7 @@ class Duct(ConstitutiveLaw):
         self.eps = self._param(eps, learnable)
         self.sum_C = self._param(sum_C, learnable)
         if A is None:
-            A = math.pi * torch.as_tensor(D, dtype=self._dtype()) ** 2 / 4.0
+            A = math.pi * torch.as_tensor(D, dtype=self._dtype(), device=self.D.device) ** 2 / 4.0
         self.A = self._param(A, False)
         self.Re_t = float(Re_t)
         self.rho = float(rho)
@@ -144,7 +144,7 @@ class Duct(ConstitutiveLaw):
         """(F_t, dp_t): the turbulent flow and pressure drop at Re = Re_t."""
         F_t = self.mu * self.Re_t * self.A / self.D
         g = self._a()
-        Re_t = torch.as_tensor(self.Re_t, dtype=g.dtype)
+        Re_t = torch.as_tensor(self.Re_t, dtype=g.dtype, device=g.device)
         for _ in range(self.n_iter):
             g = self._update_g(g, Re_t)
         f_t = 1.0 / g**2
