@@ -89,6 +89,9 @@ class Folded(NamedTuple):
 
 
 def _long(values) -> Tensor:
+    # Build plan indices on CPU first (independent of any active default device, e.g. for
+    # `row.tolist()` inside `plan_folding`); `plan_folding` moves the completed `FoldPlan`
+    # to `interior_idx.device` via `_to_device` before returning.
     return torch.tensor(values, dtype=torch.long, device="cpu")
 
 

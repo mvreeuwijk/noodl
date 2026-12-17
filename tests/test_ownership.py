@@ -729,6 +729,29 @@ def test_core_allocations_follow_explicit_device_not_default_device():
         )
         assert tl_fold._kept._interior_of_node.device.type == "cpu"
         assert tl_fold._kept._conduction_edges[2].device.type == "cpu"
+        assert tl_fold._fold_plan.kept.device.type == "cpu"
+        assert all(
+            t.device.type == "cpu"
+            for b in tl_fold._fold_plan.buckets
+            for t in b
+            if isinstance(t, torch.Tensor)
+        )
+
+        # `_to_device` moves every tensor in a FoldPlan and its FoldBuckets
+        from noodl.layers._folding import _to_device
+
+        moved_plan = _to_device(tl_fold._fold_plan, torch.device("meta"))
+        assert all(
+            t.device.type == "meta"
+            for t in moved_plan[:-1]
+            if isinstance(t, torch.Tensor)
+        )
+        assert all(
+            t.device.type == "meta"
+            for b in moved_plan.buckets
+            for t in b
+            if isinstance(t, torch.Tensor)
+        )
 
         # AdvectionOperator.assemble with conduction
         M_op = tl._advection_operator(q_cpu).assemble()
