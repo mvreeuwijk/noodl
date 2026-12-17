@@ -25,10 +25,11 @@ def _f64(x) -> Tensor:
     """Coerce `x` to a float64 tensor (keeping an existing float64 tensor as-is)."""
     if isinstance(x, Tensor):
         return x if x.dtype == torch.float64 else x.to(torch.float64)
-    if x == 0.0:
-        return _ZERO_F64
-    if x == 1.0:
-        return _ONE_F64
+    if type(x) in (int, float, bool):
+        if x == 0.0 and math.copysign(1.0, x) > 0.0:
+            return _ZERO_F64
+        if x == 1.0:
+            return _ONE_F64
     return torch.as_tensor(x, dtype=torch.float64)
 
 

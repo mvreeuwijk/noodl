@@ -1197,3 +1197,40 @@ def test_sparse_direct_spd_ordering_matches_dense_solve():
     ref = torch.linalg.solve(op.assemble(), b)
     torch.testing.assert_close(res_auto.x, ref, rtol=1e-11, atol=1e-12)
     torch.testing.assert_close(res_explicit.x, ref, rtol=1e-11, atol=1e-12)
+
+
+def test_sparse_direct_spd_falls_back_to_default_splu_on_runtime_error(monkeypatch):
+    """If SuperLU's `diag_pivot_thresh=0.0` SPD call raises `RuntimeError`, `_sparse_direct`
+    retries with default pivoting before declaring the instance singular."""
+    import scipy.sparse.linalg
+
+    from noodl.operators.graph import GraphLaplacianOperator
+
+    m = 20
+    src = torch.arange(m, dtype=torch.long)
+    tgt = torch.arange(1, m + 1, dtype=torch.long)
+    interior_of_node = torch.cat([torch.arange(m, dtype=torch.long), torch.tensor([-1])])
+    boundary_mask = torch.cat([torch.zeros(m, dtype=torch.bool), torch.tensor([True])])
+    slopes = torch.full((m,), 2.0, dtype=torch.float64)
+    b = torch.linspace(1.0, 2.0, m, dtype=torch.float64)
+    op = GraphLaplacianOperator(src, tgt, slopes, m, interior_of_node, boundary_mask=boundary_mask)
+
+    real_splu = scipy.sparse.linalg.splu
+    calls: list[dict] = []
+
+    def flaky_splu(A, *args, **kwargs):
+        calls.append(dict(kwargs))
+        if kwargs.get("diag_pivot_thresh") == 0.0:
+            raise RuntimeError("simulated zero-pivot failure")
+        return real_splu(A, *args, **kwargs)
+
+    monkeypatch.setattr(scipy.sparse.linalg, "splu", flaky_splu)
+    res = solve(op, b, method="auto")
+    ref = torch.linalg.solve(op.assemble(), b)
+    assert len(calls) == 2
+    assert (
+        calls[0].get("permc_spec") == "MMD_AT_PLUS_A" and calls[0].get("diag_pivot_thresh") == 0.0
+    )
+    assert calls[1] == {}
+    assert bool(res.converged)
+    torch.testing.assert_close(res.x, ref, rtol=1e-12, atol=1e-12)

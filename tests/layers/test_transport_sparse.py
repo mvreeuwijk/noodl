@@ -1325,7 +1325,7 @@ def test_gmres_resolves_bit_identical_to_the_bare_select_solve_auto():
 
 def test_auto_resolves_to_sparse_direct_at_or_under_the_batch_cap():
     """Pinned directly against `_resolve_solver`: the batch-1 and batch-cap
-    (`_SPARSE_DIRECT_MAX_BATCH`) rows of `benchmarks/transport_solver_bench.py`
+    (`_TRANSPORT_SPARSE_DIRECT_MAX_BATCH`) rows of `benchmarks/transport_solver_bench.py`
     both favour `sparse_direct` by a wide, spread-clear margin, so `"auto"` resolves to it
     at or under the cap.
     """
@@ -1342,7 +1342,7 @@ def test_auto_resolves_to_sparse_direct_at_or_under_the_batch_cap():
         "preconditioner": None,
         "restart": 30,
     }
-    assert layer._resolve_solver(select_module._SPARSE_DIRECT_MAX_BATCH) == {
+    assert layer._resolve_solver(select_module._TRANSPORT_SPARSE_DIRECT_MAX_BATCH) == {
         "method": "sparse_direct",
         "preconditioner": None,
         "restart": 30,
@@ -1350,7 +1350,7 @@ def test_auto_resolves_to_sparse_direct_at_or_under_the_batch_cap():
 
 
 def test_auto_resolves_to_gmres_above_the_batch_cap():
-    """Above `_SPARSE_DIRECT_MAX_BATCH`, `sparse_direct` is not applicable at all (the
+    """Above `_TRANSPORT_SPARSE_DIRECT_MAX_BATCH`, `sparse_direct` is not applicable at all (the
     benchmark's e=100 rows exclude it before construction, not tried-then-caught), and the gmres
     family's own internal ordering was not clean enough within the measured spread to prefer a
     preconditioner over plain gmres, so `"auto"` falls back to plain `gmres` -- never
@@ -1364,7 +1364,7 @@ def test_auto_resolves_to_gmres_above_the_batch_cap():
         flow_kind="airpath",
         boundary=["ambient"],
     )
-    assert layer._resolve_solver(select_module._SPARSE_DIRECT_MAX_BATCH + 1) == {
+    assert layer._resolve_solver(select_module._TRANSPORT_SPARSE_DIRECT_MAX_BATCH + 1) == {
         "method": "gmres",
         "preconditioner": None,
         "restart": 30,
@@ -1530,7 +1530,7 @@ def test_diagnostics_linear_reports_gmres_backend_and_at_least_one_iteration():
 
 def test_diagnostics_linear_reports_sparse_direct_backend_under_the_default_auto():
     """The default `linear_solver="auto"` at a small batch (1 instance, well under
-    `_SPARSE_DIRECT_MAX_BATCH`) reports `sparse_direct`, not `gmres` -- the counterpart of
+    `_TRANSPORT_SPARSE_DIRECT_MAX_BATCH`) reports `sparse_direct`, not `gmres` -- the counterpart of
     the test above, which pins the same problem's diagnostics under the explicit spelling.
     """
     net = flow_through_zone()

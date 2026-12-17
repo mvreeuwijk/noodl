@@ -54,9 +54,15 @@ Tensor = torch.Tensor
 #
 # Re-measured after adding shared-pattern CSC construction (`_csc_batch_iter`) and symmetric
 # SPD ordering (`permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0`): on CPU the composed
-# Kirchhoff benchmark (1028 unknowns) stays ~2x faster under sparse-direct all the way past
-# B=250.
-_SPARSE_DIRECT_MAX_BATCH = 256
+# Kirchhoff benchmark (1028 unknowns) stays clearly ahead through B=128 (0.68x forward, 0.91x
+# backward vs PCG) and ties on forward at B=256 (0.98x). See docs/project/design/solvers.md.
+_SPARSE_DIRECT_MAX_BATCH = 128
+
+# Transport layers solve non-symmetric advection systems (`spd=False`, no `MMD_AT_PLUS_A`
+# ordering), where batched GMRES overtakes the per-instance SuperLU loop much earlier than
+# PCG does on SPD Kirchhoff systems. Keeping transport's cap separate at 32 avoids regressing
+# large-batch single-species transport solves while letting SPD Kirchhoff use 128.
+_TRANSPORT_SPARSE_DIRECT_MAX_BATCH = 32
 
 # Set once, the first time `auto` falls back to PCG for the ONE reason that is an environment
 # fault rather than a modelling fact: a certified-SPD operator offered a sparse form, the
@@ -258,8 +264,8 @@ def transport_solver_kwargs(
     below); no solve reads them here.
 
     ``"auto"`` (docs/project/design/solvers.md#transport-solver-choice) resolves to
-    ``method="sparse_direct"`` when ``batch_size <= _SPARSE_DIRECT_MAX_BATCH`` (the same
-    constant ``solve``'s own "auto" uses) and to plain ``gmres`` above it.
+    ``method="sparse_direct"`` when ``batch_size <= _TRANSPORT_SPARSE_DIRECT_MAX_BATCH`` and
+    to plain ``gmres`` above it.
     ``gmres_jacobi`` and ``gmres_ilu`` are never chosen by ``auto``: the benchmark found
     ``gmres_ilu`` the clear loser at every ensemble measured (its per-instance ILU
     factorisation, paid on both the forward and the backward pass, dominates) and the
@@ -293,7 +299,7 @@ def transport_solver_kwargs(
     if linear_solver == "gmres":
         return {"method": "gmres", "preconditioner": None, "restart": 30}
     if linear_solver == "auto":
-        if batch_size <= _SPARSE_DIRECT_MAX_BATCH and _transport_auto_sparse_direct_ok(
+        if batch_size <= _TRANSPORT_SPARSE_DIRECT_MAX_BATCH and _transport_auto_sparse_direct_ok(
             op, rhs, layer_name
         ):
             return {"method": "sparse_direct", "preconditioner": None, "restart": 30}
@@ -325,7 +331,7 @@ def _transport_auto_sparse_direct_ok(op, rhs: Tensor | None, layer_name: str) ->
             warnings.warn(
                 f"noodl: TransportLayer '{layer_name}' linear_solver='auto' would have "
                 f"factorised this solve with SciPy's sparse LU (batch size at or under "
-                f"{_SPARSE_DIRECT_MAX_BATCH}), but scipy could not be imported, so it "
+                f"{_TRANSPORT_SPARSE_DIRECT_MAX_BATCH}), but scipy could not be imported, so it "
                 f"fell back to plain gmres. The answer is correct; it is slower at small "
                 f"batches (see benchmarks/transport_solver_bench.py). Install "
                 f"the extra to get the documented default: pip install noodl-physics[sparse]. "

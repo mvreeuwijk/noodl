@@ -151,14 +151,12 @@ def active_interior(
 # "sparse_direct" (SuperLU, on the operators' COO forms) and "direct" (the dense LU reference)
 # pass straight through. `select.solve`'s OWN "auto" policy (the certified-SPD potential path)
 # is a different policy -- this is a SEPARATE "auto", scoped to this layer: it resolves to
-# `sparse_direct` at or under `select._SPARSE_DIRECT_MAX_BATCH` instances and to plain `gmres` above
-# it (sparse_direct is not applicable there, and the gmres family's own ordering is not clean
-# enough to prefer a preconditioner over plain gmres); `gmres_jacobi`/`gmres_ilu` are never
-# chosen by `auto`. The choice rests on an interleaved benchmark, see
-# docs/project/design/solvers.md#transport-solver-choice. See `select.transport_solver_kwargs` for
-# the
-# two hazards
-# this default must handle: SciPy absent,
+# `sparse_direct` at or under `select._TRANSPORT_SPARSE_DIRECT_MAX_BATCH` instances and to
+# plain `gmres` above it (sparse_direct is not applicable there, and the gmres family's own
+# ordering is not clean enough to prefer a preconditioner over plain gmres);
+# `gmres_jacobi`/`gmres_ilu` are never chosen by `auto`. The choice rests on an interleaved
+# benchmark, see docs/project/design/solvers.md#transport-solver-choice. See
+# `select.transport_solver_kwargs` for the two hazards this default must handle: SciPy absent,
 # and a grad-requiring `on_failure="return"` solve (which runs outside `_LinearSolve`'s
 # `no_grad`, unlike the differentiable forward/backward path).
 _TRANSPORT_SOLVERS = ("auto", "gmres", "gmres_jacobi", "gmres_ilu", "sparse_direct", "direct")
@@ -194,8 +192,8 @@ class TransportLayer(TopologyGuard):
     every linear solve of this layer runs with (``steady``'s and the two implicit schemes'
     forward, backward adjoint and ``on_failure="return"`` paths alike). ``"auto"`` (the
     default, see docs/project/design/solvers.md#transport-solver-choice) resolves to
-    ``method="sparse_direct"`` at or under ``_SPARSE_DIRECT_MAX_BATCH`` instances and to plain
-    ``method="gmres"`` above it, falling back to ``gmres`` (never raising) when SciPy is
+    ``method="sparse_direct"`` at or under ``_TRANSPORT_SPARSE_DIRECT_MAX_BATCH`` instances and
+    to plain ``method="gmres"`` above it, falling back to ``gmres`` (never raising) when SciPy is
     absent or when a grad-requiring ``on_failure="return"`` solve would otherwise refuse; see
     ``_resolve_solver`` for the full rule and both hazards.
 

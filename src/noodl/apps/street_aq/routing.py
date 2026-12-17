@@ -754,18 +754,25 @@ class StreetFlows:
             return torch.full_like(self.geometry.height, self.h_canopy)
         return self.geometry.height
 
+    def invalidate(self) -> None:
+        """Clear cached static geometry factors (call after raw `.data` edits on geometry
+        tensors, which bypass PyTorch's `_version` counter)."""
+        self._geom_cache = None
+
     def _static_velocity_factors(self) -> tuple[Tensor | None, Tensor] | None:
         """Cached `(k_roof, k_canyon)` geometry multipliers for `velocities` when street
         geometry is non-differentiable: both `roof_wind` and unfloored `canyon_velocity` are
         strictly linear in `u_star` / `u_h * cos(phi)`, so solving the Bessel shape equation
-        once per static geometry avoids repeating `solve_monotone` on every time step."""
+        once per static geometry avoids repeating `solve_monotone` on every time step.
+
+        Reassigning `self.geometry` (e.g. via `dataclasses.replace`) and tracked in-place
+        edits on `width`, `height` or `z0_b` invalidate the cache automatically; raw `.data`
+        edits do not bump `_version` and require calling `invalidate()`. Note that `h_mean`,
+        `w_mean` and `h_max` are frozen at construction time."""
         g = self.geometry
         if g.width.requires_grad or g.height.requires_grad or g.z0_b.requires_grad:
             return None
         key = (
-            id(g.width),
-            id(g.height),
-            id(g.z0_b),
             g.width._version,
             g.height._version,
             g.z0_b._version,
@@ -775,8 +782,15 @@ class StreetFlows:
             self.shape_constant,
             self.kappa,
         )
-        if self._geom_cache is not None and self._geom_cache[0] == key:
-            return self._geom_cache[1]
+        if self._geom_cache is not None:
+            cached_tensors, cached_key, cached_factors = self._geom_cache
+            if (
+                cached_tensors[0] is g.width
+                and cached_tensors[1] is g.height
+                and cached_tensors[2] is g.z0_b
+                and cached_key == key
+            ):
+                return cached_factors
         with torch.no_grad():
             ones = torch.ones_like(g.width, dtype=torch.float64)
             zeros = torch.zeros_like(g.width, dtype=torch.float64)
@@ -838,7 +852,7 @@ class StreetFlows:
                     canyon_wind_min=0.0,
                 )
                 factors = (k_roof, k_canyon)
-        self._geom_cache = (key, factors)
+        self._geom_cache = ((g.width, g.height, g.z0_b), key, factors)
         return factors
 
     def velocities(self, drivers) -> tuple[BoundaryLayer, Tensor, Tensor]:

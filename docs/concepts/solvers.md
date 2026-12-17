@@ -72,18 +72,20 @@ result = solve(op, b, method="auto", rtol=1e-10, on_failure="raise")
 
 "Sparse-direct applicable" is a conjunction: the operator declares `assemble_sparse` *and*
 returns a sparse form from it, SciPy is importable, the solve is grad-safe, **and** the flat
-batch size is at most **256**. Every one of those is a *fall back to PCG* when it fails, never a
+batch size is at most **128**. Every one of those is a *fall back to PCG* when it fails, never a
 refusal — `auto` is a promise to choose a backend that works.
 
 ### Why that default, and why the batch threshold
 
 Measured on a composed model of about a thousand unknowns, sparse-direct (with symmetric
 minimum-degree ordering `MMD_AT_PLUS_A` and diagonal pivoting for certified-SPD systems) beat
-PCG on both the forward and the backward pass from an ensemble of one past a hundred. PCG needed
-168 to 180 iterations per Newton step at this conditioning; the factorisation needs one. But
-SuperLU is driven by a per-instance Python loop whose cost is *linear* in the ensemble, while
-PCG's batched arithmetic is sub-linear, hence the threshold at 256 rather than an unconditional
-preference. A batched vendor backend would replace the loop, not the algorithm.
+PCG on both the forward and the backward pass through an ensemble of 128 (`0.68×` forward,
+`0.91×` backward) and tied on forward at 256 (`0.98×`). PCG needed 168 to 180 iterations per
+Newton step at this conditioning; the factorisation needs one. But SuperLU is driven by a
+per-instance Python loop whose cost is *linear* in the ensemble, while PCG's batched arithmetic
+is sub-linear, hence the threshold at 128 rather than an unconditional preference (non-symmetric
+transport layers keep their own lower cap of 32). A batched vendor backend would replace the
+loop, not the algorithm.
 
 Because the choice depends on runtime predicates a caller cannot otherwise observe — the batch
 size, and whether SciPy is importable at all — `diagnostics` reports `method` (what you asked

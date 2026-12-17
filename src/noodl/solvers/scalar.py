@@ -16,6 +16,21 @@ from torch.autograd.function import once_differentiable
 Tensor = torch.Tensor
 
 
+def _needs_autograd_boundary(params: tuple[Tensor, ...]) -> bool:
+    """True when reverse-mode AD, forward-mode AD, or a functorch transform requires
+    routing through `_SolveMonotone.apply` rather than the primal-only bypass."""
+    grad_enabled = torch.is_grad_enabled()
+    is_ft = getattr(torch._C._functorch, "is_functorch_wrapped_tensor", None)
+    for p in params:
+        if grad_enabled and p.requires_grad:
+            return True
+        if torch.autograd.forward_ad.unpack_dual(p).tangent is not None:
+            return True
+        if is_ft is not None and is_ft(p):
+            return True
+    return False
+
+
 def solve_monotone(
     f: Callable[..., Tensor],
     lo: Tensor,
@@ -35,7 +50,7 @@ def solve_monotone(
     iterate, so it always contains the root. Differentiable in `params` by the
     implicit-function rule.
     """
-    if not torch.is_grad_enabled() or not any(p.requires_grad for p in params):
+    if not _needs_autograd_boundary(params):
         return _solve_monotone_primal(f, f_and_df, lo, hi, tol, max_iter, params)
     return _SolveMonotone.apply(f, f_and_df, lo, hi, tol, max_iter, *params)
 

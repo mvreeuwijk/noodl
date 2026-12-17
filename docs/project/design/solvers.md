@@ -31,19 +31,19 @@ the forward rows).
 
 ### The ensemble threshold
 
-`_SPARSE_DIRECT_MAX_BATCH = 32` caps the flat batch for which `auto` still factorises. Ratio
-sparse_direct / cg for the forward solve (below 1.0 sparse-direct wins):
+`_SPARSE_DIRECT_MAX_BATCH = 128` caps the flat batch for which certified-SPD `auto` still
+factorises (using symmetric minimum-degree ordering `MMD_AT_PLUS_A` and `diag_pivot_thresh=0.0`
+for `m >= 16`). Ratio `sparse_direct / cg` on the composed model (below 1.0 sparse-direct wins):
 
-| Batch | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| ratio | 0.24 | 0.14 | 0.26 | 0.30 | 0.54 | 0.68 | 1.00 |
+| Batch | 32 | 64 | 100 | 128 | 256 |
+| --- | --- | --- | --- | --- | --- |
+| forward ratio | 0.48 | 0.55 | 0.66 | 0.68 | 0.98 |
+| backward ratio | 0.44 | 0.52 | 0.73 | 0.91 | 0.49 |
 
-In the child-process acceptance gate (`benchmarks/composed_scaling_report.json`, whole forward
-pass) cg is already ahead of an unthresholded `auto` at ensemble 100 (1.593 s against 1.686 s),
-100x24 (39.4 s against 48.5 s) and 1000 (12.9 s against 15.2 s), while `auto` wins 2.2x at
-ensemble 1 (0.097 s against 0.210 s). 32 is the last measured point at which the factorisation
-is clearly ahead and 64 is the tie. The whole 32-64 band is within 1.0-1.5x, so choosing 32
-rather than 64 costs little.
+With symmetric SPD ordering, 128 is the last measured point at which the factorisation is clearly
+ahead on both passes (`0.68x` forward, `0.91x` backward) and 256 is the forward tie (`0.98x`,
+`11.45 s` vs `11.68 s`). Previously, without `MMD_AT_PLUS_A` and shared-pattern CSC construction,
+the tie occurred at 64 and the cap sat at 32.
 
 Reproduce: `python -m benchmarks.report_composed_scaling` regenerates the acceptance-gate
 report.
@@ -51,7 +51,11 @@ report.
 ## Transport solver choice
 
 `TransportLayer(linear_solver="auto")` resolves to `sparse_direct` at or under
-`_SPARSE_DIRECT_MAX_BATCH` instances and to plain `gmres` above it. `gmres_jacobi` and
+`_TRANSPORT_SPARSE_DIRECT_MAX_BATCH = 32` instances and to plain `gmres` above it. Transport
+keeps its own lower cap separate from SPD Kirchhoff's `128`: advection operators are non-symmetric
+(`spd=False`, so no `MMD_AT_PLUS_A` ordering) and the shared-block multi-species optimisation only
+applies to species-uniform multi-species systems, so on single-species composed runs batched
+`gmres` already overtakes per-instance SuperLU well before `B = 100`. `gmres_jacobi` and
 `gmres_ilu` are never chosen by `auto`. The decision rests on the interleaved benchmark
 `benchmarks/transport_solver_bench.py`, which cycles round-robin over the solvers within each
 round so that ambient load cancels out of the ratios. It reports median, min and max rather

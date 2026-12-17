@@ -17,7 +17,7 @@ Leave `"auto"` unless you have a measured reason. It picks by what the operator 
 
 | Situation | `auto` uses |
 |---|---|
-| Symmetric positive definite system (a grounded network of positive conductances), up to 256 batch instances, SciPy installed | `sparse_direct` (SuperLU, one factorisation per instance) |
+| Symmetric positive definite system (a grounded network of positive conductances), up to 128 batch instances, SciPy installed | `sparse_direct` (SuperLU, one factorisation per instance) |
 | The same system, a larger batch or no SciPy | `pcg` (Jacobi-preconditioned conjugate gradients) |
 | A system that cannot be proved symmetric positive definite | `gmres` |
 

@@ -600,3 +600,55 @@ def test_street_flows_static_geometry_cache_matches_uncached_and_preserves_gradi
     torch.testing.assert_close(g_u_cached, g_u_uncached, rtol=1e-12, atol=1e-13)
     torch.testing.assert_close(g_th_cached, g_th_uncached, rtol=1e-12, atol=1e-13)
     assert float(g_w.abs().max()) > 0.0
+
+
+def test_street_flows_cache_survives_replace_id_reuse_and_invalidate():
+    """Holding tensor references in `_geom_cache` prevents Python `id()` reuse from
+    returning stale factors after `dataclasses.replace(...)`, and `invalidate()` clears the
+    cache after raw `.data` edits."""
+    import dataclasses
+
+    from noodl.apps.street_aq.network import Street, StreetNetwork, build_model
+
+    net = StreetNetwork(
+        streets=[
+            Street("S1", "a", "b", 100.0, 12.0, 18.0),
+            Street("S2", "b", "c", 120.0, 18.0, 14.0),
+            Street("S3", "b", "d", 80.0, 8.0, 20.0),
+        ],
+        x={"a": 0.0, "b": 100.0, "c": 220.0, "d": 100.0},
+        y={"a": 0.0, "b": 0.0, "c": 0.0, "d": 80.0},
+    )
+    model, state, _ = build_model(net, preset="munich", direction_averaging="none")
+    flows = model.closures[0]
+    g0 = flows.geometry
+    drv = {
+        "U_ref": torch.tensor(5.0, dtype=DT),
+        "theta_w": torch.tensor(0.4, dtype=DT),
+        "h_abl": torch.tensor(800.0, dtype=DT),
+    }
+
+    # Reference for width * 3 computed with a freshly cleared cache.
+    flows.geometry = dataclasses.replace(g0, width=g0.width * 3.0)
+    flows.invalidate()
+    expected = flows(state, drv)["street.u_canyon"].clone()
+
+    # Repeatedly swap temporary geometries and free them so Python reuses tensor ids.
+    for _ in range(50):
+        w1 = g0.width * 1.5
+        flows.geometry = dataclasses.replace(g0, width=w1)
+        flows(state, drv)
+        del w1
+        flows.geometry = g0
+        flows.geometry = dataclasses.replace(g0, width=g0.width * 3.0)
+        got = flows(state, drv)["street.u_canyon"]
+        torch.testing.assert_close(got, expected, rtol=0.0, atol=0.0)
+
+    # Raw `.data` mutation bypasses `_version`; `invalidate()` restores exact agreement.
+    flows.geometry = dataclasses.replace(g0, width=g0.width.clone())
+    flows.invalidate()
+    flows(state, drv)
+    flows.geometry.width.data.mul_(3.0)
+    flows.invalidate()
+    after_invalidate = flows(state, drv)["street.u_canyon"]
+    torch.testing.assert_close(after_invalidate, expected, rtol=1e-13, atol=1e-14)

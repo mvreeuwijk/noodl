@@ -354,7 +354,10 @@ def _masked(vqip: Tensor, mask: Tensor) -> Tensor:
     if not isinstance(mask, Tensor) or mask.dtype != torch.bool:
         mask = torch.as_tensor(mask, dtype=torch.bool)
     if mask.ndim == 0:
-        return vqip if bool(mask) else torch.zeros_like(vqip)
+        if bool(mask):
+            return vqip
+        if not torch.is_grad_enabled() or not vqip.requires_grad:
+            return torch.zeros_like(vqip)
     return torch.where(mask[..., None], vqip, torch.zeros_like(vqip))
 
 
