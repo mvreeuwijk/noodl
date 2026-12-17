@@ -152,7 +152,7 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from noodl.apps.wsimod.vqip import Pollutants, _f64, empty, sum_vqip
+from noodl.apps.wsimod.vqip import Pollutants, _f64, _scalar, empty, sum_vqip
 
 if TYPE_CHECKING:  # pragma: no cover
     from noodl.apps.wsimod.arcs import Arc
@@ -210,11 +210,15 @@ class Ctx:
         self.day = int(day)
         self.node_names = tuple(node_names)
         self.record_decisions = record_decisions
+        self._empty = empty(p, self.shape)
+        self._zeros = torch.zeros(self.shape, dtype=torch.float64)
+        self._true = torch.tensor(True, dtype=torch.bool)
+        self._false = torch.tensor(False, dtype=torch.bool)
         self.decisions: list[Decision] = []
         self.events: dict[str, dict[str, Tensor]] = {}
         self.maxiter: dict[tuple[str, str, int], Tensor] = {}
-        self.dropped: Tensor = self.empty()
-        self.dropped_arcs: Tensor = self.empty()  # the part of ``dropped`` lost inside an arc
+        self.dropped: Tensor = self._empty
+        self.dropped_arcs: Tensor = self._empty  # the part of ``dropped`` lost inside an arc
         self.terms: dict[str, Tensor] = {}
         # the breakdown of the Land's running terms, ``{"in": {name: VQIP}, "out": {...}}`` (D11);
         # a diagnostic, never part of the balance
@@ -230,11 +234,11 @@ class Ctx:
 
     def empty(self) -> Tensor:
         """An empty VQIP of the batch shape, ``shape + (1 + K,)``."""
-        return empty(self.p, self.shape)
+        return self._empty
 
     def zeros(self) -> Tensor:
         """Zeros of the batch shape."""
-        return torch.zeros(self.shape, dtype=torch.float64)
+        return self._zeros
 
     def decide(
         self, site: str, lhs, op: str, rhs, *, active: Tensor, call: int, round: int | None = None
@@ -242,12 +246,29 @@ class Ctx:
         """``lhs op rhs`` on detached values: a bool tensor of the batch shape. When recording,
         appends a `Decision` with the ``active`` mask it was evaluated under (D12)."""
         if not self.record_decisions:
+            if not self.shape:
+                lhs_s = (
+                    _scalar(lhs)
+                    if isinstance(lhs, Tensor) and lhs.ndim == 0
+                    else (lhs if isinstance(lhs, (int, float)) else None)
+                )
+                rhs_s = (
+                    _scalar(rhs)
+                    if isinstance(rhs, Tensor) and rhs.ndim == 0
+                    else (rhs if isinstance(rhs, (int, float)) else None)
+                )
+                if lhs_s is not None and rhs_s is not None:
+                    return self._true if _OPS[op](lhs_s, rhs_s) else self._false
             if isinstance(lhs, Tensor) and isinstance(rhs, (int, float)):
-                raw = _OPS[op](lhs.detach(), rhs)
+                raw = _OPS[op](lhs.detach() if lhs.requires_grad else lhs, rhs)
             elif isinstance(rhs, Tensor) and isinstance(lhs, (int, float)):
-                raw = _OPS[op](lhs, rhs.detach())
+                raw = _OPS[op](lhs, rhs.detach() if rhs.requires_grad else rhs)
             else:
-                raw = _OPS[op](_f64(lhs).detach(), _f64(rhs).detach())
+                lhs_t, rhs_t = _f64(lhs), _f64(rhs)
+                raw = _OPS[op](
+                    lhs_t.detach() if lhs_t.requires_grad else lhs_t,
+                    rhs_t.detach() if rhs_t.requires_grad else rhs_t,
+                )
             return raw if raw.shape == self.shape else torch.broadcast_to(raw, self.shape)
         lhs, rhs = _f64(lhs), _f64(rhs)
         raw = _OPS[op](lhs.detach(), rhs.detach())
@@ -290,7 +311,7 @@ class Ctx:
 
     def term(self, name: str, vqip: Tensor, mask: Tensor) -> None:
         """Add ``vqip`` where ``mask`` to the mass-balance term ``name`` (D11)."""
-        old = self.terms.get(name, self.empty())
+        old = self.terms.get(name, self._empty)
         self.terms[name] = sum_vqip(self.p, old, _masked(vqip, mask))
 
     def part(self, name: str, direction: str, vqip: Tensor, mask: Tensor) -> None:
@@ -299,7 +320,7 @@ class Ctx:
         if direction not in self.parts:
             raise ValueError(f"part {name!r}: direction {direction!r} is not 'in' or 'out'")
         table = self.parts[direction]
-        table[name] = sum_vqip(self.p, table.get(name, self.empty()), _masked(vqip, mask))
+        table[name] = sum_vqip(self.p, table.get(name, self._empty), _masked(vqip, mask))
 
     def call(self, element: str, method: str) -> int:
         """The static index of this call of ``method`` on ``element`` (``"node:N"``,
@@ -330,20 +351,36 @@ class Ctx:
 
 
 def _masked(vqip: Tensor, mask: Tensor) -> Tensor:
-    mask = torch.as_tensor(mask, dtype=torch.bool)
+    if not isinstance(mask, Tensor) or mask.dtype != torch.bool:
+        mask = torch.as_tensor(mask, dtype=torch.bool)
+    if mask.ndim == 0:
+        if bool(mask):
+            return vqip
+        if not torch.is_grad_enabled() or not vqip.requires_grad:
+            return torch.zeros_like(vqip)
     return torch.where(mask[..., None], vqip, torch.zeros_like(vqip))
 
 
 def dmin(ctx: Ctx, site: str, a, b, *, active: Tensor, call: int, round: int | None = None):
     """Python's ``min(a, b)`` as a recorded decision: ``a`` unless ``b < a``."""
     a, b = _f64(a), _f64(b)
-    return torch.where(ctx.decide(site, b, "<", a, active=active, call=call, round=round), b, a)
+    pick = ctx.decide(site, b, "<", a, active=active, call=call, round=round)
+    if not ctx.shape and a.ndim == 0 and b.ndim == 0:
+        pick_b = bool(pick)
+        if not torch.is_grad_enabled() or not (a.requires_grad if pick_b else b.requires_grad):
+            return b if pick_b else a
+    return torch.where(pick, b, a)
 
 
 def dmax(ctx: Ctx, site: str, a, b, *, active: Tensor, call: int, round: int | None = None):
     """Python's ``max(a, b)`` as a recorded decision: ``a`` unless ``b > a``."""
     a, b = _f64(a), _f64(b)
-    return torch.where(ctx.decide(site, b, ">", a, active=active, call=call, round=round), b, a)
+    pick = ctx.decide(site, b, ">", a, active=active, call=call, round=round)
+    if not ctx.shape and a.ndim == 0 and b.ndim == 0:
+        pick_b = bool(pick)
+        if not torch.is_grad_enabled() or not (a.requires_grad if pick_b else b.requires_grad):
+            return b if pick_b else a
+    return torch.where(pick, b, a)
 
 
 def make_node(spec: NodeSpec, network: WsimodNetwork, pollutants: Pollutants) -> Node:

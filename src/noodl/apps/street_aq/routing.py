@@ -607,6 +607,7 @@ class StreetFlows:
         self._z0 = self.h_mean / 10.0
         self.w_mean = geometry.width.mean()
         self.h_max = float(geometry.height.max())
+        self._geom_cache: tuple | None = None
         self._read_edges(net)
 
     def _read_edges(self, net) -> None:
@@ -753,6 +754,107 @@ class StreetFlows:
             return torch.full_like(self.geometry.height, self.h_canopy)
         return self.geometry.height
 
+    def invalidate(self) -> None:
+        """Clear cached static geometry factors (call after raw `.data` edits on geometry
+        tensors, which bypass PyTorch's `_version` counter)."""
+        self._geom_cache = None
+
+    def _static_velocity_factors(self) -> tuple[Tensor | None, Tensor] | None:
+        """Cached `(k_roof, k_canyon)` geometry multipliers for `velocities` when street
+        geometry is non-differentiable: both `roof_wind` and unfloored `canyon_velocity` are
+        strictly linear in `u_star` / `u_h * cos(phi)`, so solving the Bessel shape equation
+        once per static geometry avoids repeating `solve_monotone` on every time step.
+
+        Reassigning `self.geometry` (e.g. via `dataclasses.replace`) and tracked in-place
+        edits on `width`, `height` or `z0_b` invalidate the cache automatically; raw `.data`
+        edits do not bump `_version` and require calling `invalidate()`. Note that `h_mean`,
+        `w_mean` and `h_max` are frozen at construction time."""
+        g = self.geometry
+        if g.width.requires_grad or g.height.requires_grad or g.z0_b.requires_grad:
+            return None
+        key = (
+            g.width._version,
+            g.height._version,
+            g.z0_b._version,
+            self.z0_s,
+            self.canyon_wind,
+            self.roof_wind,
+            self.shape_constant,
+            self.kappa,
+        )
+        if self._geom_cache is not None:
+            cached_tensors, cached_key, cached_factors = self._geom_cache
+            if (
+                cached_tensors[0] is g.width
+                and cached_tensors[1] is g.height
+                and cached_tensors[2] is g.z0_b
+                and cached_key == key
+            ):
+                return cached_factors
+        with torch.no_grad():
+            ones = torch.ones_like(g.width, dtype=torch.float64)
+            zeros = torch.zeros_like(g.width, dtype=torch.float64)
+            if self.canyon_wind == "bessel_profile":
+                if self.roof_wind == "canopy_log_law":
+                    k_roof = roof_wind(
+                        ones,
+                        g.height,
+                        g.width,
+                        roof_wind="canopy_log_law",
+                        kappa=self.kappa,
+                        h_mean=self.h_mean,
+                        w_mean=self.w_mean,
+                    )
+                    k_canyon = canyon_velocity(
+                        g.width,
+                        g.height,
+                        zeros,
+                        canyon_wind="bessel_profile",
+                        u_h=ones,
+                        z0_b=g.z0_b,
+                        kappa=self.kappa,
+                        canyon_wind_min=0.0,
+                        shape_constant=self.shape_constant,
+                    )
+                    factors = (k_roof, k_canyon)
+                else:
+                    k_canyon = canyon_velocity(
+                        g.width,
+                        g.height,
+                        zeros,
+                        canyon_wind="bessel_profile",
+                        u_star=ones,
+                        z0_b=g.z0_b,
+                        kappa=self.kappa,
+                        canyon_wind_min=0.0,
+                        shape_constant=self.shape_constant,
+                    )
+                    factors = (None, k_canyon)
+            else:
+                k_roof = roof_wind(
+                    ones,
+                    g.height,
+                    g.width,
+                    roof_wind=self.roof_wind,
+                    z0_s=self.z0_s,
+                    kappa=self.kappa,
+                    h_mean=self.h_mean,
+                    w_mean=self.w_mean,
+                    shape_constant=self.shape_constant,
+                )
+                k_canyon = canyon_velocity(
+                    g.width,
+                    g.height,
+                    zeros,
+                    u_h=ones,
+                    canyon_wind="exponential_profile",
+                    z0_s=self.z0_s,
+                    canyon_wind_min=0.0,
+                )
+                factors = (k_roof, k_canyon)
+        self._geom_cache = ((g.width, g.height, g.z0_b), key, factors)
+        return factors
+
     def velocities(self, drivers) -> tuple[BoundaryLayer, Tensor, Tensor]:
         """`(per-street boundary layer, signed canyon velocity per street, exchange
         velocity)`, every tensor `(..., n_streets)`."""
@@ -764,7 +866,17 @@ class StreetFlows:
         lmo = self._on_streets(self._driver(drivers, "lmo", required=False), "lmo")
         bl_s = self._boundary_layer(u_ref, u_star, h_abl)
         phi = theta_w - g.azimuth
-        if self.canyon_wind == "bessel_profile":
+        cached = self._static_velocity_factors()
+        if cached is not None:
+            k_roof, k_canyon = cached
+            forcing = bl_s.u_star if k_roof is None else bl_s.u_star * k_roof
+            signed = forcing * torch.cos(phi) * k_canyon
+            if self.canyon_wind_min <= 0.0:
+                u_street = signed
+            else:
+                sign = torch.where(signed >= 0, torch.ones_like(signed), -torch.ones_like(signed))
+                u_street = sign * torch.clamp(signed.abs(), min=float(self.canyon_wind_min))
+        elif self.canyon_wind == "bessel_profile":
             # The Bessel profile builds its own roof wind from u* -- the same one
             # `roof_wind="bessel_canyon_mean"` averages -- unless the roof wind is another
             # closure's, which it then starts from (MUNICH's Sirane street wind on its

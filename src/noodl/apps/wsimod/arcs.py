@@ -18,6 +18,7 @@ from noodl.apps.wsimod.decay import Decay, DecaySpec, check_inert
 from noodl.apps.wsimod.engine import Ctx, dmax, dmin
 from noodl.apps.wsimod.vqip import (
     Pollutants,
+    _any_bool,
     empty,
     extract_vqip,
     safe_den,
@@ -152,11 +153,7 @@ class Arc:
         """
         p = self.p
         call = self.ctx.call(self.site, "send_push_request")
-        if (
-            not self.ctx.record_decisions
-            and not torch.is_grad_enabled()
-            and not bool(active.any() if isinstance(active, Tensor) else active)
-        ):
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             if not force:
                 self.get_excess("push", vqip, active=active, tag=tag)
             self.out_port.push_set(self.ctx.empty(), tag, active=active)
@@ -189,11 +186,7 @@ class Arc:
         volume and the caller's other entries.
         """
         call = self.ctx.call(self.site, "send_pull_request")
-        if (
-            not self.ctx.record_decisions
-            and not torch.is_grad_enabled()
-            and not bool(active.any() if isinstance(active, Tensor) else active)
-        ):
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             self.get_excess("pull", vqip, active=active, tag=tag)
             self.in_port.pull_set(self.ctx.empty(), tag, active=active)
             return self.ctx.empty()
@@ -235,11 +228,7 @@ class Arc:
         if direction not in ("push", "pull"):
             raise ValueError(f"arc {self.name!r}: direction {direction!r} is not push or pull")
         call = self.ctx.call(self.site, f"get_excess/{direction}")
-        if (
-            not self.ctx.record_decisions
-            and not torch.is_grad_enabled()
-            and not bool(active.any() if isinstance(active, Tensor) else active)
-        ):
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             if direction == "push":
                 self.out_port.push_check(vqip, tag, active=active)
             else:
@@ -438,7 +427,8 @@ class AltQueueArc(Arc):
         (``:399``), whose backflow joins the reply and leaves ``vqip_in`` (``:400-405``).
         """
         p, ctx = self.p, self.ctx
-        active = torch.as_tensor(active, dtype=torch.bool)
+        if not (isinstance(active, Tensor) and active.dtype == torch.bool):
+            active = torch.as_tensor(active, dtype=torch.bool)
         t = check_travel_time(f"arc {self.name!r}", "time", time) + self.number_of_timesteps
         if t > self.length:
             raise ValueError(
@@ -446,7 +436,7 @@ class AltQueueArc(Arc):
                 "the structure declared"
             )
         call = ctx.call(self.site, "send_push_request")
-        if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(active.any()):
+        if not ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             if not force:
                 self.get_excess("push", vqip, active=active, tag=tag)
             self._on_idle_entry()
@@ -511,8 +501,9 @@ class AltQueueArc(Arc):
         """``arcs.py:603-638``: push slot 0 to the out-port without a tag; the rejected part is
         the backflow (``backflow_enabled`` is always true here) and slot 0 is emptied."""
         p = self.p
-        active = torch.as_tensor(active, dtype=torch.bool)
-        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(active.any()):
+        if not (isinstance(active, Tensor) and active.dtype == torch.bool):
+            active = torch.as_tensor(active, dtype=torch.bool)
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             self.out_port.push_set(self.ctx.empty(), active=active)
             return self.ctx.empty()
         total_removed = self.register[..., 0, :]
@@ -853,7 +844,7 @@ class QueueArc(Arc):
         that is removal by identity."""
         p, ctx = self.p, self.ctx
         n = self.number_of_timesteps
-        if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(active.any()):
+        if not ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             if direction == "push":
                 tags = self._tags[direction]
                 idle = ctx.empty()
@@ -929,10 +920,11 @@ class QueueArc(Arc):
         (``:399``), whose backflow joins the reply and leaves ``vqip_in`` (``:400-405``).
         """
         p, ctx = self.p, self.ctx
-        active = torch.as_tensor(active, dtype=torch.bool)
+        if not (isinstance(active, Tensor) and active.dtype == torch.bool):
+            active = torch.as_tensor(active, dtype=torch.bool)
         j = self._enter("push", tag)
         call = ctx.call(self.site, "send_push_request")
-        if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(active.any()):
+        if not ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             if not force:
                 self.get_excess("push", vqip, active=active, tag=tag)
             self._on_idle_entry()
@@ -987,7 +979,8 @@ class QueueArc(Arc):
         reaches ``update_queue`` and resets ``since``.
         """
         p, ctx = self.p, self.ctx
-        active = torch.as_tensor(active, dtype=torch.bool)
+        if not (isinstance(active, Tensor) and active.dtype == torch.bool):
+            active = torch.as_tensor(active, dtype=torch.bool)
         j = self._enter("pull", tag)
         call = ctx.call(self.site, "send_pull_request")
         volume = vqip[..., 0]

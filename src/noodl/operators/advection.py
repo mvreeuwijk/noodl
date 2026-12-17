@@ -38,6 +38,8 @@ class AdvectionOperator:
         removal: torch.Tensor | None = None,
         conduction: tuple[torch.Tensor, torch.Tensor, torch.Tensor] | None = None,
         boundary_idx: torch.Tensor | None = None,
+        _coo_cache: dict | None = None,
+        _shared_coo_cache: dict | None = None,
     ) -> None:
         # ValueError for bad shapes, naming the offender. Without these, a wrong edge
         # count in `transmission` would construct silently and surface as an opaque
@@ -128,7 +130,8 @@ class AdvectionOperator:
         # keep from the raw per-family value concatenation, and the node-index arrays used
         # to gather capacity per entry): built on first use, since topology is fixed but not
         # every AdvectionOperator is ever assembled sparsely. See `assemble_sparse`.
-        self._coo_cache: dict | None = None
+        self._coo_cache: dict | None = _coo_cache
+        self._shared_coo_cache: dict | None = _shared_coo_cache
 
         self.dtype = flow.dtype
         self.device = flow.device
@@ -528,7 +531,7 @@ class AdvectionOperator:
         K, n_i = self.n_species, self.n_interior
         dtype, device = self.dtype, self.device
         cache = self._coo_cache
-        if cache is None:
+        if not cache:
             compact = torch.full((self._n,), -1, dtype=torch.long, device=device)
             compact[self._interior_idx] = torch.arange(n_i, device=device)
 
@@ -590,7 +593,7 @@ class AdvectionOperator:
             row_raw = torch.cat(row_parts).to(torch.int64)
             col_raw = torch.cat(col_parts).to(torch.int64)
             keep_idx = torch.nonzero(torch.cat(keep_parts), as_tuple=False).flatten()
-            cache = {
+            built = {
                 "row": row_raw[keep_idx],
                 "col": col_raw[keep_idx],
                 "keep_idx": keep_idx,
@@ -599,7 +602,11 @@ class AdvectionOperator:
                 "u_c": u_c,
                 "v_c": v_c,
             }
-            self._coo_cache = cache
+            if cache is None:
+                cache = built
+                self._coo_cache = cache
+            else:
+                cache.update(built)
 
         row, col, keep_idx = cache["row"], cache["col"], cache["keep_idx"]
         up_c_A, down_c_A = cache["up_c_A"], cache["down_c_A"]
@@ -657,6 +664,105 @@ class AdvectionOperator:
 
         values = torch.cat(val_parts, dim=-1).index_select(-1, keep_idx)
         return row, col, values
+
+    def assemble_sparse_shared(self):
+        """Single-species `(row, col, values, K)` when `K > 1` species share one identical
+        `(n_i, n_i)` operator block (`kinetics is None`, uniform `transmission` and `removal`
+        across species). Returns `None` otherwise so `_sparse_direct` falls back to the full
+        `(K * n_i) x (K * n_i)` COO assembly."""
+        K, n_i = self.n_species, self.n_interior
+        if K <= 1 or n_i == 0 or self.kinetics is not None:
+            return None
+        t = self.transmission.to(self.dtype)
+        if t.shape[-2] > 1 and not bool((t == t[..., :1, :]).all()):
+            return None
+        rem = None
+        if self.removal is not None:
+            rem_all = self.removal.to(self.dtype)
+            if not bool((rem_all == rem_all[..., :1]).all()):
+                return None
+            rem = rem_all[..., 0]  # (..., n_i)
+
+        dtype, device = self.dtype, self.device
+        cache = self._shared_coo_cache
+        if not cache:
+            compact = torch.full((self._n,), -1, dtype=torch.long, device=device)
+            compact[self._interior_idx] = torch.arange(n_i, device=device)
+            up_c_A, down_c_A = compact[self._src], compact[self._tgt]
+            keep_in = (up_c_A >= 0) & (down_c_A >= 0)
+            row_parts = [up_c_A, down_c_A, down_c_A, up_c_A]
+            col_parts = [up_c_A, down_c_A, up_c_A, down_c_A]
+            keep_parts = [up_c_A >= 0, down_c_A >= 0, keep_in, keep_in]
+            u_c = v_c = None
+            if self.conduction is not None:
+                csrc, ctgt, _ = self.conduction
+                u_c, v_c = compact[csrc], compact[ctgt]
+                keep_uv = (u_c >= 0) & (v_c >= 0)
+                c_row, c_col = laplacian_coo_indices(u_c, v_c)
+                row_parts.append(c_row)
+                col_parts.append(c_col)
+                keep_parts += [u_c >= 0, v_c >= 0, keep_uv, keep_uv]
+            if self.removal is not None:
+                i_idx = torch.arange(n_i, device=device)
+                row_parts.append(i_idx)
+                col_parts.append(i_idx)
+                keep_parts.append(torch.ones(n_i, dtype=torch.bool, device=device))
+            row_raw = torch.cat(row_parts).to(torch.int64)
+            col_raw = torch.cat(col_parts).to(torch.int64)
+            keep_idx = torch.nonzero(torch.cat(keep_parts), as_tuple=False).flatten()
+            built = {
+                "row": row_raw[keep_idx],
+                "col": col_raw[keep_idx],
+                "keep_idx": keep_idx,
+                "up_c_A": up_c_A,
+                "down_c_A": down_c_A,
+                "u_c": u_c,
+                "v_c": v_c,
+            }
+            if cache is None:
+                cache = built
+                self._shared_coo_cache = cache
+            else:
+                cache.update(built)
+
+        row, col, keep_idx = cache["row"], cache["col"], cache["keep_idx"]
+        up_c_A, down_c_A = cache["up_c_A"], cache["down_c_A"]
+        batch_shape = self.batch_shape
+
+        def cap_at(idx: torch.Tensor) -> torch.Tensor:
+            return self.capacity.to(dtype).index_select(-1, idx.clamp_min(0))
+
+        def bcast(x: torch.Tensor, n: int) -> torch.Tensor:
+            return x.expand(*batch_shape, n)
+
+        flow = self.flow.to(dtype)
+        w = flow.abs()
+        pos = (flow >= 0).to(dtype)
+        neg = 1.0 - pos
+        t0 = t[..., 0, :]  # (..., n_e)
+        n_e = self._n_edges
+        cap_up, cap_down = cap_at(up_c_A), cap_at(down_c_A)
+        val_parts = [
+            bcast(-(w / cap_up) * pos, n_e),
+            bcast(-(w / cap_down) * neg, n_e),
+            bcast(t0 * (w / cap_down * pos), n_e),
+            bcast(t0 * (w / cap_up * neg), n_e),
+        ]
+        if self.conduction is not None:
+            _csrc, _ctgt, g = self.conduction
+            g = g.to(dtype)
+            n_c = g.shape[-1]
+            cap_u, cap_v = cap_at(cache["u_c"]), cap_at(cache["v_c"])
+            val_parts += [
+                bcast(-(g / cap_u), n_c),
+                bcast(-(g / cap_v), n_c),
+                bcast(g / cap_u, n_c),
+                bcast(g / cap_v, n_c),
+            ]
+        if rem is not None:
+            val_parts.append(bcast(rem.neg(), n_i))
+        values = torch.cat(val_parts, dim=-1).index_select(-1, keep_idx)
+        return row, col, values, K
 
     def spd_certificate(self):
         return None

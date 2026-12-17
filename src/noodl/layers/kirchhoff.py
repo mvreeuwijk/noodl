@@ -66,7 +66,7 @@ from noodl.withdrawals import NodeWithdrawal
 #
 # What "auto" resolves to on THIS layer's operator (a certified-SPD GraphLaplacianOperator
 # that declares `assemble_sparse`) is sparse-direct up to an ensemble of
-# `select._SPARSE_DIRECT_MAX_BATCH` = 32 instances and Jacobi-preconditioned CG above it,
+# `select._SPARSE_DIRECT_MAX_BATCH` = 128 instances and Jacobi-preconditioned CG above it,
 # because SuperLU is driven by a per-instance Python loop whose cost is linear in the
 # ensemble while PCG's is sub-linear (crossover sweep: docs/project/design/solvers.md). An
 # explicit `linear_solver=` is honoured verbatim at every ensemble size. `diagnostics`

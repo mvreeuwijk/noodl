@@ -48,9 +48,10 @@ from benchmarks.composed_model import ComposedModel, _step_state, build_composed
 from benchmarks.coupling_street_building import build_city
 from benchmarks.measure import time_call
 from noodl.layers.transport import TransportLayer
+from noodl.solvers.select import _TRANSPORT_SPARSE_DIRECT_MAX_BATCH
 
 SOLVERS: tuple[str, ...] = ("gmres", "gmres_jacobi", "gmres_ilu", "sparse_direct")
-SPARSE_DIRECT_MAX_BATCH = 32
+SPARSE_DIRECT_MAX_BATCH = _TRANSPORT_SPARSE_DIRECT_MAX_BATCH
 COMPOSED_ENSEMBLES: tuple[int, ...] = (1, 32, 100)
 DEFAULT_ROUNDS = 5
 DEFAULT_COUPLING_ROUNDS = 3

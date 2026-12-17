@@ -100,6 +100,16 @@ class TransposeOperator:
         row, col, values = triplet
         return col, row, values
 
+    def assemble_sparse_shared(
+        self,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, int] | None:
+        shared_fn = getattr(self._op, "assemble_sparse_shared", None)
+        shared = shared_fn() if shared_fn is not None else None
+        if shared is None:
+            return None
+        row, col, values, k = shared
+        return col, row, values, k
+
     def spd_certificate(self) -> torch.Tensor | None:
         """The wrapped operator's certificate, but only when it declares itself SYMMETRIC.
 

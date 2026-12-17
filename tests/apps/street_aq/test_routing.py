@@ -526,3 +526,129 @@ def test_high_degree_junction_is_walked_in_munich_s_bearing_order():
     }
     for pair, value in got.items():
         assert value == pytest.approx(want.get(pair, 0.0), rel=1e-12, abs=1e-9), pair
+
+
+def test_street_flows_static_geometry_cache_matches_uncached_and_preserves_gradients():
+    """The static Bessel/geometry factor cache on `StreetFlows` reproduces the uncached
+    calculation to machine precision across calls, keeps meteorology gradients exact, and
+    bypasses the cache whenever geometry itself requires gradients."""
+    from noodl.apps.street_aq.network import Street, StreetNetwork, build_model
+
+    net = StreetNetwork(
+        streets=[
+            Street("S1", "a", "b", 100.0, 12.0, 18.0),
+            Street("S2", "b", "c", 120.0, 18.0, 14.0),
+            Street("S3", "b", "d", 80.0, 8.0, 20.0),
+        ],
+        x={"a": 0.0, "b": 100.0, "c": 220.0, "d": 100.0},
+        y={"a": 0.0, "b": 0.0, "c": 0.0, "d": 80.0},
+    )
+    model, state, _ = build_model(net, preset="munich", direction_averaging="none")
+    flows = model.closures[0]
+
+    # Prime the cache and compare against a fresh uncached evaluation with differing drivers.
+    drivers_1 = {
+        "U_ref": torch.tensor(4.0, dtype=DT, requires_grad=True),
+        "theta_w": torch.tensor(0.3, dtype=DT, requires_grad=True),
+        "h_abl": torch.tensor(800.0, dtype=DT),
+    }
+    flows(state, drivers_1)
+    assert flows._geom_cache is not None
+
+    # Second call reuses the cached static factors with different forcing and still differentiates.
+    u_ref_cached = torch.tensor(7.5, dtype=DT, requires_grad=True)
+    theta_cached = torch.tensor(1.1, dtype=DT, requires_grad=True)
+    out_cached = flows(
+        state,
+        {"U_ref": u_ref_cached, "theta_w": theta_cached, "h_abl": torch.tensor(800.0, dtype=DT)},
+    )
+    (g_u_cached, g_th_cached) = torch.autograd.grad(
+        out_cached["street.u_canyon"].sum() + out_cached["street.q"].sum(),
+        (u_ref_cached, theta_cached),
+    )
+
+    # Compare against the uncached path by enabling requires_grad on street width.
+    import dataclasses
+
+    orig_geom = flows.geometry
+    grad_width = orig_geom.width.detach().clone().requires_grad_(True)
+    try:
+        flows.geometry = dataclasses.replace(orig_geom, width=grad_width)
+        u_ref_uncached = torch.tensor(7.5, dtype=DT, requires_grad=True)
+        theta_uncached = torch.tensor(1.1, dtype=DT, requires_grad=True)
+        out_uncached = flows(
+            state,
+            {
+                "U_ref": u_ref_uncached,
+                "theta_w": theta_uncached,
+                "h_abl": torch.tensor(800.0, dtype=DT),
+            },
+        )
+        (g_u_uncached, g_th_uncached, g_w) = torch.autograd.grad(
+            out_uncached["street.u_canyon"].sum() + out_uncached["street.q"].sum(),
+            (u_ref_uncached, theta_uncached, grad_width),
+        )
+    finally:
+        flows.geometry = orig_geom
+
+    torch.testing.assert_close(
+        out_cached["street.q"], out_uncached["street.q"], rtol=1e-13, atol=1e-14
+    )
+    torch.testing.assert_close(
+        out_cached["street.u_canyon"], out_uncached["street.u_canyon"], rtol=1e-13, atol=1e-14
+    )
+    torch.testing.assert_close(g_u_cached, g_u_uncached, rtol=1e-12, atol=1e-13)
+    torch.testing.assert_close(g_th_cached, g_th_uncached, rtol=1e-12, atol=1e-13)
+    assert float(g_w.abs().max()) > 0.0
+
+
+def test_street_flows_cache_survives_replace_id_reuse_and_invalidate():
+    """Holding tensor references in `_geom_cache` prevents Python `id()` reuse from
+    returning stale factors after `dataclasses.replace(...)`, and `invalidate()` clears the
+    cache after raw `.data` edits."""
+    import dataclasses
+
+    from noodl.apps.street_aq.network import Street, StreetNetwork, build_model
+
+    net = StreetNetwork(
+        streets=[
+            Street("S1", "a", "b", 100.0, 12.0, 18.0),
+            Street("S2", "b", "c", 120.0, 18.0, 14.0),
+            Street("S3", "b", "d", 80.0, 8.0, 20.0),
+        ],
+        x={"a": 0.0, "b": 100.0, "c": 220.0, "d": 100.0},
+        y={"a": 0.0, "b": 0.0, "c": 0.0, "d": 80.0},
+    )
+    model, state, _ = build_model(net, preset="munich", direction_averaging="none")
+    flows = model.closures[0]
+    g0 = flows.geometry
+    drv = {
+        "U_ref": torch.tensor(5.0, dtype=DT),
+        "theta_w": torch.tensor(0.4, dtype=DT),
+        "h_abl": torch.tensor(800.0, dtype=DT),
+    }
+
+    # Reference for width * 3 computed with a freshly cleared cache.
+    flows.geometry = dataclasses.replace(g0, width=g0.width * 3.0)
+    flows.invalidate()
+    expected = flows(state, drv)["street.u_canyon"].clone()
+
+    # Repeatedly swap temporary geometries and free them so Python reuses tensor ids.
+    for _ in range(50):
+        w1 = g0.width * 1.5
+        flows.geometry = dataclasses.replace(g0, width=w1)
+        flows(state, drv)
+        del w1
+        flows.geometry = g0
+        flows.geometry = dataclasses.replace(g0, width=g0.width * 3.0)
+        got = flows(state, drv)["street.u_canyon"]
+        torch.testing.assert_close(got, expected, rtol=0.0, atol=0.0)
+
+    # Raw `.data` mutation bypasses `_version`; `invalidate()` restores exact agreement.
+    flows.geometry = dataclasses.replace(g0, width=g0.width.clone())
+    flows.invalidate()
+    flows(state, drv)
+    flows.geometry.width.data.mul_(3.0)
+    flows.invalidate()
+    after_invalidate = flows(state, drv)["street.u_canyon"]
+    torch.testing.assert_close(after_invalidate, expected, rtol=1e-13, atol=1e-14)

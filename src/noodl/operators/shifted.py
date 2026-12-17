@@ -130,6 +130,46 @@ class ShiftedOperator:
             return torch.cat([idx, row]), torch.cat([idx, col]), torch.cat([shift, values], dim=-1)
         return torch.cat([row, idx]), torch.cat([col, idx]), torch.cat([values, shift], dim=-1)
 
+    def assemble_sparse_shared(self) -> tuple[Tensor, Tensor, Tensor, int] | None:
+        """Single-species `(row, col, values, K)` when the base operator has a shared
+        per-species block and `shift` is uniform across all `K` species."""
+        shared_fn = getattr(self.base, "assemble_sparse_shared", None)
+        if shared_fn is None:
+            return None
+        shared = shared_fn()
+        if shared is None:
+            return None
+        row, col, values, K = shared
+        m_block = self.shape[-1] // K
+        idx = torch.arange(m_block, dtype=torch.int64, device=row.device)
+        if self._unit_shift:
+            shift = torch.ones(
+                *values.shape[:-1], m_block, dtype=values.dtype, device=values.device
+            )
+        else:
+            s_k = self.shift.reshape(*self.shift.shape[:-1], K, m_block)
+            if not bool((s_k == s_k[..., :1, :]).all()):
+                return None
+            shift_1 = s_k[..., 0, :]
+            batch = broadcast_shapes(values.shape[:-1], shift_1.shape[:-1])
+            shift = torch.broadcast_to(shift_1, batch + (m_block,)).to(values.dtype)
+            values = values.expand(batch + values.shape[-1:])
+        if self.scale is not None:
+            values = self.scale * values
+        if self.shift_first:
+            return (
+                torch.cat([idx, row]),
+                torch.cat([idx, col]),
+                torch.cat([shift, values], dim=-1),
+                K,
+            )
+        return (
+            torch.cat([row, idx]),
+            torch.cat([col, idx]),
+            torch.cat([values, shift], dim=-1),
+            K,
+        )
+
     def spd_certificate(self):
         if self.scale is not None or not torch.is_tensor(self.shift):
             return None

@@ -254,3 +254,150 @@ def test_gradcheck_on_the_python_math_helpers(helper):
     x = (0.5 + torch.rand(5, generator=torch.Generator().manual_seed(3), dtype=torch.float64)) * 2
     x.requires_grad_(True)
     assert torch.autograd.gradcheck(helper, (x,))
+
+
+def test_no_grad_unbatched_sum_and_v_change_are_bitwise_identical_to_batched():
+    """The unbatched ``no_grad`` fast paths in `sum_vqip` and `v_change_vqip` must be
+    bitwise identical to the general batched/grad-enabled path across positive volumes,
+    zero volumes, and both additive and non-additive pollutants (D1)."""
+    p_mix = Pollutants(
+        ("temperature", "nitrate", "ph", "do"),
+        ("nitrate", "do"),
+        ("temperature", "ph"),
+    )
+    p_add = Pollutants(("nitrate", "do"), ("nitrate", "do"), ())
+    for p in (p_mix, p_add):
+        width = p.K + 1
+        t1_pos = torch.tensor([3.25, 14.5, 0.7, 7.2, 2.1][:width], dtype=torch.float64)
+        t2_pos = torch.tensor([1.75, 18.25, 0.4, 6.8, 0.9][:width], dtype=torch.float64)
+        t_zero = torch.tensor([0.0, 11.0, 0.0, 7.0, 0.0][:width], dtype=torch.float64)
+
+        for a, b in ((t1_pos, t2_pos), (t1_pos, t_zero), (t_zero, t2_pos), (t_zero, t_zero)):
+            with torch.no_grad():
+                fast = sum_vqip(p, a, b)
+            with torch.enable_grad():
+                grad_1d = sum_vqip(
+                    p, a.clone().requires_grad_(True), b.clone().requires_grad_(True)
+                )
+                batched = sum_vqip(p, a.unsqueeze(0), b.unsqueeze(0))[0]
+            assert torch.equal(fast, grad_1d.detach())
+            assert torch.equal(fast, batched)
+
+        for src in (t1_pos, t_zero):
+            for v_new in (0.0, 2.5, 5.75):
+                v_t = torch.tensor(v_new, dtype=torch.float64)
+                with torch.no_grad():
+                    fast = v_change_vqip(p, src, v_t)
+                with torch.enable_grad():
+                    grad_1d = v_change_vqip(
+                        p, src.clone().requires_grad_(True), v_t.clone().requires_grad_(True)
+                    )
+                    batched = v_change_vqip(p, src.unsqueeze(0), v_t.unsqueeze(0))[0]
+                assert torch.equal(fast, grad_1d.detach())
+                assert torch.equal(fast, batched)
+
+
+def test_f64_preserves_numpy_array_shapes_and_negative_zero():
+    """`_f64` scalar shortcuts must not break NumPy arrays or collapse `-0.0` into `+0.0`."""
+    import numpy as np
+
+    from noodl.apps.wsimod.vqip import _f64
+
+    arr2 = _f64(np.array([0.0, 1.0]))
+    assert arr2.shape == (2,) and arr2.dtype == torch.float64
+    assert arr2.tolist() == [0.0, 1.0]
+
+    arr1 = _f64(np.array([0.0]))
+    assert arr1.shape == (1,) and arr1.dtype == torch.float64
+    assert arr1.tolist() == [0.0]
+
+    neg_zero = _f64(-0.0)
+    assert neg_zero.shape == () and neg_zero.dtype == torch.float64
+    assert math.copysign(1.0, float(neg_zero)) == -1.0
+
+    # Signed zero must survive `tmin` / `tmax` bitwise (D1).
+    out_min = tmin(-0.0, 0.0)
+    out_max = tmax(-0.0, 0.0)
+    assert math.copysign(1.0, float(out_min)) == -1.0
+    assert math.copysign(1.0, float(out_max)) == -1.0
+
+
+def test_wsimod_unbatched_fast_paths_match_batched_fwd_and_grad():
+    """Unbatched fast paths (`write`, `tmin`, `tmax`, `dmin`, `dmax`, `Ctx.decide`,
+    `_masked`) match the general batched path in both values and autograd behaviour."""
+    from noodl.apps.wsimod.engine import Ctx, _masked, dmax, dmin
+
+    # 1. `write`, `tmin`, `tmax` in no_grad and with one or both inputs requiring grad.
+    for cond_val in (True, False):
+        cond_0d = torch.tensor(cond_val)
+        cond_1d = torch.tensor([cond_val])
+        a_base = torch.tensor(3.5, dtype=torch.float64)
+        b_base = torch.tensor(2.0, dtype=torch.float64)
+        for req_a, req_b in ((False, False), (True, False), (False, True), (True, True)):
+            a0 = a_base.clone().requires_grad_(req_a)
+            b0 = b_base.clone().requires_grad_(req_b)
+            a1 = a_base.unsqueeze(0).clone().requires_grad_(req_a)
+            b1 = b_base.unsqueeze(0).clone().requires_grad_(req_b)
+
+            w0 = write(cond_0d, a0, b0)
+            w1 = write(cond_1d, a1, b1)
+            assert torch.equal(w0.detach(), w1[0].detach())
+            assert w0.requires_grad == w1.requires_grad
+            if req_a or req_b:
+                g0 = torch.autograd.grad(
+                    w0, [t for t in (a0, b0) if t.requires_grad], allow_unused=True
+                )
+                g1 = torch.autograd.grad(
+                    w1.sum(), [t for t in (a1, b1) if t.requires_grad], allow_unused=True
+                )
+                for x0, x1 in zip(g0, g1, strict=True):
+                    assert (x0 is None) == (x1 is None)
+                    if x0 is not None:
+                        assert torch.equal(x0, x1[0])
+
+            for fn in (tmin, tmax):
+                r0 = fn(a0, b0)
+                r1 = fn(a1, b1)
+                assert torch.equal(r0.detach(), r1[0].detach())
+                assert r0.requires_grad == r1.requires_grad
+
+    # 2. `dmin`, `dmax`, and `Ctx.decide` across unbatched vs batched contexts.
+    for a_val, b_val in ((2.0, 5.0), (5.0, 2.0), (3.0, 3.0)):
+        ctx0 = Ctx(P, 1e-8, torch.Size(()), day=0, node_names=(), record_decisions=False)
+        ctx1 = Ctx(P, 1e-8, torch.Size((1,)), day=0, node_names=(), record_decisions=False)
+        for op in ("<", "<=", ">", ">=", "==", "!="):
+            d0 = ctx0.decide("s", a_val, op, b_val, active=torch.tensor(True), call=0)
+            d1 = ctx1.decide(
+                "s",
+                torch.tensor([a_val], dtype=torch.float64),
+                op,
+                torch.tensor([b_val], dtype=torch.float64),
+                active=torch.tensor([True]),
+                call=0,
+            )
+            assert bool(d0) == bool(d1[0])
+
+        for fn in (dmin, dmax):
+            a0 = torch.tensor(a_val, dtype=torch.float64, requires_grad=True)
+            b0 = torch.tensor(b_val, dtype=torch.float64, requires_grad=True)
+            a1 = torch.tensor([a_val], dtype=torch.float64, requires_grad=True)
+            b1 = torch.tensor([b_val], dtype=torch.float64, requires_grad=True)
+            y0 = fn(ctx0, "s", a0, b0, active=torch.tensor(True), call=0)
+            y1 = fn(ctx1, "s", a1, b1, active=torch.tensor([True]), call=0)
+            assert torch.equal(y0.detach(), y1[0].detach())
+            ga0, gb0 = torch.autograd.grad(y0, (a0, b0))
+            ga1, gb1 = torch.autograd.grad(y1.sum(), (a1, b1))
+            assert torch.equal(ga0, ga1[0]) and torch.equal(gb0, gb1[0])
+
+    # 3. `_masked` preserves `requires_grad` and zero gradient on a 0-d False mask.
+    v = torch.tensor([10.0, 0.5, 12.0], dtype=torch.float64, requires_grad=True)
+    m_false = _masked(v, torch.tensor(False))
+    assert m_false.requires_grad
+    assert torch.equal(m_false.detach(), torch.zeros_like(v))
+    (gv,) = torch.autograd.grad(m_false.sum(), v)
+    assert torch.equal(gv, torch.zeros_like(v))
+
+    with torch.no_grad():
+        m_false_ng = _masked(v.detach(), torch.tensor(False))
+        assert not m_false_ng.requires_grad
+        assert torch.equal(m_false_ng, torch.zeros_like(v))
