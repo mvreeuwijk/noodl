@@ -38,14 +38,15 @@ def splice(pos: Tensor, neg: Tensor, x: Tensor, deltax: float) -> Tensor:
     inner = torch.clamp(scaled, -_SPLICE_LIMIT, _SPLICE_LIMIT)  # inactive inside the band
     y = (torch.tanh(torch.tan(inner * math.asin(1.0))) + 1.0) / 2.0
     blend = pos * y + (1.0 - y) * neg
-    return torch.where(scaled <= -_SPLICE_LIMIT, neg,
-                       torch.where(scaled >= _SPLICE_LIMIT, pos, blend))
+    return torch.where(
+        scaled <= -_SPLICE_LIMIT, neg, torch.where(scaled >= _SPLICE_LIMIT, pos, blend)
+    )
 
 
 def _reg_root_slope(x: Tensor, delta: float) -> Tensor:
     """`d reg_root(x, delta) / dx = (x^2/2 + delta^2) / (x^2 + delta^2)^(5/4)`."""
     s = x * x + delta * delta
-    return (0.5 * x * x + delta * delta) / s ** 1.25
+    return (0.5 * x * x + delta * delta) / s**1.25
 
 
 def _splice_slopes(x: Tensor, deltax: float) -> tuple[Tensor, Tensor, Tensor]:
@@ -68,8 +69,9 @@ def _splice_slopes(x: Tensor, deltax: float) -> tuple[Tensor, Tensor, Tensor]:
 def _phasor_only(law, ctx) -> None:
     if ctx is None or ctx.mode != "phasor":
         mode = None if ctx is None else ctx.mode
-        raise ValueError(f"{type(law).__name__} kind {law.kind!r} needs a phasor layer "
-                         f"(mode {mode!r})")
+        raise ValueError(
+            f"{type(law).__name__} kind {law.kind!r} needs a phasor layer (mode {mode!r})"
+        )
 
 
 class ImpedanceTransformer(ImplicitLaw):
@@ -102,9 +104,10 @@ class ImpedanceTransformer(ImplicitLaw):
         _phasor_only(self, ctx)
         shape = group_shape(2, dp, q)
         n = self.n
-        return (slope_blocks(stack_entries([[1.0, -n], [0.0, 0.0]], shape, dp), dp),
-                slope_blocks(stack_entries([[-self.impedance, 0.0], [n, 1.0]], shape, dp),
-                             dp))
+        return (
+            slope_blocks(stack_entries([[1.0, -n], [0.0, 0.0]], shape, dp), dp),
+            slope_blocks(stack_entries([[-self.impedance, 0.0], [n, 1.0]], shape, dp), dp),
+        )
 
 
 class PowerConverter(ImplicitLaw):
@@ -139,7 +142,7 @@ class PowerConverter(ImplicitLaw):
         s_ac = v_ac * i_ac.conj()
         p_dc = (v_dc * i_dc.conj()).real
         loss = (1.0 - self.efficiency) * splice(p_dc, s_ac.real, i_dc.real, 0.1)
-        modulus = reg_root(v_ac.real ** 2 + v_ac.imag ** 2, 1e-5)
+        modulus = reg_root(v_ac.real**2 + v_ac.imag**2, 1e-5)
         r1 = self.voltage_ratio * modulus - v_dc
         r2 = (s_ac.real + p_dc - loss) + 1j * s_ac.imag
         return _pairs(r1, r2)
@@ -156,17 +159,22 @@ class PowerConverter(ImplicitLaw):
         lost = 1.0 - self.efficiency
         p_dc = dx * jx + dy * jy
         re_s = ax * ix + ay * iy
-        keep_ac = 1.0 - lost * w_ac      # d (Re s_ac + p_dc - loss) / d Re s_ac
-        keep_dc = 1.0 - lost * w_dc      # ... / d p_dc
-        d_jx = -(lost * (p_dc - re_s) * rate)   # ... through the splice's blend
+        keep_ac = 1.0 - lost * w_ac  # d (Re s_ac + p_dc - loss) / d Re s_ac
+        keep_dc = 1.0 - lost * w_dc  # ... / d p_dc
+        d_jx = -(lost * (p_dc - re_s) * rate)  # ... through the splice's blend
         slope = self.voltage_ratio * _reg_root_slope(ax * ax + ay * ay, 1e-5) * 2.0
         # [r][port][real/imag of r][real/imag of the port's value]
-        d_dp = [[[[slope * ax, slope * ay], [0.0, 0.0]], [[-1.0, 0.0], [0.0, -1.0]]],
-                [[[keep_ac * ix, keep_ac * iy], [-iy, ix]],
-                 [[keep_dc * jx, keep_dc * jy], [0.0, 0.0]]]]
-        d_q = [[[[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]]],
-               [[[keep_ac * ax, keep_ac * ay], [ay, -ax]],
-                [[keep_dc * dx + d_jx, keep_dc * dy], [0.0, 0.0]]]]
+        d_dp = [
+            [[[slope * ax, slope * ay], [0.0, 0.0]], [[-1.0, 0.0], [0.0, -1.0]]],
+            [[[keep_ac * ix, keep_ac * iy], [-iy, ix]], [[keep_dc * jx, keep_dc * jy], [0.0, 0.0]]],
+        ]
+        d_q = [
+            [[[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]]],
+            [
+                [[keep_ac * ax, keep_ac * ay], [ay, -ax]],
+                [[keep_dc * dx + d_jx, keep_dc * dy], [0.0, 0.0]],
+            ],
+        ]
         shape = group_shape(2, dp, q)
         real = torch.zeros((), dtype=ax.dtype, device=ax.device)
         return stack_entries(d_dp, shape, real), stack_entries(d_q, shape, real)

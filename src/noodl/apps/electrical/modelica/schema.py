@@ -27,9 +27,22 @@ from noodl.modelica.errors import ModelicaImportError
 from noodl.modelica.schema import Signal, fail, require_dict, require_list, require_str, signal_from
 
 __all__ = [
-    "FORMAT", "GROUNDS", "LINES", "REFUSED", "REFUSED_PREFIXES", "ROLES", "STATES", "WIRES",
-    "CircuitComponent", "CircuitDoc", "FLAG_DEFAULTS", "ModelicaImportError", "Signal",
-    "domain", "load", "refusal_reason",
+    "FLAG_DEFAULTS",
+    "FORMAT",
+    "GROUNDS",
+    "LINES",
+    "REFUSED",
+    "REFUSED_PREFIXES",
+    "ROLES",
+    "STATES",
+    "WIRES",
+    "CircuitComponent",
+    "CircuitDoc",
+    "ModelicaImportError",
+    "Signal",
+    "domain",
+    "load",
+    "refusal_reason",
 ]
 
 FORMAT = "noodl-modelica-electrical/1"
@@ -48,11 +61,13 @@ _AC3 = "Buildings.Electrical.AC.ThreePhasesBalanced."
 
 # The exporter's class groups (`scripts/modelica_export_electrical.py`).
 GROUNDS = frozenset({_MSL + "Basic.Ground"})
-WIRES = frozenset({
-    _MSL + "Sensors.CurrentSensor",
-    _DC + "Sensors.GeneralizedSensor",
-    _AC1 + "Sensors.GeneralizedSensor",
-})
+WIRES = frozenset(
+    {
+        _MSL + "Sensors.CurrentSensor",
+        _DC + "Sensors.GeneralizedSensor",
+        _AC1 + "Sensors.GeneralizedSensor",
+    }
+)
 STATES = {
     _MSL + "Basic.Capacitor": ("v",),
     _MSL + "Basic.Inductor": ("i",),
@@ -74,14 +89,25 @@ def _roles() -> dict[str, str]:
         "mutual_inductance": {_MSL + "Basic.Transformer"},
         "ideal_transformer": {_MSL + "Ideal.IdealTransformer"},
         "diode": {_MSL + "Semiconductors.Diode"},
-        "voltage_source": {_MSL + "Sources." + n for n in (
-            "ConstantVoltage", "StepVoltage", "SineVoltage", "RampVoltage", "PulseVoltage",
-            "SignalVoltage", "SineVoltageVariableFrequencyAndAmplitude",
-            "CosineVoltageVariableFrequencyAndAmplitude")},
+        "voltage_source": {
+            _MSL + "Sources." + n
+            for n in (
+                "ConstantVoltage",
+                "StepVoltage",
+                "SineVoltage",
+                "RampVoltage",
+                "PulseVoltage",
+                "SignalVoltage",
+                "SineVoltageVariableFrequencyAndAmplitude",
+                "CosineVoltageVariableFrequencyAndAmplitude",
+            )
+        },
         "thermal_conductor": {_HEAT + "Components.ThermalConductor"},
         "heat_capacitor": {_HEAT + "Components.HeatCapacitor"},
-        "fixed_temperature": {_HEAT + "Sources.FixedTemperature",
-                              _HEAT + "Celsius.FixedTemperature"},
+        "fixed_temperature": {
+            _HEAT + "Sources.FixedTemperature",
+            _HEAT + "Celsius.FixedTemperature",
+        },
         "dc_source": {_DC + "Sources.ConstantVoltage"},
         "dc_resistor": {_DC + "Loads.Resistor"},
         "dc_load": {_DC + "Loads.Conductor"},
@@ -90,8 +116,10 @@ def _roles() -> dict[str, str]:
         "ac_source": {_AC1 + "Sources.FixedVoltage", _AC3 + "Sources.FixedVoltage"},
         "ac_impedance": {_AC1 + "Loads.Impedance", _AC3 + "Loads.Impedance"},
         "ac_load": {_AC1 + "Loads.Inductive", _AC1 + "Loads.Resistive"},
-        "ac_line": {_AC1 + "Lines." + n for n in (
-            "TwoPortResistance", "TwoPortInductance", "TwoPortRL", "TwoPortRLC", "Line")}
+        "ac_line": {
+            _AC1 + "Lines." + n
+            for n in ("TwoPortResistance", "TwoPortInductance", "TwoPortRL", "TwoPortRLC", "Line")
+        }
         | {_AC3 + "Lines.Line"},
         "ac_transformer": {_AC1 + "Conversion.ACACTransformer"},
         "ac_dc_converter": {_AC1 + "Conversion.ACDCConverter"},
@@ -103,12 +131,19 @@ def _roles() -> dict[str, str]:
 ROLES: dict[str, str] = _roles()
 
 _DOMAINS = {
-    "analog": ("ground", "resistor", "capacitor", "inductor", "mutual_inductance",
-               "ideal_transformer", "diode", "voltage_source"),
+    "analog": (
+        "ground",
+        "resistor",
+        "capacitor",
+        "inductor",
+        "mutual_inductance",
+        "ideal_transformer",
+        "diode",
+        "voltage_source",
+    ),
     "thermal": ("thermal_conductor", "heat_capacitor", "fixed_temperature"),
     "dc": ("dc_source", "dc_resistor", "dc_load", "dc_line", "dc_rc_line"),
-    "ac": ("ac_source", "ac_impedance", "ac_load", "ac_line", "ac_transformer",
-           "ac_dc_converter"),
+    "ac": ("ac_source", "ac_impedance", "ac_load", "ac_line", "ac_transformer", "ac_dc_converter"),
 }
 _DOMAIN_OF = {role: dom for dom, roles in _DOMAINS.items() for role in roles}
 
@@ -145,8 +180,9 @@ REFUSED: dict[str, str] = {
     _MSL + "Ideal.IdealDiode": "switching with event location is not supported",
 }
 REFUSED_PREFIXES: dict[str, str] = {
-    "Buildings.Electrical.AC.ThreePhasesUnbalanced.":
-        "unbalanced three-phase systems are not supported",
+    "Buildings.Electrical.AC.ThreePhasesUnbalanced.": (
+        "unbalanced three-phase systems are not supported"
+    ),
 }
 
 
@@ -211,8 +247,9 @@ def _component_from(raw: Any, index: int) -> CircuitComponent:
         require_str(role, f"{where}.role")
     initial = _numbers(obj.get("initial", {}), f"{where}.initial")
     derived = _numbers(obj.get("derived", {}), f"{where}.derived")
-    return CircuitComponent(name=name, cls=cls, parameters=parameters, role=role,
-                            initial=initial, derived=derived)
+    return CircuitComponent(
+        name=name, cls=cls, parameters=parameters, role=role, initial=initial, derived=derived
+    )
 
 
 def _connection_from(raw: Any, index: int) -> tuple[str, str]:
@@ -237,15 +274,22 @@ def load(path: str | Path) -> CircuitDoc:
     fmt = obj.get("format")
     if fmt != FORMAT:
         raise fail(f"{path}: format is {fmt!r}, expected {FORMAT!r}")
-    strings = {key: require_str(obj.get(key), key)
-               for key in ("model", "mbl_commit", "openmodelica", "msl")}
+    strings = {
+        key: require_str(obj.get(key), key)
+        for key in ("model", "mbl_commit", "openmodelica", "msl")
+    }
     experiment = require_dict(obj.get("experiment"), "experiment")
-    components = tuple(_component_from(c, i) for i, c in
-                       enumerate(require_list(obj.get("components"), "components")))
-    connections = tuple(_connection_from(c, i) for i, c in
-                        enumerate(require_list(obj.get("connections", []), "connections")))
-    signals = tuple(signal_from(s, i) for i, s in
-                    enumerate(require_list(obj.get("signals", []), "signals")))
+    components = tuple(
+        _component_from(c, i)
+        for i, c in enumerate(require_list(obj.get("components"), "components"))
+    )
+    connections = tuple(
+        _connection_from(c, i)
+        for i, c in enumerate(require_list(obj.get("connections", []), "connections"))
+    )
+    signals = tuple(
+        signal_from(s, i) for i, s in enumerate(require_list(obj.get("signals", []), "signals"))
+    )
     compared = require_list(obj.get("compared"), "compared")
     for i, column in enumerate(compared):
         require_str(column, f"compared[{i}]")
@@ -253,5 +297,11 @@ def load(path: str | Path) -> CircuitDoc:
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:
         raise fail(f"duplicate component name(s): {', '.join(dupes)}")
-    return CircuitDoc(experiment=experiment, components=components, connections=connections,
-                      signals=signals, compared=tuple(compared), **strings)
+    return CircuitDoc(
+        experiment=experiment,
+        components=components,
+        connections=connections,
+        signals=signals,
+        compared=tuple(compared),
+        **strings,
+    )

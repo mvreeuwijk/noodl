@@ -18,8 +18,12 @@ def _float64():
 def _chain(slopes: torch.Tensor) -> GraphLaplacianOperator:
     """Interior nodes 0 and 1, node 2 the boundary; edges (0,1) and (1,2)."""
     return GraphLaplacianOperator(
-        torch.tensor([0, 1]), torch.tensor([1, 2]), slopes, 2,
-        torch.tensor([0, 1, -1]), boundary_mask=torch.tensor([False, False, True]),
+        torch.tensor([0, 1]),
+        torch.tensor([1, 2]),
+        slopes,
+        2,
+        torch.tensor([0, 1, -1]),
+        boundary_mask=torch.tensor([False, False, True]),
     )
 
 
@@ -40,6 +44,7 @@ def test_a_negative_shift_drops_the_spd_certificate():
 def test_a_base_with_no_shifted_certificate_gives_none():
     """A base operator that cannot certify itself plus a shift (here a stand-in with only
     the shape attributes) gives no certificate rather than an AttributeError."""
+
     class _Base:
         symmetric, shape, dtype, device = True, (2, 2), torch.float64, torch.device("cpu")
 

@@ -44,7 +44,9 @@ def test_headspace_resistance_is_the_darcy_weisbach_form():
     drv = _drivers(0.30, 0.6, 0.0)
     el = Headspace(torch.tensor([15.0], dtype=F64), torch.tensor([0]))
     expected = (
-        F_AIR_DEFAULT * 15.0 * RHO_AIR_REF
+        F_AIR_DEFAULT
+        * 15.0
+        * RHO_AIR_REF
         / (2.0 * float(drv["sewer.D_h"]) * float(drv["sewer.A_air"]) ** 2)
     )
     assert float(el.resistance(drv)) == pytest.approx(expected, rel=1e-14)
@@ -102,8 +104,14 @@ def test_drag_returns_the_positive_shear_term():
     drv = _drivers(0.30, 0.6, 0.8)
     drive = Drag(torch.tensor([15.0], dtype=F64), torch.tensor([0]))
     expected = (
-        0.5 * F_I_DEFAULT * RHO_AIR_REF * 0.8 * 0.8
-        * float(drv["sewer.T"]) * 15.0 / float(drv["sewer.A_air"])
+        0.5
+        * F_I_DEFAULT
+        * RHO_AIR_REF
+        * 0.8
+        * 0.8
+        * float(drv["sewer.T"])
+        * 15.0
+        / float(drv["sewer.A_air"])
     )
     assert float(drive(drv)) == pytest.approx(expected, rel=1e-14)
     assert float(drive(drv)) > 0.0
@@ -118,8 +126,7 @@ def test_drag_follows_the_sign_of_the_water_velocity():
 
 def test_drag_is_masked_on_the_outfall_edge():
     drv = _drivers(0.30, 0.6, 0.8, n_edges=2)
-    drive = Drag(torch.tensor([15.0, 15.0], dtype=F64), torch.tensor([0, 1]),
-                 zero_positions=(1,))
+    drive = Drag(torch.tensor([15.0, 15.0], dtype=F64), torch.tensor([0, 1]), zero_positions=(1,))
     value = drive(drv)
     assert float(value[0]) > 0.0
     assert float(value[1]) == 0.0
@@ -128,13 +135,10 @@ def test_drag_is_masked_on_the_outfall_edge():
 def test_drag_refuses_a_missing_driver():
     drive = Drag(torch.tensor([15.0], dtype=F64), torch.tensor([0]))
     with pytest.raises(KeyError, match="'sewer.v'"):
-        drive({"sewer.T": torch.ones(1, dtype=F64),
-               "sewer.A_air": torch.ones(1, dtype=F64)})
+        drive({"sewer.T": torch.ones(1, dtype=F64), "sewer.A_air": torch.ones(1, dtype=F64)})
 
 
-@pytest.mark.parametrize(
-    "h_over_d, v_w, measured", [(0.60, 0.8, 0.25)]
-)
+@pytest.mark.parametrize("h_over_d, v_w, measured", [(0.60, 0.8, 0.25)])
 def test_pescod_and_price_air_to_water_velocity_ratio(h_over_d, v_w, measured):
     """A 300 mm UPVC pipe, 15 m, open at BOTH ends: two half-length headspace edges
     in series with both outer nodes prescribed at ambient pressure and one interior manhole
@@ -147,17 +151,23 @@ def test_pescod_and_price_air_to_water_velocity_ratio(h_over_d, v_w, measured):
     net.add_edge("M", "A2", kind="headspace")
     half = torch.tensor([7.5, 7.5], dtype=F64)
     layer = KirchhoffLayer(
-        net, "air", [Headspace(half, torch.tensor([0, 1]))],
-        boundary=["A1", "A2"], linear_solver="direct",
+        net,
+        "air",
+        [Headspace(half, torch.tensor([0, 1]))],
+        boundary=["A1", "A2"],
+        linear_solver="direct",
     )
     drv = _drivers(0.30, h_over_d, v_w, n_edges=2)
     drv.update(EdgeHeads(layer, [Drag(half, torch.tensor([0, 1]))])(None, drv))
-    phi, q = layer.solve(torch.zeros(2, dtype=F64), drv, None, differentiable=False,
-                         atol=1e-12, rtol=1e-12)
+    phi, q = layer.solve(
+        torch.zeros(2, dtype=F64), drv, None, differentiable=False, atol=1e-12, rtol=1e-12
+    )
     ratio = float(q[0]) / float(drv["sewer.A_air"][0]) / v_w
     closed = (
-        F_I_DEFAULT / F_AIR_DEFAULT
-        * float(drv["sewer.T"][0]) * float(drv["sewer.D_h"][0])
+        F_I_DEFAULT
+        / F_AIR_DEFAULT
+        * float(drv["sewer.T"][0])
+        * float(drv["sewer.D_h"][0])
         / float(drv["sewer.A_air"][0])
     ) ** 0.5
     assert ratio == pytest.approx(closed, rel=1e-6)

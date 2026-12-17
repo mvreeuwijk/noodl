@@ -26,9 +26,16 @@ def _layer(scheme="backward_euler", transmission=None, K=1):
     net.add_edge("ambient", "a", kind="flow")
     net.add_edge("a", "b", kind="flow")
     net.add_edge("b", "ambient", kind="flow")
-    return TransportLayer(net, "c", capacity=_t([2.0, 3.0]), flow_kind="flow",
-                          boundary=["ambient"], n_species=K, scheme=scheme,
-                          transmission=transmission)
+    return TransportLayer(
+        net,
+        "c",
+        capacity=_t([2.0, 3.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        n_species=K,
+        scheme=scheme,
+        transmission=transmission,
+    )
 
 
 Q = _t([0.5, 0.5, 0.5])
@@ -43,42 +50,53 @@ SCHEMES = ["exact", "backward_euler", "trapezoidal"]
 def test_a_per_call_transmission_matches_the_construction_time_one(scheme):
     built = _layer(scheme, transmission=TAU)
     bare = _layer(scheme)
-    torch.testing.assert_close(bare.step(X0, Q, SRC, XB, 10.0, transmission=TAU),
-                               built.step(X0, Q, SRC, XB, 10.0), rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        bare.step(X0, Q, SRC, XB, 10.0, transmission=TAU),
+        built.step(X0, Q, SRC, XB, 10.0),
+        rtol=1e-14,
+        atol=0,
+    )
     tr_exp = built.step_with_transfer(X0, Q, SRC, XB, 10.0)
     tr_got = bare.step_with_transfer(X0, Q, SRC, XB, 10.0, transmission=TAU)
     torch.testing.assert_close(tr_got.x, tr_exp.x, rtol=1e-14, atol=0)
-    torch.testing.assert_close(tr_got.boundary_transfer, tr_exp.boundary_transfer,
-                               rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        tr_got.boundary_transfer, tr_exp.boundary_transfer, rtol=1e-14, atol=0
+    )
 
 
 @pytest.mark.parametrize("scheme", SCHEMES)
 def test_steady_and_rate_take_it_too(scheme):
     built, bare = _layer(scheme, transmission=TAU), _layer(scheme)
-    torch.testing.assert_close(bare.steady(Q, SRC, XB, transmission=TAU),
-                               built.steady(Q, SRC, XB), rtol=1e-14, atol=0)
-    torch.testing.assert_close(bare.rate(X0, Q, SRC, XB, transmission=TAU),
-                               built.rate(X0, Q, SRC, XB), rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        bare.steady(Q, SRC, XB, transmission=TAU), built.steady(Q, SRC, XB), rtol=1e-14, atol=0
+    )
+    torch.testing.assert_close(
+        bare.rate(X0, Q, SRC, XB, transmission=TAU), built.rate(X0, Q, SRC, XB), rtol=1e-14, atol=0
+    )
 
 
 @pytest.mark.parametrize("scheme", SCHEMES)
 def test_the_per_call_transmission_replaces_the_layers_own(scheme):
     built = _layer(scheme, transmission=_t([0.1, 0.1, 0.1]))
     reference = _layer(scheme, transmission=TAU)
-    torch.testing.assert_close(built.step(X0, Q, SRC, XB, 10.0, transmission=TAU[:, None]),
-                               reference.step(X0, Q, SRC, XB, 10.0), rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        built.step(X0, Q, SRC, XB, 10.0, transmission=TAU[:, None]),
+        reference.step(X0, Q, SRC, XB, 10.0),
+        rtol=1e-14,
+        atol=0,
+    )
 
 
 @pytest.mark.parametrize("scheme", SCHEMES)
 def test_a_batched_transmission_steps_each_instance_with_its_own(scheme):
     bare = _layer(scheme)
-    batch = torch.stack([TAU, 0.5 * TAU])                             # (2, b_flow)
+    batch = torch.stack([TAU, 0.5 * TAU])  # (2, b_flow)
     out = bare.step(X0, Q, SRC, XB, 10.0, transmission=batch)
     assert out.shape == (2, 2)
     for i in range(2):
-        torch.testing.assert_close(out[i], bare.step(X0, Q, SRC, XB, 10.0,
-                                                     transmission=batch[i]),
-                                   rtol=1e-13, atol=0)
+        torch.testing.assert_close(
+            out[i], bare.step(X0, Q, SRC, XB, 10.0, transmission=batch[i]), rtol=1e-13, atol=0
+        )
 
 
 def test_the_steady_state_is_differentiable_in_the_transmission():
@@ -97,10 +115,11 @@ def test_each_species_takes_its_own_transmission():
     x0 = torch.stack([X0, X0], dim=-1)
     sources = torch.stack([SRC, SRC], dim=-1)
     xb = torch.stack([XB, XB], dim=-1)
-    tau = torch.stack([TAU, torch.ones(3, dtype=F64)], dim=-1)        # (b_flow, 2)
+    tau = torch.stack([TAU, torch.ones(3, dtype=F64)], dim=-1)  # (b_flow, 2)
     out = two.step(x0, Q, sources, xb, 10.0, transmission=tau)
-    torch.testing.assert_close(out[:, 0], one.step(X0, Q, SRC, XB, 10.0, transmission=TAU),
-                               rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        out[:, 0], one.step(X0, Q, SRC, XB, 10.0, transmission=TAU), rtol=1e-14, atol=0
+    )
     torch.testing.assert_close(out[:, 1], one.step(X0, Q, SRC, XB, 10.0), rtol=1e-14, atol=0)
 
 
@@ -120,12 +139,21 @@ def test_the_model_passes_the_transmission_driver_a_closure_writes():
     state = {"c.x": X0}
     drivers = {"c.x_boundary": XB, "c.sources": SRC}
     reference = _layer(transmission=TAU)
-    torch.testing.assert_close(model.step(state, drivers, 10.0)["c.x"],
-                               reference.step(X0, Q, SRC, XB, 10.0), rtol=1e-14, atol=0)
-    torch.testing.assert_close(model.steady(state, drivers)["c.x"],
-                               reference.steady(Q, SRC, XB), rtol=1e-14, atol=0)
-    torch.testing.assert_close(model.residuals({**state, "c.x": X0}, drivers)["c"],
-                               reference.rate(X0, Q, SRC, XB), rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        model.step(state, drivers, 10.0)["c.x"],
+        reference.step(X0, Q, SRC, XB, 10.0),
+        rtol=1e-14,
+        atol=0,
+    )
+    torch.testing.assert_close(
+        model.steady(state, drivers)["c.x"], reference.steady(Q, SRC, XB), rtol=1e-14, atol=0
+    )
+    torch.testing.assert_close(
+        model.residuals({**state, "c.x": X0}, drivers)["c"],
+        reference.rate(X0, Q, SRC, XB),
+        rtol=1e-14,
+        atol=0,
+    )
     field = model.refs.field("c.transmission")
     assert field.ordering == "edge order of kinds ('flow',)" and field.required == "optional"
 

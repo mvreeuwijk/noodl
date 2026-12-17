@@ -26,7 +26,7 @@ from noodl.apps.wsimod.arcs import check_travel_time
 from noodl.apps.wsimod.engine import Ctx, dmin
 from noodl.apps.wsimod.node import NODE_CLASSES, Node, Tag
 from noodl.apps.wsimod.tanks import QueueTank, bind_timearea
-from noodl.apps.wsimod.vqip import Pollutants, extract_vqip, sum_vqip, v_change_vqip
+from noodl.apps.wsimod.vqip import Pollutants, _f64, extract_vqip, sum_vqip, v_change_vqip
 
 if TYPE_CHECKING:  # pragma: no cover
     from noodl.apps.wsimod.config import NodeSpec, WsimodNetwork
@@ -36,10 +36,6 @@ __all__ = ["Sewer", "sewer_derived"]
 # sewer.py:236: where ponded water goes, and its tag
 PONDED_TYPES = ("Land",)
 PONDED_TAG = "Sewer"
-
-
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 def sewer_derived(spec: NodeSpec) -> dict[str, float]:

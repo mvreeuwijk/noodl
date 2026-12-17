@@ -44,6 +44,7 @@ from noodl.apps.wsimod.node import NODE_CLASSES, Node, Tag
 from noodl.apps.wsimod.tanks import DecayQueueTank, DecayTank, QueueTank, Tank, bind_timearea
 from noodl.apps.wsimod.vqip import (
     Pollutants,
+    _f64,
     empty,
     extract_vqip,
     pow_python,
@@ -58,10 +59,10 @@ if TYPE_CHECKING:  # pragma: no cover
     from noodl.apps.wsimod.config import NodeSpec, WsimodNetwork
 
 __all__ = [
+    "RIVER_BIOCHEMISTRY_DEFAULTS",
     "Groundwater",
     "QueueGroundwater",
     "Reservoir",
-    "RIVER_BIOCHEMISTRY_DEFAULTS",
     "River",
     "RiverReservoir",
     "Storage",
@@ -78,10 +79,6 @@ DOWNSTREAM_TYPES = ("Node", "River", "Waste")
 # storage.py:673, :703: what a river pulls from upstream; :933: where it discharges
 RIVER_UPSTREAM_TYPES = ("River", "Node")
 RIVER_DOWNSTREAM_TYPES = ("River", "Node", "Waste")
-
-
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 def _half_power(v: float) -> float:

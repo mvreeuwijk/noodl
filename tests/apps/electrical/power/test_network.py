@@ -32,7 +32,12 @@ def test_a_valid_network_keeps_its_file_units_and_defaults():
     assert net.base_mva == 100.0 and net.name == "" and dict(net.notes) == {}
     g = net.generators[0]
     assert (g.q_mvar, g.vm_set, g.in_service, g.q_max_mvar, g.q_min_mvar) == (
-        0.0, 1.0, True, float("inf"), float("-inf"))
+        0.0,
+        1.0,
+        True,
+        float("inf"),
+        float("-inf"),
+    )
     br = net.branches[0]
     assert (br.ratio, br.shift_deg, br.in_service) == (0.0, 0.0, True)
 
@@ -52,13 +57,20 @@ def test_a_nonpositive_base_is_refused():
         _net(base_mva=0)
 
 
-@pytest.mark.parametrize("field, value, match", [
-    ("branches", (Branch(1, 2, 0.0, 0.1, 0.0), Branch(2, 7, 0.0, 0.1, 0.0)), r"branch 1.*bus 7"),
-    ("branches", (Branch(7, 2, 0.0, 0.1, 0.0),), r"branch 0.*bus 7"),
-    ("generators", (Generator(5, 10.0),), r"generator 0.*bus 5"),
-    ("loads", (Load(3, 1.0, 0.0),), r"load 0.*bus 3"),
-    ("shunts", (FixedShunt(4, 0.0, 1.0),), r"shunt 0.*bus 4"),
-])
+@pytest.mark.parametrize(
+    "field, value, match",
+    [
+        (
+            "branches",
+            (Branch(1, 2, 0.0, 0.1, 0.0), Branch(2, 7, 0.0, 0.1, 0.0)),
+            r"branch 1.*bus 7",
+        ),
+        ("branches", (Branch(7, 2, 0.0, 0.1, 0.0),), r"branch 0.*bus 7"),
+        ("generators", (Generator(5, 10.0),), r"generator 0.*bus 5"),
+        ("loads", (Load(3, 1.0, 0.0),), r"load 0.*bus 3"),
+        ("shunts", (FixedShunt(4, 0.0, 1.0),), r"shunt 0.*bus 4"),
+    ],
+)
 def test_elements_on_unknown_buses_are_refused(field, value, match):
     with pytest.raises(ValueError, match=match):
         _net(**{field: value})

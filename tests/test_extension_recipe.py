@@ -65,7 +65,12 @@ def build_two_zone(*, learnable: bool = True):
     k = torch.tensor([1.0, 0.8, 1.2], dtype=F64)
     element = Sigmoid(k, learnable=learnable)
     layer = KirchhoffLayer(
-        net, "air", [element], boundary=["ambient"], quantity="pressure", unit="Pa",
+        net,
+        "air",
+        [element],
+        boundary=["ambient"],
+        quantity="pressure",
+        unit="Pa",
     )
     model = Model(net, {"air": layer})
 
@@ -81,9 +86,7 @@ def test_interior_flow_balance_and_gradcheck_through_the_new_law():
     assert new_state["air.phi"].shape == (3,)
 
     residual = model.residuals(new_state, drivers)["air"]
-    torch.testing.assert_close(
-        residual, torch.zeros_like(residual), atol=1e-10, rtol=0.0
-    )
+    torch.testing.assert_close(residual, torch.zeros_like(residual), atol=1e-10, rtol=0.0)
 
     layer = model.kirchhoff["air"]
     element, _ = layer.law_for("airpath")

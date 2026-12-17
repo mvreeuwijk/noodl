@@ -1,7 +1,7 @@
 # Notes for coding agents
 
 Follow [CONTRIBUTING.md](CONTRIBUTING.md): code, tests and documentation change together, and
-`ruff check .` runs before every commit.
+`ruff check .` and `ruff format --check .` run before every commit.
 
 ## Running the tests
 
@@ -51,4 +51,4 @@ python -m pytest -q -n 4 tests/test_*.py tests/layers tests/solvers tests/operat
   `pytest --cov=noodl --cov-report=term-missing --cov-fail-under=90` (CI's `test` job runs this).
 - Tests marked `slow` (full reference-model runs) are deselected by default; select them with
   `-m slow` when you change what they compare.
-- Before the pull request: `ruff check .`, the full `pytest --cov=noodl --cov-report=term-missing --cov-fail-under=90`, and `python -m mkdocs build --strict`.
+- Before the pull request: `ruff check .`, `ruff format --check .`, the full `pytest --cov=noodl --cov-report=term-missing --cov-fail-under=90`, and `python -m mkdocs build --strict`.

@@ -52,12 +52,13 @@ def test_scatter_replaces_positions_and_broadcasts_batches():
     assert torch.equal(scatter(base, None, torch.tensor(5.0, dtype=F64)), _f(5.0, 5.0, 5.0))
     batched = scatter(base, (1,), _f(7.0, 6.0).reshape(2, 1))
     assert torch.equal(batched, _f(1.0, 7.0, 3.0, 1.0, 6.0, 3.0).reshape(2, 3))
-    assert torch.equal(scatter(torch.zeros(1, 2, dtype=F64), None, _f(4.0, 5.0)),
-                       _f(4.0, 5.0).reshape(1, 2))
+    assert torch.equal(
+        scatter(torch.zeros(1, 2, dtype=F64), None, _f(4.0, 5.0)), _f(4.0, 5.0).reshape(1, 2)
+    )
     v = torch.tensor([2.0], dtype=F64, requires_grad=True)
     scatter(base, (0,), v).sum().backward()
     assert v.grad.item() == 1.0
-    assert torch.equal(base, _f(1.0, 2.0, 3.0))                      # never in place
+    assert torch.equal(base, _f(1.0, 2.0, 3.0))  # never in place
 
 
 # ------------------------------------------------------------------------------- inputs
@@ -117,15 +118,17 @@ def test_inputs_are_taken_at_the_end_of_each_step_and_breakpoints_can_split_step
     state = _seeded(state)
     wind = TimeSeries([0.0, 450.0, 600.0], [5.23, 1.0, 1.0], interpolation="step")
     inp = [Input(wind, "V_met")]
-    coarse = simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=inp,
-                      land_on_breakpoints=False, **TIGHT)
+    coarse = simulate(
+        model, state, drivers, [0.0, 300.0, 600.0], inputs=inp, land_on_breakpoints=False, **TIGHT
+    )
     fine = simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=inp, **TIGHT)
     # Step 300 -> 600 ends after the jump: both take V_met = 1 for it. With
     # breakpoints landed, the step is split at 450 s and the 300 -> 450 part still has 5.23.
     manual = dict(state)
     for t0, t1, v in ((0.0, 300.0, 5.23), (300.0, 450.0, 5.23), (450.0, 600.0, 1.0)):
-        manual = model.step(manual, {**drivers, "V_met": _f(v)[0], "time": _f(t1)[0]},
-                            t1 - t0, t=t0, **TIGHT)
+        manual = model.step(
+            manual, {**drivers, "V_met": _f(v)[0], "time": _f(t1)[0]}, t1 - t0, t=t0, **TIGHT
+        )
     torch.testing.assert_close(fine["species.x"][-1], manual["species.x"], rtol=1e-10, atol=1e-18)
     torch.testing.assert_close(coarse["air.q"][-1], fine["air.q"][-1], rtol=1e-12, atol=1e-15)
     assert not torch.allclose(coarse["species.x"][-1], fine["species.x"][-1], rtol=1e-6)
@@ -140,8 +143,9 @@ def test_a_batched_run_matches_its_instances_run_one_at_a_time():
     assert both["species.x"].shape == (4, 2, 3, 1)
     for i, v in enumerate((5.23, 2.0)):
         one = simulate(model, state, {**drivers, "V_met": _f(v)[0]}, times, inputs=ramp, **TIGHT)
-        torch.testing.assert_close(both["species.x"][:, i], one["species.x"],
-                                   rtol=1e-10, atol=1e-18)
+        torch.testing.assert_close(
+            both["species.x"][:, i], one["species.x"], rtol=1e-10, atol=1e-18
+        )
         torch.testing.assert_close(both["air.q"][:, i], one["air.q"], rtol=1e-10, atol=1e-15)
 
 
@@ -170,18 +174,25 @@ def test_the_zone_air_mass_change_enters_the_airflow_balance():
     model, state, drivers = project_to_model(project)
     # "step" series: 293.15 over (0, 300], 303.15 over (300, 600] -- the jump lands in the
     # step ending 600 s (left limit at 300 s).
-    step_up = [Input(TimeSeries([0.0, 300.0, 600.0], [293.15, 303.15, 303.15],
-                                interpolation="step"), "T", at="one")]
-    out = simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=step_up,
-                   air_mass_change=True, **TIGHT)
+    step_up = [
+        Input(
+            TimeSeries([0.0, 300.0, 600.0], [293.15, 303.15, 303.15], interpolation="step"),
+            "T",
+            at="one",
+        )
+    ]
+    out = simulate(
+        model, state, drivers, [0.0, 300.0, 600.0], inputs=step_up, air_mass_change=True, **TIGHT
+    )
     flows = project.path_flows(out["air.q"][-1])
-    net_in = flows[0] - flows[1]                       # path 1 ambient->one, path 2 one->two
+    net_in = flows[0] - flows[1]  # path 1 ambient->one, path 2 one->two
     V, i = 300.0, project.net.node_index("one")
     p_old, p_new = 101325.0 + out["air.phi"][-2, i], 101325.0 + out["air.phi"][-1, i]
     dM = V / R_AIR * (p_new / 303.15 - p_old / 293.15)
     assert net_in.item() == pytest.approx((dM / 300.0).item(), rel=1e-9)
-    without = simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=step_up,
-                       air_mass_change=False, **TIGHT)
+    without = simulate(
+        model, state, drivers, [0.0, 300.0, 600.0], inputs=step_up, air_mass_change=False, **TIGHT
+    )
     f0 = project.path_flows(without["air.q"][-1])
     assert (f0[0] - f0[1]).abs().item() < 1e-12
 
@@ -196,10 +207,12 @@ def test_the_air_mass_change_follows_the_zone_pressure_without_zone_pressure_den
     _set_dod_mdt(project, True)
     assert not project.density_uses_zone_pressure
     model, state, drivers = project_to_model(project)
-    gust = [Input(TimeSeries([0.0, 300.0, 600.0], [5.23, 10.0, 10.0], interpolation="step"),
-                  "V_met")]
-    out = simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=gust,
-                   air_mass_change=True, **TIGHT)
+    gust = [
+        Input(TimeSeries([0.0, 300.0, 600.0], [5.23, 10.0, 10.0], interpolation="step"), "V_met")
+    ]
+    out = simulate(
+        model, state, drivers, [0.0, 300.0, 600.0], inputs=gust, air_mass_change=True, **TIGHT
+    )
     f = project.path_flows(out["air.q"][-1])
     net_in = {"one": f[0] - f[1], "two": f[1] + f[2], "three": f[3] - f[2]}
     for zone, volume in (("one", 300.0), ("two", 600.0), ("three", 900.0)):
@@ -218,13 +231,20 @@ def test_the_air_mass_change_is_implicit_in_the_airflow_solve_at_any_step_length
     project = read_prj(THREE)
     _set_dod_mdt(project, True)
     model, state, drivers = project_to_model(project)
-    gust = [Input(TimeSeries([0.0, dt, 2 * dt], [5.23, 10.0, 10.0], interpolation="step"),
-                  "V_met")]
+    gust = [Input(TimeSeries([0.0, dt, 2 * dt], [5.23, 10.0, 10.0], interpolation="step"), "V_met")]
     # The withdrawal is a difference of masses of order 1e3 kg: the solve resolves it to
     # about 1e-16 x 1e3 kg / dt.
     atol = max(1e-14, 1e-12 / dt)
-    out = simulate(model, state, drivers, [0.0, dt, 2 * dt], inputs=gust,
-                   air_mass_change=True, atol=atol, rtol=1e-14)
+    out = simulate(
+        model,
+        state,
+        drivers,
+        [0.0, dt, 2 * dt],
+        inputs=gust,
+        air_mass_change=True,
+        atol=atol,
+        rtol=1e-14,
+    )
     f = project.path_flows(out["air.q"][-1])
     net_in = {"one": f[0] - f[1], "two": f[1] + f[2], "three": f[3] - f[2]}
     for zone, volume in (("one", 300.0), ("two", 600.0), ("three", 900.0)):
@@ -232,8 +252,9 @@ def test_the_air_mass_change_is_implicit_in_the_airflow_solve_at_any_step_length
         dp = out["air.phi"][-1, i] - out["air.phi"][-2, i]
         gained = dp * volume / (R_AIR * 293.15)
         assert abs(gained.item()) > 1e-6
-        assert (net_in[zone] * dt).item() == pytest.approx(gained.item(), rel=1e-6,
-                                                           abs=10 * atol * dt)
+        assert (net_in[zone] * dt).item() == pytest.approx(
+            gained.item(), rel=1e-6, abs=10 * atol * dt
+        )
 
 
 def test_air_mass_change_needs_the_zone_air_mass_term_on_the_airflow_layer():
@@ -251,8 +272,9 @@ def test_zone_pressure_density_steps_are_iterated_to_their_fixed_point():
     step_up = [Input(TimeSeries([0.0, 300.0], [293.15, 303.15]), "T", at="singleZone")]
     # The fixed point alone: the re-step below carries no start-of-step air mass, so the
     # project's dM/dt term (tested on its own above) is switched off here.
-    out = simulate(model, state, drivers, [0.0, 300.0], inputs=step_up, air_mass_change=False,
-                   **TIGHT)
+    out = simulate(
+        model, state, drivers, [0.0, 300.0], inputs=step_up, air_mass_change=False, **TIGHT
+    )
     d = apply_inputs(drivers, bind_inputs(model, step_up), 300.0, Calendar())
     start = {**state, "species.x": out["species.x"][0], "air.phi": out["air.phi"][-1]}
     again = model.step(start, {**d, "time": _f(300.0)[0]}, 300.0, t=0.0, **TIGHT)
@@ -269,8 +291,11 @@ def test_air_mass_change_needs_prescribed_temperatures():
     from noodl.elements import PowerLaw
 
     model, state, drivers = build_model(
-        net, air_laws=[PowerLaw(_f(0.01)[0], _f(0.5)[0], kind="airpath")], heads=[],
-        return_inputs=True)
+        net,
+        air_laws=[PowerLaw(_f(0.01)[0], _f(0.5)[0], kind="airpath")],
+        heads=[],
+        return_inputs=True,
+    )
     with pytest.raises(ValueError, match="air_mass_change"):
         simulate(model, state, drivers, [0.0, 60.0], air_mass_change=True)
 
@@ -298,8 +323,9 @@ def test_no_round_off_sub_steps_appear_next_to_a_breakpoint():
     model.step = recording
     inp = [Input(week, "V_met")]
     simulate(model, state, drivers, [0.0, after], inputs=inp, calendar=cal, **TIGHT)
-    simulate(model, state, drivers, [0.0, before, before + 600.0], inputs=inp, calendar=cal,
-             **TIGHT)
+    simulate(
+        model, state, drivers, [0.0, before, before + 600.0], inputs=inp, calendar=cal, **TIGHT
+    )
     assert min(steps) >= 1.0, steps
 
 
@@ -336,8 +362,9 @@ def test_simulate_project_runs_the_projects_own_run_control_and_files():
     # the end of a step) and its air-mass change sets the imbalance (dM/dt in the balance):
     # net inflow = Pb V / R (1/303.15 - 1/293.15) / 300 < 0.
     net = out["path_flow"][157].sum().item()
-    assert net == pytest.approx(101325.0 * 600 / R_AIR * (1 / 303.15 - 1 / 293.15) / 300.0,
-                                rel=2e-3)
+    assert net == pytest.approx(
+        101325.0 * 600 / R_AIR * (1 / 303.15 - 1 / 293.15) / 300.0, rel=2e-3
+    )
 
 
 def test_simulate_project_refuses_what_it_cannot_reproduce(tmp_path):
@@ -413,8 +440,9 @@ def test_simulate_project_refuses_transient_airflow_with_steady_contaminants(tmp
 def test_simulate_project_refuses_a_run_that_is_not_whole_time_steps(tmp_path):
     from noodl.apps.building_physics.simulation import simulate_project
 
-    p = _run_control_variant(tmp_path, "ragged.prj",
-                             ("Jan01 24:00:00  00:05:00", "Jan01 23:58:00  00:05:00"))
+    p = _run_control_variant(
+        tmp_path, "ragged.prj", ("Jan01 24:00:00  00:05:00", "Jan01 23:58:00  00:05:00")
+    )
     with pytest.raises(ValueError, match="not a whole number"):
         simulate_project(p)
 
@@ -467,8 +495,13 @@ def test_air_mass_change_defaults_to_on_exactly_when_the_model_carries_the_sourc
     project = read_prj(THREE)
     _set_dod_mdt(project, True)
     model, state, drivers = project_to_model(project)
-    step_up = [Input(TimeSeries([0.0, 300.0, 600.0], [293.15, 303.15, 303.15],
-                                interpolation="step"), "T", at="one")]
+    step_up = [
+        Input(
+            TimeSeries([0.0, 300.0, 600.0], [293.15, 303.15, 303.15], interpolation="step"),
+            "T",
+            at="one",
+        )
+    ]
     times = [0.0, 300.0, 600.0]
     default = simulate(model, state, drivers, times, inputs=step_up, **TIGHT)
     on = simulate(model, state, drivers, times, inputs=step_up, air_mass_change=True, **TIGHT)
@@ -514,8 +547,9 @@ def test_simulate_project_steady_refuses_unread_and_overlapping_inputs(tmp_path)
         simulate_project(p, inputs=[clash])
 
 
-@pytest.mark.parametrize("key, values", [("T", None), ("P_ref", (101325.0, 95000.0)),
-                                         ("V_met", (5.23, 1.0))])
+@pytest.mark.parametrize(
+    "key, values", [("T", None), ("P_ref", (101325.0, 95000.0)), ("V_met", (5.23, 1.0))]
+)
 def test_a_batched_scheduled_project_with_a_constant_flow_fan_matches_its_instances(key, values):
     """scheduled_three_zone carries a scheduled constant-flow fan, a head-free kind: a batch
     on `T`, `P_ref` or `V_met` runs, and every instance equals its own unbatched run."""
@@ -532,8 +566,9 @@ def test_a_batched_scheduled_project_with_a_constant_flow_fan_matches_its_instan
     for i in range(2):
         one = simulate(model, state, {**drivers, key: batched[i]}, times, inputs=inputs, **TIGHT)
         torch.testing.assert_close(both["air.q"][:, i], one["air.q"], rtol=1e-10, atol=1e-15)
-        torch.testing.assert_close(both["species.x"][:, i], one["species.x"],
-                                   rtol=1e-10, atol=1e-18)
+        torch.testing.assert_close(
+            both["species.x"][:, i], one["species.x"], rtol=1e-10, atol=1e-18
+        )
 
 
 def test_the_start_mass_of_a_step_sees_the_temperatures_a_closure_writes():
@@ -552,8 +587,7 @@ def test_the_start_mass_of_a_step_sees_the_temperatures_a_closure_writes():
             return {"T": scatter(drivers["T"], (i,), torch.tensor(303.15, dtype=F64))}
 
     model.closures.insert(0, HoldZoneOne())
-    out = simulate(model, state, drivers, [0.0, 300.0, 600.0], air_mass_change=True,
-                   **TIGHT)
+    out = simulate(model, state, drivers, [0.0, 300.0, 600.0], air_mass_change=True, **TIGHT)
     for row in (1, 2):
         f = project.path_flows(out["air.q"][row])
         assert (f[0] - f[1]).abs().item() < 1e-12
@@ -578,12 +612,13 @@ class _PressureSpy:
 def test_simulate_repeats_a_step_until_a_pressure_reader_sees_the_steps_own_pressure():
     """ContamX evaluates a pressure-driven source at the step's own pressures. Without
     `densZP` a step is otherwise one pass, whose closures see the previous step's."""
-    p = read_prj(THREE)        # densZP = 0
+    p = read_prj(THREE)  # densZP = 0
     model, state, drivers = project_to_model(p)
     spy = _PressureSpy()
     model.closures.append(spy)
-    cooling = Input(TimeSeries([0.0, 600.0], [293.15, 273.15]), "T",
-                    index=model.net.node_index("ambient"))
+    cooling = Input(
+        TimeSeries([0.0, 600.0], [293.15, 273.15]), "T", index=model.net.node_index("ambient")
+    )
     out = simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=[cooling], atol=1e-14)
     assert (out["air.phi"][-1] - out["air.phi"][-2]).abs().max().item() > 1e-3
     torch.testing.assert_close(spy.seen[-1], out["air.phi"][-1], rtol=0, atol=1e-6)
@@ -594,7 +629,7 @@ def test_prj_steady_repeats_until_a_pressure_reader_sees_the_solved_pressure():
     spy = _PressureSpy()
     model.closures.append(spy)
     out = steady(model, state, drivers, atol=1e-14)
-    assert spy.seen[0] is None                       # the first pass has no pressure yet
+    assert spy.seen[0] is None  # the first pass has no pressure yet
     torch.testing.assert_close(spy.seen[-1], out["air.phi"], rtol=0, atol=1e-9)
 
 
@@ -619,8 +654,7 @@ def _coupled(case):
         _set_dod_mdt(project, True)
         model, state, drivers = project_to_model(project)
     if case == "air-mass term alone":
-        model.closures[:] = [c for c in model.closures
-                             if not isinstance(c, ZonePressureDensity)]
+        model.closures[:] = [c for c in model.closures if not isinstance(c, ZonePressureDensity)]
     assert _air_mass_source(model) is not None
     has_zp = any(isinstance(c, ZonePressureDensity) for c in model.closures)
     assert has_zp == (case != "air-mass term alone")
@@ -637,11 +671,14 @@ def test_a_pressure_reader_composes_with_the_zone_pressure_couplings(case):
     runs = {}
     for spy in (_PressureCounter(), _PressureSpy()):
         model, state, drivers, has_zp = _coupled(case)
-        cooling = Input(TimeSeries([0.0, 600.0], [293.15, 273.15]), "T",
-                        index=model.net.node_index("ambient"))
+        cooling = Input(
+            TimeSeries([0.0, 600.0], [293.15, 273.15]), "T", index=model.net.node_index("ambient")
+        )
         model.closures.append(spy)
         runs[spy.reads_solved_pressure] = (
-            spy, simulate(model, state, drivers, times, inputs=[cooling], **TIGHT))
+            spy,
+            simulate(model, state, drivers, times, inputs=[cooling], **TIGHT),
+        )
     (counter, plain), (reader, out) = runs[False], runs[True]
     assert (out["air.phi"][-1] - out["air.phi"][-2]).abs().max().item() > 1e-3
     for key in ("air.q", "air.phi", "species.x"):
@@ -701,21 +738,28 @@ def test_simulate_matches_the_old_inline_zone_pressure_loop_bitwise(monkeypatch)
 
 
 def test_an_unconverged_pressure_fixed_point_names_every_coupling():
-    model, state, drivers = project_to_model(read_prj(STACK))      # densZP = 1
+    model, state, drivers = project_to_model(read_prj(STACK))  # densZP = 1
     model.closures.append(_PressureSpy())
-    cooling = Input(TimeSeries([0.0, 600.0], [293.15, 273.15]), "T",
-                    index=model.net.node_index("ambient"))
-    both = (r"the zone densities and the pressure reader _PressureSpy: the fixed point "
-            r"did not converge within 1")
+    cooling = Input(
+        TimeSeries([0.0, 600.0], [293.15, 273.15]), "T", index=model.net.node_index("ambient")
+    )
+    both = (
+        r"the zone densities and the pressure reader _PressureSpy: the fixed point "
+        r"did not converge within 1"
+    )
     with pytest.raises(RuntimeError, match=both):
-        simulate(model, state, drivers, [0.0, 300.0], inputs=[cooling],
-                 zone_pressure_max_iter=1, **TIGHT)
-    p = read_prj(STACK)                                      # a stack at 273.15 K outside
+        simulate(
+            model, state, drivers, [0.0, 300.0], inputs=[cooling], zone_pressure_max_iter=1, **TIGHT
+        )
+    p = read_prj(STACK)  # a stack at 273.15 K outside
     model, state, drivers = project_to_model(p, ambient=dict(p.ambient_conditions, Ta=273.15))
     model.closures.append(_PressureSpy())
-    with pytest.raises(RuntimeError, match=r"the zone densities and the pressure reader "
-                                           r"_PressureSpy: the fixed point did not converge "
-                                           r"within 1 passes"):
+    with pytest.raises(
+        RuntimeError,
+        match=r"the zone densities and the pressure reader "
+        r"_PressureSpy: the fixed point did not converge "
+        r"within 1 passes",
+    ):
         steady(model, state, drivers, max_iter=1, atol=1e-14)
 
 
@@ -737,8 +781,9 @@ def _vent_model(spy, fallback=()):
     net.add_node("out")
     net.add_node("z")
     net.add_edge("out", "z", kind="c")
-    layer = KirchhoffLayer(net, "vent", [Conductance(_f(1e-3), kind="c")],
-                           boundary=["out"], fallback=fallback)
+    layer = KirchhoffLayer(
+        net, "vent", [Conductance(_f(1e-3), kind="c")], boundary=["out"], fallback=fallback
+    )
     model = Model(net, {"vent": layer}, closures=[spy])
     drivers = {"vent.phi_boundary": _f(0.0), "vent.sources": _f(0.0, 0.0)}
     fan = Input(TimeSeries([0.0, 600.0], [0.0, 0.02]), "vent.sources", index=1)
@@ -762,10 +807,13 @@ def test_the_pressure_fixed_point_feeds_back_the_readers_own_potential():
 
 
 def test_pressure_readers_of_different_potentials_are_refused_by_name():
-    model, state, drivers = project_to_model(read_prj(STACK))      # densZP: "air.phi"
+    model, state, drivers = project_to_model(read_prj(STACK))  # densZP: "air.phi"
     model.closures.append(_VentSpy())
-    with pytest.raises(ValueError, match=r"simulate: .*the zone densities read 'air\.phi'; "
-                                         r"the pressure reader _VentSpy read 'vent\.phi'"):
+    with pytest.raises(
+        ValueError,
+        match=r"simulate: .*the zone densities read 'air\.phi'; "
+        r"the pressure reader _VentSpy read 'vent\.phi'",
+    ):
         simulate(model, state, drivers, [0.0, 300.0])
     with pytest.raises(ValueError, match=r"prj\.steady: .*_VentSpy read 'vent\.phi'"):
         steady(model, state, drivers)
@@ -800,8 +848,9 @@ def _fail_inside_newton(monkeypatch, fails, error=None):
             failed.append(current["fail"])
             if error is not None:
                 raise error
-            result = real_newton(residual, operator, x0,
-                                 **{**kwargs, "max_iter": 0, "on_failure": "return"})
+            result = real_newton(
+                residual, operator, x0, **{**kwargs, "max_iter": 0, "on_failure": "return"}
+            )
             result.converged = torch.zeros_like(result.converged)
             if kwargs.get("on_failure", "raise") == "raise":
                 raise ConvergenceError(f"{kwargs.get('where', 'newton')}: forced to fail")
@@ -844,8 +893,11 @@ def test_a_step_whose_airflow_fails_from_the_previous_pressures_is_retried_cold(
     out = simulate_project(project, diagnostics=diagnostics, **TIGHT)
     assert diagnostics["airflow_retries"] == [2100.0]
     torch.testing.assert_close(
-        out["terminal_flow"][7], _f(-0.221193, 0.145004, 0.076189, -0.048164, 0.048164),
-        rtol=0, atol=5e-7)
+        out["terminal_flow"][7],
+        _f(-0.221193, 0.145004, 0.076189, -0.048164, 0.048164),
+        rtol=0,
+        atol=5e-7,
+    )
 
 
 def test_an_iterate_coupled_step_whose_warm_airflow_fails_is_retried_cold(monkeypatch):
@@ -859,16 +911,24 @@ def test_an_iterate_coupled_step_whose_warm_airflow_fails_is_retried_cold(monkey
     def run():
         spy = _VentSpy()
         model, drivers, fan = _vent_model(spy, fallback=("linear_guess",))
-        model = Model(model.net, model.kirchhoff, closures=[spy], coupling="iterate",
-                      iterate_tol={"vent": 1e-12}, iterate_flow_tol={"vent": 1e-12})
+        model = Model(
+            model.net,
+            model.kirchhoff,
+            closures=[spy],
+            coupling="iterate",
+            iterate_tol={"vent": 1e-12},
+            iterate_flow_tol={"vent": 1e-12},
+        )
         diagnostics: dict = {}
-        out = simulate(model, {}, drivers, [0.0, 300.0, 600.0], inputs=[fan],
-                       diagnostics=diagnostics, **TIGHT)
+        out = simulate(
+            model, {}, drivers, [0.0, 300.0, 600.0], inputs=[fan], diagnostics=diagnostics, **TIGHT
+        )
         return model, drivers, out, diagnostics["airflow_retries"]
 
     _, _, reference, none = run()
-    forced = _fail_inside_newton(                    # warm, in the step ending 600 s
-        monkeypatch, lambda layer, sources, warm: warm and float(sources[..., 1]) > 0.015)
+    forced = _fail_inside_newton(  # warm, in the step ending 600 s
+        monkeypatch, lambda layer, sources, warm: warm and float(sources[..., 1]) > 0.015
+    )
     model, drivers, out, retries = run()
     assert none == [] and retries == [600.0]
     for key in ("vent.phi", "vent.q"):
@@ -878,8 +938,7 @@ def test_an_iterate_coupled_step_whose_warm_airflow_fails_is_retried_cold(monkey
     forced.clear()
     state = {"vent.phi": out["vent.phi"][1], "vent.q": out["vent.q"][1]}
     with pytest.raises(ConvergenceError, match=r"within 2 passes \(of at most 20; stopped"):
-        model.step(state, {**drivers, "vent.sources": _f(0.0, 0.02)}, 300.0, t=300.0,
-                   fallback=())
+        model.step(state, {**drivers, "vent.sources": _f(0.0, 0.02)}, 300.0, t=300.0, fallback=())
     assert len(forced) == 2
 
 
@@ -894,15 +953,25 @@ def test_an_iterate_coupled_duct_project_whose_airflow_fails_is_retried_cold(mon
     from noodl.apps.building_physics import prj
     from noodl.apps.building_physics.simulation import simulate_project
 
-    monkeypatch.setattr(prj, "Model", functools.partial(
-        Model, coupling="iterate", iterate_tol={"air": prj.UVGI_PRESSURE_TOL},
-        iterate_flow_tol={"air": prj.UVGI_FLOW_TOL}))
+    monkeypatch.setattr(
+        prj,
+        "Model",
+        functools.partial(
+            Model,
+            coupling="iterate",
+            iterate_tol={"air": prj.UVGI_PRESSURE_TOL},
+            iterate_flow_tol={"air": prj.UVGI_FLOW_TOL},
+        ),
+    )
     diagnostics: dict = {}
     out = simulate_project(read_prj(DUCTS), diagnostics=diagnostics, **TIGHT)
     assert diagnostics["airflow_retries"] == [2100.0]
     torch.testing.assert_close(
-        out["terminal_flow"][7], _f(-0.221193, 0.145004, 0.076189, -0.048164, 0.048164),
-        rtol=0, atol=5e-7)
+        out["terminal_flow"][7],
+        _f(-0.221193, 0.145004, 0.076189, -0.048164, 0.048164),
+        rtol=0,
+        atol=5e-7,
+    )
 
 
 def test_a_step_whose_retry_fails_too_raises_naming_the_step(monkeypatch):
@@ -920,8 +989,11 @@ def test_a_step_whose_retry_fails_too_raises_naming_the_step(monkeypatch):
         return real_start(self, phi0, *args, **kwargs)
 
     monkeypatch.setattr(KirchhoffLayer, "_starting_point", starting_point)
-    with pytest.raises(ConvergenceError, match=r"ending at t = 300.0 s.*previous step's "
-                                               r"pressures.*linear initial guess"):
+    with pytest.raises(
+        ConvergenceError,
+        match=r"ending at t = 300.0 s.*previous step's "
+        r"pressures.*linear initial guess",
+    ):
         simulate(model, state, drivers, [0.0, 300.0])
     # warm, then from the linear initial guess with the previous pressures still in the state
     assert calls == [({"air.phi"}, True), ({"air.phi"}, False)]
@@ -954,11 +1026,14 @@ def test_an_error_other_than_non_convergence_passes_through_without_a_retry(monk
         pass
 
     step = _inside_steps(monkeypatch)
-    failed = _fail_inside_newton(monkeypatch, lambda layer, sources, warm: step["in"],
-                                 error=SolveFailure("singular transport matrix"))
+    failed = _fail_inside_newton(
+        monkeypatch,
+        lambda layer, sources, warm: step["in"],
+        error=SolveFailure("singular transport matrix"),
+    )
     with pytest.raises(SolveFailure) as info:
         simulate(model, state, drivers, [0.0, 300.0])
-    calls = [1 for _ in failed]                      # one Newton solve, not retried
+    calls = [1 for _ in failed]  # one Newton solve, not retried
     assert type(info.value) is SolveFailure and str(info.value) == "singular transport matrix"
     assert calls == [1]
     assert failed == [("air", True)]
@@ -973,8 +1048,12 @@ def _controlled(network, *, dod_mdt=False):
         _set_dod_mdt(project, True)
     model, state, drivers = project_to_model(project)
     controlled = Model(model.net, dict(model.layers), closures=[network, *model.closures])
-    return (project, controlled, {**state, **network.initial_state()},
-            {**drivers, **network.initial_drivers()})
+    return (
+        project,
+        controlled,
+        {**state, **network.initial_state()},
+        {**drivers, **network.initial_drivers()},
+    )
 
 
 def test_simulate_evaluates_controls_before_the_initial_airflow():
@@ -999,9 +1078,10 @@ def test_flow_and_pressure_difference_sensors_read_zero_first_then_the_last_solv
     """Row 0 is the t = 0 evaluation, before any airflow solve: 0 (measured on ContamX).
     Row k >= 1 is the evaluation at the start of step k: the solve that ended step k - 1."""
     project = read_prj(THREE)
-    col = project.paths[1].edge_columns[0]                     # path 2, one -> two
-    network = ControlNetwork([Sensor(StateReading("air.q", col)),
-                              Sensor(StateReading("air.dp", col))])
+    col = project.paths[1].edge_columns[0]  # path 2, one -> two
+    network = ControlNetwork(
+        [Sensor(StateReading("air.q", col)), Sensor(StateReading("air.dp", col))]
+    )
     _, model, state, drivers = _controlled(network)
     out = simulate(model, state, drivers, [0.0, 300.0, 600.0], **TIGHT)
     sensed = out["controls.outputs"]
@@ -1012,40 +1092,48 @@ def test_flow_and_pressure_difference_sensors_read_zero_first_then_the_last_solv
     for row in (0, 1):
         s = {k: v[row] for k, v in out.items() if k in ("air.phi", "air.q")}
         drv = model._apply_closures({**state, **s}, drivers)
-        torch.testing.assert_close(sensed[row + 1, 1], air.dp(out["air.phi"][row], drv)[col],
-                                   rtol=1e-12, atol=1e-15)
+        torch.testing.assert_close(
+            sensed[row + 1, 1], air.dp(out["air.phi"][row], drv)[col], rtol=1e-12, atol=1e-15
+        )
     assert float(sensed[1, 1]) != 0.0
 
 
 def test_a_pi_controller_advances_once_at_the_start_and_once_per_step():
     """Error 0.2 throughout, Kp 0.5, Ki 1e-4, dt 300 s, oldsig 0.1, olderr 0.05 (ContamX:
     0.17875 at t = 0, then 0.006 more each step)."""
-    network = ControlNetwork([DriverValue("controls.input", 0),
-                              IncrementalPI(0, kp=0.5, ki=1e-4, initial_output=0.1,
-                                            initial_error=0.05)])
+    network = ControlNetwork(
+        [
+            DriverValue("controls.input", 0),
+            IncrementalPI(0, kp=0.5, ki=1e-4, initial_output=0.1, initial_error=0.05),
+        ]
+    )
     _, model, state, drivers = _controlled(network)
     error = [Input(TimeSeries([0.0, 900.0], [0.2, 0.2]), "controls.input", index=0)]
     out = simulate(model, state, drivers, [0.0, 300.0, 600.0, 900.0], inputs=error, **TIGHT)
     assert out["controls.outputs"][:, 1].tolist() == pytest.approx(
-        [0.17875, 0.18475, 0.19075, 0.19675], abs=1e-12)
+        [0.17875, 0.18475, 0.19075, 0.19675], abs=1e-12
+    )
 
 
 def test_a_sampled_network_is_evaluated_once_per_output_step_however_it_is_split():
     """An input kink inside a step splits it (`land_on_breakpoints`); the network is still
     evaluated once per output step, with the output step's length and the inputs at its
     end, so the controller is the same as without the split."""
-    network = ControlNetwork([DriverValue("controls.input", 0),
-                              IncrementalPI(0, kp=0.5, ki=1e-4, initial_output=0.1,
-                                            initial_error=0.05)])
+    network = ControlNetwork(
+        [
+            DriverValue("controls.input", 0),
+            IncrementalPI(0, kp=0.5, ki=1e-4, initial_output=0.1, initial_error=0.05),
+        ]
+    )
     _, model, state, drivers = _controlled(network)
-    kinked = [Input(TimeSeries([0.0, 150.0, 600.0], [0.2, 0.5, 0.1]), "controls.input",
-                    index=0)]
+    kinked = [Input(TimeSeries([0.0, 150.0, 600.0], [0.2, 0.5, 0.1]), "controls.input", index=0)]
     times = [0.0, 300.0, 600.0]
     split = simulate(model, state, drivers, times, inputs=kinked, **TIGHT)
-    whole = simulate(model, state, drivers, times, inputs=kinked, land_on_breakpoints=False,
-                     **TIGHT)
+    whole = simulate(
+        model, state, drivers, times, inputs=kinked, land_on_breakpoints=False, **TIGHT
+    )
     assert split["controls.outputs"].tolist() == whole["controls.outputs"].tolist()
-    e = [0.2, 0.5 - 0.4 * 150.0 / 450.0, 0.1]          # the inputs at 0, 300 and 600 s
+    e = [0.2, 0.5 - 0.4 * 150.0 / 450.0, 0.1]  # the inputs at 0, 300 and 600 s
     y = [0.17875]
     for k in (1, 2):
         y.append(y[-1] + 0.5 * (e[k] - e[k - 1]) + 1e-4 * 300.0 * (e[k] + e[k - 1]) / 2)
@@ -1074,10 +1162,16 @@ def test_a_controlled_zone_temperature_enters_the_air_mass_change():
     network = ControlNetwork([DriverValue("controls.input", 0)], [Actuator(0, "T", (1,))])
     project, model, state, drivers = _controlled(network, dod_mdt=True)
     drivers = {**drivers, "controls.input": _f(293.15)}
-    step_up = [Input(TimeSeries([0.0, 300.0, 600.0], [293.15, 303.15, 303.15],
-                                interpolation="step"), "controls.input", index=0)]
-    out = simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=step_up,
-                   air_mass_change=True, **TIGHT)
+    step_up = [
+        Input(
+            TimeSeries([0.0, 300.0, 600.0], [293.15, 303.15, 303.15], interpolation="step"),
+            "controls.input",
+            index=0,
+        )
+    ]
+    out = simulate(
+        model, state, drivers, [0.0, 300.0, 600.0], inputs=step_up, air_mass_change=True, **TIGHT
+    )
     flows = project.path_flows(out["air.q"][-1])
     V, i = 300.0, project.net.node_index("one")
     p_old, p_new = 101325.0 + out["air.phi"][-2, i], 101325.0 + out["air.phi"][-1, i]
@@ -1100,15 +1194,26 @@ def test_a_retried_step_does_not_advance_a_held_controller(monkeypatch):
     """Newton in every warm airflow solve of the second step fails, so the solve is retried
     from the linear initial guess; the network is held over the step, so its PI controller
     advances once per step, as in the run without the retry."""
+
     def run():
-        network = ControlNetwork([DriverValue("controls.input", 0),
-                                  IncrementalPI(0, kp=0.5, ki=1e-4, initial_output=0.1,
-                                                initial_error=0.05)])
+        network = ControlNetwork(
+            [
+                DriverValue("controls.input", 0),
+                IncrementalPI(0, kp=0.5, ki=1e-4, initial_output=0.1, initial_error=0.05),
+            ]
+        )
         _, model, state, drivers = _controlled(network)
         error = [Input(TimeSeries([0.0, 900.0], [0.2, 0.2]), "controls.input", index=0)]
         diagnostics: dict = {}
-        out = simulate(model, state, drivers, [0.0, 300.0, 600.0, 900.0], inputs=error,
-                       diagnostics=diagnostics, **TIGHT)
+        out = simulate(
+            model,
+            state,
+            drivers,
+            [0.0, 300.0, 600.0, 900.0],
+            inputs=error,
+            diagnostics=diagnostics,
+            **TIGHT,
+        )
         return out, diagnostics["airflow_retries"]
 
     reference, none = run()
@@ -1118,7 +1223,8 @@ def test_a_retried_step_does_not_advance_a_held_controller(monkeypatch):
     assert none == [] and retries == [600.0]
     assert out["controls.outputs"].tolist() == reference["controls.outputs"].tolist()
     assert out["controls.outputs"][:, 1].tolist() == pytest.approx(
-        [0.17875, 0.18475, 0.19075, 0.19675], abs=1e-12)
+        [0.17875, 0.18475, 0.19075, 0.19675], abs=1e-12
+    )
 
 
 def test_a_pressure_difference_sensor_needs_an_air_layer():
@@ -1126,13 +1232,15 @@ def test_a_pressure_difference_sensor_needs_an_air_layer():
     net.add_node("out")
     net.add_node("z")
     net.add_edge("out", "z", kind="c")
-    layer = KirchhoffLayer(net, "vent", [Conductance(_f(1e-3), kind="c")],
-                           boundary=["out"])
+    layer = KirchhoffLayer(net, "vent", [Conductance(_f(1e-3), kind="c")], boundary=["out"])
     network = ControlNetwork([Sensor(StateReading("air.dp", 0))])
     model = Model(net, {"vent": layer}, closures=[network])
     drivers = {"vent.phi_boundary": _f(0.0), "vent.sources": _f(0.0, 0.0)}
-    with pytest.raises(ValueError, match=r"control network 'controls' reads 'air.dp'.*"
-                                         r"airflow layer 'air'.*\['vent'\]"):
+    with pytest.raises(
+        ValueError,
+        match=r"control network 'controls' reads 'air.dp'.*"
+        r"airflow layer 'air'.*\['vent'\]",
+    ):
         simulate(model, network.initial_state(), drivers, [0.0, 300.0])
 
 
@@ -1149,7 +1257,7 @@ def test_apply_inputs_writes_a_step_mean_signal_as_its_mean_over_the_step():
     assert at_end[two].item() == 1.0 and at_end.sum().item() == 1.0
     mean = apply_inputs(drivers, inp, 600.0, Calendar(), t_start=300.0)["presence.v"]
     assert (mean[one].item(), mean[two].item()) == (0.5, 0.5)
-    ramp = [Input(TimeSeries([0.0, 600.0], [0.0, 6.0]), "V_met")]    # no step_mean: unchanged
+    ramp = [Input(TimeSeries([0.0, 600.0], [0.0, 6.0]), "V_met")]  # no step_mean: unchanged
     assert apply_inputs(drivers, ramp, 300.0, Calendar(), t_start=0.0)["V_met"].item() == 3.0
 
 
@@ -1167,15 +1275,16 @@ def test_simulate_hands_step_mean_signals_the_steps_start():
     drivers = {**drivers, "presence.v": torch.zeros(model.net.n, dtype=F64)}
     inp = [Input(Presence(_half_and_half(), model.net), "presence.v")]
     one, two = model.net.node_index("one"), model.net.node_index("two")
-    simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=inp,
-             land_on_breakpoints=False, **TIGHT)
+    simulate(
+        model, state, drivers, [0.0, 300.0, 600.0], inputs=inp, land_on_breakpoints=False, **TIGHT
+    )
     last = seen[-1][1]
     assert (last[one].item(), last[two].item()) == (0.5, 0.5)
     seen.clear()
     simulate(model, state, drivers, [0.0, 300.0, 600.0], inputs=inp, **TIGHT)
     last = seen[-1][1]
-    assert last[two].item() == 1.0 and last.sum().item() == 1.0   # split at 450 s
-    at_move = [p for t, p in seen if t == 450.0]      # the sub-step (300, 450] ends there
+    assert last[two].item() == 1.0 and last.sum().item() == 1.0  # split at 450 s
+    at_move = [p for t, p in seen if t == 450.0]  # the sub-step (300, 450] ends there
     assert at_move and all(p[one].item() == 1.0 and p.sum().item() == 1.0 for p in at_move)
 
 
@@ -1189,7 +1298,7 @@ def test_simulate_project_reports_each_occupants_exposure():
     p = read_prj(OCCUPANTS)
     out = simulate_project(p, atol=1e-14, rtol=1e-14)
     assert out["exposure"].shape == (48, 2, 1)
-    assert out["exposure"][24:36, 0].abs().sum().item() == 0.0      # out 02:00-03:00
+    assert out["exposure"][24:36, 0].abs().sum().item() == 0.0  # out 02:00-03:00
     assert out["exposure"][:24, 0].min().item() > 0.0
     assert out["exposure"][:, 1].min().item() > 0.0
     cal = project_calendar(p)
@@ -1226,8 +1335,10 @@ def _occupants_with_weather(tmp_path, *, weather_file="occupants.wth", copy=True
     import shutil
 
     text = OCCUPANTS.read_text()
-    for old, new in (("null ! weather file", f"{weather_file} ! weather file"),
-                     (" 1 1 1 1 1 1 1 1 1 1 1 1\nsarin", " 1 1 1 2 1 1 1 1 1 1 1 1\nsarin")):
+    for old, new in (
+        ("null ! weather file", f"{weather_file} ! weather file"),
+        (" 1 1 1 1 1 1 1 1 1 1 1 1\nsarin", " 1 1 1 2 1 1 1 1 1 1 1 1\nsarin"),
+    ):
         assert old in text
         text = text.replace(old, new, 1)
     variant = tmp_path / "occupants_weather.prj"
@@ -1327,7 +1438,7 @@ def test_the_zone_air_mass_is_a_storage_entry_and_a_sealed_zone_steps_as_the_old
     net = Network(dtype=torch.float64)
     for name in ["amb", "z1", "z2"]:
         net.add_node(name)
-    net.add_edge("amb", "z1", kind="g")      # a leak to ambient grounds the pair
+    net.add_edge("amb", "z1", kind="g")  # a leak to ambient grounds the pair
     net.add_edge("z1", "z2", kind="g")
     law = [Conductance(torch.tensor([1e-4, 0.02], dtype=torch.float64), kind="g")]
     V = torch.tensor([50.0, 80.0], dtype=torch.float64)
@@ -1340,30 +1451,35 @@ def test_the_zone_air_mass_is_a_storage_entry_and_a_sealed_zone_steps_as_the_old
     # step's drivers) reproduces
     T_start = T[1:] - torch.tensor([2.0, 5.0], dtype=torch.float64)
     mass0 = (P_ref + phi_nodes) * V / (R_AIR * T_start)
-    drivers = {"P_ref": P_ref, "T": T, "air.mass_start": mass0,
-               "time_step": torch.tensor(dt, dtype=torch.float64)}
+    drivers = {
+        "P_ref": P_ref,
+        "T": T,
+        "air.mass_start": mass0,
+        "time_step": torch.tensor(dt, dtype=torch.float64),
+    }
     sources = torch.tensor([0.0, 0.01, 0.0], dtype=torch.float64)
     storage = ZoneAirMassChange([1, 2], V)
     assert isinstance(storage, NodeStorage) and not isinstance(storage, NodeWithdrawal)
-    new = KirchhoffLayer(net, "air", law, boundary=["amb"], storage=[storage],
-                         scheme="backward_euler")
-    old = KirchhoffLayer(net, "air", law, boundary=["amb"],
-                         withdrawals=[OldMassChange([1, 2], V)])
+    new = KirchhoffLayer(
+        net, "air", law, boundary=["amb"], storage=[storage], scheme="backward_euler"
+    )
+    old = KirchhoffLayer(net, "air", law, boundary=["amb"], withdrawals=[OldMassChange([1, 2], V)])
     assert tuple(new.storage) == (storage,) and not new.withdrawals
-    got, _ = new.solve(torch.zeros(1, dtype=torch.float64), drivers, sources, dt=dt,
-                       history=(start, None))
+    got, _ = new.solve(
+        torch.zeros(1, dtype=torch.float64), drivers, sources, dt=dt, history=(start, None)
+    )
     want, _ = old.solve(torch.zeros(1, dtype=torch.float64), drivers, sources)
     torch.testing.assert_close(got, want, rtol=0, atol=1e-12)
     # the withdrawal itself, at the solved pressures, equals the old formula's
     ctx = LawContext(mode="transient", dt=dt, scheme="backward_euler")
     rate = storage.rate(got[1:], phi_nodes, None, ctx, drivers)
-    torch.testing.assert_close(rate, old.withdrawals[0].flow(got[1:], drivers),
-                               rtol=0, atol=1e-12)
+    torch.testing.assert_close(rate, old.withdrawals[0].flow(got[1:], drivers), rtol=0, atol=1e-12)
     assert rate.abs().max() > 1e-3
     # without the start mass the storage withdraws nothing: the quasi-steady solve
     bare = {k: v for k, v in drivers.items() if k != "air.mass_start"}
-    quasi, _ = new.solve(torch.zeros(1, dtype=torch.float64), bare, sources, dt=dt,
-                         history=(start, None))
+    quasi, _ = new.solve(
+        torch.zeros(1, dtype=torch.float64), bare, sources, dt=dt, history=(start, None)
+    )
     plain = KirchhoffLayer(net, "air", law, boundary=["amb"])
     ref, _ = plain.solve(torch.zeros(1, dtype=torch.float64), bare, sources)
     torch.testing.assert_close(quasi, ref, rtol=0, atol=1e-12)

@@ -52,8 +52,9 @@ class Impedance(ImplicitLaw):
     phasor_capable = True
     linear = True
 
-    def __init__(self, R, *, L=0.0, C=math.inf, kind: str = "impedance",
-                 learnable: bool = False) -> None:
+    def __init__(
+        self, R, *, L=0.0, C=math.inf, kind: str = "impedance", learnable: bool = False
+    ) -> None:
         super().__init__(kind)
         self.R = self._param(R, learnable)
         self.L = self._param(L, False)
@@ -75,7 +76,8 @@ class Impedance(ImplicitLaw):
                 raise ValueError(
                     f"impedance kind {self.kind!r}: a capacitance at zero frequency is an "
                     f"open circuit, which a series impedance cannot carry; give a nonzero "
-                    f"frequency or C = inf")
+                    f"frequency or C = inf"
+                )
             # 1/(omega C) only where C is finite and omega nonzero, from a safe denominator
             # so neither branch (nor its derivative) holds an inf or a NaN
             live = capacitive & ~at_rest
@@ -116,16 +118,29 @@ class ConstantPowerLoad(ConstitutiveLaw):
 
     phasor_capable = True
 
-    def __init__(self, P, Q=0.0, *, V_nominal=None, linearized: bool = False,
-                 direct_current: bool = False, scale: str | None = None,
-                 kind: str = "load", learnable: bool = False) -> None:
+    def __init__(
+        self,
+        P,
+        Q=0.0,
+        *,
+        V_nominal=None,
+        linearized: bool = False,
+        direct_current: bool = False,
+        scale: str | None = None,
+        kind: str = "load",
+        learnable: bool = False,
+    ) -> None:
         super().__init__(kind)
         if direct_current and bool((torch.as_tensor(Q) != 0).any()):
-            raise ValueError(f"constant-power load kind {kind!r}: reactive power Q on a "
-                             f"direct-current load; give Q = 0")
+            raise ValueError(
+                f"constant-power load kind {kind!r}: reactive power Q on a "
+                f"direct-current load; give Q = 0"
+            )
         if linearized and V_nominal is None:
-            raise ValueError(f"constant-power load kind {kind!r}: linearized=True needs "
-                             f"V_nominal (the nominal voltage, V)")
+            raise ValueError(
+                f"constant-power load kind {kind!r}: linearized=True needs "
+                f"V_nominal (the nominal voltage, V)"
+            )
         self.P = self._param(P, learnable)
         self.Q = self._param(Q, learnable)
         self.V_nominal = None if V_nominal is None else self._param(V_nominal, False)
@@ -136,8 +151,10 @@ class ConstantPowerLoad(ConstitutiveLaw):
     def power(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None) -> Tensor:
         """`S` per edge (complex for a complex `dp`, else the real `P`), times the scale."""
         if not dp.is_complex() and bool((self.Q != 0).any()):
-            raise ValueError(f"constant-power load kind {self.kind!r}: reactive power Q on "
-                             f"a real layer; give Q = 0")
+            raise ValueError(
+                f"constant-power load kind {self.kind!r}: reactive power Q on "
+                f"a real layer; give Q = 0"
+            )
         S = self.P + 1j * self.Q if dp.is_complex() else self.P
         if self.scale is not None:
             S = S * _driver(drivers, self.scale, self.kind)
@@ -148,20 +165,23 @@ class ConstantPowerLoad(ConstitutiveLaw):
         Vn = self.V_nominal
         if self.linearized:
             if not self.direct_current:
-                return S.conj() * dp / Vn ** 2
+                return S.conj() * dp / Vn**2
             mag = dp.abs()
-            Vb = torch.where(mag <= (8.0 / 9.0) * Vn, 0.8 * Vn,
-                             torch.where(mag >= (12.0 / 11.0) * Vn, 1.2 * Vn, Vn))
-            return S * (2.0 / Vb - dp / Vb ** 2)
+            Vb = torch.where(
+                mag <= (8.0 / 9.0) * Vn,
+                0.8 * Vn,
+                torch.where(mag >= (12.0 / 11.0) * Vn, 1.2 * Vn, Vn),
+            )
+            return S * (2.0 / Vb - dp / Vb**2)
         if Vn is None:
             return (S / dp).conj()
         small = dp.abs() <= _START_FRACTION * Vn
         safe = torch.where(small, Vn.to(dp.dtype), dp)
         actual = (S / safe).conj()
         if self.direct_current:
-            simplified = S * (2.0 / Vn - dp / Vn ** 2)
+            simplified = S * (2.0 / Vn - dp / Vn**2)
         else:
-            simplified = S.conj() * dp / Vn ** 2
+            simplified = S.conj() * dp / Vn**2
         return torch.where(small, simplified, actual)
 
     def _slopes(self, dp, drivers):
@@ -171,20 +191,23 @@ class ConstantPowerLoad(ConstitutiveLaw):
         Vn = self.V_nominal
         if self.linearized:
             if not self.direct_current:
-                return S.conj() / Vn ** 2, None
+                return S.conj() / Vn**2, None
             mag = dp.abs()
-            Vb = torch.where(mag <= (8.0 / 9.0) * Vn, 0.8 * Vn,
-                             torch.where(mag >= (12.0 / 11.0) * Vn, 1.2 * Vn, Vn))
-            return -S / Vb ** 2, None
+            Vb = torch.where(
+                mag <= (8.0 / 9.0) * Vn,
+                0.8 * Vn,
+                torch.where(mag >= (12.0 / 11.0) * Vn, 1.2 * Vn, Vn),
+            )
+            return -S / Vb**2, None
         if Vn is None:
             small, safe = None, dp
         else:
             small = dp.abs() <= _START_FRACTION * Vn
             safe = torch.where(small, Vn.to(dp.dtype), dp)
-            simplified = -S / Vn ** 2 if self.direct_current else S.conj() / Vn ** 2
-        actual = -(S / safe ** 2).conj()   # d conj(S / dp) / d conj(dp)
+            simplified = -S / Vn**2 if self.direct_current else S.conj() / Vn**2
+        actual = -(S / safe**2).conj()  # d conj(S / dp) / d conj(dp)
         zero = torch.zeros((), dtype=dp.dtype, device=dp.device)
-        if not dp.is_complex():   # a real layer: conj is the identity, one slope
+        if not dp.is_complex():  # a real layer: conj is the identity, one slope
             return (actual if small is None else torch.where(small, simplified, actual)), None
         if small is None:
             return zero, actual
@@ -200,8 +223,9 @@ class ConstantPowerLoad(ConstitutiveLaw):
         a, b = self._slopes(dp, drivers)
         if b is None:
             return (one_port_blocks(a, dp),)
-        a, b = torch.broadcast_tensors(torch.as_tensor(a, dtype=dp.dtype), b,
-                                       torch.zeros_like(dp))[:2]
+        a, b = torch.broadcast_tensors(torch.as_tensor(a, dtype=dp.dtype), b, torch.zeros_like(dp))[
+            :2
+        ]
         return ((complex_slope_block(a) + conjugate_slope_block(b))[..., None, None, :, :],)
 
 

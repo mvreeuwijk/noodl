@@ -45,7 +45,11 @@ SETTING_TOLERANCE = 1e-3
 
 
 def evaluate_rules(
-    rules: Sequence[Rule], snapshot: Mapping[str, Mapping[str, float]], *, time, step,
+    rules: Sequence[Rule],
+    snapshot: Mapping[str, Mapping[str, float]],
+    *,
+    time,
+    step,
     clocktime=0.0,
 ) -> list[Action]:
     """The actions that stand after every rule is tested at `time`, in the order their
@@ -72,13 +76,14 @@ def evaluate_rules(
     if not float(step) > 0.0:
         raise ValueError(
             f"evaluate_rules: step is the length of the rule interval and must be positive, "
-            f"got {step!r}")
+            f"got {step!r}"
+        )
     time1 = round(float(time)) - round(float(step)) + 1
     now, start = round(float(time)), round(float(clocktime))
     standing: list[tuple[Action, Rule]] = []
     for rule in rules:
         holds = _premises_hold(rule, snapshot, time1, now, start)
-        for action in (rule.then_actions if holds else rule.else_actions):
+        for action in rule.then_actions if holds else rule.else_actions:
             for k, (other, owner) in enumerate(standing):
                 if other.link == action.link:
                     if rule.priority > owner.priority:
@@ -119,15 +124,18 @@ def _read(snapshot, attribute: str, p: Premise) -> float:
     except KeyError:
         raise ValueError(
             f"evaluate_rules: the snapshot has no {attribute} of {p.object.lower()} "
-            f"{p.id!r}, which a rule premise reads") from None
+            f"{p.id!r}, which a rule premise reads"
+        ) from None
 
 
 def _value(p: Premise, snapshot) -> float:
     """The quantity a numerical premise tests, as `checkvalue` finds it (in SI)."""
     if p.object == "SYSTEM":
         if p.attribute != "DEMAND":
-            raise ValueError(f"evaluate_rules: SYSTEM {p.attribute} is not a rule premise "
-                             f"(TIME, CLOCKTIME and DEMAND are)")
+            raise ValueError(
+                f"evaluate_rules: SYSTEM {p.attribute} is not a rule premise "
+                f"(TIME, CLOCKTIME and DEMAND are)"
+            )
         return _read(snapshot, "DEMAND", p)
     if p.object == "NODE" and p.attribute in NODE_ATTRIBUTES:
         return _read(snapshot, p.attribute, p)
@@ -196,9 +204,15 @@ def _check_time(p: Premise, time1: int, now: int, start: int) -> bool:
 
 
 def take_actions(
-    actions: Sequence[Action], *, status: Tensor, setting: Tensor, link_names: Sequence[str],
-    link_kinds: Sequence[str], setting_scale: Sequence[float] | None = None,
-    setting_tolerance: Sequence[float] | None = None, solved: Tensor | None = None,
+    actions: Sequence[Action],
+    *,
+    status: Tensor,
+    setting: Tensor,
+    link_names: Sequence[str],
+    link_kinds: Sequence[str],
+    setting_scale: Sequence[float] | None = None,
+    setting_tolerance: Sequence[float] | None = None,
+    solved: Tensor | None = None,
 ) -> tuple[Tensor, Tensor, bool]:
     """`(status, setting, changed)`: the links' status and setting (`(n_links,)`, in
     `link_names` order, of `link_kinds` `"PIPE"`, `"PUMP"` or `"VALVE"`) after `actions`,
@@ -222,15 +236,28 @@ def take_actions(
     (`controls._action`), so a CLOSED control that follows on the same pump changes nothing
     and ends no step. `take_actions_per_link` says which links the actions were taken on."""
     status, setting, acted = take_actions_per_link(
-        actions, status=status, setting=setting, link_names=link_names, link_kinds=link_kinds,
-        setting_scale=setting_scale, setting_tolerance=setting_tolerance, solved=solved)
+        actions,
+        status=status,
+        setting=setting,
+        link_names=link_names,
+        link_kinds=link_kinds,
+        setting_scale=setting_scale,
+        setting_tolerance=setting_tolerance,
+        solved=solved,
+    )
     return status, setting, bool(acted.any())
 
 
 def take_actions_per_link(
-    actions: Sequence[Action], *, status: Tensor, setting: Tensor, link_names: Sequence[str],
-    link_kinds: Sequence[str], setting_scale: Sequence[float] | None = None,
-    setting_tolerance: Sequence[float] | None = None, solved: Tensor | None = None,
+    actions: Sequence[Action],
+    *,
+    status: Tensor,
+    setting: Tensor,
+    link_names: Sequence[str],
+    link_kinds: Sequence[str],
+    setting_scale: Sequence[float] | None = None,
+    setting_tolerance: Sequence[float] | None = None,
+    solved: Tensor | None = None,
 ) -> tuple[Tensor, Tensor, Tensor]:
     """`take_actions` with `acted` (`(n_links,)`, bool) in place of `changed`: the links an
     action was TAKEN on (`takeactions`' `flag` per action: it ends the step and is counted,
@@ -266,7 +293,7 @@ def take_actions_per_link(
                 if x > 0.0 and s <= CLOSED:
                     status[j] = OPEN
                 if x == 0.0:
-                    status[j] = CLOSED   # a speed of 0 is a shut pump (never a 0-speed curve)
+                    status[j] = CLOSED  # a speed of 0 is a shut pump (never a 0-speed curve)
                 acted[j] = True
         elif int(status[j]) != ACTIVE or abs(x - float(setting[j])) > tol:
             # a valve set after its status was fixed (EPANET's MISSING setting) is ACTIVE

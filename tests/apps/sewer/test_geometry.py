@@ -27,8 +27,13 @@ def test_full_pipe_area_and_radius():
 def test_geometry_is_finite_and_zero_at_zero_depth():
     d = torch.tensor([0.30], dtype=F64)
     h = torch.zeros(1, dtype=F64)
-    for fn in (g.flow_area, g.wetted_perimeter, g.top_width, g.hydraulic_radius,
-               g.hydraulic_mean_depth):
+    for fn in (
+        g.flow_area,
+        g.wetted_perimeter,
+        g.top_width,
+        g.hydraulic_radius,
+        g.hydraulic_mean_depth,
+    ):
         value = fn(h, d)
         assert torch.isfinite(value).all()
         assert float(value) == pytest.approx(0.0, abs=1e-9)
@@ -38,7 +43,9 @@ def test_gradients_are_finite_at_both_ends_of_the_branch():
     d = torch.tensor([0.30, 0.30], dtype=F64)
     h = torch.tensor([0.0, g.H_MAX_RATIO * 0.30], dtype=F64, requires_grad=True)
     total = (
-        g.flow_area(h, d) + g.hydraulic_radius(h, d) + g.top_width(h, d)
+        g.flow_area(h, d)
+        + g.hydraulic_radius(h, d)
+        + g.top_width(h, d)
         + g.hydraulic_mean_depth(h, d)
     ).sum()
     total.backward()
@@ -49,8 +56,7 @@ def test_manning_uses_the_si_constant_one():
     """A half-full 0.30 m pipe, n = 0.013, S0 = 0.01: Q = (1/n) A R^(2/3) sqrt(S0)."""
     d = torch.tensor([0.30], dtype=F64)
     h = 0.5 * d
-    q = g.manning_flow(h, d, torch.tensor([0.013], dtype=F64),
-                       torch.tensor([0.01], dtype=F64))
+    q = g.manning_flow(h, d, torch.tensor([0.013], dtype=F64), torch.tensor([0.01], dtype=F64))
     area = torch.pi * 0.09 / 8.0
     expected = area * 0.075 ** (2.0 / 3.0) * 0.01**0.5 / 0.013
     assert float(q) == pytest.approx(expected, rel=1e-14)
@@ -76,8 +82,7 @@ def test_discharge_increases_strictly_on_the_ascending_branch():
     n = 2000
     d = torch.full((n,), 0.30, dtype=F64)
     h = torch.linspace(1e-9, g.H_MAX_RATIO * 0.30, n, dtype=F64)
-    q = g.manning_flow(h, d, torch.full((n,), 0.013, dtype=F64),
-                       torch.full((n,), 0.01, dtype=F64))
+    q = g.manning_flow(h, d, torch.full((n,), 0.013, dtype=F64), torch.full((n,), 0.01, dtype=F64))
     assert bool((q[1:] > q[:-1]).all())
 
 
@@ -141,8 +146,10 @@ def test_surcharge_is_refused_naming_the_pipe():
     """The surcharge guard reports the offending pipe by name."""
     with pytest.raises(ValueError, match=r"surcharge at pipe\(s\) \['C1'\]"):
         g.normal_depth(
-            torch.tensor([0.2], dtype=F64), torch.tensor([0.30], dtype=F64),
-            torch.tensor([0.013], dtype=F64), torch.tensor([0.01], dtype=F64),
+            torch.tensor([0.2], dtype=F64),
+            torch.tensor([0.30], dtype=F64),
+            torch.tensor([0.013], dtype=F64),
+            torch.tensor([0.01], dtype=F64),
             names=["C1"],
         )
 
@@ -150,8 +157,10 @@ def test_surcharge_is_refused_naming_the_pipe():
 def test_negative_discharge_is_refused():
     with pytest.raises(ValueError, match="non-negative"):
         g.normal_depth(
-            torch.tensor([-0.01], dtype=F64), torch.tensor([0.30], dtype=F64),
-            torch.tensor([0.013], dtype=F64), torch.tensor([0.01], dtype=F64),
+            torch.tensor([-0.01], dtype=F64),
+            torch.tensor([0.30], dtype=F64),
+            torch.tensor([0.013], dtype=F64),
+            torch.tensor([0.01], dtype=F64),
         )
 
 
@@ -160,13 +169,17 @@ def test_non_finite_discharge_is_refused():
     surcharge checks)."""
     with pytest.raises(ValueError, match="discharge must be finite"):
         g.normal_depth(
-            torch.tensor([float("nan")], dtype=F64), torch.tensor([0.30], dtype=F64),
-            torch.tensor([0.013], dtype=F64), torch.tensor([0.01], dtype=F64),
+            torch.tensor([float("nan")], dtype=F64),
+            torch.tensor([0.30], dtype=F64),
+            torch.tensor([0.013], dtype=F64),
+            torch.tensor([0.01], dtype=F64),
         )
     with pytest.raises(ValueError, match="discharge must be finite"):
         g.normal_depth(
-            torch.tensor([float("inf")], dtype=F64), torch.tensor([0.30], dtype=F64),
-            torch.tensor([0.013], dtype=F64), torch.tensor([0.01], dtype=F64),
+            torch.tensor([float("inf")], dtype=F64),
+            torch.tensor([0.30], dtype=F64),
+            torch.tensor([0.013], dtype=F64),
+            torch.tensor([0.01], dtype=F64),
         )
 
 

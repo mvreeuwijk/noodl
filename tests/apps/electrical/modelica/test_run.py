@@ -19,22 +19,41 @@ MSL = "Modelica.Electrical.Analog."
 def _rc_fixture(tmp_path):
     """A 1 V step at t = 0.25 s through 1 ohm into 1 F, on an output grid of 0.1 s."""
     components = [
-        {"name": "V", "class": MSL + "Sources.StepVoltage",
-         "parameters": {"V": 1.0, "offset": 0.0, "startTime": 0.25}},
-        {"name": "R1", "class": MSL + "Basic.Resistor",
-         "parameters": {"R": 1.0, "T_ref": 300.15, "alpha": 0.0, "useHeatPort": False,
-                        "T": 300.15}},
-        {"name": "C1", "class": MSL + "Basic.Capacitor", "parameters": {"C": 1.0},
-         "initial": {"v": 0.0}},
+        {
+            "name": "V",
+            "class": MSL + "Sources.StepVoltage",
+            "parameters": {"V": 1.0, "offset": 0.0, "startTime": 0.25},
+        },
+        {
+            "name": "R1",
+            "class": MSL + "Basic.Resistor",
+            "parameters": {
+                "R": 1.0,
+                "T_ref": 300.15,
+                "alpha": 0.0,
+                "useHeatPort": False,
+                "T": 300.15,
+            },
+        },
+        {
+            "name": "C1",
+            "class": MSL + "Basic.Capacitor",
+            "parameters": {"C": 1.0},
+            "initial": {"v": 0.0},
+        },
         {"name": "G", "class": MSL + "Basic.Ground", "parameters": {}},
     ]
     doc = {
-        "format": "noodl-modelica-electrical/1", "model": "RC", "mbl_commit": "x",
-        "openmodelica": "omc", "msl": "4.1.0",
+        "format": "noodl-modelica-electrical/1",
+        "model": "RC",
+        "mbl_commit": "x",
+        "openmodelica": "omc",
+        "msl": "4.1.0",
         "experiment": {"StartTime": 0.0, "StopTime": 1.0, "Interval": 0.1, "Tolerance": 1e-12},
         "components": components,
         "connections": [["V.p", "R1.p"], ["R1.n", "C1.p"], ["C1.n", "G.p"], ["V.n", "G.p"]],
-        "signals": [], "compared": ["V.i", "R1.i", "C1.i", "C1.v"],
+        "signals": [],
+        "compared": ["V.i", "R1.i", "C1.i", "C1.v"],
     }
     path = tmp_path / "rc.json"
     path.write_text(json.dumps(doc), encoding="utf-8")
@@ -45,8 +64,9 @@ def _recurrence(r):
     """Backward Euler on the first step and the step after the event, trapezoidal otherwise,
     on the grid {0, 0.1, ..., 1} U {0.25} split r ways; source 0 up to and including 0.25."""
     base = sorted({round(0.1 * i, 12) for i in range(11)} | {0.25})
-    grid = [base[0]] + [a + (b - a) * k / r for a, b in zip(base, base[1:], strict=False)
-                        for k in range(1, r + 1)]
+    grid = [base[0]] + [
+        a + (b - a) * k / r for a, b in zip(base, base[1:], strict=False) for k in range(1, r + 1)
+    ]
     v = i = 0.0
     out = {}
     for k in range(len(grid) - 1):
@@ -88,7 +108,8 @@ def test_richardson_of_8_and_16_substeps_is_third_order_accurate(tmp_path):
 
 def test_algebraic_model_is_solved_at_each_requested_time():
     model, state, drivers, names = read_modelica_circuit(
-        DATA / "Analog.Examples.ShowVariableResistor.json")
+        DATA / "Analog.Examples.ShowVariableResistor.json"
+    )
     out = simulate_circuit(model, state, drivers, names, times=names.times[:5])
     assert out["electrical.q"].shape[0] == 5
 
@@ -129,12 +150,10 @@ def test_steady_solves_default_to_round_off_and_accept_solve_keywords():
     # 12 V; res1 (2 ohm) across the source; res2 (2 ohm) behind a 2 ohm line: 6 A and 3 A.
     model, state, drivers, names = read_modelica_circuit(DATA / "DC.Loads.Examples.Resistor.json")
     out = simulate_circuit(model, state, drivers, names, times=names.times[:2])
-    assert names.value(out, "res1.terminal.i[1]").tolist() == pytest.approx([6.0, 6.0],
-                                                                              rel=1e-15)
+    assert names.value(out, "res1.terminal.i[1]").tolist() == pytest.approx([6.0, 6.0], rel=1e-15)
     # Solve keywords reach the layer's solve.
     with pytest.raises(ValueError, match="on_failure='return'"):
-        simulate_circuit(model, state, drivers, names, times=names.times[:1],
-                         on_failure="return")
+        simulate_circuit(model, state, drivers, names, times=names.times[:1], on_failure="return")
 
 
 class _Recording:
@@ -143,7 +162,7 @@ class _Recording:
     def __init__(self, model):
         self.model, self.calls = model, []
 
-    march = Model.march     # runs on this wrapper, so its steps are recorded too
+    march = Model.march  # runs on this wrapper, so its steps are recorded too
 
     def __getattr__(self, name):
         return getattr(self.model, name)
@@ -163,23 +182,32 @@ def test_steady_default_tolerances_and_step_keywords_reach_the_model(tmp_path):
     simulate_circuit(rec, state, drivers, names, times=names.times[:1])
     simulate_circuit(rec, state, drivers, names, times=names.times[:1], rtol=1e-10)
     assert [(c[1]["atol"], c[1]["rtol"]) for c in rec.calls] == [
-        (STEADY_ATOL, STEADY_RTOL), (STEADY_ATOL, 1e-10)]
+        (STEADY_ATOL, STEADY_RTOL),
+        (STEADY_ATOL, 1e-10),
+    ]
     model, state, drivers, names = read_modelica_circuit(_rc_fixture(tmp_path))
     rec = _Recording(model)
     simulate_circuit(rec, state, drivers, names, times=names.times[:4], max_iter=7)
     # 0 -> 0.1 -> 0.2 -> 0.25 (the step event) -> 0.3: backward Euler again after 0.25,
     # given to the circuit layer on a restart step (no heat layer).
     assert [_circuit_scheme(c[1]) for c in rec.calls] == [
-        "backward_euler", "trapezoidal", "trapezoidal", "backward_euler"]
+        "backward_euler",
+        "trapezoidal",
+        "trapezoidal",
+        "backward_euler",
+    ]
     assert all(c[1]["max_iter"] == 7 and "atol" not in c[1] for c in rec.calls)
     assert [sorted(c[1]["layer_options"] or {}) for c in rec.calls] == [
-        ["electrical"], [], [], ["electrical"]]
+        ["electrical"],
+        [],
+        [],
+        ["electrical"],
+    ]
 
 
 def _circuit_scheme(kwargs):
     """The scheme the circuit layer's solve gets: its `layer_options` over the shared one."""
-    return (kwargs["layer_options"] or {}).get("electrical", {}).get("scheme",
-                                                                     kwargs["scheme"])
+    return (kwargs["layer_options"] or {}).get("electrical", {}).get("scheme", kwargs["scheme"])
 
 
 def test_the_heat_layer_steps_with_the_circuits_rule():
@@ -187,13 +215,20 @@ def test_the_heat_layer_steps_with_the_circuits_rule():
     # circuit (`scheme`) and its heat layer (`scheme`) alike; a caller's own
     # layer_options are kept.
     model, state, drivers, names = read_modelica_circuit(
-        DATA / "Analog.Examples.HeatingRectifier.json")
+        DATA / "Analog.Examples.HeatingRectifier.json"
+    )
     rec = _Recording(model)
-    simulate_circuit(rec, state, drivers, names, times=names.times[:3],
-                     layer_options={"electrical": {"max_iter": 40}})
-    assert [(_circuit_scheme(c[1]), c[1]["layer_options"]["thermal"]["scheme"])
-            for c in rec.calls] == [("backward_euler", "backward_euler"),
-                                    ("trapezoidal", "trapezoidal")]
+    simulate_circuit(
+        rec,
+        state,
+        drivers,
+        names,
+        times=names.times[:3],
+        layer_options={"electrical": {"max_iter": 40}},
+    )
+    assert [
+        (_circuit_scheme(c[1]), c[1]["layer_options"]["thermal"]["scheme"]) for c in rec.calls
+    ] == [("backward_euler", "backward_euler"), ("trapezoidal", "trapezoidal")]
     assert all(c[1]["layer_options"]["electrical"]["max_iter"] == 40 for c in rec.calls)
 
 
@@ -219,8 +254,9 @@ def test_a_heat_port_circuit_is_solved_at_the_round_off_tolerance():
 
 def test_a_single_time_may_be_a_zero_dimensional_tensor(tmp_path):
     model, state, drivers, names = read_modelica_circuit(_rc_fixture(tmp_path))
-    out = simulate_circuit(model, state, drivers, names, 
-                           times=torch.tensor(0.3, dtype=torch.float64))
+    out = simulate_circuit(
+        model, state, drivers, names, times=torch.tensor(0.3, dtype=torch.float64)
+    )
     assert out["time"].tolist() == pytest.approx([0.3]) and out["electrical.q"].shape[0] == 1
 
 

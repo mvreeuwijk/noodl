@@ -22,7 +22,7 @@ from noodl.apps.water.network import (
 from noodl.apps.water.simulate import water_run
 
 F64 = torch.float64
-RHO_G = 1000.0 * 9.80665          # N/m3
+RHO_G = 1000.0 * 9.80665  # N/m3
 
 
 def _constant_pump(**changes):
@@ -30,10 +30,13 @@ def _constant_pump(**changes):
     network is an LPS one, so that the pump's power is EPANET's (0.7457 kW per hp, rounded
     cfs per L/s): a hand-built network takes the exact factors."""
     net = WaterNetwork(
-        junctions=(Junction("J", 0.0, 0.01),), reservoirs=(Reservoir("R", 20.0),),
-        pumps=(Pump("PU", "R", "J", None, power=5.0),), duration=7200.0,
+        junctions=(Junction("J", 0.0, 0.01),),
+        reservoirs=(Reservoir("R", 20.0),),
+        pumps=(Pump("PU", "R", "J", None, power=5.0),),
+        duration=7200.0,
         options=WaterOptions(flow_units="LPS"),
-        energy=EnergyOptions(global_efficiency=75.0, global_price=0.1, demand_charge=3.0))
+        energy=EnergyOptions(global_efficiency=75.0, global_price=0.1, demand_charge=3.0),
+    )
     return dataclasses.replace(net, **changes)
 
 
@@ -58,8 +61,7 @@ def test_energy_of_a_constant_pump_by_hand():
     kw = 5.0 / 0.75
     assert float(energy.average_power) == pytest.approx(kw, rel=1e-10)
     assert float(energy.peak_power) == pytest.approx(kw, rel=1e-10)
-    assert float(energy.average_power) == pytest.approx(RHO_G * q * h / 1000.0 / 0.75,
-                                                        rel=1e-3)
+    assert float(energy.average_power) == pytest.approx(RHO_G * q * h / 1000.0 / 0.75, rel=1e-3)
     assert float(energy.utilisation) == pytest.approx(100.0, rel=1e-12)
     assert float(energy.efficiency) == pytest.approx(75.0, rel=1e-12)
     assert float(energy.energy_per_volume) == pytest.approx(kw / (q * 3600.0), rel=1e-10)
@@ -71,9 +73,11 @@ def test_energy_of_a_constant_pump_by_hand():
 
 
 def test_a_network_without_pumps_has_no_energy():
-    net = WaterNetwork(junctions=(Junction("J", 0.0, 0.01),),
-                       reservoirs=(Reservoir("R", 20.0),),
-                       pipes=(WaterPipe("P", "R", "J", 100.0, 0.2, 130.0),))
+    net = WaterNetwork(
+        junctions=(Junction("J", 0.0, 0.01),),
+        reservoirs=(Reservoir("R", 20.0),),
+        pipes=(WaterPipe("P", "R", "J", 100.0, 0.2, 130.0),),
+    )
     _, out = _run(net)
     assert out.energy is None
 
@@ -84,19 +88,24 @@ def test_price_patterns_with_pattern_start():
     (`addenergy`). Here Pstart is one period: the three hourly steps are periods 1, 2, 3."""
     patterns = {"G": (1.0, 2.0, 3.0), "P": (10.0, 20.0, 30.0, 40.0)}
     kw = 5.0 / 0.75
-    base = _constant_pump(duration=10800.0, pattern_start=3600.0, patterns=patterns,
-                          energy=EnergyOptions(75.0, 0.1, "G", 0.0))
+    base = _constant_pump(
+        duration=10800.0,
+        pattern_start=3600.0,
+        patterns=patterns,
+        energy=EnergyOptions(75.0, 0.1, "G", 0.0),
+    )
     _, out = _run(base)
     # factors 2, 3, 1 of the global pattern over three hours, cost per day = sum * 24 / 3
-    assert float(out.energy.cost) == pytest.approx(0.1 * kw * (2 + 3 + 1) * 24.0 / 3.0,
-                                                   rel=1e-10)
-    own = dataclasses.replace(base, pumps=(Pump("PU", "R", "J", None, power=5.0, price=0.5,
-                                                price_pattern="P"),))
-    _, out = _run(own)       # the pump's price and pattern replace the global ones: 20, 30, 40
-    assert float(out.energy.cost) == pytest.approx(0.5 * kw * (20 + 30 + 40) * 24.0 / 3.0,
-                                                   rel=1e-10)
+    assert float(out.energy.cost) == pytest.approx(0.1 * kw * (2 + 3 + 1) * 24.0 / 3.0, rel=1e-10)
+    own = dataclasses.replace(
+        base, pumps=(Pump("PU", "R", "J", None, power=5.0, price=0.5, price_pattern="P"),)
+    )
+    _, out = _run(own)  # the pump's price and pattern replace the global ones: 20, 30, 40
+    assert float(out.energy.cost) == pytest.approx(
+        0.5 * kw * (20 + 30 + 40) * 24.0 / 3.0, rel=1e-10
+    )
     free = dataclasses.replace(base, pumps=(Pump("PU", "R", "J", None, power=5.0, price=0.0),))
-    _, out = _run(free)      # a zero pump price is no price: the global one applies
+    _, out = _run(free)  # a zero pump price is no price: the global one applies
     assert float(out.energy.cost) == pytest.approx(0.1 * kw * 6 * 24.0 / 3.0, rel=1e-10)
 
 
@@ -128,9 +137,12 @@ def test_a_pump_closed_by_a_control_draws_no_energy():
     its speed): the energy reads the status. The pump here is closed at 3600 s of a 7200 s
     run, with a second pump keeping the junction supplied; it is on line half the time."""
     net = WaterNetwork(
-        junctions=(Junction("J", 0.0, 0.01),), reservoirs=(Reservoir("R", 20.0),),
+        junctions=(Junction("J", 0.0, 0.01),),
+        reservoirs=(Reservoir("R", 20.0),),
         pumps=(Pump("PU", "R", "J", None, power=5.0), Pump("PV", "R", "J", None, power=5.0)),
-        controls=(Control("PV", CLOSED, None, "time", value=3600.0),), duration=7200.0)
+        controls=(Control("PV", CLOSED, None, "time", value=3600.0),),
+        duration=7200.0,
+    )
     _, out = _run(net)
     on = out.energy.utilisation
     assert on[0] == pytest.approx(100.0, rel=1e-12)
@@ -138,7 +150,8 @@ def test_a_pump_closed_by_a_control_draws_no_energy():
     assert float(out.setting[1, 1]) == 0.0 and float(out.setting[0, 1]) == 1.0
     # the pump closed by the control draws no energy: its average is over the time on line
     assert float(out.energy.average_power[1]) == pytest.approx(
-        float(out.energy.average_power[0]), rel=1e-3)
+        float(out.energy.average_power[0]), rel=1e-3
+    )
     assert float(out.energy.peak_power[1]) > 0
 
 
@@ -147,10 +160,14 @@ def test_a_pump_opened_by_a_control_reads_as_open_and_draws_energy():
     from then on (its state was read with the drivers' stale status, CLOSED, before), and
     draws energy for the second hour only."""
     net = WaterNetwork(
-        junctions=(Junction("J", 0.0, 0.01),), reservoirs=(Reservoir("R", 20.0),),
+        junctions=(Junction("J", 0.0, 0.01),),
+        reservoirs=(Reservoir("R", 20.0),),
         pumps=(Pump("PU", "R", "J", None, power=5.0), Pump("PV", "R", "J", None, power=5.0)),
-        controls=(Control("PV", OPEN, None, "time", value=3600.0),), duration=7200.0,
-        initial_status={"PV": "CLOSED"}, options=WaterOptions(flow_units="LPS"))
+        controls=(Control("PV", OPEN, None, "time", value=3600.0),),
+        duration=7200.0,
+        initial_status={"PV": "CLOSED"},
+        options=WaterOptions(flow_units="LPS"),
+    )
     _, out = _run(net)
     assert out.status[:, 1].tolist() == [CLOSED, OPEN, OPEN]
     assert float(out.energy.utilisation[1]) == pytest.approx(50.0, rel=1e-12)
@@ -163,9 +180,10 @@ def test_a_pump_shut_by_the_solver_at_shut_off_draws_no_energy():
         junctions=(Junction("J", 0.0, 0.0),),
         reservoirs=(Reservoir("R1", 5.0), Reservoir("R2", 100.0)),
         pipes=(WaterPipe("P2", "J", "R2", 100.0, 0.3, 130.0),),
-        pumps=(Pump("PU", "R1", "J", "C"),), curves={"C": ((0.0, 30.0),) + ((0.01, 28.0),
-                                                                          (0.02, 20.0))},
-        duration=3600.0)
+        pumps=(Pump("PU", "R1", "J", "C"),),
+        curves={"C": ((0.0, 30.0),) + ((0.01, 28.0), (0.02, 20.0))},
+        duration=3600.0,
+    )
     _, out = _run(net)
     assert int(out.status[0, 1]) == CLOSED
     assert float(out.energy.utilisation) == 0.0
@@ -181,21 +199,27 @@ def test_energy_follows_the_efficiency_curve_and_the_speed():
     y = torch.tensor([[50.0, 70.0, 60.0], [10.0, 90.0, 90.0]], dtype=F64)
     xx = torch.tensor([[-1.0, 0.5, 1.0, 2.0, 9.0], [1.0, 1.0, 2.0, 5.0, 0.0]], dtype=F64)
     got = interpolate_curves(x, y, xx)
-    expected = torch.tensor([[50.0, 60.0, 70.0, 65.0, 60.0], [50.0, 50.0, 90.0, 90.0, 10.0]],
-                            dtype=F64)
+    expected = torch.tensor(
+        [[50.0, 60.0, 70.0, 65.0, 60.0], [50.0, 50.0, 90.0, 90.0, 10.0]], dtype=F64
+    )
     torch.testing.assert_close(got, expected, rtol=1e-14, atol=0)
     net = _constant_pump(
         curves={"E": ((0.0, 50.0), (0.01, 80.0), (0.02, 60.0))},
-        pumps=(Pump("PU", "R", "J", None, power=5.0, efficiency_curve="E"),))
+        pumps=(Pump("PU", "R", "J", None, power=5.0, efficiency_curve="E"),),
+    )
     _, out = _run(net)
     assert float(out.energy.efficiency) == pytest.approx(80.0, rel=1e-12)
     assert float(out.energy.average_power) == pytest.approx(5.0 / 0.8, rel=1e-10)
-    slow = dataclasses.replace(net, pumps=(Pump("PU", "R", "J", None, power=5.0, speed=0.8,
-                                                efficiency_curve="E"),))
+    slow = dataclasses.replace(
+        net, pumps=(Pump("PU", "R", "J", None, power=5.0, speed=0.8, efficiency_curve="E"),)
+    )
     _, out = _run(slow)
-    q4eff = 0.01 / 0.8                         # the flow at nominal speed
-    e = 50.0 + (80.0 - 50.0) * (q4eff / 0.01) if q4eff <= 0.01 else \
-        80.0 - (80.0 - 60.0) * (q4eff - 0.01) / 0.01
+    q4eff = 0.01 / 0.8  # the flow at nominal speed
+    e = (
+        50.0 + (80.0 - 50.0) * (q4eff / 0.01)
+        if q4eff <= 0.01
+        else 80.0 - (80.0 - 60.0) * (q4eff - 0.01) / 0.01
+    )
     e = 100.0 - (100.0 - e) * (1.0 / 0.8) ** 0.1
     assert float(out.energy.efficiency) == pytest.approx(e, rel=1e-10)
 
@@ -205,18 +229,25 @@ def test_energy_of_a_batch_equals_the_single_runs():
     net = _constant_pump()
     model, _, drivers = build_model(net)
     base = drivers["water.sources"]
-    batch = water_run(model, drivers={**drivers, "water.sources": torch.stack(
-        [base, base * 0.5])})
+    batch = water_run(model, drivers={**drivers, "water.sources": torch.stack([base, base * 0.5])})
     assert batch.energy.average_power.shape == (2, 1)
     assert batch.energy.demand_charge.shape == (2,)
     for k, m in enumerate((1.0, 0.5)):
         alone = water_run(model, drivers={**drivers, "water.sources": base * m})
-        for field in ("utilisation", "efficiency", "energy_per_volume", "average_power",
-                      "peak_power", "cost"):
-            torch.testing.assert_close(getattr(batch.energy, field)[k],
-                                       getattr(alone.energy, field), rtol=1e-12, atol=0)
-        torch.testing.assert_close(batch.energy.demand_charge[k], alone.energy.demand_charge,
-                                   rtol=1e-12, atol=0)
+        for field in (
+            "utilisation",
+            "efficiency",
+            "energy_per_volume",
+            "average_power",
+            "peak_power",
+            "cost",
+        ):
+            torch.testing.assert_close(
+                getattr(batch.energy, field)[k], getattr(alone.energy, field), rtol=1e-12, atol=0
+            )
+        torch.testing.assert_close(
+            batch.energy.demand_charge[k], alone.energy.demand_charge, rtol=1e-12, atol=0
+        )
 
 
 def test_energy_of_a_batch_with_a_pump_on_in_one_instance_only():
@@ -224,10 +255,13 @@ def test_energy_of_a_batch_with_a_pump_on_in_one_instance_only():
     time on line, the average and peak power, the cost and the network's peak total power
     are each the single run's, and differ between the instances."""
     net = WaterNetwork(
-        junctions=(Junction("J", 0.0, 0.01),), reservoirs=(Reservoir("R", 20.0),),
+        junctions=(Junction("J", 0.0, 0.01),),
+        reservoirs=(Reservoir("R", 20.0),),
         pumps=(Pump("PU", "R", "J", None, power=5.0), Pump("PV", "R", "J", None, power=5.0)),
-        duration=7200.0, options=WaterOptions(flow_units="LPS"),
-        energy=EnergyOptions(global_efficiency=75.0, global_price=0.1, demand_charge=3.0))
+        duration=7200.0,
+        options=WaterOptions(flow_units="LPS"),
+        energy=EnergyOptions(global_efficiency=75.0, global_price=0.1, demand_charge=3.0),
+    )
     model, _, drivers = build_model(net)
     both = drivers["water.setting"].clone()
     one = both.clone()
@@ -239,10 +273,18 @@ def test_energy_of_a_batch_with_a_pump_on_in_one_instance_only():
     assert float(e.demand_charge[0]) != float(e.demand_charge[1])
     for k, setting in enumerate((both, one)):
         alone = water_run(model, drivers={**drivers, "water.setting": setting}).energy
-        for field in ("utilisation", "efficiency", "energy_per_volume", "average_power",
-                      "peak_power", "cost", "demand_charge"):
-            torch.testing.assert_close(getattr(e, field)[k], getattr(alone, field),
-                                       rtol=1e-12, atol=0)
+        for field in (
+            "utilisation",
+            "efficiency",
+            "energy_per_volume",
+            "average_power",
+            "peak_power",
+            "cost",
+            "demand_charge",
+        ):
+            torch.testing.assert_close(
+                getattr(e, field)[k], getattr(alone, field), rtol=1e-12, atol=0
+            )
 
 
 def test_an_undefined_default_pattern_is_a_constant_one():
@@ -267,8 +309,10 @@ def test_efficiency_curve_tiny_is_in_the_files_flow_units():
     real = interpolate_curves(x, y, xx, tiny=1e-12)
     assert float(flat) == 20.0
     assert float(real) == pytest.approx(15.0, rel=1e-12)
-    net = _constant_pump(curves={"E": ((0.0, 50.0), (0.01, 80.0))},
-                         pumps=(Pump("PU", "R", "J", None, power=5.0, efficiency_curve="E"),))
+    net = _constant_pump(
+        curves={"E": ((0.0, 50.0), (0.01, 80.0))},
+        pumps=(Pump("PU", "R", "J", None, power=5.0, efficiency_curve="E"),),
+    )
     model, _ = _run(net)
     from noodl.apps.water.energy import EnergyMeter
 

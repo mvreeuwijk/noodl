@@ -16,8 +16,8 @@ reader reads a JSON export of the evaluated model.
 from noodl.apps.electrical.modelica import read_modelica_circuit, simulate_circuit
 
 model, state, drivers, names = read_modelica_circuit("DC.Loads.Examples.Resistor.json")
-history = simulate_circuit(model, state, drivers, names)   # every output time
-names.value(history, "res2.terminal.i[1]")                 # a reference column, (T,)
+history = simulate_circuit(model, state, drivers, names)  # every output time
+names.value(history, "res2.terminal.i[1]")  # a reference column, (T,)
 ```
 
 `read_modelica_circuit(path, *, substeps=1, omit=())` returns `(model, state, drivers, names)`:
@@ -39,8 +39,10 @@ from noodl.apps.electrical.modelica import read_modelica_circuit, simulate_circu
 model, state, drivers, names = read_modelica_circuit("DC.Loads.Examples.Resistor.json")
 history = simulate_circuit(model, state, drivers, names)
 
-print(f"{names.model}: {len(names.times)} output times, "
-      f"dynamic {names.dynamic}, phasor {names.phasor}")
+print(
+    f"{names.model}: {len(names.times)} output times, "
+    f"dynamic {names.dynamic}, phasor {names.phasor}"
+)
 for load in ("res1", "res2"):
     v = float(names.value(history, f"{load}.terminal.v[1]")[-1])
     i = float(names.value(history, f"{load}.terminal.i[1]")[-1])

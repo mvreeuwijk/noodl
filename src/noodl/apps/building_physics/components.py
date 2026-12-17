@@ -27,8 +27,9 @@ register_elevations(nodes=("z_ref",), edges=("z_path",))
 register_table_lookup("facade", table="facades", target="azimuth")
 
 
-def room(name: str, *, volume: float, T0: float = T_REF, z_ref: float = 0.0,
-         wall: WallMass | None = None) -> Component:
+def room(
+    name: str, *, volume: float, T0: float = T_REF, z_ref: float = 0.0, wall: WallMass | None = None
+) -> Component:
     """A zone: air node `air` (m3, K, m) and, with `wall`, a lumped wall node conducting to
     the shared ambient. Port: `air`."""
     c = Component(name, template="room")
@@ -48,10 +49,20 @@ def door(name: str, *, H: float, W: float, z_mid: float, Cd: float = 0.78) -> Co
     return c
 
 
-def _orifice(template: str, name: str, *, area: float, z_path: float, Cd: float,
-             exterior: bool, azimuth: float | None = None, facade: str | None = None,
-             Cp: float | None = None, Ch: float | None = None,
-             profile: int | None = None) -> Component:
+def _orifice(
+    template: str,
+    name: str,
+    *,
+    area: float,
+    z_path: float,
+    Cd: float,
+    exterior: bool,
+    azimuth: float | None = None,
+    facade: str | None = None,
+    Cp: float | None = None,
+    Ch: float | None = None,
+    profile: int | None = None,
+) -> Component:
     wind = dict(azimuth=azimuth, facade=facade, Cp=Cp, Ch=Ch, profile=profile)
     given = {k: v for k, v in wind.items() if v is not None}
     c = Component(name, template=template)
@@ -72,27 +83,77 @@ def _orifice(template: str, name: str, *, area: float, z_path: float, Cd: float,
     return c
 
 
-def crack(name: str, *, area: float, z_path: float, Cd: float = 0.6, exterior: bool = False,
-          azimuth: float | None = None, facade: str | None = None, Cp: float | None = None,
-          Ch: float | None = None, profile: int | None = None) -> Component:
+def crack(
+    name: str,
+    *,
+    area: float,
+    z_path: float,
+    Cd: float = 0.6,
+    exterior: bool = False,
+    azimuth: float | None = None,
+    facade: str | None = None,
+    Cp: float | None = None,
+    Ch: float | None = None,
+    profile: int | None = None,
+) -> Component:
     """A small orifice (m2, m). Interior: between terminals `a` and `b`. Exterior: from the
     shared ambient to `a`, carrying the wind attributes `Wind.from_network` reads; give the
     facade direction as `azimuth` (degrees from north) or as `facade`, a key of the
     building's `inner_table("facades", ...)`. Edge: `path`."""
-    return _orifice("crack", name, area=area, z_path=z_path, Cd=Cd, exterior=exterior,
-                    azimuth=azimuth, facade=facade, Cp=Cp, Ch=Ch, profile=profile)
+    return _orifice(
+        "crack",
+        name,
+        area=area,
+        z_path=z_path,
+        Cd=Cd,
+        exterior=exterior,
+        azimuth=azimuth,
+        facade=facade,
+        Cp=Cp,
+        Ch=Ch,
+        profile=profile,
+    )
 
 
-def window(name: str, *, area: float, z_path: float, Cd: float = 0.6, exterior: bool = True,
-           azimuth: float | None = None, facade: str | None = None, Cp: float | None = None,
-           Ch: float | None = None, profile: int | None = None) -> Component:
+def window(
+    name: str,
+    *,
+    area: float,
+    z_path: float,
+    Cd: float = 0.6,
+    exterior: bool = True,
+    azimuth: float | None = None,
+    facade: str | None = None,
+    Cp: float | None = None,
+    Ch: float | None = None,
+    profile: int | None = None,
+) -> Component:
     """An opening in the envelope: a `crack` that is exterior unless told otherwise."""
-    return _orifice("window", name, area=area, z_path=z_path, Cd=Cd, exterior=exterior,
-                    azimuth=azimuth, facade=facade, Cp=Cp, Ch=Ch, profile=profile)
+    return _orifice(
+        "window",
+        name,
+        area=area,
+        z_path=z_path,
+        Cd=Cd,
+        exterior=exterior,
+        azimuth=azimuth,
+        facade=facade,
+        Cp=Cp,
+        Ch=Ch,
+        profile=profile,
+    )
 
 
-def shaft(name: str, *, levels: int, level_height: float, volume: float, area: float,
-          T0: float = T_REF, Cd: float = 0.6) -> Component:
+def shaft(
+    name: str,
+    *,
+    levels: int,
+    level_height: float,
+    volume: float,
+    area: float,
+    T0: float = T_REF,
+    Cd: float = 0.6,
+) -> Component:
     """A tall space (stairwell, atrium, lift shaft) as a stack of zones, one per level,
     joined by openings (how stairwells are usually represented in multizone models): node
     `levels[i]` at z_ref = i * level_height, joined by an opening `slab[i]` (area m2) at the
@@ -101,11 +162,17 @@ def shaft(name: str, *, levels: int, level_height: float, volume: float, area: f
         raise ComponentError(f"{name}: a shaft needs at least 2 levels, got {levels}")
     c = Component(name, template="shaft")
     for i in range(levels):
-        c.add_node(f"levels[{i}]", volume=volume, T0=T0, z_ref=i * level_height,
-                   heat_capacity=0.0)
+        c.add_node(f"levels[{i}]", volume=volume, T0=T0, z_ref=i * level_height, heat_capacity=0.0)
     for i in range(levels - 1):
-        c.add_edge(f"levels[{i}]", f"levels[{i + 1}]", kind="airpath", name=f"slab[{i}]",
-                   z_path=(i + 1) * level_height, Cd=Cd, area=area)
+        c.add_edge(
+            f"levels[{i}]",
+            f"levels[{i + 1}]",
+            kind="airpath",
+            name=f"slab[{i}]",
+            z_path=(i + 1) * level_height,
+            Cd=Cd,
+            area=area,
+        )
     c.expose(*[f"levels[{i}]" for i in range(levels)])
     return c
 
@@ -127,10 +194,18 @@ def fan(name: str, *, flow: float, exterior: str | None = None) -> Component:
     from `a` to the ambient. Edge: `fan`, kind "fan"; build it with
     `fan_law_from_edges`. Ports: `a`, `b` (only `a` when exterior)."""
     if exterior not in (None, "supply", "exhaust"):
-        raise ComponentError(f"{name}: exterior must be None, 'supply' or 'exhaust', got "
-                             f"{exterior!r}")
-    attrs = dict(flow=_check(name, "flow", flow, "finite and not negative (swap the ports to "
-                             "reverse a fan)", lambda v: math.isfinite(v) and v >= 0.0))
+        raise ComponentError(
+            f"{name}: exterior must be None, 'supply' or 'exhaust', got {exterior!r}"
+        )
+    attrs = dict(
+        flow=_check(
+            name,
+            "flow",
+            flow,
+            "finite and not negative (swap the ports to reverse a fan)",
+            lambda v: math.isfinite(v) and v >= 0.0,
+        )
+    )
     c = Component(name, template="fan")
     c.add_terminal("a")
     if exterior is None:
@@ -146,12 +221,24 @@ def fan(name: str, *, flow: float, exterior: str | None = None) -> Component:
     return c
 
 
-def duct(name: str, *, length: float, diameter: float, roughness: float = DEFAULT_ROUGHNESS,
-         loss: float = 0.0, terminal_area: float | None = None,
-         terminal_loss: float = DEFAULT_TERMINAL_LOSS, z_a: float = 0.0, z_b: float = 0.0,
-         T0: float = T_REF, exterior: bool = False, azimuth: float | None = None,
-         facade: str | None = None, Ch: float | None = None,
-         profile: int | None = None) -> Component:
+def duct(
+    name: str,
+    *,
+    length: float,
+    diameter: float,
+    roughness: float = DEFAULT_ROUGHNESS,
+    loss: float = 0.0,
+    terminal_area: float | None = None,
+    terminal_loss: float = DEFAULT_TERMINAL_LOSS,
+    z_a: float = 0.0,
+    z_b: float = 0.0,
+    T0: float = T_REF,
+    exterior: bool = False,
+    azimuth: float | None = None,
+    facade: str | None = None,
+    Ch: float | None = None,
+    profile: int | None = None,
+) -> Component:
     """A duct run with a terminal at each end: junctions `ends[0]` at height `z_a` and
     `ends[1]` at `z_b` (m, relative to the placement), each holding half the duct's air,
     joined by the segment `segment` (`length`, hydraulic `diameter` and `roughness` in m,
@@ -163,37 +250,72 @@ def duct(name: str, *, length: float, diameter: float, roughness: float = DEFAUL
     refused (a constant `Cp` is offered by `DuctNetwork.terminal`). Invalid lengths,
     diameters or losses are refused naming the duct. Build it with
     `duct_laws_from_edges`. Ports: `a`, `b` (only `b` when exterior)."""
-    given = {k: v for k, v in dict(azimuth=azimuth, facade=facade, Ch=Ch,
-                                   profile=profile).items() if v is not None}
+    given = {
+        k: v
+        for k, v in dict(azimuth=azimuth, facade=facade, Ch=Ch, profile=profile).items()
+        if v is not None
+    }
     if given and not exterior:
-        raise ComponentError(f"{name}: wind attributes {sorted(given)} apply only to an "
-                             f"exterior duct (exterior=True)")
+        raise ComponentError(
+            f"{name}: wind attributes {sorted(given)} apply only to an "
+            f"exterior duct (exterior=True)"
+        )
     try:
-        return _duct(name, length, diameter, roughness, loss, terminal_area, terminal_loss,
-                     z_a, z_b, T0, exterior, given)
+        return _duct(
+            name,
+            length,
+            diameter,
+            roughness,
+            loss,
+            terminal_area,
+            terminal_loss,
+            z_a,
+            z_b,
+            T0,
+            exterior,
+            given,
+        )
     except ComponentError:
         raise
     except ValueError as err:
         raise ComponentError(f"{name}: {err}") from err
 
 
-def _duct(name, length, diameter, roughness, loss, terminal_area, terminal_loss, z_a, z_b,
-          T0, exterior, given) -> Component:
+def _duct(
+    name,
+    length,
+    diameter,
+    roughness,
+    loss,
+    terminal_area,
+    terminal_loss,
+    z_a,
+    z_b,
+    T0,
+    exterior,
+    given,
+) -> Component:
     c = Component(name, template="duct")
     area = math.pi * diameter * diameter / 4.0 if terminal_area is None else terminal_area
     ducts = DuctNetwork()
     ducts.junction("ends[0]", z_ref=z_a, T0=T0)
     ducts.junction("ends[1]", z_ref=z_b, T0=T0)
-    ducts.segment("ends[0]", "ends[1]", length=length, diameter=diameter,
-                  roughness=roughness, loss=loss, name="segment")
+    ducts.segment(
+        "ends[0]",
+        "ends[1]",
+        length=length,
+        diameter=diameter,
+        roughness=roughness,
+        loss=loss,
+        name="segment",
+    )
     if exterior:
         start = c.outer("ambient")
     else:
         c.add_terminal("a")
         start = "a"
     c.add_terminal("b")
-    ducts.terminal("ends[0]", start, area=area, loss=terminal_loss, name="terminal_a",
-                   **given)
+    ducts.terminal("ends[0]", start, area=area, loss=terminal_loss, name="terminal_a", **given)
     ducts.terminal("ends[1]", "b", area=area, loss=terminal_loss, name="terminal_b")
     ducts.add_to(c)
     if exterior:
@@ -203,10 +325,18 @@ def _duct(name, length, diameter, roughness, loss, terminal_area, terminal_loss,
     return c
 
 
-def air_handler(name: str, *, supplies: Sequence[float], returns: Sequence[float],
-                outdoor_air_fraction: float = 1.0, min_outdoor_air: float = 0.0,
-                supply_volume: float = 1.0, return_volume: float = 1.0, T0: float = T_REF,
-                kind: str = "air_handler") -> Component:
+def air_handler(
+    name: str,
+    *,
+    supplies: Sequence[float],
+    returns: Sequence[float],
+    outdoor_air_fraction: float = 1.0,
+    min_outdoor_air: float = 0.0,
+    supply_volume: float = 1.0,
+    return_volume: float = 1.0,
+    T0: float = T_REF,
+    kind: str = "air_handler",
+) -> Component:
     """CONTAM's simple air-handling system: plenums `supply` and `return` (volumes in m3,
     temperature `T0` in K), supply points to the ports `supplies[i]` and return points from
     `returns[j]` (design flows in kg/s), the recirculation, and the outdoor air and exhaust
@@ -218,29 +348,59 @@ def air_handler(name: str, *, supplies: Sequence[float], returns: Sequence[float
     each air handler of a building its own `kind`. Ports: `supplies[i]`, `returns[j]`."""
     for label, noun, flows in (("supplies", "supply", supplies), ("returns", "return", returns)):
         if len(flows) < 1:
-            raise ComponentError(f"{name}: an air handler needs at least one {noun} "
-                                 f"point, got {label}={list(flows)!r}")
+            raise ComponentError(
+                f"{name}: an air handler needs at least one {noun} "
+                f"point, got {label}={list(flows)!r}"
+            )
         for i, f in enumerate(flows):
-            _check(name, f"{label}[{i}]", f, "a finite design flow, not negative (kg/s)",
-                   lambda v: math.isfinite(v) and v >= 0.0)
-    _check(name, "outdoor_air_fraction", outdoor_air_fraction, "in [0, 1]",
-           lambda v: 0.0 <= v <= 1.0)
-    _check(name, "min_outdoor_air", min_outdoor_air, "finite and not negative (kg/s)",
-           lambda v: math.isfinite(v) and v >= 0.0)
-    _check(name, "supply_volume", supply_volume, "finite and not negative (m3)",
-           lambda v: math.isfinite(v) and v >= 0.0)
-    _check(name, "return_volume", return_volume, "finite and not negative (m3)",
-           lambda v: math.isfinite(v) and v >= 0.0)
+            _check(
+                name,
+                f"{label}[{i}]",
+                f,
+                "a finite design flow, not negative (kg/s)",
+                lambda v: math.isfinite(v) and v >= 0.0,
+            )
+    _check(
+        name, "outdoor_air_fraction", outdoor_air_fraction, "in [0, 1]", lambda v: 0.0 <= v <= 1.0
+    )
+    _check(
+        name,
+        "min_outdoor_air",
+        min_outdoor_air,
+        "finite and not negative (kg/s)",
+        lambda v: math.isfinite(v) and v >= 0.0,
+    )
+    _check(
+        name,
+        "supply_volume",
+        supply_volume,
+        "finite and not negative (m3)",
+        lambda v: math.isfinite(v) and v >= 0.0,
+    )
+    _check(
+        name,
+        "return_volume",
+        return_volume,
+        "finite and not negative (m3)",
+        lambda v: math.isfinite(v) and v >= 0.0,
+    )
     c = Component(name, template="air_handler")
     supply_ports = [f"supplies[{i}]" for i in range(len(supplies))]
     return_ports = [f"returns[{j}]" for j in range(len(returns))]
     for port in (*supply_ports, *return_ports):
         c.add_terminal(port)
-    add_air_handler(c, supplies=dict(zip(supply_ports, supplies, strict=True)),
-                    returns=dict(zip(return_ports, returns, strict=True)), kind=kind,
-                    supply_plenum="supply", return_plenum="return",
-                    outdoor_air_fraction=outdoor_air_fraction,
-                    min_outdoor_air=min_outdoor_air, supply_volume=supply_volume,
-                    return_volume=return_volume, T0=T0)
+    add_air_handler(
+        c,
+        supplies=dict(zip(supply_ports, supplies, strict=True)),
+        returns=dict(zip(return_ports, returns, strict=True)),
+        kind=kind,
+        supply_plenum="supply",
+        return_plenum="return",
+        outdoor_air_fraction=outdoor_air_fraction,
+        min_outdoor_air=min_outdoor_air,
+        supply_volume=supply_volume,
+        return_volume=return_volume,
+        T0=T0,
+    )
     c.expose(*supply_ports, *return_ports)
     return c

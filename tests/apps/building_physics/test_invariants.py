@@ -16,7 +16,7 @@ from noodl.topology import Network
 
 F64 = torch.float64
 DATA = Path(__file__).resolve().parents[2] / "data" / "contam"
-TIGHT = {"atol": 1e-13, "rtol": 1e-13}   # the airflow solve's residual bounds the tracer drift
+TIGHT = {"atol": 1e-13, "rtol": 1e-13}  # the airflow solve's residual bounds the tracer drift
 
 
 def _project(name):
@@ -80,16 +80,18 @@ def _network():
 def test_species_order_permutes_kinetic_transport(order):
     """Kinetics are keyed by species NAME: reordering the species reorders the columns of
     the result and nothing else; the passive species 'c' is never reacted."""
-    reaction = KineticReaction({("a", "a"): -1e-3, ("b", "a"): 1e-3, ("b", "b"): -5e-4},
-                               name="chain")
+    reaction = KineticReaction(
+        {("a", "a"): -1e-3, ("b", "a"): 1e-3, ("b", "b"): -5e-4}, name="chain"
+    )
     start = {"a": 1e-3, "b": 2e-4, "c": 5e-4}
     boundary = {"a": 4e-4, "b": 0.0, "c": 7e-4}
     q = torch.tensor([0.4, 0.4, 0.4], dtype=F64)
 
     def run(names):
         net = _network()
-        kin = reaction_kinetics(net, species=list(names), reactions={"one": reaction,
-                                                                     "two": reaction})
+        kin = reaction_kinetics(
+            net, species=list(names), reactions={"one": reaction, "two": reaction}
+        )
         layer = species_layer(net, n_species=3, species_names=list(names), kinetics=kin)
         x = torch.tensor([[start[n] for n in names]] * 2, dtype=F64)
         xb = torch.tensor([[boundary[n] for n in names]], dtype=F64)
@@ -117,8 +119,11 @@ def test_the_airflow_solution_is_independent_of_the_warm_start_and_has_a_fd_grad
         return (out["air.q"] ** 2).sum() + 1e3 * out["species.x"].sum()
 
     ref = run(drivers["T"][0], state)
-    for phi in (ref["air.phi"].detach(), torch.tensor([0.0, 50.0], dtype=F64),
-                torch.tensor([-30.0, 0.0], dtype=F64)):
+    for phi in (
+        ref["air.phi"].detach(),
+        torch.tensor([0.0, 50.0], dtype=F64),
+        torch.tensor([-30.0, 0.0], dtype=F64),
+    ):
         out = run(drivers["T"][0], dict(state, **{"air.phi": phi}))
         torch.testing.assert_close(out["air.q"], ref["air.q"], rtol=1e-9, atol=1e-12)
         torch.testing.assert_close(out["species.x"], ref["species.x"], rtol=1e-9, atol=1e-15)

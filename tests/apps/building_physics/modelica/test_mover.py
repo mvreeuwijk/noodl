@@ -32,9 +32,13 @@ _BOU = "Buildings.Fluid.Sources.Boundary_pT"
 _ORI = "Buildings.Airflow.Multizone.Orifice"
 _MOVER = "Buildings.Fluid.Movers.FlowControlled_dp"
 _ORIFICE = {"A": 0.01, "CD": 0.6, "m": 0.5, "dp_turbulent": 0.1}
-_OK = {"inputType": "Buildings.Fluid.Types.InputType.Constant", "constantHead": 5.0,
-       "use_riseTime": False, "addPowerToMedium": False,
-       "energyDynamics": "Modelica.Fluid.Types.Dynamics.SteadyState"}
+_OK = {
+    "inputType": "Buildings.Fluid.Types.InputType.Constant",
+    "constantHead": 5.0,
+    "use_riseTime": False,
+    "addPowerToMedium": False,
+    "energyDynamics": "Modelica.Fluid.Types.Dynamics.SteadyState",
+}
 
 
 def read(path, **kwargs):
@@ -58,8 +62,11 @@ def _model(mover_params: dict, signals=()) -> dict:
         {"name": "ori", "class": _ORI, "parameters": dict(_ORIFICE)},
         {"name": "fan", "class": _MOVER, "parameters": dict(mover_params)},
     ]
-    doc["connections"] = [["bouA.ports[1]", "fan.port_a"], ["fan.port_b", "ori.port_a"],
-                          ["ori.port_b", "bouB.ports[1]"]]
+    doc["connections"] = [
+        ["bouA.ports[1]", "fan.port_a"],
+        ["fan.port_b", "ori.port_a"],
+        ["ori.port_b", "bouB.ports[1]"],
+    ]
     doc["signals"] = list(signals)
     return doc
 
@@ -97,10 +104,13 @@ def test_constant_head_defaults_to_dp_nominal(tmp_path):
 def test_continuous_input_follows_the_signal(tmp_path):
     params = dict(_OK, inputType="Buildings.Fluid.Types.InputType.Continuous")
     params.pop("constantHead")
-    ramp = {"name": "ramp", "class": "Modelica.Blocks.Sources.Ramp", "drives": "fan.dp_in",
-            "parameters": {"height": 20.0, "duration": 20.0, "offset": 0.0, "startTime": 10.0}}
-    model, state, drivers, names = read(_write(tmp_path, _model(params, [ramp])),
-                                        return_names=True)
+    ramp = {
+        "name": "ramp",
+        "class": "Modelica.Blocks.Sources.Ramp",
+        "drives": "fan.dp_in",
+        "parameters": {"height": 20.0, "duration": 20.0, "offset": 0.0, "startTime": 10.0},
+    }
+    model, state, drivers, names = read(_write(tmp_path, _model(params, [ramp])), return_names=True)
     hist = simulate(model, state, drivers, names.times)
     fan, ori = _flow(hist, names, "fan"), _flow(hist, names, "ori")
     for t in (15.0, 20.0, 30.0, 60.0):  # dp = 5, 10, 20, 20 Pa, all above dp_turbulent
@@ -116,16 +126,19 @@ def test_continuous_input_without_a_signal_is_refused(tmp_path):
         read(_write(tmp_path, _model(params)))
 
 
-@pytest.mark.parametrize(("override", "needle"), [
-    ({"use_riseTime": True}, "use_riseTime"),
-    ({"use_riseTime": None}, "use_riseTime"),  # absent: MBL's default is true
-    ({"addPowerToMedium": True}, "addPowerToMedium"),
-    ({"addPowerToMedium": None}, "addPowerToMedium"),
-    ({"energyDynamics": "Modelica.Fluid.Types.Dynamics.DynamicFreeInitial"}, "energyDynamics"),
-    ({"energyDynamics": None}, "energyDynamics"),
-    ({"prescribeSystemPressure": True}, "prescribeSystemPressure"),
-    ({"inputType": "Buildings.Fluid.Types.InputType.Stages"}, "Stages"),
-])
+@pytest.mark.parametrize(
+    ("override", "needle"),
+    [
+        ({"use_riseTime": True}, "use_riseTime"),
+        ({"use_riseTime": None}, "use_riseTime"),  # absent: MBL's default is true
+        ({"addPowerToMedium": True}, "addPowerToMedium"),
+        ({"addPowerToMedium": None}, "addPowerToMedium"),
+        ({"energyDynamics": "Modelica.Fluid.Types.Dynamics.DynamicFreeInitial"}, "energyDynamics"),
+        ({"energyDynamics": None}, "energyDynamics"),
+        ({"prescribeSystemPressure": True}, "prescribeSystemPressure"),
+        ({"inputType": "Buildings.Fluid.Types.InputType.Stages"}, "Stages"),
+    ],
+)
 def test_unreproduced_mover_features_are_refused_by_name(tmp_path, override, needle):
     params = {k: v for k, v in {**_OK, **override}.items() if v is not None}
     with pytest.raises(ModelicaImportError) as exc:
@@ -149,9 +162,12 @@ def _two_zone_model() -> dict:
         {"name": "fan", "class": _MOVER, "parameters": dict(_OK)},
     ]
     doc["connections"] = [
-        ["bouA.ports[1]", "oriA.port_a"], ["oriA.port_b", "volA.ports[1]"],
-        ["volA.ports[2]", "fan.port_a"], ["fan.port_b", "volB.ports[1]"],
-        ["volB.ports[2]", "oriB.port_a"], ["oriB.port_b", "bouB.ports[1]"],
+        ["bouA.ports[1]", "oriA.port_a"],
+        ["oriA.port_b", "volA.ports[1]"],
+        ["volA.ports[2]", "fan.port_a"],
+        ["fan.port_b", "volB.ports[1]"],
+        ["volB.ports[2]", "oriB.port_a"],
+        ["oriB.port_b", "bouB.ports[1]"],
     ]
     return doc
 
@@ -179,7 +195,7 @@ def test_mover_between_two_zones_splits_the_rise_across_both_orifices(tmp_path):
 # `a = sqrt(5/2)`): t(x) = -(V_A + V_B) k / c [F(x) - F(x0)],
 #     F(s) = u + 5/(4a) ln|(u - a)/(u + a)| + w - 5/(4a) ln|(a + w)/(a - w)|.
 _VA, _VB, _X0 = 1000.0, 3000.0, 4.0
-_RHO_AIR, _K_AIR = 1.2, 1.2 / 101325.0   # Buildings.Media.Air: dStp, dStp/pStp
+_RHO_AIR, _K_AIR = 1.2, 1.2 / 101325.0  # Buildings.Media.Air: dStp, dStp/pStp
 
 
 def _storage_model(p_start_a: float, p_start_b: float, medium="Buildings.Media.Air") -> dict:
@@ -190,7 +206,9 @@ def _storage_model(p_start_a: float, p_start_b: float, medium="Buildings.Media.A
             a = c["name"] == "volA"
             c["parameters"].update(
                 massDynamics="Modelica.Fluid.Types.Dynamics.FixedInitial",
-                V=_VA if a else _VB, p_start=p_start_a if a else p_start_b)
+                V=_VA if a else _VB,
+                p_start=p_start_a if a else p_start_b,
+            )
     return doc
 
 
@@ -200,8 +218,12 @@ def _x_closed_form(t: float) -> float:
 
     def F(s):
         u, w = math.sqrt(s), math.sqrt(5.0 - s)
-        return (u + 5 / (4 * a) * math.log(abs((u - a) / (u + a))) + w
-                - 5 / (4 * a) * math.log(abs((a + w) / (a - w))))
+        return (
+            u
+            + 5 / (4 * a) * math.log(abs((u - a) / (u + a)))
+            + w
+            - 5 / (4 * a) * math.log(abs((a + w) / (a - w)))
+        )
 
     def t_of(x):
         return -(_VA + _VB) * _K_AIR / c * (F(x) - F(_X0))
@@ -256,7 +278,8 @@ def test_mover_between_storing_zones_with_a_junction_elsewhere(tmp_path):
     c = _RHO_AIR * 0.6 * 0.01 * math.sqrt(2.0 / _RHO_AIR)
     assert float(qa[0]) == pytest.approx(c * math.sqrt(_X0), rel=1e-12)
     assert float(fan[0]) == pytest.approx(
-        (_VB * float(qa[0]) + _VA * float(qb[0])) / (_VA + _VB), rel=1e-12)
+        (_VB * float(qa[0]) + _VA * float(qb[0])) / (_VA + _VB), rel=1e-12
+    )
     pA, pB = (hist["p"][:, names.nodes[z]] for z in ("volA", "volB"))
     assert torch.allclose(pB - pA, torch.full_like(pA, 5.0), rtol=0.0, atol=1e-9)
 
@@ -268,8 +291,10 @@ def _at_start(drivers, names):
 # Exactly, up to the airflow solve's tolerance; the stored mass of a `PerfectGas` volume
 # depends on its temperature (`k = 1/(R T)`), which the step's coupling passes settle to
 # their `iterate_tol` only (storage.py, "Coupling").
-@pytest.mark.parametrize(("medium", "rel"), [("Buildings.Media.Air", 0.0),
-                                             ("Buildings.Media.Specialized.Air.PerfectGas", 1e-6)])
+@pytest.mark.parametrize(
+    ("medium", "rel"),
+    [("Buildings.Media.Air", 0.0), ("Buildings.Media.Specialized.Air.PerfectGas", 1e-6)],
+)
 def test_mover_with_volume_mass_storage_conserves_mass(tmp_path, medium, rel):
     # Both volumes start at P0, which the 5 Pa rise violates: the first step moves the
     # pressures onto it through the mover. Every backward-Euler step, that one included,
@@ -292,8 +317,10 @@ def test_mover_with_volume_mass_storage_conserves_mass(tmp_path, medium, rel):
     h, t = 0.05, 0.0
     for _ in range(40):
         new = model.step(state, d, h, t=t, atol=1e-11, rtol=1e-12)
-        new = {**new, "air.storage": store(new, {**d, **_closure_drivers(model, new, d)})[
-            "air.storage"]}
+        new = {
+            **new,
+            "air.storage": store(new, {**d, **_closure_drivers(model, new, d)})["air.storage"],
+        }
         stored = float((mass(new) - mass(state)).sum())
         carried = h * (through(new, "oriA") - through(new, "oriB"))
         # The airflow solve's tolerance (atol 1e-11 kg/s per zone) over the step.
@@ -303,8 +330,7 @@ def test_mover_with_volume_mass_storage_conserves_mass(tmp_path, medium, rel):
     assert pB - pA == pytest.approx(5.0, abs=1e-8)
 
 
-def test_mover_with_volume_mass_storage_starts_out_of_balance_when_the_rise_is_not_met(
-        tmp_path):
+def test_mover_with_volume_mass_storage_starts_out_of_balance_when_the_rise_is_not_met(tmp_path):
     # Equal volumes and orifices: with the rise met at p_A = P0 - 2.5 nothing moves; at
     # p_A = p_B = P0 the flows balance too (all zero), but the rise is not met.
     for (pa, pb), balanced in (((P0, P0), False), ((P0 - 2.5, P0 + 2.5), True)):

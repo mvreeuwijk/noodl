@@ -16,8 +16,7 @@ def test_mg_per_litre_is_a_thousandfold():
 
 
 def test_ppm_matches_the_measured_equilibrium():
-    value = to_ppm(torch.tensor(3.867789040e-4, dtype=F64),
-                   torch.tensor(293.15, dtype=F64))
+    value = to_ppm(torch.tensor(3.867789040e-4, dtype=F64), torch.tensor(293.15, dtype=F64))
     assert float(value) == pytest.approx(272.990, abs=1e-3)
 
 

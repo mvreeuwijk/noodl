@@ -43,8 +43,8 @@ from noodl.apps.wsimod.nutrient_pool import NUTRIENT_POOL_PAIRS, NUTRIENT_POOL_S
 from noodl.apps.wsimod.vqip import Pollutants
 
 __all__ = [
-    "ArcSpec",
     "DEFAULT_ORCHESTRATION",
+    "ArcSpec",
     "NodeSpec",
     "SurfaceSpec",
     "WsimodNetwork",
@@ -307,7 +307,7 @@ def _fill_wtw_defaults(parameters: dict, pollutants: Pollutants) -> None:
             x: {"constant": 0.01, "exponent": 1.001} for x in pollutants.additive
         }
     if not parameters.get("liquor_multiplier"):
-        liquor = {x: 0.7 for x in pollutants.additive}
+        liquor = dict.fromkeys(pollutants.additive, 0.7)
         liquor["volume"] = 0.03
         parameters["liquor_multiplier"] = liquor
 
@@ -436,12 +436,12 @@ def _override_surface_data(
     surface: SurfaceSpec, value: object, where: str, pollutants: Pollutants
 ) -> None:
     """``Surface.apply_overrides``: a path is read with ``read_csv``
-    as written, relative to the working directory; a mapping replaces the data; anything
-    else is ``ValueError`` in WSIMOD, and is refused here. The constructor fixed the inflows
-   , so the replacement must keep what the constructor's functions read:
-    ``nhx-dry`` (``KeyError`` at the first run otherwise) and, with ``nitrate`` only (the
-    fertiliser and manure inflows exist only then, ``:1276-1280``), a growing
-    surface's fertiliser and manure data."""
+     as written, relative to the working directory; a mapping replaces the data; anything
+     else is ``ValueError`` in WSIMOD, and is refused here. The constructor fixed the inflows
+    , so the replacement must keep what the constructor's functions read:
+     ``nhx-dry`` (``KeyError`` at the first run otherwise) and, with ``nitrate`` only (the
+     fertiliser and manure inflows exist only then, ``:1276-1280``), a growing
+     surface's fertiliser and manure data."""
     if isinstance(value, str):
         path = Path(value)
         if not path.is_file():

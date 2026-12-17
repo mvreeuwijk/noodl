@@ -283,7 +283,7 @@ def _registration_order(model) -> list[str]:
         for ordered in (list(node.in_arcs), list(node.out_arcs)):
             for first, second in zip(ordered, ordered[1:], strict=False):
                 after[first].add(second)
-    indegree = {name: 0 for name in names}
+    indegree = dict.fromkeys(names, 0)
     for successors in after.values():
         for name in successors:
             indegree[name] += 1

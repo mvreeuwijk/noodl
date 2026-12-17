@@ -79,8 +79,8 @@ model.check(state, drivers).raise_for_errors(strict=True)
 final = water_steady(model, state, drivers)
 
 water = model.refs.water
-heads = water.head.named(final[water.head])     # m, by node name
-flows = water.flow.named(final[water.flow])     # m3/s, by link name
+heads = water.head.named(final[water.head])  # m, by node name
+flows = water.flow.named(final[water.flow])  # m3/s, by link name
 print(round(float(heads["J1"]), 6), round(float(flows["P1"]), 6))
 ```
 

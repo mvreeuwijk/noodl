@@ -180,8 +180,7 @@ class PressureDrivenSource(_NodeSource):
         dp = pressure_difference[..., self.node]
         entering = dp > 0
         safe = torch.where(entering, dp, torch.ones_like(dp))
-        rate = torch.where(entering, self.coefficient * safe ** self.exponent,
-                           torch.zeros_like(dp))
+        rate = torch.where(entering, self.coefficient * safe**self.exponent, torch.zeros_like(dp))
         return self._vector(x, rate)
 
 
@@ -194,8 +193,10 @@ class PowerLawDecaySource(_NodeSource):
     def __init__(self, node: int, coefficient, exponent, t_p: float) -> None:
         super().__init__(node)
         if not float(t_p) > 0.0:
-            raise ValueError(f"PowerLawDecaySource: t_p must be positive (the power law has "
-                             f"no value at t = 0), got {t_p}")
+            raise ValueError(
+                f"PowerLawDecaySource: t_p must be positive (the power law has "
+                f"no value at t = 0), got {t_p}"
+            )
         self.coefficient = torch.as_tensor(coefficient, dtype=F64)
         self.exponent = torch.as_tensor(exponent, dtype=F64)
         self.t_p = float(t_p)
@@ -222,8 +223,9 @@ class PeakEmissionSource(_NodeSource):
         if not self.t_peak > 0.0:
             raise ValueError(f"PeakEmissionSource: t_peak must be positive (s), got {t_peak}")
         if not bool((self.width.detach() > 0.0).all()):
-            raise ValueError(f"PeakEmissionSource: width must be positive, got "
-                             f"{self.width.detach().tolist()}")
+            raise ValueError(
+                f"PeakEmissionSource: width must be positive, got {self.width.detach().tolist()}"
+            )
 
     def generation(self, t: float, x: torch.Tensor, pressure_difference=None) -> torch.Tensor:
         """The peak curve at t, at the node (kg/s)."""
@@ -236,8 +238,9 @@ class PeakEmissionSource(_NodeSource):
         return self.generation(t, x)
 
 
-def _check_emitting_node(layer, node: int, what: str,
-                         use: str = "emit into or remove from") -> None:
+def _check_emitting_node(
+    layer, node: int, what: str, use: str = "emit into or remove from"
+) -> None:
     """Refuse `node` (an index into `layer.net.nodes`) as a place to `use` the zone air
     (emit into or remove from, breathe): the layer's boundary (the ambient), a node no flow
     edge of the layer touches, or one of its storage-free nodes. `what` names the emitter or
@@ -245,15 +248,21 @@ def _check_emitting_node(layer, node: int, what: str,
     nodes = layer.net.nodes
     name = nodes[node]
     if node in set(layer.boundary_idx.tolist()):
-        raise ValueError(f"{what} is on the boundary node {name!r}: a boundary (the "
-                         f"ambient) holds no zone air to {use}")
+        raise ValueError(
+            f"{what} is on the boundary node {name!r}: a boundary (the "
+            f"ambient) holds no zone air to {use}"
+        )
     if node in set(layer.inactive_idx.tolist()):
-        raise ValueError(f"{what} is on node {name!r}, which no flow edge of the layer "
-                         f"{layer.name!r} touches: the layer holds no concentration there")
+        raise ValueError(
+            f"{what} is on node {name!r}, which no flow edge of the layer "
+            f"{layer.name!r} touches: the layer holds no concentration there"
+        )
     if node in set(layer.interior_idx[layer.storage_free_mask].tolist()):
-        raise ValueError(f"{what} is on the storage-free node {name!r} of the layer "
-                         f"{layer.name!r}: it holds no air to {use}, so put it in a zone "
-                         f"that stores air")
+        raise ValueError(
+            f"{what} is on the storage-free node {name!r} of the layer "
+            f"{layer.name!r}: it holds no air to {use}, so put it in a zone "
+            f"that stores air"
+        )
 
 
 def _add_sources(base, own: torch.Tensor, *, own_axis: bool, n_species: int) -> torch.Tensor:
@@ -264,7 +273,7 @@ def _add_sources(base, own: torch.Tensor, *, own_axis: bool, n_species: int) -> 
         return own
     base = torch.as_tensor(base, dtype=own.dtype)
     if n_species == 1:
-        base_axis = base.shape[-1] == 1         # a network has at least two nodes
+        base_axis = base.shape[-1] == 1  # a network has at least two nodes
         if base_axis and not own_axis:
             own = own.unsqueeze(-1)
         elif own_axis and not base_axis:
@@ -314,23 +323,38 @@ class SpeciesSources:
     construction-time capacity and a stale density.
     """
 
-    def __init__(self, sources, *, species, layer, names=None, heights=None,
-                 g: float = 9.80665, pressure_key: str = "air.phi") -> None:
+    def __init__(
+        self,
+        sources,
+        *,
+        species,
+        layer,
+        names=None,
+        heights=None,
+        g: float = 9.80665,
+        pressure_key: str = "air.phi",
+    ) -> None:
         self.sources, self.species = list(sources), [int(k) for k in species]
         if len(self.species) != len(self.sources):
             raise ValueError("SpeciesSources: one species index per source")
         self.layer = layer
-        self.names = list(names) if names is not None else [
-            f"source {i + 1}" for i in range(len(self.sources))]
+        self.names = (
+            list(names)
+            if names is not None
+            else [f"source {i + 1}" for i in range(len(self.sources))]
+        )
         self.key = f"{layer.name}.source_multiplier"
         self.capacity_key = f"{layer.name}.capacity"
         self.removes = any(self._can_remove(s) for s in self.sources)
         self.reads_solved_pressure = any(
-            getattr(s, "needs_pressure_difference", False) for s in self.sources)
+            getattr(s, "needs_pressure_difference", False) for s in self.sources
+        )
         if self.reads_solved_pressure and heights is None:
-            raise ValueError("SpeciesSources: a pressure-driven source needs `heights`, every "
-                             "node's reference height (m), to place the ambient pressure at "
-                             "its zone")
+            raise ValueError(
+                "SpeciesSources: a pressure-driven source needs `heights`, every "
+                "node's reference height (m), to place the ambient pressure at "
+                "its zone"
+            )
         self.heights = None if heights is None else torch.as_tensor(heights, dtype=F64)
         self.g, self.pressure_key = float(g), pressure_key
         if self.reads_solved_pressure:
@@ -338,9 +362,11 @@ class SpeciesSources:
         self.volumes = torch.as_tensor(layer.net.node_attr("volume", default=0.0), dtype=F64)
         self._check_sources()
         self.inputs = ("time", self.key, self.capacity_key, f"{layer.name}.sources") + (
-            ("rho_amb",) if self.reads_solved_pressure else ())
+            ("rho_amb",) if self.reads_solved_pressure else ()
+        )
         self.outputs = (f"{layer.name}.sources",) + (
-            (f"{layer.name}.removal",) if self.removes else ())
+            (f"{layer.name}.removal",) if self.removes else ()
+        )
         self.output_units = {f"{layer.name}.sources": layer.source_unit}
         if self.removes:
             self.output_units[f"{layer.name}.removal"] = "1/s"
@@ -359,12 +385,16 @@ class SpeciesSources:
         lay = self.layer
         if int(lay.boundary_idx.numel()) != 1:
             names = [lay.net.nodes[int(i)] for i in lay.boundary_idx.tolist()]
-            raise ValueError(f"SpeciesSources: a pressure-driven source measures its pressure "
-                             f"difference from the ambient, the layer {lay.name!r}'s one "
-                             f"boundary node; the layer has the boundary nodes {names}")
+            raise ValueError(
+                f"SpeciesSources: a pressure-driven source measures its pressure "
+                f"difference from the ambient, the layer {lay.name!r}'s one "
+                f"boundary node; the layer has the boundary nodes {names}"
+            )
         if tuple(self.heights.shape) != (lay.net.n,):
-            raise ValueError(f"SpeciesSources: `heights` needs one reference height (m) per "
-                             f"node, {lay.net.n}, got shape {tuple(self.heights.shape)}")
+            raise ValueError(
+                f"SpeciesSources: `heights` needs one reference height (m) per "
+                f"node, {lay.net.n}, got shape {tuple(self.heights.shape)}"
+            )
 
     def _check_sources(self) -> None:
         lay = self.layer
@@ -372,8 +402,10 @@ class SpeciesSources:
         for label, src in zip(self.names, self.sources, strict=True):
             what = f"SpeciesSources: {label} ({type(src).__name__})"
             if not (hasattr(src, "generation") or callable(src)):
-                raise TypeError(f"{what} is neither a callable source(t, x_full) nor an object "
-                                f"with generation(t, x, pressure_difference)")
+                raise TypeError(
+                    f"{what} is neither a callable source(t, x_full) nor an object "
+                    f"with generation(t, x, pressure_difference)"
+                )
             if not hasattr(src, "node"):
                 continue
             node = int(src.node)
@@ -382,32 +414,49 @@ class SpeciesSources:
             _check_emitting_node(lay, node, what)
             name = nodes[node]
             if getattr(src, "needs_volume", False) and not self.volumes[node] > 0:
-                raise ValueError(f"{what} is on node {name!r}, which has no positive volume: "
-                                 f"the density the sink needs is the air mass over it")
+                raise ValueError(
+                    f"{what} is on node {name!r}, which has no positive volume: "
+                    f"the density the sink needs is the air mass over it"
+                )
         own = lay.removal
         if self.removes and own is not None and bool((own != 0).any()):
-            raise ValueError(f"SpeciesSources: the layer {lay.name!r} has a nonzero "
-                             f"construction-time removal, which the per-step "
-                             f"'{lay.name}.removal' the sources write would replace; put that "
-                             f"removal in a DepositionRateSink instead")
+            raise ValueError(
+                f"SpeciesSources: the layer {lay.name!r} has a nonzero "
+                f"construction-time removal, which the per-step "
+                f"'{lay.name}.removal' the sources write would replace; put that "
+                f"removal in a DepositionRateSink instead"
+            )
 
     @property
     def input_specs(self) -> dict[str, dict]:
         """The time and the per-source multipliers this closure reads."""
-        extra = {} if not self.reads_solved_pressure else {
-            "rho_amb": dict(description="ambient air density, written by a density closure "
-                                        "(places the ambient pressure at each zone's height)",
-                            unit="kg/m3", required=False)}
+        extra = (
+            {}
+            if not self.reads_solved_pressure
+            else {
+                "rho_amb": dict(
+                    description="ambient air density, written by a density closure "
+                    "(places the ambient pressure at each zone's height)",
+                    unit="kg/m3",
+                    required=False,
+                )
+            }
+        )
         return {
             **extra,
-            "time": dict(description="time since the simulation start (end of the step)",
-                         unit="s"),
-            "time_step": dict(description="length of the step that ends at `time` (read by "
-                                          "burst sources, which without it sample the step's "
-                                          "end; `simulate` sets it)", unit="s",
-                              required=False),
-            self.key: dict(description="multiplier of each source (a schedule or control)",
-                           unit="-", over=self.names),
+            "time": dict(description="time since the simulation start (end of the step)", unit="s"),
+            "time_step": dict(
+                description="length of the step that ends at `time` (read by "
+                "burst sources, which without it sample the step's "
+                "end; `simulate` sets it)",
+                unit="s",
+                required=False,
+            ),
+            self.key: dict(
+                description="multiplier of each source (a schedule or control)",
+                unit="-",
+                over=self.names,
+            ),
         }
 
     def _pressure_difference(self, state, drivers) -> torch.Tensor | None:
@@ -418,21 +467,25 @@ class SpeciesSources:
         if phi is None:
             return None
         if "rho_amb" not in drivers:
-            raise KeyError("SpeciesSources: driver 'rho_amb' (the ambient air density, kg/m3) "
-                           "is required by a pressure-driven source, to place the ambient's "
-                           "static pressure at each zone's height; a density closure writes it")
+            raise KeyError(
+                "SpeciesSources: driver 'rho_amb' (the ambient air density, kg/m3) "
+                "is required by a pressure-driven source, to place the ambient's "
+                "static pressure at each zone's height; a density closure writes it"
+            )
         amb = int(self.layer.boundary_idx[0])
         rho_amb = torch.as_tensor(drivers["rho_amb"], dtype=F64).unsqueeze(-1)
         z = self.heights
-        return phi[..., amb:amb + 1] - rho_amb * self.g * (z - z[amb]) - phi
+        return phi[..., amb : amb + 1] - rho_amb * self.g * (z - z[amb]) - phi
 
     def __call__(self, state, drivers):
         lay, name = self.layer, self.layer.name
         try:
             t = float(drivers["time"])
         except KeyError as exc:
-            raise KeyError("SpeciesSources: driver 'time' (s since the start) is required; "
-                           "simulate sets it, a hand-driven model.step must too") from exc
+            raise KeyError(
+                "SpeciesSources: driver 'time' (s since the start) is required; "
+                "simulate sets it, a hand-driven model.step must too"
+            ) from exc
         step = drivers.get("time_step")
         step = None if step is None else float(step)
         K, n = lay.n_species, lay.net.n
@@ -448,10 +501,15 @@ class SpeciesSources:
         mult = torch.as_tensor(drivers[self.key], dtype=x_i.dtype)
         cap = torch.as_tensor(drivers.get(self.capacity_key, lay.capacity), dtype=x_i.dtype)
         dp = self._pressure_difference(state, drivers) if self.reads_solved_pressure else None
-        batch = torch.broadcast_shapes(x_i.shape[:-2], xb.shape[:-2], mult.shape[:-1],
-                                       cap.shape[:-1], *(() if dp is None else (dp.shape[:-1],)))
+        batch = torch.broadcast_shapes(
+            x_i.shape[:-2],
+            xb.shape[:-2],
+            mult.shape[:-1],
+            cap.shape[:-1],
+            *(() if dp is None else (dp.shape[:-1],)),
+        )
         if self.reads_solved_pressure and dp is None:
-            dp = torch.zeros(batch + (n,), dtype=x_i.dtype)   # no entry before the first solve
+            dp = torch.zeros(batch + (n,), dtype=x_i.dtype)  # no entry before the first solve
         full = torch.zeros(batch + (n, K), dtype=x_i.dtype)
         full = full.index_copy(-2, lay.interior_idx, x_i.expand(batch + x_i.shape[-2:]))
         full = full.index_copy(-2, lay.boundary_idx, xb.expand(batch + xb.shape[-2:]))
@@ -464,7 +522,7 @@ class SpeciesSources:
         gen = [torch.zeros(batch + (n,), dtype=x_i.dtype) for _ in range(K)]
         rem = [torch.zeros(batch + (n,), dtype=x_i.dtype) for _ in range(K)]
         for j, (src, k) in enumerate(zip(self.sources, self.species, strict=True)):
-            m, xk = mult[..., j:j + 1], full[..., k]
+            m, xk = mult[..., j : j + 1], full[..., k]
             kw = {"step": step} if getattr(src, "step_integrated", False) else {}
             if hasattr(src, "generation"):
                 gen[k] = gen[k] + m * src.generation(t, xk, dp, **kw)
@@ -474,8 +532,11 @@ class SpeciesSources:
                 rem[k] = rem[k] + m * src.removal(t, xk, mass, density)
         sources = torch.stack(gen, dim=-1)
         own = sources if axis else sources[..., 0]
-        out = {f"{name}.sources": _add_sources(drivers.get(f"{name}.sources"), own,
-                                               own_axis=axis, n_species=K)}
+        out = {
+            f"{name}.sources": _add_sources(
+                drivers.get(f"{name}.sources"), own, own_axis=axis, n_species=K
+            )
+        }
         if self.removes:
             R = torch.stack(rem, dim=-1).index_select(-2, lay.interior_idx)
             # A storage-free node may have zero capacity, and no source sits on one (refused
@@ -496,9 +557,11 @@ def assemble_sources(sources, t: float, x_full: torch.Tensor) -> torch.Tensor:
     out = torch.zeros_like(x_full)
     for i, s in enumerate(sources):
         if not callable(s):
-            raise TypeError(f"assemble_sources: source {i + 1} ({type(s).__name__}) has no "
-                            f"explicit rate source(t, x) (a sink or a pressure-driven "
-                            f"source); use SpeciesSources in a model")
+            raise TypeError(
+                f"assemble_sources: source {i + 1} ({type(s).__name__}) has no "
+                f"explicit rate source(t, x) (a sink or a pressure-driven "
+                f"source); use SpeciesSources in a model"
+            )
         out = out + s(t, x_full)
     return out
 

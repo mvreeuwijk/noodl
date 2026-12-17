@@ -15,6 +15,7 @@ only for SIRANE) are written for completeness but never read: this
 reader locates records in the `.shp` file directly, sequentially, using each record's own
 content-length field.
 """
+
 from __future__ import annotations
 
 import struct
@@ -47,6 +48,7 @@ def _paths(stem: Path) -> tuple[Path, Path, Path]:
 
 
 # ------------------------------------------------------------------------------- geometry
+
 
 def _polyline_content(points: Polyline) -> bytes:
     """One PolyLine record's CONTENT (everything after the 8-byte record header): shape
@@ -123,16 +125,16 @@ def _read_shp(path: Path) -> list[Polyline]:
     lines: list[Polyline] = []
     pos = MAIN_HEADER_SIZE
     while pos < file_length_bytes:
-        record_number, content_words = struct.unpack(">2i", data[pos:pos + 8])
+        record_number, content_words = struct.unpack(">2i", data[pos : pos + 8])
         content_start = pos + 8
         content_end = content_start + content_words * 2
-        record_shape_type = struct.unpack("<i", data[content_start:content_start + 4])[0]
+        record_shape_type = struct.unpack("<i", data[content_start : content_start + 4])[0]
         if record_shape_type != SHAPE_TYPE_POLYLINE:
             raise ValueError(
                 f"read_polylines: {path} record {record_number} has shape type "
                 f"{record_shape_type}, only PolyLine ({SHAPE_TYPE_POLYLINE}) is supported"
             )
-        num_parts, num_points = struct.unpack("<2i", data[content_start + 36:content_start + 44])
+        num_parts, num_points = struct.unpack("<2i", data[content_start + 36 : content_start + 44])
         if num_parts != 1:
             raise ValueError(
                 f"read_polylines: {path} record {record_number} has {num_parts} parts; "
@@ -152,6 +154,7 @@ def _read_shp(path: Path) -> list[Polyline]:
 
 
 # ------------------------------------------------------------------------------------ dbf
+
 
 def _format_dbf_value(value: object, field: Field) -> str:
     name, ftype, size, decimals = field
@@ -177,9 +180,7 @@ def _dbf_bytes(records: list[dict], fields: list[Field]) -> bytes:
     touches disk, so a bad write never leaves a partial file behind."""
     for name, _ftype, _size, _decimals in fields:
         if len(name.encode("ascii")) > 11:
-            raise ValueError(
-                f"write_polylines: field name {name!r} is longer than 11 characters"
-            )
+            raise ValueError(f"write_polylines: field name {name!r} is longer than 11 characters")
     row_texts: list[str] = []
     for i, record in enumerate(records):
         missing = [name for name, *_ in fields if name not in record]
@@ -219,7 +220,7 @@ def _read_dbf(path: Path) -> tuple[list[dict], int]:
     fields: list[Field] = []
     pos = 32
     while data[pos] != 0x0D:
-        name = data[pos:pos + 11].split(b"\x00")[0].decode("ascii")
+        name = data[pos : pos + 11].split(b"\x00")[0].decode("ascii")
         ftype = chr(data[pos + 11])
         size = data[pos + 16]
         decimals = data[pos + 17]
@@ -229,7 +230,7 @@ def _read_dbf(path: Path) -> tuple[list[dict], int]:
     records = []
     for i in range(n_records):
         start = header_size + i * record_size
-        raw_record = data[start:start + record_size]
+        raw_record = data[start : start + record_size]
         if raw_record[0:1] == b"*":  # soft-deleted (dBase leaves the record in place)
             # Skipping it would shift every later record against the .shp's shapes.
             raise ValueError(
@@ -239,7 +240,7 @@ def _read_dbf(path: Path) -> tuple[list[dict], int]:
         offset = 1  # skip the deletion flag
         record: dict = {}
         for name, ftype, size, _decimals in fields:
-            raw = raw_record[offset:offset + size].decode("ascii", errors="replace").strip()
+            raw = raw_record[offset : offset + size].decode("ascii", errors="replace").strip()
             offset += size
             if ftype == "N":
                 if raw == "":
@@ -255,6 +256,7 @@ def _read_dbf(path: Path) -> tuple[list[dict], int]:
 
 
 # --------------------------------------------------------------------------------- public
+
 
 def read_polylines(stem: Path) -> tuple[list[Polyline], list[dict]]:
     """Reads a PolyLine Shapefile (`stem` with `.shp` + `.dbf` appended; `.shx`/`.prj` are
@@ -292,14 +294,11 @@ def write_polylines(
     misread.
     """
     if len(lines) != len(records):
-        raise ValueError(
-            f"write_polylines: {len(lines)} polylines but {len(records)} records"
-        )
+        raise ValueError(f"write_polylines: {len(lines)} polylines but {len(records)} records")
     for i, points in enumerate(lines):
         if len(points) < 2:
             raise ValueError(
-                f"write_polylines: line {i} has {len(points)} point(s); a polyline needs "
-                f"at least 2"
+                f"write_polylines: line {i} has {len(points)} point(s); a polyline needs at least 2"
             )
     stem = Path(stem)
     shp_path, shx_path, dbf_path = _paths(stem)

@@ -12,12 +12,12 @@ from noodl.layers.kirchhoff import KirchhoffLayer
 layer = KirchhoffLayer(
     net,
     name="air",
-    laws=[leak],                # one ConstitutiveLaw per edge kind
-    boundary=["ambient"],       # nodes whose potential is prescribed
-    linear_solver="auto",       # 'auto' | 'cg' | 'gmres' | 'direct' | 'sparse_direct'
-    quantity="pressure",        # metadata a Model reports
+    laws=[leak],  # one ConstitutiveLaw per edge kind
+    boundary=["ambient"],  # nodes whose potential is prescribed
+    linear_solver="auto",  # 'auto' | 'cg' | 'gmres' | 'direct' | 'sparse_direct'
+    quantity="pressure",  # metadata a Model reports
     unit="Pa",
-    phasor=False,               # True: complex sinusoidal steady state (see below)
+    phasor=False,  # True: complex sinusoidal steady state (see below)
 )
 
 phi, q = layer.solve(phi_boundary, drivers, sources=sources, differentiable=True)
@@ -58,9 +58,10 @@ $$
 ```py
 from noodl import LinearStorage
 
-store = LinearStorage(nodes=[1, 2, 3], capacity=[0.4, 1.1, 0.7])   # S = C phi
-layer = KirchhoffLayer(net, "heat", [conductance], boundary=["ambient"],
-                       storage=[store], scheme="backward_euler")
+store = LinearStorage(nodes=[1, 2, 3], capacity=[0.4, 1.1, 0.7])  # S = C phi
+layer = KirchhoffLayer(
+    net, "heat", [conductance], boundary=["ambient"], storage=[store], scheme="backward_euler"
+)
 phi, q = layer.solve(phi_b, drivers, sources, dt=60.0, history=(phi_prev, q_prev))
 w = layer.storage_flows(phi, drivers, dt=60.0, history=(phi_prev, q_prev))
 ```
@@ -110,12 +111,17 @@ amount changes by exactly $\Delta t\,w$ (EPANET's tank on a volume curve,
 
 ```py
 store = LinearStorage(nodes=[tank], capacity=[area])
-layer = KirchhoffLayer(net, "water", laws, boundary=["R1", "T1"],
-                       storage=[store], scheme="forward_euler")
-phi, q = layer.solve(phi_boundary, drivers, sources,    # phi_boundary: R1 only
-                     history=(phi_start, None))         # T1 held at phi_start[tank]
-w = layer.storage_flows(phi, drivers, dt=None, q=q)     # the flow into T1
-phi_next = layer.advance_storage(phi, w, dt=600.0)      # T1 moved by dt * w / area
+layer = KirchhoffLayer(
+    net, "water", laws, boundary=["R1", "T1"], storage=[store], scheme="forward_euler"
+)
+phi, q = layer.solve(
+    phi_boundary,
+    drivers,
+    sources,  # phi_boundary: R1 only
+    history=(phi_start, None),
+)  # T1 held at phi_start[tank]
+w = layer.storage_flows(phi, drivers, dt=None, q=q)  # the flow into T1
+phi_next = layer.advance_storage(phi, w, dt=600.0)  # T1 moved by dt * w / area
 ```
 
 - `storage_flows` there needs `q` and returns the flow into every storage node, on a steady

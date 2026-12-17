@@ -33,9 +33,15 @@ def _float64_default():
 
 
 def _rc():
-    model, _, drivers = build_model(Circuit([
-        VoltageSource("V1", "a", "0", 1.0), Resistor("R1", "a", "b", 1.0),
-        Capacitor("C1", "b", "0", 1.0)]))
+    model, _, drivers = build_model(
+        Circuit(
+            [
+                VoltageSource("V1", "a", "0", 1.0),
+                Resistor("R1", "a", "b", 1.0),
+                Capacitor("C1", "b", "0", 1.0),
+            ]
+        )
+    )
     return model, initial_state(model, drivers), drivers
 
 
@@ -62,8 +68,13 @@ def test_diagnostics_list_the_scheme_of_each_step():
     assert diag["schemes"] == [None, "backward_euler", None, None, None]
     diag = {}
     model.march(state, drivers, GRID, restarts={1}, scheme="trapezoidal", diagnostics=diag)
-    assert diag["schemes"] == ["trapezoidal", "backward_euler", "trapezoidal", "trapezoidal",
-                               "trapezoidal"]
+    assert diag["schemes"] == [
+        "trapezoidal",
+        "backward_euler",
+        "trapezoidal",
+        "trapezoidal",
+        "trapezoidal",
+    ]
 
 
 def test_record_subsets_the_rows():
@@ -115,24 +126,37 @@ def _transport_model(scheme):
     net.add_edge("z2", "ambient", kind="airpath", z_path=0.0)
     el = PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)
     air = KirchhoffLayer(net, "air", [el], boundary=["ambient"], quantity="pressure", unit="Pa")
-    species = TransportLayer(net, "species", capacity=torch.tensor([50.0, 80.0], dtype=F64),
-                             flow_kind="airpath", boundary=["ambient"], scheme=scheme,
-                             quantity="mass_fraction", unit="kg/kg")
+    species = TransportLayer(
+        net,
+        "species",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme=scheme,
+        quantity="mass_fraction",
+        unit="kg/kg",
+    )
     model = Model(net, {"air": air, "species": species})
-    drivers = {"air.phi_boundary": torch.zeros(1, dtype=F64),
-               "air.edge_head": torch.tensor([5.0, 0.0, 0.0], dtype=F64),
-               "species.x_boundary": torch.tensor([1e-3], dtype=F64),
-               "species.sources": torch.zeros(3, dtype=F64)}
+    drivers = {
+        "air.phi_boundary": torch.zeros(1, dtype=F64),
+        "air.edge_head": torch.tensor([5.0, 0.0, 0.0], dtype=F64),
+        "species.x_boundary": torch.tensor([1e-3], dtype=F64),
+        "species.sources": torch.zeros(3, dtype=F64),
+    }
     return model, species, {"species.x": torch.zeros(2, dtype=F64)}, drivers
 
 
-@pytest.mark.parametrize(("scheme", "expected"), [
-    ("trapezoidal", ["backward_euler", None, None]),
-    ("exact", [None, None, None]),
-    ("backward_euler", [None, None, None]),
-])
+@pytest.mark.parametrize(
+    ("scheme", "expected"),
+    [
+        ("trapezoidal", ["backward_euler", None, None]),
+        ("exact", [None, None, None]),
+        ("backward_euler", [None, None, None]),
+    ],
+)
 def test_a_restart_step_takes_a_trapezoidal_transport_layer_by_backward_euler(
-        monkeypatch, scheme, expected):
+    monkeypatch, scheme, expected
+):
     model, species, state, drivers = _transport_model(scheme)
     seen = []
     original = species.step
@@ -149,14 +173,25 @@ def test_a_restart_step_takes_a_trapezoidal_transport_layer_by_backward_euler(
 def test_transient_equals_the_old_loop_bitwise():
     from noodl.apps.electrical import Pulse, transient
 
-    model, _, drivers = build_model(Circuit([
-        VoltageSource("V1", "a", "0", 1.0, waveform=Pulse(width=50.0, period=0.5, start_time=0.25)),
-        Resistor("R1", "a", "b", 1.0), Capacitor("C1", "b", "0", 1.0)]))
+    model, _, drivers = build_model(
+        Circuit(
+            [
+                VoltageSource(
+                    "V1", "a", "0", 1.0, waveform=Pulse(width=50.0, period=0.5, start_time=0.25)
+                ),
+                Resistor("R1", "a", "b", 1.0),
+                Capacitor("C1", "b", "0", 1.0),
+            ]
+        )
+    )
     state = initial_state(model, drivers)
     grid = [0.0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.9, 1.2]
     out = transient(model, state, drivers, grid)
-    sources = [el for el in (model.kirchhoff[LAYER].law_for(k)[0]
-                             for k in model.kirchhoff[LAYER].kinds) if hasattr(el, "breakpoints")]
+    sources = [
+        el
+        for el in (model.kirchhoff[LAYER].law_for(k)[0] for k in model.kirchhoff[LAYER].kinds)
+        if hasattr(el, "breakpoints")
+    ]
     cur, phis, qs, rules, evaluated = dict(state), [state[PHI]], [state[Q]], [], grid[0]
     for k in range(len(grid) - 1):
         t0, end = grid[k], grid[k + 1]
@@ -181,7 +216,8 @@ def test_simulate_circuit_equals_the_old_loop_bitwise():
 
     data = Path(__file__).parent / "data" / "modelica_electrical"
     model, state, drivers, names = read_modelica_circuit(
-        data / "Analog.Examples.HeatingRectifier.json")
+        data / "Analog.Examples.HeatingRectifier.json"
+    )
     out = simulate_circuit(model, state, drivers, names, times=names.times[:6])
     grid = names.grid
     want = grid_index(grid, names.times[:6], caller="test")
@@ -189,14 +225,23 @@ def test_simulate_circuit_equals_the_old_loop_bitwise():
     for k in range(want[-1]):
         t0, t1 = float(grid[k]), float(grid[k + 1])
         rule = "backward_euler" if k in names.restarts else "trapezoidal"
-        cur = model.step(cur, step_drivers(drivers, grid, t1), dt=t1 - t0, t=t0, scheme=rule,
-                         layer_options={"thermal": {"scheme": rule}})
+        cur = model.step(
+            cur,
+            step_drivers(drivers, grid, t1),
+            dt=t1 - t0,
+            t=t0,
+            scheme=rule,
+            layer_options={"thermal": {"scheme": rule}},
+        )
         if k + 1 in set(want):
             rows.append(cur)
     if want[0] == 0:
         rows.insert(0, state)
-    keys = [key for key in rows[0] if key.endswith((".phi", ".q", ".x", ".storage_flow"))
-            or key in model.closure_state_keys]
+    keys = [
+        key
+        for key in rows[0]
+        if key.endswith((".phi", ".q", ".x", ".storage_flow")) or key in model.closure_state_keys
+    ]
     assert set(out) == {*keys, "time"}
     for key in keys:
         assert torch.equal(out[key], torch.stack([row[key] for row in rows]))
@@ -225,8 +270,13 @@ def test_layer_options_merge_over_the_callers_on_a_restart_step(monkeypatch):
         return original(*args, **kwargs)
 
     monkeypatch.setattr(model, "step", spy)
-    model.march(state, drivers, [0.0, 60.0, 120.0], restarts={0},
-                layer_options={"air": {"atol": 1e-10}, "species": {"scheme": "trapezoidal"}})
+    model.march(
+        state,
+        drivers,
+        [0.0, 60.0, 120.0],
+        restarts={0},
+        layer_options={"air": {"atol": 1e-10}, "species": {"scheme": "trapezoidal"}},
+    )
     assert seen[0] == {"air": {"atol": 1e-10}, "species": {"scheme": "backward_euler"}}
     assert seen[1] == {"air": {"atol": 1e-10}, "species": {"scheme": "trapezoidal"}}
 
@@ -239,8 +289,13 @@ def test_a_trapezoidal_transport_layer_matches_explicit_steps():
     assert diag["schemes"] == ["backward_euler", None, None]
     cur, rows = state, [state["species.x"]]
     for k, rule in enumerate(("backward_euler", "trapezoidal", "trapezoidal")):
-        cur = model.step(cur, drivers, grid[k + 1] - grid[k], t=grid[k],
-                         layer_options={"species": {"scheme": rule}})
+        cur = model.step(
+            cur,
+            drivers,
+            grid[k + 1] - grid[k],
+            t=grid[k],
+            layer_options={"species": {"scheme": rule}},
+        )
         rows.append(cur["species.x"])
     assert torch.equal(out["species.x"], torch.stack(rows))
 
@@ -256,12 +311,20 @@ def _tank_model():
     net.add_edge("res", "j", kind="pipe")
     net.add_edge("j", "tank", kind="pipe")
     law = Conductance(torch.tensor([1.0, 1.0], dtype=F64), kind="pipe")
-    layer = KirchhoffLayer(net, "water", [law], boundary=["res", "tank"],
-                           storage=[LinearStorage([2], 10.0)], scheme="forward_euler")
+    layer = KirchhoffLayer(
+        net,
+        "water",
+        [law],
+        boundary=["res", "tank"],
+        storage=[LinearStorage([2], 10.0)],
+        scheme="forward_euler",
+    )
     model = Model(net, [layer])
     drivers = {"water.phi_boundary": torch.tensor([10.0], dtype=F64)}
-    state = {"water.phi": torch.tensor([10.0, 5.0, 1.0], dtype=F64),
-             "water.q": torch.zeros(2, dtype=F64)}
+    state = {
+        "water.phi": torch.tensor([10.0, 5.0, 1.0], dtype=F64),
+        "water.q": torch.zeros(2, dtype=F64),
+    }
     return model, layer, state, drivers
 
 
@@ -287,8 +350,7 @@ def test_a_restart_gives_backward_euler_to_the_layers_that_step_in_their_solve(m
 
     monkeypatch.setattr(model, "step", spy)
     model.march(state, drivers, GRID[:3], restarts={0}, scheme="trapezoidal")
-    assert seen == [("trapezoidal", {LAYER: {"scheme": "backward_euler"}}),
-                    ("trapezoidal", None)]
+    assert seen == [("trapezoidal", {LAYER: {"scheme": "backward_euler"}}), ("trapezoidal", None)]
 
 
 def test_the_history_carries_storage_flow_the_start_state_did_not():
@@ -298,13 +360,16 @@ def test_the_history_carries_storage_flow_the_start_state_did_not():
     step = model.step(state, drivers, dt=1.0, t=0.0)
     assert torch.equal(out["water.storage_flow"][1], step["water.storage_flow"])
     # row 0: what the start flows deliver to the tank
-    assert torch.equal(out["water.storage_flow"][0],
-                       layer.storage_flows(state["water.phi"], {}, dt=None, q=state["water.q"]))
+    assert torch.equal(
+        out["water.storage_flow"][0],
+        layer.storage_flows(state["water.phi"], {}, dt=None, q=state["water.q"]),
+    )
     rc, rc_state, rc_drivers = _rc()
     rc_state = {k: v for k, v in rc_state.items() if not k.endswith(".storage_flow")}
     hist = rc.march(rc_state, rc_drivers, GRID[:3], restarts={0})
-    assert torch.equal(hist[f"{LAYER}.storage_flow"][0],
-                       torch.zeros_like(hist[f"{LAYER}.storage_flow"][1]))
+    assert torch.equal(
+        hist[f"{LAYER}.storage_flow"][0], torch.zeros_like(hist[f"{LAYER}.storage_flow"][1])
+    )
 
 
 def test_a_tank_start_state_without_flows_is_refused_by_march_by_name():
@@ -327,14 +392,19 @@ class _Clock:
 
 
 def test_the_history_records_the_closure_carried_state():
-    model, _, drivers = build_model(Circuit([
-        VoltageSource("V1", "a", "0", 1.0), Resistor("R1", "a", "b", 1.0),
-        Capacitor("C1", "b", "0", 1.0)]))
+    model, _, drivers = build_model(
+        Circuit(
+            [
+                VoltageSource("V1", "a", "0", 1.0),
+                Resistor("R1", "a", "b", 1.0),
+                Capacitor("C1", "b", "0", 1.0),
+            ]
+        )
+    )
     clocked = Model(model.net, model.kirchhoff, closures=[_Clock()])
     state = {**initial_state(model, drivers), "clock.t": torch.tensor(0.0, dtype=F64)}
     out = clocked.march(state, drivers, GRID, restarts={0})
-    torch.testing.assert_close(out["clock.t"], torch.tensor(GRID, dtype=F64), rtol=0,
-                               atol=1e-15)
+    torch.testing.assert_close(out["clock.t"], torch.tensor(GRID, dtype=F64), rtol=0, atol=1e-15)
 
 
 def test_march_records_allocation_layer_storage_and_matches_hand_rolled_steps_bitwise():
@@ -348,7 +418,9 @@ def test_march_records_allocation_layer_storage_and_matches_hand_rolled_steps_bi
     net.add_edge("A", "B", kind="link")
     net.add_edge("B", "C", kind="link")
     layer = AllocatedFlowLayer(
-        net, "cap", "link",
+        net,
+        "cap",
+        "link",
         s_max=torch.tensor([100.0, 100.0, 5.0], dtype=F64),
         c_arc=torch.tensor([3.0, 2.0], dtype=F64),
     )

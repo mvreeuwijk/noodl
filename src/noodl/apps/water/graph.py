@@ -26,7 +26,8 @@ def link_topology(model) -> tuple[tuple, tuple]:
         index = {name: i for i, name in enumerate(model.node_names)}
         found = model._link_topology = (
             tuple((index[k.u], index[k.v]) for k in net.links()),
-            tuple(index[f.name] for f in net.fixed_head_nodes()))
+            tuple(index[f.name] for f in net.fixed_head_nodes()),
+        )
     return found
 
 
@@ -48,8 +49,7 @@ def joined_groups(ends: tuple, fixed: tuple, joined: tuple) -> tuple[dict, froze
     return group, frozenset(group[n] for n in fixed)
 
 
-def breadth_first(starts: Iterable[Hashable],
-                  ahead: Mapping[Hashable, Sequence[tuple]]) -> dict:
+def breadth_first(starts: Iterable[Hashable], ahead: Mapping[Hashable, Sequence[tuple]]) -> dict:
     """`{place: link}` for every place reached from `starts` along `ahead` (`{place:
     [(link, next place), ...]}`, followed in that order), breadth first, in the order
     reached: the link each place was first reached by, `None` for a start."""

@@ -27,10 +27,10 @@ from noodl.apps.wsimod.land import SURFACE_CLASSES
 __all__ = [
     "check_network",
     "forcing_readers",
-    "surface_forcing_readers",
     "orchestration_plan",
     "recursion_cycles",
     "river_order",
+    "surface_forcing_readers",
 ]
 
 # the storage-family classes whose ``decays`` dict builds a DecayTank (a QueueGroundwater's a

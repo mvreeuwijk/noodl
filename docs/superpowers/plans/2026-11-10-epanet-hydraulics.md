@@ -257,22 +257,24 @@ The reader and the data classes learn everything up front. `WaterNetwork.validat
 ```python
 @dataclass
 class WaterResults:
-    time: Tensor            # (T,) seconds from the start, at the report times
-    head: Tensor            # (..., T, n_nodes) m
-    pressure: Tensor        # (..., T, n_nodes) m
-    flow: Tensor            # (..., T, n_links) m3/s
-    status: Tensor          # (..., T, n_links) CLOSED/OPEN/ACTIVE, from link_states
-    setting: Tensor         # (..., T, n_links)
-    tank_level: Tensor      # (..., T, n_tanks) m
-    tank_overflow: Tensor   # (..., T, n_tanks) m3/s
-    demand: Tensor          # (..., T, n_junctions) m3/s delivered
-    emitter_flow: Tensor    # (..., T, n_junctions) m3/s
-    energy: "PumpEnergy | None"   # Task 11
+    time: Tensor  # (T,) seconds from the start, at the report times
+    head: Tensor  # (..., T, n_nodes) m
+    pressure: Tensor  # (..., T, n_nodes) m
+    flow: Tensor  # (..., T, n_links) m3/s
+    status: Tensor  # (..., T, n_links) CLOSED/OPEN/ACTIVE, from link_states
+    setting: Tensor  # (..., T, n_links)
+    tank_level: Tensor  # (..., T, n_tanks) m
+    tank_overflow: Tensor  # (..., T, n_tanks) m3/s
+    demand: Tensor  # (..., T, n_junctions) m3/s delivered
+    emitter_flow: Tensor  # (..., T, n_junctions) m3/s
+    energy: "PumpEnergy | None"  # Task 11
     node_names: list[str]
     link_names: list[str]
 
-def water_run(model, state=None, drivers=None, *, duration: float | None = None,
-              **solve_kwargs) -> WaterResults: ...
+
+def water_run(
+    model, state=None, drivers=None, *, duration: float | None = None, **solve_kwargs
+) -> WaterResults: ...
 def pattern_factor(net, pattern: str | None, time: float) -> float: ...
 ```
 

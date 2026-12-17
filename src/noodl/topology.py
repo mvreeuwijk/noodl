@@ -52,9 +52,17 @@ EdgeKey = tuple[Hashable, Hashable, int]
 # The `networkx` graph methods that change its structure; `networkx.freeze` replaces the
 # same set (`Network.freeze`).
 _GRAPH_MUTATORS = (
-    "add_node", "add_nodes_from", "remove_node", "remove_nodes_from", "add_edge",
-    "add_edges_from", "add_weighted_edges_from", "remove_edge", "remove_edges_from",
-    "clear", "clear_edges",
+    "add_node",
+    "add_nodes_from",
+    "remove_node",
+    "remove_nodes_from",
+    "add_edge",
+    "add_edges_from",
+    "add_weighted_edges_from",
+    "remove_edge",
+    "remove_edges_from",
+    "clear",
+    "clear_edges",
 )
 
 
@@ -76,8 +84,7 @@ def _feed(h, value) -> None:
     `Network.attribute_fingerprint`). Stable across processes, copies and pickles: no `id`,
     no salted `hash`."""
     if isinstance(value, dict):
-        if all(type(v) in _PLAIN for v in value.values()) and all(
-                type(k) is str for k in value):
+        if all(type(v) in _PLAIN for v in value.values()) and all(type(k) is str for k in value):
             # The common case, a dict of numbers and strings: one update.
             h.update(f"{type(value).__name__}{sorted(value.items())!r}".encode())
             return
@@ -95,7 +102,7 @@ def _feed(h, value) -> None:
         t = value.detach().cpu().contiguous().reshape(-1)
         h.update(f"T{t.dtype}{tuple(value.shape)}".encode())
         h.update(t.view(torch.uint8).numpy().tobytes())
-    elif hasattr(value, "tobytes") and hasattr(value, "dtype"):    # a NumPy array
+    elif hasattr(value, "tobytes") and hasattr(value, "dtype"):  # a NumPy array
         h.update(f"A{value.dtype}{getattr(value, 'shape', ())}".encode())
         h.update(value.tobytes())
     elif value is None or isinstance(value, (bool, int, float, complex, str, bytes)):
@@ -267,7 +274,7 @@ class Network:
     def _resolve(self, node: Node) -> Node:
         try:
             return self.aliases.get(node, node)
-        except TypeError:          # an unhashable label is simply not an alias
+        except TypeError:  # an unhashable label is simply not an alias
             return node
 
     def node_index(self, node: Node) -> int:

@@ -43,15 +43,21 @@ def test_preset_options_is_a_copy_and_refuses_an_unknown_preset():
     options["kappa"] = 1.0
     assert PRESETS["sirane"]["chemistry"]["floor_ppb"] == 2.0
     assert PRESETS["sirane"]["kappa"] == 0.40
-    with pytest.raises(ValueError, match=r"preset must be one of \('sirane', 'munich'\), "
-                                         r"got 'impaq'"):
+    with pytest.raises(
+        ValueError,
+        match=r"preset must be one of \('sirane', 'munich'\), "
+        r"got 'impaq'",
+    ):
         preset_options("impaq")
 
 
 def test_a_current_value_passes_and_an_unknown_one_is_named():
     assert normalise("canyon_wind", "bessel_profile", "f") == "bessel_profile"
-    with pytest.raises(ValueError, match=r"f: stability must be one of \('neutral', "
-                                         r"'monin_obukhov'\), got 'impaq'"):
+    with pytest.raises(
+        ValueError,
+        match=r"f: stability must be one of \('neutral', "
+        r"'monin_obukhov'\), got 'impaq'",
+    ):
         normalise("stability", "impaq", "f")
 
 

@@ -14,8 +14,9 @@ KEY = "flow_multiplier.leak"
 
 
 def _law():
-    return PowerLaw(torch.tensor([0.02, 0.03], dtype=F64), torch.tensor([0.5, 0.65], dtype=F64),
-                    kind="leak")
+    return PowerLaw(
+        torch.tensor([0.02, 0.03], dtype=F64), torch.tensor([0.5, 0.65], dtype=F64), kind="leak"
+    )
 
 
 def test_flow_slope_and_linear_init_are_the_inner_ones_times_the_multiplier():
@@ -63,10 +64,15 @@ def _one_zone(multiplier):
     net.add_edge("ambient", "z", kind="leak")
     net.add_edge("z", "ambient", kind="fan")
     layer = KirchhoffLayer(
-        net, "air",
-        [Scaled(PowerLaw(torch.tensor(0.02, dtype=F64), torch.tensor(0.5, dtype=F64),
-                         kind="leak"), "m"),
-         FixedFlow(torch.tensor(0.01, dtype=F64), kind="fan")],
+        net,
+        "air",
+        [
+            Scaled(
+                PowerLaw(torch.tensor(0.02, dtype=F64), torch.tensor(0.5, dtype=F64), kind="leak"),
+                "m",
+            ),
+            FixedFlow(torch.tensor(0.01, dtype=F64), kind="fan"),
+        ],
         boundary=["ambient"],
     )
     return layer.solve(torch.zeros(1, dtype=F64), {"m": multiplier}, atol=1e-14, rtol=1e-14)
@@ -102,8 +108,12 @@ def test_a_gradient_carrying_inner_tensor_that_is_not_a_parameter_is_refused():
     inner = PowerLaw(C, torch.tensor(0.5, dtype=F64), kind="leak", learnable=False)
     layer = KirchhoffLayer(net, "air", [Scaled(inner, "m")], boundary=["ambient"])
     with pytest.raises(ValueError, match="not a registered nn.Parameter"):
-        layer.solve(torch.zeros(1, dtype=F64), {"m": torch.tensor(1.0, dtype=F64)},
-                    torch.tensor([0.0, 0.01], dtype=F64), differentiable=True)
+        layer.solve(
+            torch.zeros(1, dtype=F64),
+            {"m": torch.tensor(1.0, dtype=F64)},
+            torch.tensor([0.0, 0.01], dtype=F64),
+            differentiable=True,
+        )
 
 
 def test_a_scaled_fixed_flow_has_the_analytic_gradient_in_a_differentiable_solve():
@@ -113,14 +123,18 @@ def test_a_scaled_fixed_flow_has_the_analytic_gradient_in_a_differentiable_solve
     net.add_edge("ambient", "z", kind="leak")
     net.add_edge("z", "ambient", kind="fan")
     layer = KirchhoffLayer(
-        net, "air",
-        [PowerLaw(torch.tensor(0.02, dtype=F64), torch.tensor(0.5, dtype=F64), kind="leak"),
-         Scaled(FixedFlow(torch.tensor(0.01, dtype=F64), kind="fan"), "m")],
+        net,
+        "air",
+        [
+            PowerLaw(torch.tensor(0.02, dtype=F64), torch.tensor(0.5, dtype=F64), kind="leak"),
+            Scaled(FixedFlow(torch.tensor(0.01, dtype=F64), kind="fan"), "m"),
+        ],
         boundary=["ambient"],
     )
     s = torch.tensor(0.5, dtype=F64, requires_grad=True)
-    phi, _ = layer.solve(torch.zeros(1, dtype=F64), {"m": s}, atol=1e-14, rtol=1e-14,
-                         differentiable=True)
+    phi, _ = layer.solve(
+        torch.zeros(1, dtype=F64), {"m": s}, atol=1e-14, rtol=1e-14, differentiable=True
+    )
     # s 0.01 = 0.02 sqrt(-phi_z)  ->  phi_z = -(s 0.01 / 0.02)^2, d phi_z / ds = -2 s (0.5)^2
     assert phi[1].item() == pytest.approx(-((0.5 * 0.01 / 0.02) ** 2), rel=1e-10)
     (g,) = torch.autograd.grad(phi[1], s)

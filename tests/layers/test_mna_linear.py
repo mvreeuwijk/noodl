@@ -27,8 +27,9 @@ def _layer(second):
     net.add_edge("a", "g", kind="voltage_source")
     net.add_edge("a", "b", kind="resistor")
     net.add_edge("b", "g", kind=second.kind)
-    return KirchhoffLayer(net, "e", [PrescribedVoltage(2.0), Resistance(1.0), second],
-                          boundary=["g"])
+    return KirchhoffLayer(
+        net, "e", [PrescribedVoltage(2.0), Resistance(1.0), second], boundary=["g"]
+    )
 
 
 def test_a_resistor_divider_converges_in_one_newton_iteration():
@@ -44,8 +45,15 @@ def test_an_rc_step_converges_in_one_newton_iteration():
     layer = _layer(Capacitance(0.5))
     phi, q = layer.solve(GROUND, mode="initial", differentiable=False)
     d = {}
-    layer.solve(GROUND, history=(phi, q), dt=0.1, t=0.0, scheme="backward_euler",
-                differentiable=False, diagnostics=d)
+    layer.solve(
+        GROUND,
+        history=(phi, q),
+        dt=0.1,
+        t=0.0,
+        scheme="backward_euler",
+        differentiable=False,
+        diagnostics=d,
+    )
     assert d["newton_iterations"] == 1
 
 

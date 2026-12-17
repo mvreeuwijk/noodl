@@ -48,12 +48,10 @@ class Clock(ConstitutiveLaw):
 
 def _rc(source=None, resistor=None):
     # source a -> gnd holds a at +V, resistor a -> b, capacitor b -> gnd (R C = 1)
-    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                   ("b", "gnd", "cap")])
+    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "cap")])
     source = Source(torch.tensor([1.0])) if source is None else source
     resistor = Conductance(torch.tensor([1.0]), kind="r") if resistor is None else resistor
-    layer = KirchhoffLayer(net, "e", [source, resistor, Cap(torch.tensor([1.0]))],
-                           boundary=["gnd"])
+    layer = KirchhoffLayer(net, "e", [source, resistor, Cap(torch.tensor([1.0]))], boundary=["gnd"])
     return net, layer
 
 
@@ -82,8 +80,9 @@ def test_model_steady_is_dc_operating_point():
     model = Model(net, [layer])
     state = model.steady({}, {"e.phi_boundary": GROUND}, t=0.0)
     # the capacitor is open: no current, b sits at the source potential
-    torch.testing.assert_close(state["e.phi"][net.nodes.index("b")], torch.tensor(1.0),
-                               rtol=0, atol=1e-14)
+    torch.testing.assert_close(
+        state["e.phi"][net.nodes.index("b")], torch.tensor(1.0), rtol=0, atol=1e-14
+    )
     torch.testing.assert_close(state["e.q"], torch.zeros(3), rtol=0, atol=1e-14)
     assert clock.times and set(clock.times) == {0.0}
 
@@ -148,8 +147,7 @@ def test_step_without_warm_start_drops_the_flow_warm_start_but_keeps_the_history
 
 def test_classic_layer_gets_only_the_time_among_the_step_keywords(monkeypatch):
     net = _net(["g", "a"], [("a", "g", "r")])
-    layer = KirchhoffLayer(net, "c", [Conductance(torch.tensor([1.0]), kind="r")],
-                           boundary=["g"])
+    layer = KirchhoffLayer(net, "c", [Conductance(torch.tensor([1.0]), kind="r")], boundary=["g"])
     seen = []
     solve = layer.solve
 
@@ -178,7 +176,7 @@ def _feedback_model(coupling, **kwargs):
 
     def feedback(state, drivers):
         # weak feedback: the source follows the capacitor voltage
-        return {"V": 1.0 + 0.1 * state["e.phi"][..., b:b + 1]}
+        return {"V": 1.0 + 0.1 * state["e.phi"][..., b : b + 1]}
 
     return net, layer, Model(net, [layer], closures=[feedback], coupling=coupling, **kwargs)
 
@@ -206,11 +204,18 @@ def test_iterate_restarts_dynamic_layer_from_step_start():
         torch.testing.assert_close(state["e.phi"], manual["e.phi"], rtol=0, atol=1e-10)
         torch.testing.assert_close(state["e.q"], manual["e.q"], rtol=0, atol=1e-10)
     # ping-pong reads the step-start potential and so differs from the fixed point
-    once = pingpong.step(_initial(layer, drivers), drivers, dt=dt,
-                         scheme="backward_euler")
-    assert abs(float(once["e.phi"][b]) - float(model.step(
-        _initial(layer, drivers), drivers, dt=dt, scheme="backward_euler")["e.phi"][b])
-    ) > 1e-6
+    once = pingpong.step(_initial(layer, drivers), drivers, dt=dt, scheme="backward_euler")
+    assert (
+        abs(
+            float(once["e.phi"][b])
+            - float(
+                model.step(_initial(layer, drivers), drivers, dt=dt, scheme="backward_euler")[
+                    "e.phi"
+                ][b]
+            )
+        )
+        > 1e-6
+    )
 
 
 def test_residuals_use_balance_for_mna():
@@ -227,8 +232,9 @@ def test_residuals_use_balance_for_mna():
 
 def test_balance_matches_classic_residual():
     net = _net(["gnd", "a", "b"], [("a", "gnd", "r"), ("a", "b", "r"), ("b", "gnd", "r")])
-    layer = KirchhoffLayer(net, "c", [Conductance(torch.tensor([1.0, 2.0, 3.0]), kind="r")],
-                           boundary=["gnd"])
+    layer = KirchhoffLayer(
+        net, "c", [Conductance(torch.tensor([1.0, 2.0, 3.0]), kind="r")], boundary=["gnd"]
+    )
     phi = torch.tensor([0.0, 0.3, -0.2])
     sources = torch.tensor([0.0, 0.5, 0.1])
     q = layer.flows(phi, {})
@@ -238,8 +244,7 @@ def test_balance_matches_classic_residual():
 
 def test_current_flows_reads_the_state_of_an_mna_owner():
     net, layer = _rc()
-    heat = TransportLayer(net, "heat", capacity=torch.ones(1), flow_kind="r",
-                          boundary=["a"])
+    heat = TransportLayer(net, "heat", capacity=torch.ones(1), flow_kind="r", boundary=["a"])
     model = Model(net, [layer, heat])
     drivers = {"e.phi_boundary": GROUND, "heat.x_boundary": torch.zeros(1)}
     state = {**_initial(layer), "heat.x": torch.zeros(1)}
@@ -254,20 +259,36 @@ def test_current_flows_reads_the_state_of_an_mna_owner():
 
 
 def _rlc_phasor():
-    net = _net(["gnd", "a", "b", "c"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                        ("b", "c", "ind"), ("c", "gnd", "cap")])
+    net = _net(
+        ["gnd", "a", "b", "c"],
+        [("a", "gnd", "source"), ("a", "b", "r"), ("b", "c", "ind"), ("c", "gnd", "cap")],
+    )
     layer = KirchhoffLayer(
-        net, "e", [DrivenSource(), Conductance(torch.tensor([0.5]), kind="r"),
-                   Ind(torch.tensor([1e-3])), Cap(torch.tensor([1e-6]))],
-        boundary=["gnd"], phasor=True)
+        net,
+        "e",
+        [
+            DrivenSource(),
+            Conductance(torch.tensor([0.5]), kind="r"),
+            Ind(torch.tensor([1e-3])),
+            Cap(torch.tensor([1e-6])),
+        ],
+        boundary=["gnd"],
+        phasor=True,
+    )
     return net, layer
 
 
 def test_anderson_refuses_phasor_layer():
     net, layer = _rlc_phasor()
     with pytest.raises(ValueError, match=r"phasor layer\(s\) \['e'\]"):
-        Model(net, [layer], coupling="iterate", iterate_tol={"e": 1e-9},
-              iterate_acceleration="anderson", iterate_flow_tol={"e": 1e-9})
+        Model(
+            net,
+            [layer],
+            coupling="iterate",
+            iterate_tol={"e": 1e-9},
+            iterate_acceleration="anderson",
+            iterate_flow_tol={"e": 1e-9},
+        )
 
 
 def test_iterate_converges_on_complex_phasor_state():
@@ -275,12 +296,21 @@ def test_iterate_converges_on_complex_phasor_state():
     c = net.nodes.index("c")
 
     def feedback(state, drivers):
-        return {"V": (1.0 + 0.01 * state["e.phi"][..., c:c + 1]).to(torch.complex128)}
+        return {"V": (1.0 + 0.01 * state["e.phi"][..., c : c + 1]).to(torch.complex128)}
 
-    model = Model(net, [layer], closures=[feedback], coupling="iterate",
-                  iterate_tol={"e": 1e-12}, iterate_max=60)
-    drivers = {"e.phi_boundary": GROUND, "e.frequency": torch.tensor(1000.0),
-               "V": torch.ones(1, dtype=torch.complex128)}
+    model = Model(
+        net,
+        [layer],
+        closures=[feedback],
+        coupling="iterate",
+        iterate_tol={"e": 1e-12},
+        iterate_max=60,
+    )
+    drivers = {
+        "e.phi_boundary": GROUND,
+        "e.frequency": torch.tensor(1000.0),
+        "V": torch.ones(1, dtype=torch.complex128),
+    }
     phi0 = layer.solve(GROUND, drivers, differentiable=False)[0]
     diag: dict = {}
     state = model.steady({"e.phi": phi0}, drivers, diagnostics=diag, atol=1e-13)
@@ -308,33 +338,46 @@ class RealCurrent(ConstitutiveLaw):
 
 @pytest.mark.parametrize("differentiable", [False, True])
 def test_phasor_law_returning_real_tensor(differentiable):
-    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                   ("b", "gnd", "load")])
+    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "load")])
     layer = KirchhoffLayer(
-        net, "e", [Source(torch.tensor([1.0])), Conductance(torch.tensor([1.0]), kind="r"),
-                   RealCurrent(torch.tensor([0.5]))], boundary=["gnd"], phasor=True)
-    phi, q = layer.solve(GROUND, {"e.frequency": torch.tensor(50.0)},
-                         differentiable=differentiable)
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0])),
+            Conductance(torch.tensor([1.0]), kind="r"),
+            RealCurrent(torch.tensor([0.5])),
+        ],
+        boundary=["gnd"],
+        phasor=True,
+    )
+    phi, q = layer.solve(GROUND, {"e.frequency": torch.tensor(50.0)}, differentiable=differentiable)
     assert phi.dtype == torch.complex128
-    torch.testing.assert_close(phi[net.nodes.index("b")],
-                               torch.tensor(0.5, dtype=torch.complex128), rtol=0, atol=1e-14)
-    torch.testing.assert_close(q[2], torch.tensor(0.5, dtype=torch.complex128), rtol=0,
-                               atol=1e-14)
+    torch.testing.assert_close(
+        phi[net.nodes.index("b")], torch.tensor(0.5, dtype=torch.complex128), rtol=0, atol=1e-14
+    )
+    torch.testing.assert_close(q[2], torch.tensor(0.5, dtype=torch.complex128), rtol=0, atol=1e-14)
 
 
 def test_frequency_driver_must_be_one_per_instance():
     net, layer = _rlc_phasor()
     batch_boundary = torch.zeros(3, 1)
     drivers = {"V": torch.ones(1, dtype=torch.complex128)}
-    ok = layer.solve(batch_boundary, {**drivers, "e.frequency": torch.tensor([50.0, 60.0, 70.0])},
-                     differentiable=False)[0]
+    ok = layer.solve(
+        batch_boundary,
+        {**drivers, "e.frequency": torch.tensor([50.0, 60.0, 70.0])},
+        differentiable=False,
+    )[0]
     assert ok.shape == (3, 4)
     with pytest.raises(ValueError, match=r"e\.frequency"):
-        layer.solve(batch_boundary, {**drivers, "e.frequency": torch.full((3, 1), 50.0)},
-                    differentiable=False)
+        layer.solve(
+            batch_boundary,
+            {**drivers, "e.frequency": torch.full((3, 1), 50.0)},
+            differentiable=False,
+        )
     with pytest.raises(ValueError, match=r"e\.frequency"):
-        layer.solve(batch_boundary, {**drivers, "e.frequency": torch.full((2,), 50.0)},
-                    differentiable=False)
+        layer.solve(
+            batch_boundary, {**drivers, "e.frequency": torch.full((2,), 50.0)}, differentiable=False
+        )
 
 
 def test_frequency_key_and_required_inputs():
@@ -342,18 +385,29 @@ def test_frequency_key_and_required_inputs():
     assert layer.frequency_key == "e.frequency"
     assert _rc()[1].frequency_key is None
     classic = KirchhoffLayer(
-        _net(["g", "a"], [("a", "g", "r")]), "c", [Conductance(torch.tensor([1.0]), kind="r")],
-        boundary=["g"])
+        _net(["g", "a"], [("a", "g", "r")]),
+        "c",
+        [Conductance(torch.tensor([1.0]), kind="r")],
+        boundary=["g"],
+    )
     assert classic.frequency_key is None
     model = Model(net, [layer])
     field = model.refs["e"].frequency
     assert str(field) == "e.frequency" and field.unit == "Hz"
     assert field.role == "driver" and field.required == "always"
-    report = check_setup(model, {}, {"e.phi_boundary": GROUND,
-                                     "V": torch.ones(1, dtype=torch.complex128)})
+    report = check_setup(
+        model, {}, {"e.phi_boundary": GROUND, "V": torch.ones(1, dtype=torch.complex128)}
+    )
     assert any(i.code == "missing-input" and i.key == "e.frequency" for i in report.errors)
-    report = check_setup(model, {}, {"e.phi_boundary": GROUND, "e.frequency": torch.tensor(50.0),
-                                     "V": torch.ones(1, dtype=torch.complex128)})
+    report = check_setup(
+        model,
+        {},
+        {
+            "e.phi_boundary": GROUND,
+            "e.frequency": torch.tensor(50.0),
+            "V": torch.ones(1, dtype=torch.complex128),
+        },
+    )
     assert not any(i.key == "e.frequency" for i in report.issues)
 
 
@@ -370,25 +424,40 @@ def test_dynamic_layer_requires_its_state_to_step():
 
 
 def _phasor_feedback_model(conductance):
-    net = _net(["gnd", "a", "b", "c"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                        ("b", "c", "ind"), ("c", "gnd", "cap")])
+    net = _net(
+        ["gnd", "a", "b", "c"],
+        [("a", "gnd", "source"), ("a", "b", "r"), ("b", "c", "ind"), ("c", "gnd", "cap")],
+    )
     layer = KirchhoffLayer(
-        net, "e", [DrivenSource(), conductance, Ind(torch.tensor([1e-3])),
-                   Cap(torch.tensor([1e-6]))], boundary=["gnd"], phasor=True)
+        net,
+        "e",
+        [DrivenSource(), conductance, Ind(torch.tensor([1e-3])), Cap(torch.tensor([1e-6]))],
+        boundary=["gnd"],
+        phasor=True,
+    )
 
     def feedback(state, drivers):
         return {"V": (1.0 + 0.01 * state["e.phi"][..., 3:4]).to(torch.complex128)}
 
-    return Model(net, [layer], closures=[feedback], coupling="iterate",
-                 iterate_tol={"e": 1e-12}, iterate_max=60)
+    return Model(
+        net,
+        [layer],
+        closures=[feedback],
+        coupling="iterate",
+        iterate_tol={"e": 1e-12},
+        iterate_max=60,
+    )
 
 
 def test_iterate_gradient_on_complex_phasor_state():
     g = Conductance(torch.tensor([0.5]), kind="r", learnable=True)
     (param,) = list(g.parameters())
     model = _phasor_feedback_model(g)
-    drivers = {"e.phi_boundary": GROUND, "e.frequency": torch.tensor(1000.0),
-               "V": torch.ones(1, dtype=torch.complex128)}
+    drivers = {
+        "e.phi_boundary": GROUND,
+        "e.frequency": torch.tensor(1000.0),
+        "V": torch.ones(1, dtype=torch.complex128),
+    }
     state = {"e.phi": torch.zeros(4, dtype=torch.complex128)}
     diag: dict = {}
     out = model.steady(state, drivers, diagnostics=diag, atol=1e-13)
@@ -411,8 +480,9 @@ def test_model_owned_solve_keywords_are_refused_by_name():
     drivers = {"e.phi_boundary": GROUND}
     state = _initial(layer)
     with pytest.raises(ValueError, match=r"\['history', 'q0'\].*set by the Model"):
-        model.step(state, drivers, 0.1, q0=state["e.q"][..., :1],
-                   history=(state["e.phi"], state["e.q"]))
+        model.step(
+            state, drivers, 0.1, q0=state["e.q"][..., :1], history=(state["e.phi"], state["e.q"])
+        )
     with pytest.raises(ValueError, match=r"\['dt'\].*set by the Model"):
         model.steady(state, drivers, t=0.0, dt=0.1)
     with pytest.raises(ValueError, match=r"\['phi0'\].*set by the Model"):
@@ -421,10 +491,13 @@ def test_model_owned_solve_keywords_are_refused_by_name():
 
 def _two_layers():
     net = _net(["g", "a", "b"], [("a", "g", "r"), ("b", "g", "s")])
-    layers = [KirchhoffLayer(net, name, [Conductance(torch.tensor([1.0]), kind=kind)],
-                             boundary=["g"]) for name, kind in (("c", "r"), ("d", "s"))]
-    state = {f"{n}.{k}": torch.zeros(3 if k == "phi" else 1)
-             for n in ("c", "d") for k in ("phi", "q")}
+    layers = [
+        KirchhoffLayer(net, name, [Conductance(torch.tensor([1.0]), kind=kind)], boundary=["g"])
+        for name, kind in (("c", "r"), ("d", "s"))
+    ]
+    state = {
+        f"{n}.{k}": torch.zeros(3 if k == "phi" else 1) for n in ("c", "d") for k in ("phi", "q")
+    }
     drivers = {"c.phi_boundary": torch.ones(1), "d.phi_boundary": torch.ones(1)}
     return net, layers, state, drivers
 
@@ -433,9 +506,11 @@ def test_layer_options_give_one_layer_its_own_solve_keywords(monkeypatch):
     net, layers, state, drivers = _two_layers()
     seen = {}
     for layer in layers:
+
         def spy(*args, _solve=layer.solve, _name=layer.name, **kwargs):
             seen[_name] = (kwargs.get("atol"), kwargs.get("rtol"))
             return _solve(*args, **kwargs)
+
         monkeypatch.setattr(layer, "solve", spy)
     model = Model(net, layers)
     model.steady(state, drivers, atol=1e-12, rtol=1e-14, layer_options={"d": {"atol": 1e-11}})

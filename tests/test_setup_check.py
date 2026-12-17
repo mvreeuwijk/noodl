@@ -15,8 +15,9 @@ F64 = torch.float64
 def _setup():
     net, model, _, _ = build_ventilation("pingpong")
     th = model.refs.thermal
-    drivers = initial_drivers(model, values={th.x_boundary: {"ambient": 285.0},
-                                             th.sources: {"A": 1000.0}})
+    drivers = initial_drivers(
+        model, values={th.x_boundary: {"ambient": 285.0}, th.sources: {"A": 1000.0}}
+    )
     return net, model, initial_state(model), drivers
 
 
@@ -75,7 +76,7 @@ def test_custom_closure_keys_are_accepted_and_unread_ones_flagged_by_the_probe()
     drivers["gain_W"] = torch.tensor(800.0, dtype=F64)
     drivers["note"] = torch.tensor(1.0, dtype=F64)
     static = model.check(state, drivers)
-    assert static.ok and not static.warnings, str(static)   # custom keys are not rejected
+    assert static.ok and not static.warnings, str(static)  # custom keys are not rejected
     probed = model.check(state, drivers, dt=600.0, probe=True)
     assert probed.ok
     assert ("unused-key", "note") in _codes(probed)
@@ -109,10 +110,10 @@ def test_closures_sharing_a_repr_are_told_apart_by_identity():
     assert {"note_a", "note_b"} <= probed.closure_outputs
 
     n = len(base.closures)
-    clash = Model(net, base.layers,
-                  closures=[*base.closures, Note("note_a", 1.0), Note("note_a", 2.0)])
-    (issue,) = [i for i in clash.check(state, drivers).issues
-                if i.code == "overwritten-output"]
+    clash = Model(
+        net, base.layers, closures=[*base.closures, Note("note_a", 1.0), Note("note_a", 2.0)]
+    )
+    (issue,) = [i for i in clash.check(state, drivers).issues if i.code == "overwritten-output"]
     assert f"Note() (closure #{n + 1})" in issue.message
     assert f"Note() (closure #{n})" in issue.message
 
@@ -278,15 +279,18 @@ def test_conduction_only_layer_q_driver_gives_clear_message():
     net.add_node("wall")
     net.add_edge("ambient", "wall", kind="cond")
     heat = TransportLayer(
-        net, "heat", capacity=torch.tensor([10.0], dtype=F64), flow_kind=(),
-        boundary=["ambient"], conduction_kind="cond",
+        net,
+        "heat",
+        capacity=torch.tensor([10.0], dtype=F64),
+        flow_kind=(),
+        boundary=["ambient"],
+        conduction_kind="cond",
         conductance=torch.tensor([1.0], dtype=F64),
     )
     model = Model(net, {"heat": heat})
     report = model.check(
         {"heat.x": torch.tensor([290.0], dtype=F64)},
-        {"heat.x_boundary": torch.tensor([280.0], dtype=F64),
-         "heat.q": torch.zeros(1, dtype=F64)},
+        {"heat.x_boundary": torch.tensor([280.0], dtype=F64), "heat.q": torch.zeros(1, dtype=F64)},
     )
     (issue,) = [i for i in report.errors if i.key == "heat.q"]
     assert "conduction-only" in issue.message
@@ -300,3 +304,43 @@ def test_direct_check_setup_catches_attributes_changed():
     net.graph.nodes["A"]["volume"] = 999.0
     report = check_setup(model, state, drivers)
     assert any(i.code == "attributes-changed" for i in report.errors)
+
+
+def test_unknown_layer_key_levels_on_closure_outputs_and_drivers():
+    """Closure-declared outputs under a layer prefix:
+    - skipped when the key is in `known` (e.g. a closure-carried state key or declared input);
+    - `warning` when it is a near-miss of a layer driver key;
+    - `info` when it has no close match (e.g. a reporting key owned by the closure).
+    Caller-supplied `drivers` keys under a layer prefix stay `warning` even without a close match.
+    """
+    net, base, state, drivers = _setup()
+
+    class MixedOutputs:
+        state_keys = ("thermal.carried_metric",)
+        integrates = False
+        outputs = (
+            "thermal.carried_metric",  # in `known` via closure_state -> skipped
+            "thermal.source",  # near-miss of `thermal.sources` -> warning
+            "thermal.diagnostic_metric",  # unrelated reporting key -> info
+        )
+
+        def __call__(self, st, drv):
+            z = torch.zeros(1, dtype=F64)
+            return dict.fromkeys(self.outputs, z)
+
+    model = Model(net, base.layers, closures=[*base.closures, MixedOutputs()])
+    st = {**state, "thermal.carried_metric": torch.zeros(1, dtype=F64)}
+    drv = {**drivers, "thermal.zzzz_unrelated": torch.zeros(1, dtype=F64)}
+    report = model.check(st, drv)
+
+    by_key = {i.key: i for i in report.issues if i.code == "unknown-layer-key"}
+    assert "thermal.carried_metric" not in by_key
+
+    assert by_key["thermal.source"].level == "warning"
+    assert "did you mean 'thermal.sources'" in by_key["thermal.source"].message
+
+    assert by_key["thermal.diagnostic_metric"].level == "info"
+    assert not any(i.key == "thermal.diagnostic_metric" for i in report.warnings)
+
+    # Caller-supplied driver key with no close match remains a warning.
+    assert by_key["thermal.zzzz_unrelated"].level == "warning"

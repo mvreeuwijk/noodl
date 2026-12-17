@@ -281,9 +281,7 @@ def test_mbl_points_coefficient(dpMea, mMea):
     """Points_m_flow.mo:4-6,15-16: `m = (ln(mMea1)-ln(mMea2))/(ln(dpMea1)-ln(dpMea2))`,
     `k = mMea1 / dpMea1 ** m`."""
     el = power_law_from_points(dpMea=dpMea, mMea_flow=mMea, rho_default=1.2)
-    expected_m = (math.log(mMea[0]) - math.log(mMea[1])) / (
-        math.log(dpMea[0]) - math.log(dpMea[1])
-    )
+    expected_m = (math.log(mMea[0]) - math.log(mMea[1])) / (math.log(dpMea[0]) - math.log(dpMea[1]))
     expected_k = mMea[0] / dpMea[0] ** expected_m
     torch.testing.assert_close(
         el.m, torch.tensor(expected_m, dtype=torch.float64), rtol=1e-12, atol=0.0

@@ -15,8 +15,7 @@ from noodl.topology import Network
 from tests._circuit_laws import Cap, DrivenSource, Ind, Source
 
 F64 = torch.float64
-GOLD = json.loads(
-    (Path(__file__).parent.parent / "golden" / "worked_examples.json").read_text())
+GOLD = json.loads((Path(__file__).parent.parent / "golden" / "worked_examples.json").read_text())
 
 
 @pytest.fixture(autouse=True)
@@ -41,18 +40,23 @@ GROUND = torch.zeros(1, dtype=F64)
 
 def _rc(V=1.0, R=1.0, C=1.0):
     # source a -> gnd (dp = phi_a = V), resistor a -> b, capacitor b -> gnd
-    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                   ("b", "gnd", "cap")])
+    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "cap")])
     layer = KirchhoffLayer(
-        net, "e", [Source(torch.tensor([V])), Conductance(torch.tensor([1.0 / R]), kind="r"),
-                   Cap(torch.tensor([C]))], boundary=["gnd"])
+        net,
+        "e",
+        [
+            Source(torch.tensor([V])),
+            Conductance(torch.tensor([1.0 / R]), kind="r"),
+            Cap(torch.tensor([C])),
+        ],
+        boundary=["gnd"],
+    )
     return net, layer
 
 
 def _march(layer, phi, q, dt, steps, scheme):
     for _ in range(steps):
-        phi, q = layer.solve(GROUND, history=(phi, q), dt=dt, scheme=scheme,
-                             differentiable=False)
+        phi, q = layer.solve(GROUND, history=(phi, q), dt=dt, scheme=scheme, differentiable=False)
     return phi, q
 
 
@@ -69,7 +73,7 @@ def test_rc_charge_backward_euler_is_exact_recurrence():
     dt, v = 0.1, 0.0
     for _ in range(10):
         phi, q = _march(layer, phi, q, dt, 1, "backward_euler")
-        v = (v + dt) / (1.0 + dt)          # R C = 1
+        v = (v + dt) / (1.0 + dt)  # R C = 1
         torch.testing.assert_close(phi[b], torch.tensor(v), rtol=0, atol=1e-13)
     # the capacitor current is the resistor current (KCL at b)
     torch.testing.assert_close(q[2], q[1], rtol=0, atol=1e-13)
@@ -89,17 +93,28 @@ def test_rc_trapezoidal_is_second_order():
 
 def test_rlc_ringing_trapezoidal_second_order():
     R, L, C = 0.2, 1.0, 1.0
-    net = _net(["gnd", "a", "b", "c"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                        ("b", "c", "ind"), ("c", "gnd", "cap")])
+    net = _net(
+        ["gnd", "a", "b", "c"],
+        [("a", "gnd", "source"), ("a", "b", "r"), ("b", "c", "ind"), ("c", "gnd", "cap")],
+    )
     layer = KirchhoffLayer(
-        net, "e", [Source(torch.tensor([1.0])), Conductance(torch.tensor([1.0 / R]), kind="r"),
-                   Ind(torch.tensor([L])), Cap(torch.tensor([C]))], boundary=["gnd"])
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0])),
+            Conductance(torch.tensor([1.0 / R]), kind="r"),
+            Ind(torch.tensor([L])),
+            Cap(torch.tensor([C])),
+        ],
+        boundary=["gnd"],
+    )
     c = net.nodes.index("c")
     alpha = R / (2.0 * L)
     wd = math.sqrt(1.0 / (L * C) - alpha**2)
     t_end = 2.0
-    exact = 1.0 - math.exp(-alpha * t_end) * (math.cos(wd * t_end)
-                                              + alpha / wd * math.sin(wd * t_end))
+    exact = 1.0 - math.exp(-alpha * t_end) * (
+        math.cos(wd * t_end) + alpha / wd * math.sin(wd * t_end)
+    )
     errors = []
     for dt in (0.1, 0.05, 0.025):
         phi, q = layer.solve(GROUND, mode="initial", differentiable=False)
@@ -111,33 +126,55 @@ def test_rlc_ringing_trapezoidal_second_order():
 
 def test_rl_backward_euler_is_exact_recurrence():
     # source a -> gnd (1 V), resistor a -> b (R = 1), inductor b -> gnd (L = 1)
-    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                   ("b", "gnd", "ind")])
+    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "ind")])
     layer = KirchhoffLayer(
-        net, "e", [Source(torch.tensor([1.0])), Conductance(torch.tensor([1.0]), kind="r"),
-                   Ind(torch.tensor([1.0]))], boundary=["gnd"])
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0])),
+            Conductance(torch.tensor([1.0]), kind="r"),
+            Ind(torch.tensor([1.0])),
+        ],
+        boundary=["gnd"],
+    )
     phi, q = layer.solve(GROUND, mode="initial", differentiable=False)
     torch.testing.assert_close(q[2], torch.tensor(0.0), rtol=0, atol=1e-13)
     dt, i = 0.1, 0.0
     for _ in range(10):
         phi, q = _march(layer, phi, q, dt, 1, "backward_euler")
-        i = (i + dt) / (1.0 + dt)          # L / R = 1
+        i = (i + dt) / (1.0 + dt)  # L / R = 1
         torch.testing.assert_close(q[2], torch.tensor(i), rtol=0, atol=1e-13)
 
 
 def test_dc_mode_opens_capacitor_and_shorts_inductor():
     # source a -> gnd (2 V), R1 a -> b, inductor b -> c, R2 c -> gnd, capacitor c -> gnd
-    net = _net(["gnd", "a", "b", "c"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                        ("b", "c", "ind"), ("c", "gnd", "r"),
-                                        ("c", "gnd", "cap")])
+    net = _net(
+        ["gnd", "a", "b", "c"],
+        [
+            ("a", "gnd", "source"),
+            ("a", "b", "r"),
+            ("b", "c", "ind"),
+            ("c", "gnd", "r"),
+            ("c", "gnd", "cap"),
+        ],
+    )
     layer = KirchhoffLayer(
-        net, "e", [Source(torch.tensor([2.0])), Conductance(torch.tensor([1.0, 1.0]), kind="r"),
-                   Ind(torch.tensor([0.5])), Cap(torch.tensor([3.0]))], boundary=["gnd"])
+        net,
+        "e",
+        [
+            Source(torch.tensor([2.0])),
+            Conductance(torch.tensor([1.0, 1.0]), kind="r"),
+            Ind(torch.tensor([0.5])),
+            Cap(torch.tensor([3.0])),
+        ],
+        boundary=["gnd"],
+    )
     assert layer.dynamic
     phi, q = layer.solve(GROUND, differentiable=False)
     for node, value in (("a", 2.0), ("b", 1.0), ("c", 1.0)):
-        torch.testing.assert_close(phi[net.nodes.index(node)], torch.tensor(value), rtol=0,
-                                   atol=1e-13)
+        torch.testing.assert_close(
+            phi[net.nodes.index(node)], torch.tensor(value), rtol=0, atol=1e-13
+        )
     dp = layer.dp(phi, {})
     s_ind, _ = layer._kind_slices["ind"]
     s_cap, _ = layer._kind_slices["cap"]
@@ -151,8 +188,11 @@ def test_dc_mode_opens_capacitor_and_shorts_inductor():
 
 def test_transient_without_history_is_refused():
     _, layer = _rc()
-    with pytest.raises(ValueError, match=r"KirchhoffLayer 'e': a transient step needs "
-                                         r"history=\(phi, q\) at the step start"):
+    with pytest.raises(
+        ValueError,
+        match=r"KirchhoffLayer 'e': a transient step needs "
+        r"history=\(phi, q\) at the step start",
+    ):
         layer.solve(GROUND, dt=0.1, differentiable=False)
 
 
@@ -182,11 +222,17 @@ def test_a_dynamic_kind_carries_no_head():
         def __call__(self, drivers):
             return torch.tensor([1.0])
 
-    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                   ("b", "gnd", "cap")])
-    layer = KirchhoffLayer(net, "e", [Source(torch.tensor([1.0])),
-                                      Conductance(torch.tensor([1.0]), kind="r"),
-                                      Cap(torch.tensor([1.0]))], boundary=["gnd"])
+    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "cap")])
+    layer = KirchhoffLayer(
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0])),
+            Conductance(torch.tensor([1.0]), kind="r"),
+            Cap(torch.tensor([1.0])),
+        ],
+        boundary=["gnd"],
+    )
     with pytest.raises(ValueError, match="kind 'cap' has a dynamic law"):
         EdgeHeads(layer, [Push()])
 
@@ -205,26 +251,25 @@ class StepRecorder(ConstitutiveLaw):
 
 def test_static_layer_that_reads_the_context_steps_without_history():
     # A layer with no dynamic law needs no history for a step; its laws see the step.
-    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                   ("b", "gnd", "r")])
+    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "r")])
     recorder = StepRecorder()
-    layer = KirchhoffLayer(net, "e", [Source(torch.tensor([1.0])), recorder],
-                           boundary=["gnd"])
+    layer = KirchhoffLayer(net, "e", [Source(torch.tensor([1.0])), recorder], boundary=["gnd"])
     assert not layer.dynamic
     phi, _ = layer.solve(GROUND, dt=0.1, t=0.1, differentiable=False)
-    torch.testing.assert_close(phi[net.nodes.index("b")], torch.tensor(0.5), rtol=0,
-                               atol=1e-13)
+    torch.testing.assert_close(phi[net.nodes.index("b")], torch.tensor(0.5), rtol=0, atol=1e-13)
     assert set(recorder.seen) == {("transient", True)}
 
 
 def test_gradient_through_three_steps():
     # driven source a -> gnd, resistor a -> b, learnable capacitor b -> gnd
-    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                   ("b", "gnd", "cap")])
+    net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "cap")])
     cap = Cap(torch.tensor([0.7]), learnable=True)
     layer = KirchhoffLayer(
-        net, "e", [DrivenSource(), Conductance(torch.tensor([2.0]), kind="r"), cap],
-        boundary=["gnd"])
+        net,
+        "e",
+        [DrivenSource(), Conductance(torch.tensor([2.0]), kind="r"), cap],
+        boundary=["gnd"],
+    )
     b = net.nodes.index("b")
 
     def v_after_three_steps(C, V):
@@ -240,11 +285,13 @@ def test_gradient_through_three_steps():
 
 
 def _voltage_loop():
-    net = _net(["gnd", "a"], [("a", "gnd", "source"), ("a", "gnd", "source"),
-                              ("a", "gnd", "r")])
-    return KirchhoffLayer(net, "e", [Source(torch.tensor([1.0, 2.0])),
-                                         Conductance(torch.tensor([1.0]), kind="r")],
-                          boundary=["gnd"])
+    net = _net(["gnd", "a"], [("a", "gnd", "source"), ("a", "gnd", "source"), ("a", "gnd", "r")])
+    return KirchhoffLayer(
+        net,
+        "e",
+        [Source(torch.tensor([1.0, 2.0])), Conductance(torch.tensor([1.0]), kind="r")],
+        boundary=["gnd"],
+    )
 
 
 def test_singular_message_names_flow_prescribed_parts():
@@ -254,7 +301,7 @@ def test_singular_message_names_flow_prescribed_parts():
 
 def test_rank_test_is_skipped_above_the_size_cap(monkeypatch):
     monkeypatch.setattr(flow_unknowns_module, "_RANK_TEST_MAX_UNKNOWNS", 2)
-    layer = _voltage_loop()          # 3 unknowns: phi_a and two source flows
+    layer = _voltage_loop()  # 3 unknowns: phi_a and two source flows
     with pytest.raises(RuntimeError, match="failed to converge") as info:
         layer.solve(GROUND, differentiable=False)
     assert "singular" not in str(info.value)
@@ -268,8 +315,9 @@ def test_rank_test_runs_once_on_the_first_failing_instance(monkeypatch):
             return drivers["g"] * dp
 
     net = _net(["gnd", "a", "b"], [("gnd", "a", "r"), ("b", "gnd", "r"), ("a", "b", "source")])
-    layer = KirchhoffLayer(net, "e", [DrivenConductance("r"), Source(torch.tensor([3.0]))],
-                           boundary=["gnd"])
+    layer = KirchhoffLayer(
+        net, "e", [DrivenConductance("r"), Source(torch.tensor([3.0]))], boundary=["gnd"]
+    )
     shapes = []
     original = torch.linalg.matrix_rank
 
@@ -292,8 +340,7 @@ def test_diagnostics_report_the_requested_method(differentiable):
     assert diagnostics["method"] == "auto"
     assert diagnostics["backend"] == "sparse_direct"
     diagnostics = {}
-    layer.solve(GROUND, diagnostics=diagnostics, differentiable=differentiable,
-                method="direct")
+    layer.solve(GROUND, diagnostics=diagnostics, differentiable=differentiable, method="direct")
     assert diagnostics["method"] == diagnostics["backend"] == "direct"
 
 
@@ -346,10 +393,12 @@ def test_quadratic_loop_matches_the_worked_example_p_and_q():
     # old expectation (GOLD["quadratic_loop_a111"]): p = [1, -1/2, -1/2], q = -1/sqrt(2) on all
     # three edges. Same physics; the unknowns are now the nodal potentials and edge flows.
     p, q = _quadratic_loop_solve(torch.ones(3, dtype=F64))
-    torch.testing.assert_close(p, torch.tensor(GOLD["quadratic_loop_a111"]["p"], dtype=F64),
-                               rtol=1e-8, atol=0.0)
-    torch.testing.assert_close(q, torch.tensor(GOLD["quadratic_loop_a111"]["q"], dtype=F64),
-                               rtol=1e-8, atol=0.0)
+    torch.testing.assert_close(
+        p, torch.tensor(GOLD["quadratic_loop_a111"]["p"], dtype=F64), rtol=1e-8, atol=0.0
+    )
+    torch.testing.assert_close(
+        q, torch.tensor(GOLD["quadratic_loop_a111"]["q"], dtype=F64), rtol=1e-8, atol=0.0
+    )
     assert q[0].item() == pytest.approx(-1.0 / math.sqrt(2.0), rel=1e-8)
 
 
@@ -359,10 +408,12 @@ def test_quadratic_loop_jacobian_matches_the_worked_example_dp_da_dq_da():
         return torch.cat([p, q])
 
     jac = torch.autograd.functional.jacobian(pq, torch.ones(3, dtype=F64))  # rows p0..p2, q0..q2
-    torch.testing.assert_close(jac[:3], torch.tensor(GOLD["quadratic_loop_a111"]["dp_da"],
-                                                      dtype=F64), rtol=1e-6, atol=0.0)
-    torch.testing.assert_close(jac[3:], torch.tensor(GOLD["quadratic_loop_a111"]["dq_da"],
-                                                      dtype=F64), rtol=1e-6, atol=0.0)
+    torch.testing.assert_close(
+        jac[:3], torch.tensor(GOLD["quadratic_loop_a111"]["dp_da"], dtype=F64), rtol=1e-6, atol=0.0
+    )
+    torch.testing.assert_close(
+        jac[3:], torch.tensor(GOLD["quadratic_loop_a111"]["dq_da"], dtype=F64), rtol=1e-6, atol=0.0
+    )
 
 
 def test_quadratic_loop_gradcheck():
@@ -385,56 +436,72 @@ def test_spring_mass_damper_matches_the_worked_example_displacement_series():
     R, dt = 0.2, 0.2
     net = _mesh(["ind", "r", "cap"])
     layer = KirchhoffLayer(
-        net, "smd", [Ind(torch.tensor([1.0])), Conductance(torch.tensor([1.0 / R]), kind="r"),
-                     Cap(torch.tensor([1.0]), v0=1.0)], boundary=[0])
+        net,
+        "smd",
+        [
+            Ind(torch.tensor([1.0])),
+            Conductance(torch.tensor([1.0 / R]), kind="r"),
+            Cap(torch.tensor([1.0]), v0=1.0),
+        ],
+        boundary=[0],
+    )
     n2 = net.nodes.index(2)
     phi, q = layer.solve(GROUND, mode="initial", differentiable=False)
-    displacement = [phi[n2].item()]     # p2(t0) / C = 1: the golden series' first entry
+    displacement = [phi[n2].item()]  # p2(t0) / C = 1: the golden series' first entry
     for _ in range(50):
-        phi, q = layer.solve(GROUND, history=(phi, q), dt=dt, scheme="backward_euler",
-                             differentiable=False)
-        displacement.append(phi[n2].item())     # edge 2 is 2 -> 0 with phi[0] = 0
+        phi, q = layer.solve(
+            GROUND, history=(phi, q), dt=dt, scheme="backward_euler", differentiable=False
+        )
+        displacement.append(phi[n2].item())  # edge 2 is 2 -> 0 with phi[0] = 0
     want = GOLD["spring_mass_damper_displacement"]
     assert len(displacement) == len(want) == 51
-    torch.testing.assert_close(torch.tensor(displacement, dtype=F64),
-                               torch.tensor(want, dtype=F64), rtol=1e-8, atol=0.0)
+    torch.testing.assert_close(
+        torch.tensor(displacement, dtype=F64), torch.tensor(want, dtype=F64), rtol=1e-8, atol=0.0
+    )
 
 
 class _WrongWidth(ImplicitLaw):
     def residual(self, dp, q, drivers, ctx):
-        return dp[..., :1] - 1.0     # one value for a kind of two edges
+        return dp[..., :1] - 1.0  # one value for a kind of two edges
 
 
 class _ScalarResidual(ImplicitLaw):
     def residual(self, dp, q, drivers, ctx):
-        return dp.sum() - 1.0        # 0-dim
+        return dp.sum() - 1.0  # 0-dim
 
 
 class _WrongWidthFlow(ConstitutiveLaw):
     def flow(self, dp, drivers=None):
-        return dp[..., :1]           # one value for a kind of two edges
+        return dp[..., :1]  # one value for a kind of two edges
 
 
-@pytest.mark.parametrize("law, what", [(_WrongWidth("w"), "residual"),
-                                        (_WrongWidthFlow("w"), "flow"),
-                                        (_ScalarResidual("w"), "residual")])
+@pytest.mark.parametrize(
+    "law, what",
+    [
+        (_WrongWidth("w"), "residual"),
+        (_WrongWidthFlow("w"), "flow"),
+        (_ScalarResidual("w"), "residual"),
+    ],
+)
 def test_law_of_the_wrong_width_is_refused_by_layer_and_kind(law, what):
     # the source edge gives the layer flow unknowns even when the bad law is a potential law
     net = _net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "w"), ("b", "gnd", "w")])
-    layer = KirchhoffLayer(net, "bad", [Source(torch.tensor([1.0])), law],
-                           boundary=["gnd"])
+    layer = KirchhoffLayer(net, "bad", [Source(torch.tensor([1.0])), law], boundary=["gnd"])
     with pytest.raises(ValueError, match=rf"'bad'.*{what}.*'w'.*(width 1|a scalar).*2 edges"):
-        layer.solve(GROUND, differentiable=False, phi0=torch.zeros(2, dtype=F64),
-                    q0=torch.zeros(1, dtype=F64))
+        layer.solve(
+            GROUND,
+            differentiable=False,
+            phi0=torch.zeros(2, dtype=F64),
+            q0=torch.zeros(1, dtype=F64),
+        )
 
 
 def test_batch_leading_law_output_passes_the_width_check():
     net = _net(["gnd", "a"], [("a", "gnd", "source"), ("a", "gnd", "r")])
-    layer = KirchhoffLayer(net, "ok", [DrivenSource(), Conductance(torch.tensor([1.0]),
-                                                                     kind="r")],
-                           boundary=["gnd"])
-    phi, q = layer.solve(GROUND, {"V": torch.tensor([[1.0], [2.0], [3.0]])},
-                         differentiable=False)
+    layer = KirchhoffLayer(
+        net, "ok", [DrivenSource(), Conductance(torch.tensor([1.0]), kind="r")], boundary=["gnd"]
+    )
+    phi, q = layer.solve(GROUND, {"V": torch.tensor([[1.0], [2.0], [3.0]])}, differentiable=False)
     assert q.shape == (3, 2)
     torch.testing.assert_close(q[:, 1], torch.tensor([1.0, 2.0, 3.0]), rtol=0, atol=1e-13)
 
@@ -456,8 +523,16 @@ def test_singular_dc_message_does_not_mention_the_initial_point():
 def _with_scheme(scheme):
     net, layer = _rc()
     return KirchhoffLayer(
-        net, "e", [Source(torch.tensor([1.0])), Conductance(torch.tensor([1.0]), kind="r"),
-                   Cap(torch.tensor([1.0]))], boundary=["gnd"], scheme=scheme)
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0])),
+            Conductance(torch.tensor([1.0]), kind="r"),
+            Cap(torch.tensor([1.0])),
+        ],
+        boundary=["gnd"],
+        scheme=scheme,
+    )
 
 
 def test_a_kirchhoff_layer_refuses_the_old_and_the_exact_scheme_names():
@@ -479,10 +554,10 @@ def test_the_layer_scheme_is_the_default_of_a_step_and_trapezoidal_by_default():
     own = _with_scheme("backward_euler")
     phi, q = own.solve(GROUND, mode="initial", differentiable=False)
     got = own.solve(GROUND, history=(phi, q), dt=0.3, differentiable=False)
-    want = own.solve(GROUND, history=(phi, q), dt=0.3, scheme="backward_euler",
-                     differentiable=False)
+    want = own.solve(
+        GROUND, history=(phi, q), dt=0.3, scheme="backward_euler", differentiable=False
+    )
     torch.testing.assert_close(got[0], want[0], rtol=0, atol=0)
     torch.testing.assert_close(got[1], want[1], rtol=0, atol=0)
-    other = own.solve(GROUND, history=(phi, q), dt=0.3, scheme="trapezoidal",
-                      differentiable=False)
+    other = own.solve(GROUND, history=(phi, q), dt=0.3, scheme="trapezoidal", differentiable=False)
     assert not torch.equal(got[0], other[0])

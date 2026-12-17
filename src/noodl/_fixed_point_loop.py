@@ -124,8 +124,14 @@ def run_passes(problem: PassProblem, z0, *, max_passes: int) -> LoopOutcome:
         if passes < max_passes:
             with torch.no_grad():
                 z = problem.advance(z, out, verdict)
-    return LoopOutcome(passes=passes, verdict=verdict, certified=certified, out=out,
-                       needs_adjoint=needs_adjoint, stopped_early=stopped_early)
+    return LoopOutcome(
+        passes=passes,
+        verdict=verdict,
+        certified=certified,
+        out=out,
+        needs_adjoint=needs_adjoint,
+        stopped_early=stopped_early,
+    )
 
 
 def confirm_gradient_dependence(problem: PassProblem, outcome: LoopOutcome) -> bool:
@@ -192,9 +198,15 @@ class _FixedPointPasses:
     `advance` relaxes the watched keys toward the output (the other keys come from it).
     """
 
-    def __init__(self, pass_fn: Callable[[dict], dict], watch: Sequence[str], tol: float,
-                 relaxation: float, measure: Callable[[dict, dict], Tensor] | None,
-                 where: str) -> None:
+    def __init__(
+        self,
+        pass_fn: Callable[[dict], dict],
+        watch: Sequence[str],
+        tol: float,
+        relaxation: float,
+        measure: Callable[[dict, dict], Tensor] | None,
+        where: str,
+    ) -> None:
         self.pass_fn = pass_fn
         self.watch = list(watch)
         self.tol = tol
@@ -216,9 +228,7 @@ class _FixedPointPasses:
         out = self.pass_fn(z)
         missing = [k for k in self.watch if k not in out]
         if missing:
-            raise KeyError(
-                f"{self.where}: the pass did not return the watched key(s) {missing}"
-            )
+            raise KeyError(f"{self.where}: the pass did not return the watched key(s) {missing}")
         return out
 
     def depends_on_grad(self, out: dict) -> bool:
@@ -248,9 +258,17 @@ class _FixedPointPasses:
 
 
 def fixed_point(
-    pass_fn: Callable[[dict], dict], state: dict, *, watch: Sequence[str], tol: float,
-    max_passes: int, relaxation: float, measure: Callable[[dict, dict], Tensor] | None,
-    adjoint_rtol: float, adjoint_restart: int | None, diagnostics: dict | None,
+    pass_fn: Callable[[dict], dict],
+    state: dict,
+    *,
+    watch: Sequence[str],
+    tol: float,
+    max_passes: int,
+    relaxation: float,
+    measure: Callable[[dict, dict], Tensor] | None,
+    adjoint_rtol: float,
+    adjoint_restart: int | None,
+    diagnostics: dict | None,
     where: str,
 ) -> dict:
     """Repeat `pass_fn` from `state` until the watched keys stop changing; see
@@ -273,11 +291,16 @@ def fixed_point(
     adjoint_keys: list[str] = []
     changes = problem.changes
     if diagnostics is not None:
-        diagnostics.update({
-            "passes": outcome.passes, "changes": changes,
-            "contraction": _contraction(changes), "adjoint": None,
-            "adjoint_batched": False, "adjoint_keys": adjoint_keys,
-        })
+        diagnostics.update(
+            {
+                "passes": outcome.passes,
+                "changes": changes,
+                "contraction": _contraction(changes),
+                "adjoint": None,
+                "adjoint_batched": False,
+                "adjoint_keys": adjoint_keys,
+            }
+        )
     if not outcome.converged:
         raise RuntimeError(
             f"{where}: the fixed point did not converge within {max_passes} passes; the "
@@ -299,8 +322,11 @@ def fixed_point(
         # back unchanged (`n is t`) is a parameter of the pass, not an unknown.
         watched = set(watch)
         keys = list(watch) + [
-            k for k in out
-            if k not in watched and k in fed and isinstance(out[k], Tensor)
+            k
+            for k in out
+            if k not in watched
+            and k in fed
+            and isinstance(out[k], Tensor)
             and isinstance(fed[k], Tensor)
             and (out[k].is_floating_point() or out[k].is_complex())
         ]
@@ -316,8 +342,10 @@ def fixed_point(
         out_keys: list[str] = []
 
         def adjoint_pass(z: list[Tensor]) -> tuple[list[Tensor], list[Tensor]]:
-            fed_z = [torch.view_as_complex(v.contiguous()) if k in complex_keys else v
-                     for k, v in zip(keys, z, strict=True)]
+            fed_z = [
+                torch.view_as_complex(v.contiguous()) if k in complex_keys else v
+                for k, v in zip(keys, z, strict=True)
+            ]
             f = dict(fed)
             f.update(zip(keys, fed_z, strict=True))
             result = dict(pass_fn(f))
@@ -335,13 +363,20 @@ def fixed_point(
                 result[k] = fed[k]
             out_keys[:] = list(result)
             z_next = [result[k] for k in keys]
-            z_next = [torch.view_as_real(n.resolve_conj()) if k in complex_keys else n
-                      for k, n in zip(keys, z_next, strict=True)]
+            z_next = [
+                torch.view_as_real(n.resolve_conj()) if k in complex_keys else n
+                for k, n in zip(keys, z_next, strict=True)
+            ]
             return [result[k] for k in out_keys], z_next
 
         flat = differentiate_fixed_point(
-            interface, adjoint_pass, rtol=adjoint_rtol, restart=adjoint_restart,
-            where=where, batch_shape=tuple(outcome.verdict.converged.shape), report=report,
+            interface,
+            adjoint_pass,
+            rtol=adjoint_rtol,
+            restart=adjoint_restart,
+            where=where,
+            batch_shape=tuple(outcome.verdict.converged.shape),
+            report=report,
             optional=[k not in watched for k in keys],
         )
         out = dict(zip(out_keys, flat, strict=True))
@@ -349,8 +384,9 @@ def fixed_point(
         adjoint_keys[:] = [k for i, k in enumerate(keys) if i not in unread]
         adjoint = "implicit"
     if diagnostics is not None:
-        diagnostics.update({"adjoint": adjoint,
-                            "adjoint_batched": bool(report.get("batched", False))})
+        diagnostics.update(
+            {"adjoint": adjoint, "adjoint_batched": bool(report.get("batched", False))}
+        )
     return out
 
 

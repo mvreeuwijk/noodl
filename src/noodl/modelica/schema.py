@@ -15,8 +15,16 @@ from typing import Any
 
 from noodl.modelica.errors import ModelicaImportError
 
-__all__ = ["CONTROLLERS", "Signal", "fail", "flag", "require_dict", "require_list", "require_str",
-           "signal_from"]
+__all__ = [
+    "CONTROLLERS",
+    "Signal",
+    "fail",
+    "flag",
+    "require_dict",
+    "require_list",
+    "require_str",
+    "signal_from",
+]
 
 # The feedback blocks a signal may feed (MSL 4.1.0); the building reader evaluates them
 # (`noodl.apps.building_physics.modelica.feedback`).
@@ -73,13 +81,21 @@ def signal_from(raw: Any, index: int) -> Signal:
     if isinstance(drives, str):
         drives = [drives]
     if not (isinstance(drives, list) and drives and all(isinstance(d, str) for d in drives)):
-        raise fail(f"{where}.drives must be a string or a non-empty list of strings, "
-                   f"found {obj.get('drives')!r}")
+        raise fail(
+            f"{where}.drives must be a string or a non-empty list of strings, "
+            f"found {obj.get('drives')!r}"
+        )
     return Signal(name=name, cls=cls, parameters=parameters, drives=tuple(drives))
 
 
-def flag(parameters: Mapping, key: str, *, default: bool = False,
-         problems: list[str] | None = None, where: str = "") -> bool:
+def flag(
+    parameters: Mapping,
+    key: str,
+    *,
+    default: bool = False,
+    problems: list[str] | None = None,
+    where: str = "",
+) -> bool:
     """The Boolean parameter `key`: its Modelica `default` when the export does not hold it.
 
     Any other value than true or false is a problem: appended to `problems` (and `default`

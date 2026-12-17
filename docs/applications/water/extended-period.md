@@ -49,12 +49,12 @@ level at the step's start, the flows are those of the step that starts there).
 ```python
 from noodl.apps.water import read_epanet_inp, build_model, water_run
 
-net = read_epanet_inp("Net1.inp")       # 24 h, two tank-level pump controls
+net = read_epanet_inp("Net1.inp")  # 24 h, two tank-level pump controls
 model, state, drivers = build_model(net)
 run = water_run(model)
 
 print(run.time[:3].tolist(), tuple(run.tank_level.shape))
-print([round(float(level), 3) for level in run.tank_level[:4, 0]])   # tank 2, m
+print([round(float(level), 3) for level in run.tank_level[:4, 0]])  # tank 2, m
 pump = run.link_names.index("9")
 print([int(t // 3600) for t, s in zip(run.time, run.status[:, pump]) if s == 0])
 ```

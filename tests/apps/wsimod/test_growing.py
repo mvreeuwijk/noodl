@@ -1172,7 +1172,7 @@ def test_the_liquid_ratio_is_evaluated():
             site = f"node:land/surfaces.g/adjust_vqip_to_liquid/{nutrient}"
             decisions = [d for d in ctx.decisions if d.site == site]
             assert [d.call for d in decisions] == [0, 1, 2, 3]
-        fertiliser_n = [d for d in ctx.decisions if d.site.endswith("liquid/N") and d.call == 2][0]
+        fertiliser_n = next(d for d in ctx.decisions if d.site.endswith("liquid/N") and d.call == 2)
         assert bool(fertiliser_n.outcome) == (not zero)
         nitrate = replies["fertiliser"][NUT.column("nitrate")]
         if not zero:
@@ -3786,7 +3786,7 @@ def test_garden_handlers_equal_wsimods():
         storage = {0: rng.uniform(3.0, 19.0), 1: rng.uniform(3.0, 19.0), 2: 20.0, 3: 22.5}.get(
             kind, 20.0 - (1e-10 if kind == 4 else 5e-9)
         )
-        volume = {"volume": storage, "temperature": 11.5, **{n: 0.1 * k for n in NUT.additive}}
+        volume = {"volume": storage, "temperature": 11.5, **dict.fromkeys(NUT.additive, 0.1 * k)}
         theirs.evaporation = {**dict.fromkeys(_KEYS, 0.0), "volume": evaporation}
         theirs.precipitation = {**dict.fromkeys(_KEYS, 0.0), "volume": precipitation}
         ours.evaporation = NUT.to_vqip({"volume": evaporation})

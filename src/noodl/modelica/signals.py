@@ -125,8 +125,7 @@ def _step(sig: Signal, t: Tensor, te: Tensor) -> Tensor:
     # Sources.mo:204-208: y = offset + (if time < startTime then 0 else height).
     height, offset = _get(sig, "height", 1.0), _get(sig, "offset", 0.0)
     start = _get(sig, "startTime", 0.0)
-    return offset + torch.where(te < start, torch.zeros_like(t),
-                                torch.full_like(t, height))
+    return offset + torch.where(te < start, torch.zeros_like(t), torch.full_like(t, height))
 
 
 def _ramp(sig: Signal, t: Tensor, te: Tensor) -> Tensor:
@@ -172,8 +171,7 @@ def _pulse(sig: Signal, t: Tensor, te: Tensor) -> Tensor:
         off = torch.ones_like(off)
     elif nperiod > 0:
         off = off | (count >= nperiod)
-    high = torch.where(te < t_start + t_width, torch.full_like(t, amplitude),
-                       torch.zeros_like(t))
+    high = torch.where(te < t_start + t_width, torch.full_like(t, amplitude), torch.zeros_like(t))
     return offset + torch.where(off, torch.zeros_like(t), high)
 
 
@@ -331,7 +329,7 @@ _MATH_BLOCKS = ("Gain", "Add", "Add3", "Sum", "MultiSum", "Product", "Feedback",
 def _math_short(sig: Signal) -> str | None:
     if not sig.cls.startswith(_MATH_PREFIX):
         return None
-    short = sig.cls[len(_MATH_PREFIX):]
+    short = sig.cls[len(_MATH_PREFIX) :]
     return short if short in _MATH_BLOCKS else None
 
 
@@ -415,7 +413,7 @@ def evaluate(signal: Signal, t: Tensor, *, t_start: float | None = None) -> Tens
     Raises ``ModelicaImportError`` naming the signal for a block this module does not
     transcribe, a missing required parameter, or an unsupported table setting.
     """
-    short = signal.cls[len(_PREFIX):] if signal.cls.startswith(_PREFIX) else None
+    short = signal.cls[len(_PREFIX) :] if signal.cls.startswith(_PREFIX) else None
     fn = _BLOCKS.get(short) if short is not None else None
     if fn is None:
         raise ModelicaImportError(
@@ -438,7 +436,7 @@ def breakpoints(signal: Signal, lo: float, hi: float) -> list[float]:
     is a polynomial of degree <= 1 or a quarter sine wave, both integrated to round-off by
     ``interval_means``' 8-point Gauss-Legendre rule. ``Constant`` has none; a ``Math`` block
     has none of its own (the caller collects its inputs' breakpoints)."""
-    short = signal.cls[len(_PREFIX):] if signal.cls.startswith(_PREFIX) else None
+    short = signal.cls[len(_PREFIX) :] if signal.cls.startswith(_PREFIX) else None
     start = _get(signal, "startTime", 0.0)
     pts: list[float] = []
     if short == "Step":
@@ -448,8 +446,9 @@ def breakpoints(signal: Signal, lo: float, hi: float) -> list[float]:
     elif short == "Sine":
         quarter = 0.25 / _required(signal, "f")
         k0 = max(0, math.floor((lo - start) / quarter))
-        pts = [start] + [start + k * quarter
-                         for k in range(k0, math.ceil((hi - start) / quarter) + 1)]
+        pts = [start] + [
+            start + k * quarter for k in range(k0, math.ceil((hi - start) / quarter) + 1)
+        ]
     elif short == "Pulse":
         period = _required(signal, "period")
         width = period * _get(signal, "width", 50.0) / 100.0
@@ -468,8 +467,10 @@ def breakpoints(signal: Signal, lo: float, hi: float) -> list[float]:
         if short == "CombiTimeTable" and periodic and x.numel() > 1:
             period = float(x[-1] - x[0])
             t_lo, t_hi = (lo - shift) / scale, (hi - shift) / scale
-            ks = range(math.floor((t_lo - float(x[0])) / period),
-                       math.floor((t_hi - float(x[0])) / period) + 1)
+            ks = range(
+                math.floor((t_lo - float(x[0])) / period),
+                math.floor((t_hi - float(x[0])) / period) + 1,
+            )
             knots = torch.cat([x + k * period for k in ks])
         pts = [start] + (shift + scale * knots).tolist()
     return sorted({p for p in pts if lo < p < hi})
@@ -485,7 +486,7 @@ def events(signal: Signal, lo: float, hi: float) -> tuple[list[float], list[floa
     kinks with ``LinearSegments`` interpolation and jumps where two rows share a time, with
     ``ConstantSegments``, at the table's ``startTime`` and where a ``Periodic`` table wraps.
     ``Constant`` and a ``Math`` block have none of their own."""
-    short = signal.cls[len(_PREFIX):] if signal.cls.startswith(_PREFIX) else None
+    short = signal.cls[len(_PREFIX) :] if signal.cls.startswith(_PREFIX) else None
     start = _get(signal, "startTime", 0.0)
     jumps: list[float] = []
     kinks: list[float] = []
@@ -506,10 +507,15 @@ def events(signal: Signal, lo: float, hi: float) -> tuple[list[float], list[floa
         x = table[:, 0]
         scale = _get(signal, "timeScale", 1.0)
         shift = _get(signal, "shiftTime", start)
-        constant = (short == "CombiTimeTable" and _enum(
-            signal.parameters.get("smoothness"), "LinearSegments") == "ConstantSegments")
-        periodic = (short == "CombiTimeTable" and x.numel() > 1 and _enum(
-            signal.parameters.get("extrapolation"), "") == "Periodic")
+        constant = (
+            short == "CombiTimeTable"
+            and _enum(signal.parameters.get("smoothness"), "LinearSegments") == "ConstantSegments"
+        )
+        periodic = (
+            short == "CombiTimeTable"
+            and x.numel() > 1
+            and _enum(signal.parameters.get("extrapolation"), "") == "Periodic"
+        )
         jumps = [start]
         for t in breakpoints(signal, lo, hi):  # `start` itself is a jump already
             xt = (t - shift) / scale
@@ -544,8 +550,9 @@ def interval_means(fn, grid: Tensor, breaks) -> Tensor:
     ``Examples/CO2TransportStep.mo``'s 3.6 s CO2 pulse between two 172.8 s output times.
     """
     grid = torch.as_tensor(grid, dtype=F64)
-    inner = torch.as_tensor(sorted(float(b) for b in breaks
-                                   if float(grid[0]) < float(b) < float(grid[-1])), dtype=F64)
+    inner = torch.as_tensor(
+        sorted(float(b) for b in breaks if float(grid[0]) < float(b) < float(grid[-1])), dtype=F64
+    )
     knots = torch.unique(torch.cat([grid, inner]))  # sorted
     a, b = knots[:-1], knots[1:]
     half = 0.5 * (b - a)

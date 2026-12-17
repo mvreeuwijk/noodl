@@ -21,6 +21,7 @@ already SI (kg/s, kg/m3): converted at read time, dividing by `UG_PER_KG` (and
 `write_munich_case` multiplies back up at write time), so nothing outside this module needs
 to know MUNICH's native units.
 """
+
 from __future__ import annotations
 
 import math
@@ -101,7 +102,7 @@ def parse_date(text: str, *, where: str) -> datetime:
             f"read_case: {where} Date_min {text!r} is not a date "
             f"(expected YYYY-MM-DD[-HH[-MM[-SS]]], any separators)"
         )
-    parts = [int(digits[:4])] + [int(digits[i:i + 2]) for i in range(4, len(digits), 2)]
+    parts = [int(digits[:4])] + [int(digits[i : i + 2]) for i in range(4, len(digits), 2)]
     return datetime(*parts)
 
 
@@ -211,7 +212,7 @@ def _resolve_field(
         )
     section_start = parse_date(_section_value(section, "Date_min", where=where), where=where)
     lag = (start - section_start).total_seconds() / delta_t
-    offset = int(round(lag))
+    offset = round(lag)
     if lag < 0 or abs(lag - offset) > 1e-9:
         raise ValueError(
             f"read_case: {where} starts at {section_start.isoformat()}, which is not a whole "
@@ -224,7 +225,7 @@ def _resolve_field(
             f"{section_start.isoformat()}; the domain needs {nt} from record {offset} "
             f"(i.e. {offset + nt}), and only a 1-record field or a constant is broadcast"
         )
-    return data[offset:offset + nt]
+    return data[offset : offset + nt]
 
 
 def _read_species_list(path: Path) -> list[str]:
@@ -264,6 +265,7 @@ def _write_binary(path: Path, values: np.ndarray) -> None:
 
 
 # ------------------------------------------------------------------------------- reading
+
 
 def read_munich_case(root: Path) -> dict:
     """Every array here is already SI (converting MUNICH's own micrograms at read time --
@@ -334,13 +336,17 @@ def read_munich_case(root: Path) -> dict:
             if name not in x:
                 x[name], y[name] = project(jid)
                 raw_junction_id[name] = jid
-        streets.append(Street(street_id, u, v, float(length), float(width), float(height),
-                              z0_b=z0_surface))
+        streets.append(
+            Street(street_id, u, v, float(length), float(width), float(height), z0_b=z0_surface)
+        )
         street_ids.append(street_id)
     # Street directions as MUNICH computes them, from the lon/lat themselves at each
     # street's own mid-latitude (`network.midlatitude_bearing`), not from the metres above.
     network = StreetNetwork(
-        streets=streets, x=x, y=y, street_direction="midlatitude_bearing",
+        streets=streets,
+        x=x,
+        y=y,
+        street_direction="midlatitude_bearing",
         lon={name: coordinates[jid][0] for name, jid in raw_junction_id.items()},
         lat={name: coordinates[jid][1] for name, jid in raw_junction_id.items()},
     )
@@ -355,8 +361,14 @@ def read_munich_case(root: Path) -> dict:
 
     def field(section: str, name: str, n_columns: int) -> np.ndarray:
         return _resolve_field(
-            data_cfg[section], name, where=f"{data_name} [{section}]", root=root,
-            n_columns=n_columns, nt=nt, start=start, delta_t=delta_t,
+            data_cfg[section],
+            name,
+            where=f"{data_name} [{section}]",
+            root=root,
+            n_columns=n_columns,
+            nt=nt,
+            start=start,
+            delta_t=delta_t,
         )
 
     emissions = np.zeros((nt, n_streets, len(species)), dtype=np.float64)
@@ -366,7 +378,7 @@ def read_munich_case(root: Path) -> dict:
         # Per-street, exactly like emission and meteo (`StreetNetworkTransport.cxx:600`,
         # `Background_i.Resize(GridS2D, GridST2D)`).
         background[:, :, s] = field("background_concentration", sp, n_streets)
-    emissions /= UG_PER_KG   # MUNICH's micrograms/s -> kg/s.
+    emissions /= UG_PER_KG  # MUNICH's micrograms/s -> kg/s.
     background /= UG_PER_KG  # MUNICH's micrograms/m3 -> kg/m3.
 
     fields_available = set(data_cfg["meteo"].get("Fields", "").split())
@@ -398,14 +410,22 @@ def read_munich_case(root: Path) -> dict:
     native["projection"] = {"lat_ref_deg": lat0, "lat0_deg": 0.0, "lon0_deg": 0.0}
 
     return dict(
-        network=network, times=times, start=start, street_ids=street_ids,
-        junction_ids=junction_ids, species=species, meteo=meteo,
-        meteo_junction=meteo_junction, emissions=emissions, background=background,
+        network=network,
+        times=times,
+        start=start,
+        street_ids=street_ids,
+        junction_ids=junction_ids,
+        species=species,
+        meteo=meteo,
+        meteo_junction=meteo_junction,
+        emissions=emissions,
+        background=background,
         native=native,
     )
 
 
 # ------------------------------------------------------------------------------- results
+
 
 def read_munich_results(results_dir: Path, *, case) -> dict:
     """Reads MUNICH's own `results/<species>.bin` outputs into the fields `StreetResults`
@@ -450,8 +470,15 @@ def read_munich_results(results_dir: Path, *, case) -> dict:
 
     times = [case.start + timedelta(seconds=t) for t in case.times]
     return dict(
-        times=times, street_ids=list(case.street_ids), species=list(case.species),
-        c_in=c_in, c_above={}, u_canyon=None, sigma_w_roof=None, u_exchange=None, meteo={},
+        times=times,
+        street_ids=list(case.street_ids),
+        species=list(case.species),
+        c_in=c_in,
+        c_above={},
+        u_canyon=None,
+        sigma_w_roof=None,
+        u_exchange=None,
+        meteo={},
     )
 
 
@@ -534,8 +561,9 @@ derived into its `...Inter` form either, so `write_munich_case` refuses up front
 writing a case MUNICH itself would refuse to run."""
 
 
-def _lonlat(x_m: float, y_m: float, *, lat_ref_deg: float, lat0_deg: float,
-            lon0_deg: float) -> tuple[float, float]:
+def _lonlat(
+    x_m: float, y_m: float, *, lat_ref_deg: float, lat0_deg: float, lon0_deg: float
+) -> tuple[float, float]:
     """The inverse of the equirectangular projection `x = R cos(lat_ref) (lon - lon0)`,
     `y = R (lat - lat0)` -- `read_munich_case`'s own with `lat0 = lon0 = 0`."""
     lon = lon0_deg + math.degrees(x_m / (EARTH_RADIUS_M * math.cos(math.radians(lat_ref_deg))))
@@ -638,9 +666,7 @@ def write_munich_case(
         try:
             meteo_overrides[key] = float(raw)
         except (TypeError, ValueError):
-            raise ValueError(
-                f"write_case: options[{key!r}] = {raw!r} is not a number"
-            ) from None
+            raise ValueError(f"write_case: options[{key!r}] = {raw!r} is not a number") from None
     species = list(species)
     n_hours = len(times)
     n_streets = len(network.streets)
@@ -649,9 +675,7 @@ def write_munich_case(
 
     def check_shape(label: str, value, shape: tuple[int, ...]) -> None:
         if np.shape(value) != shape:
-            raise ValueError(
-                f"write_case: {label} must have shape {shape}, got {np.shape(value)}"
-            )
+            raise ValueError(f"write_case: {label} must have shape {shape}, got {np.shape(value)}")
 
     for key, value in meteo.items():
         check_shape(f"meteo[{key!r}]", value, (n_hours, n_streets))
@@ -686,16 +710,18 @@ def write_munich_case(
         projection = {"lat_ref_deg": lat0, "lat0_deg": lat0, "lon0_deg": lon0}
 
     street_options = dict(_DEFAULT_STREET_OPTIONS)
-    street_options.update({k: str(v) for k, v in native.get("street", {}).items()
-                           if k not in _FILE_KEYS})
+    street_options.update(
+        {k: str(v) for k, v in native.get("street", {}).items() if k not in _FILE_KEYS}
+    )
     street_options.update({k: str(v) for k, v in options.items()})
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "results").mkdir(exist_ok=True)
 
     ids = [str(j) for j in junction_ids]
-    if not (len(ids) == n_junctions and all(j.isdigit() for j in ids)
-            and len(set(ids)) == n_junctions):
+    if not (
+        len(ids) == n_junctions and all(j.isdigit() for j in ids) and len(set(ids)) == n_junctions
+    ):
         ids = [str(i + 1) for i in range(n_junctions)]
     junction_id = dict(zip(junctions, ids, strict=True))
     street_touches: dict[str, list[str]] = {name: [] for name in junctions}
@@ -720,8 +746,13 @@ def write_munich_case(
     street_lines = ["#" + ";".join(_STREET_COLUMNS)]
     for street in network.streets:
         row = [
-            street.name, junction_id[street.u], junction_id[street.v],
-            repr(street.length), repr(street.width), repr(street.height), "0",
+            street.name,
+            junction_id[street.u],
+            junction_id[street.v],
+            repr(street.length),
+            repr(street.width),
+            repr(street.height),
+            "0",
         ]
         street_lines.append(";".join(row))
     _write_text(out_dir / "street.dat", "\n".join(street_lines) + "\n")
@@ -811,8 +842,15 @@ Text_file: no
     _write_text(out_dir / "munich-saver.cfg", saver_cfg)
 
     def section_head(title: str, nt: int, fields: Sequence[str]) -> list[str]:
-        return [f"[{title}]", "", f"Date_min: {date_min}", f"Delta_t: {delta_t!r}",
-                f"Nt: {nt}", f"Fields: {' '.join(fields)}", "Filename: 0.0"]
+        return [
+            f"[{title}]",
+            "",
+            f"Date_min: {date_min}",
+            f"Delta_t: {delta_t!r}",
+            f"Nt: {nt}",
+            f"Fields: {' '.join(fields)}",
+            "Filename: 0.0",
+        ]
 
     n_rows = n_hours + _LOOK_AHEAD_ROWS
 
@@ -853,13 +891,13 @@ Text_file: no
     # `_DERIVABLE_INTER_FIELDS`); derive whichever one `meteo_junction` did not supply from
     # the streets meeting at that junction, when the street-level field itself is present.
     street_col = {street.name: i for i, street in enumerate(network.streets)}
-    by_name = {name: arr for name, arr in entries}
+    by_name = dict(entries)
     present_inter = {name for name in by_name if name.endswith(_INTER_SUFFIX)}
     for name in _DERIVABLE_INTER_FIELDS:
         inter_name = name + _INTER_SUFFIX
         if inter_name in present_inter or name not in by_name:
             continue
-        arr = by_name[name]                                        # (n_hours, n_streets)
+        arr = by_name[name]  # (n_hours, n_streets)
         columns = []
         for junction in junctions:
             cols = [street_col[s] for s in street_touches[junction]]

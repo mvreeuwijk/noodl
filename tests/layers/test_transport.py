@@ -91,7 +91,10 @@ def test_reversed_flow_transports_in_reverse_direction():
     reversed_net.add_edge("ambient", "Z", kind="airpath")  # was Z->ambient
     reversed_net.add_edge("Z", "ambient", kind="airpath")  # was ambient->Z
     rev_layer = TransportLayer(
-        reversed_net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
+        reversed_net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
         boundary=["ambient"],
     )
     q_rev = torch.tensor([-0.5, -0.5], dtype=torch.float64)
@@ -104,10 +107,15 @@ def test_reversed_flow_transports_in_reverse_direction():
 def test_transmission_half_halves_steady_state():
     net = flow_through_zone()
     V, Q = 1000.0, 0.5
-    full = TransportLayer(net, "co2", capacity=torch.tensor([V]), flow_kind="airpath",
-                           boundary=["ambient"])
+    full = TransportLayer(
+        net, "co2", capacity=torch.tensor([V]), flow_kind="airpath", boundary=["ambient"]
+    )
     filtered = TransportLayer(
-        net, "co2", capacity=torch.tensor([V]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([V]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         transmission=torch.tensor([1.0, 0.5], dtype=torch.float64),  # halve the supply edge
     )
     q = torch.tensor([Q, Q], dtype=torch.float64)
@@ -174,9 +182,7 @@ def test_batched_step_equals_looped():
     c_out = 400 + 40 * torch.rand(n, 1, dtype=torch.float64)
     full_source = _full(layer, source)
     out = layer.step(c, q, full_source, c_out, 300.0)
-    ref = torch.stack(
-        [layer.step(c[i], q[i], full_source[i], c_out[i], 300.0) for i in range(n)]
-    )
+    ref = torch.stack([layer.step(c[i], q[i], full_source[i], c_out[i], 300.0) for i in range(n)])
     torch.testing.assert_close(out, ref, rtol=1e-8, atol=1e-8)
 
 
@@ -188,8 +194,11 @@ def test_wrong_shape_raises_value_error_naming_argument():
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     with pytest.raises(ValueError, match="sources"):
         layer.step(
-            torch.tensor([100.0], dtype=torch.float64), q, torch.zeros(3, dtype=torch.float64),
-            torch.tensor([420.0], dtype=torch.float64), 300.0,
+            torch.tensor([100.0], dtype=torch.float64),
+            q,
+            torch.zeros(3, dtype=torch.float64),
+            torch.tensor([420.0], dtype=torch.float64),
+            300.0,
         )
 
 
@@ -223,12 +232,17 @@ def test_kinetics_matches_bateman_solution_for_decay_chain():
     l1, l2 = 0.01, 0.02
     kinetics = torch.zeros(3, 3, dtype=torch.float64)
     kinetics[0, 0] = -l1  # A consumed
-    kinetics[1, 0] = l1   # B produced from A
+    kinetics[1, 0] = l1  # B produced from A
     kinetics[1, 1] = -l2  # B consumed
-    kinetics[2, 1] = l2   # C produced from B
+    kinetics[2, 1] = l2  # C produced from B
     layer = TransportLayer(
-        net, "chain", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-        boundary=["ambient"], n_species=3, kinetics=kinetics,
+        net,
+        "chain",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=3,
+        kinetics=kinetics,
     )
     q = torch.zeros(2, dtype=torch.float64)
     x = torch.tensor([[1.0, 0.0, 0.0]], dtype=torch.float64)  # (n_i=1, K=3): A, B, C
@@ -252,8 +266,12 @@ def test_removal_rate_gives_exponential_decay():
     net = sealed_zone_with_flow_kind()
     rate = 0.02
     layer = TransportLayer(
-        net, "particle", capacity=torch.tensor([500.0]), flow_kind="airpath",
-        boundary=["ambient"], removal=torch.tensor([rate], dtype=torch.float64),
+        net,
+        "particle",
+        capacity=torch.tensor([500.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        removal=torch.tensor([rate], dtype=torch.float64),
     )
     q = torch.zeros(2, dtype=torch.float64)
     x = torch.tensor([100.0], dtype=torch.float64)
@@ -276,8 +294,12 @@ def test_conduction_only_reaches_laplacian_steady_state():
     net.add_edge("T1", "Tb", kind="conduction")
     g1 = 5.0
     layer = TransportLayer(
-        net, "heat", capacity=torch.tensor([1000.0]), flow_kind="conduction",
-        boundary=["Tb"], conduction_kind="conduction",
+        net,
+        "heat",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="conduction",
+        boundary=["Tb"],
+        conduction_kind="conduction",
         conductance=torch.tensor([g1], dtype=torch.float64),
     )
     q = torch.zeros(1, dtype=torch.float64)  # no advective flow: conduction only
@@ -292,8 +314,12 @@ def test_wrong_length_removal_raises_value_error_naming_argument():
     net = sealed_zone_with_flow_kind()
     with pytest.raises(ValueError, match="removal"):
         TransportLayer(
-            net, "particle", capacity=torch.tensor([500.0]), flow_kind="airpath",
-            boundary=["ambient"], removal=torch.tensor([0.1, 0.2], dtype=torch.float64),
+            net,
+            "particle",
+            capacity=torch.tensor([500.0]),
+            flow_kind="airpath",
+            boundary=["ambient"],
+            removal=torch.tensor([0.1, 0.2], dtype=torch.float64),
         )
 
 
@@ -301,7 +327,10 @@ def test_scalar_capacity_raises_value_error_naming_argument():
     net = flow_through_zone()
     with pytest.raises(ValueError, match="capacity"):
         TransportLayer(
-            net, "co2", capacity=torch.tensor(1000.0), flow_kind="airpath",
+            net,
+            "co2",
+            capacity=torch.tensor(1000.0),
+            flow_kind="airpath",
             boundary=["ambient"],
         )
 
@@ -309,10 +338,12 @@ def test_scalar_capacity_raises_value_error_naming_argument():
 def test_implicit_scheme_is_first_order_in_dt():
     net = flow_through_zone()
     cap = torch.tensor([1000.0], dtype=torch.float64)
-    layer_exact = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath",
-                                  boundary=["ambient"], scheme="exact")
-    layer_imp = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath",
-                                boundary=["ambient"], scheme="backward_euler")
+    layer_exact = TransportLayer(
+        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"], scheme="exact"
+    )
+    layer_imp = TransportLayer(
+        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"], scheme="backward_euler"
+    )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c0 = torch.tensor([100.0], dtype=torch.float64)
     source = torch.tensor([2.0], dtype=torch.float64)
@@ -336,10 +367,12 @@ def test_implicit_scheme_is_first_order_in_dt():
 def test_trapezoidal_scheme_is_second_order_in_dt():
     net = flow_through_zone()
     cap = torch.tensor([1000.0], dtype=torch.float64)
-    layer_exact = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath",
-                                  boundary=["ambient"], scheme="exact")
-    layer_trap = TransportLayer(net, "co2", capacity=cap, flow_kind="airpath",
-                                 boundary=["ambient"], scheme="trapezoidal")
+    layer_exact = TransportLayer(
+        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"], scheme="exact"
+    )
+    layer_trap = TransportLayer(
+        net, "co2", capacity=cap, flow_kind="airpath", boundary=["ambient"], scheme="trapezoidal"
+    )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c0 = torch.tensor([100.0], dtype=torch.float64)
     source = torch.tensor([2.0], dtype=torch.float64)
@@ -393,11 +426,24 @@ def test_implicit_preserves_positivity_where_trapezoidal_goes_negative():
     src = torch.zeros(1, dtype=torch.float64)
     xb = torch.tensor([0.0], dtype=torch.float64)
 
-    imp = TransportLayer(net, "x", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-                          scheme="backward_euler",
-                          removal=torch.tensor([rate], dtype=torch.float64))
-    trap = TransportLayer(net, "x", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-                           scheme="trapezoidal", removal=torch.tensor([rate], dtype=torch.float64))
+    imp = TransportLayer(
+        net,
+        "x",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        removal=torch.tensor([rate], dtype=torch.float64),
+    )
+    trap = TransportLayer(
+        net,
+        "x",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="trapezoidal",
+        removal=torch.tensor([rate], dtype=torch.float64),
+    )
 
     full_src = _full(imp, src)
     x_imp = imp.step(x0, q, full_src, xb, dt)
@@ -412,19 +458,24 @@ def test_heat_layer_reaches_algebraic_energy_balance():
     net.add_node("ambient")
     net.add_node("wall_ambient")
     net.add_node("Z")
-    net.add_edge("ambient", "Z", kind="airpath")       # supply
-    net.add_edge("Z", "ambient", kind="airpath")        # exhaust
+    net.add_edge("ambient", "Z", kind="airpath")  # supply
+    net.add_edge("Z", "ambient", kind="airpath")  # exhaust
     net.add_edge("Z", "wall_ambient", kind="conduction")
 
     rho_cp = 1200.0  # J / (m3 K), rho * cp for air
-    Q = 0.5          # m3 / s
-    U = 8.0          # W / K, conduction to the wall boundary
-    V = 50.0         # m3
+    Q = 0.5  # m3 / s
+    U = 8.0  # W / K, conduction to the wall boundary
+    V = 50.0  # m3
 
     layer = TransportLayer(
-        net, "heat", capacity=torch.tensor([rho_cp * V]), flow_kind="airpath",
-        boundary=["ambient", "wall_ambient"], carrier=rho_cp,
-        conduction_kind="conduction", conductance=torch.tensor([U], dtype=torch.float64),
+        net,
+        "heat",
+        capacity=torch.tensor([rho_cp * V]),
+        flow_kind="airpath",
+        boundary=["ambient", "wall_ambient"],
+        carrier=rho_cp,
+        conduction_kind="conduction",
+        conductance=torch.tensor([U], dtype=torch.float64),
     )
     q = torch.tensor([Q, Q], dtype=torch.float64)
     x_b = torch.tensor([20.0, 5.0], dtype=torch.float64)  # [T_ambient, T_wall]
@@ -442,8 +493,12 @@ def test_wrong_length_conductance_raises_value_error_naming_argument():
     net.add_edge("T1", "Tb", kind="conduction")
     with pytest.raises(ValueError, match="conductance"):
         TransportLayer(
-            net, "heat", capacity=torch.tensor([1000.0]), flow_kind="conduction",
-            boundary=["Tb"], conduction_kind="conduction",
+            net,
+            "heat",
+            capacity=torch.tensor([1000.0]),
+            flow_kind="conduction",
+            boundary=["Tb"],
+            conduction_kind="conduction",
             conductance=torch.tensor([1.0, 2.0], dtype=torch.float64),
         )
 
@@ -455,15 +510,23 @@ def test_exact_scheme_rejects_on_failure_return():
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         scheme="exact",
     )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     c = torch.tensor([100.0], dtype=torch.float64)
     with pytest.raises(ValueError, match="on_failure='return'"):
         layer.step(
-            c, q, _full(layer, torch.zeros(1, dtype=torch.float64)), torch.tensor([420.0]),
-            300.0, on_failure="return",
+            c,
+            q,
+            _full(layer, torch.zeros(1, dtype=torch.float64)),
+            torch.tensor([420.0]),
+            300.0,
+            on_failure="return",
         )
 
 
@@ -475,15 +538,23 @@ def test_exact_scheme_rejects_on_failure_return_before_doing_any_work():
     """
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1000.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         scheme="exact",
     )
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     bad_shape_c = torch.zeros(7, dtype=torch.float64)  # n_i is 1, so this is invalid too
     with pytest.raises(ValueError, match="on_failure='return'"):
         layer.step(
-            bad_shape_c, q, _full(layer, torch.zeros(1, dtype=torch.float64)),
-            torch.tensor([420.0]), 300.0, on_failure="return",
+            bad_shape_c,
+            q,
+            _full(layer, torch.zeros(1, dtype=torch.float64)),
+            torch.tensor([420.0]),
+            300.0,
+            on_failure="return",
         )
 
 
@@ -495,7 +566,11 @@ def test_exact_step_with_a_boundary_linear_in_time_matches_the_analytic_ramp():
     net = flow_through_zone()
     V, Q, b, dt = 10.0, 1.0, 0.5, 300.0
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([V]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([V]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         scheme="exact",
     )
     q = torch.tensor([Q, Q], dtype=torch.float64)
@@ -526,7 +601,11 @@ def test_exact_step_with_boundary_rates_follows_a_curved_boundary_at_its_own_lag
     V, Q, A, w, dt = 10.0, 1.0, 100.0, 2 * math.pi / 3600.0, 300.0
     tau = V / Q
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([V]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([V]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         scheme="exact",
     )
     q = torch.tensor([Q, Q], dtype=torch.float64)
@@ -547,8 +626,9 @@ def test_exact_step_with_boundary_rates_follows_a_curved_boundary_at_its_own_lag
     chord = c.clone()
     for n in range(6):
         t0, t1 = n * dt, (n + 1) * dt
-        c = layer.step(c, q, zero, cb(t0), dt, x_boundary_end=cb(t1),
-                       x_boundary_rates=(rate(t0), rate(t1)))
+        c = layer.step(
+            c, q, zero, cb(t0), dt, x_boundary_end=cb(t1), x_boundary_rates=(rate(t0), rate(t1))
+        )
         chord = layer.step(chord, q, zero, cb(t0), dt, x_boundary_end=cb(t1))
         assert abs(float(c[0]) - exact(t1)) <= 1e-5 * A
         assert abs(float(chord[0]) - exact(t1)) > 7e-4 * A
@@ -562,12 +642,22 @@ def test_a_boundary_linear_in_time_is_refused_by_the_other_schemes():
     c = torch.tensor([100.0], dtype=torch.float64)
     for scheme in ("backward_euler", "trapezoidal"):
         layer = TransportLayer(
-            net, "co2", capacity=torch.tensor([1000.0]), flow_kind="airpath",
-            boundary=["ambient"], scheme=scheme,
+            net,
+            "co2",
+            capacity=torch.tensor([1000.0]),
+            flow_kind="airpath",
+            boundary=["ambient"],
+            scheme=scheme,
         )
         with pytest.raises(ValueError, match="x_boundary_end"):
-            layer.step(c, q, _full(layer, torch.zeros(1, dtype=torch.float64)),
-                       torch.tensor([420.0]), 300.0, x_boundary_end=torch.tensor([430.0]))
+            layer.step(
+                c,
+                q,
+                _full(layer, torch.zeros(1, dtype=torch.float64)),
+                torch.tensor([420.0]),
+                300.0,
+                x_boundary_end=torch.tensor([430.0]),
+            )
 
 
 def test_boundary_values_pair_with_the_caller_s_boundary_order_not_node_order():
@@ -584,20 +674,25 @@ def test_boundary_values_pair_with_the_caller_s_boundary_order_not_node_order():
     so that swapping them would be unmissable.
     """
     net = Network(dtype=torch.float64)
-    for name in ("z1", "outlet", "z2", "inlet"):   # boundary nodes at positions 3 and 1
+    for name in ("z1", "outlet", "z2", "inlet"):  # boundary nodes at positions 3 and 1
         net.add_node(name)
     net.add_edge("inlet", "z1", kind="airpath")
     net.add_edge("z1", "z2", kind="airpath")
     net.add_edge("z2", "outlet", kind="airpath")
-    boundary = ["inlet", "outlet"]                 # NOT ascending: node indices (3, 1)
+    boundary = ["inlet", "outlet"]  # NOT ascending: node indices (3, 1)
     assert net.boundary_index(boundary).tolist() == [3, 1]
 
     cap = torch.tensor([600.0, 900.0], dtype=torch.float64)
     layer = TransportLayer(
-        net, "co2", capacity=cap, flow_kind="airpath", boundary=boundary, scheme="backward_euler",
+        net,
+        "co2",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=boundary,
+        scheme="backward_euler",
     )
     q = torch.tensor([0.4, 0.4, 0.4], dtype=torch.float64)
-    x_b = torch.tensor([800.0, 20.0], dtype=torch.float64)   # [inlet, outlet]
+    x_b = torch.tensor([800.0, 20.0], dtype=torch.float64)  # [inlet, outlet]
     sources = torch.zeros(net.n, dtype=torch.float64)
     sources[net.node_index("z2")] = 5.0
     s_i = sources.index_select(0, layer.interior_idx)
@@ -606,9 +701,7 @@ def test_boundary_values_pair_with_the_caller_s_boundary_order_not_node_order():
     b0 = N @ x_b + s_i / cap
 
     steady_ref = torch.linalg.solve(M, -b0)
-    torch.testing.assert_close(
-        layer.steady(q, sources, x_b), steady_ref, rtol=1e-9, atol=1e-12
-    )
+    torch.testing.assert_close(layer.steady(q, sources, x_b), steady_ref, rtol=1e-9, atol=1e-12)
 
     x0 = torch.tensor([400.0, 450.0], dtype=torch.float64)
     dt = 120.0
@@ -626,8 +719,12 @@ def _two_node_layer(capacity):
     net.add_edge("A", "B", kind="pipe")
     net.add_edge("B", "C", kind="pipe")
     layer = TransportLayer(
-        net, "c", capacity=torch.tensor(capacity, dtype=torch.float64),
-        flow_kind="pipe", boundary=[net.nodes[2]], scheme="backward_euler",
+        net,
+        "c",
+        capacity=torch.tensor(capacity, dtype=torch.float64),
+        flow_kind="pipe",
+        boundary=[net.nodes[2]],
+        scheme="backward_euler",
     )
     return net, layer
 
@@ -654,8 +751,11 @@ def test_per_step_capacity_conserves_mass():
     x0 = torch.tensor([5.0, 3.0], dtype=torch.float64)
     volume = torch.tensor([4.0, 6.0], dtype=torch.float64)
     rate = layer.rate(
-        x0, q, torch.zeros(3, dtype=torch.float64),
-        torch.zeros(1, dtype=torch.float64), capacity=volume,
+        x0,
+        q,
+        torch.zeros(3, dtype=torch.float64),
+        torch.zeros(1, dtype=torch.float64),
+        capacity=volume,
     )
     # Node A loses 1 * 5; node B gains 1 * 5 and loses 1 * 3; the boundary takes 1 * 3.
     assert float((volume * rate).sum()) == pytest.approx(-3.0, abs=1e-12)
@@ -668,7 +768,8 @@ def test_per_step_capacity_is_refused_on_a_wrong_shape():
             torch.tensor([5.0, 3.0], dtype=torch.float64),
             torch.tensor([1.0, 1.0], dtype=torch.float64),
             torch.zeros(3, dtype=torch.float64),
-            torch.zeros(1, dtype=torch.float64), 1.0,
+            torch.zeros(1, dtype=torch.float64),
+            1.0,
             capacity=torch.tensor([1.0], dtype=torch.float64),
         )
 
@@ -680,7 +781,8 @@ def test_per_step_capacity_must_be_strictly_positive():
             torch.tensor([5.0, 3.0], dtype=torch.float64),
             torch.tensor([1.0, 1.0], dtype=torch.float64),
             torch.zeros(3, dtype=torch.float64),
-            torch.zeros(1, dtype=torch.float64), 1.0,
+            torch.zeros(1, dtype=torch.float64),
+            1.0,
             capacity=torch.tensor([1.0, 0.0], dtype=torch.float64),
         )
 
@@ -696,12 +798,18 @@ def test_capacity_driver_reaches_the_layer_through_the_model():
     x0 = torch.tensor([5.0, 3.0], dtype=torch.float64)
     cap = torch.tensor([5.0, 5.0], dtype=torch.float64)
     drivers = {
-        "c.q": q, "c.x_boundary": torch.zeros(1, dtype=torch.float64), "c.capacity": cap,
+        "c.q": q,
+        "c.x_boundary": torch.zeros(1, dtype=torch.float64),
+        "c.capacity": cap,
     }
     through_model = model.step({"c.x": x0, "c.capacity": cap}, drivers, 1.0)["c.x"]
     direct = layer.step(
-        x0, q, torch.zeros(3, dtype=torch.float64),
-        torch.zeros(1, dtype=torch.float64), 1.0, capacity=cap,
+        x0,
+        q,
+        torch.zeros(3, dtype=torch.float64),
+        torch.zeros(1, dtype=torch.float64),
+        1.0,
+        capacity=cap,
     )
     assert torch.allclose(through_model, direct, atol=0.0, rtol=0.0)
 
@@ -722,9 +830,12 @@ def test_per_step_capacity_carries_a_gradient():
     volume = torch.tensor([4.0, 6.0], dtype=torch.float64, requires_grad=True)
     x0 = torch.tensor([5.0, 3.0], dtype=torch.float64)
     out = layer.step(
-        x0, torch.tensor([1.0, 1.0], dtype=torch.float64),
+        x0,
+        torch.tensor([1.0, 1.0], dtype=torch.float64),
         torch.tensor([0.0, 2.0, 0.0], dtype=torch.float64),
-        torch.zeros(1, dtype=torch.float64), 1.0, capacity=volume,
+        torch.zeros(1, dtype=torch.float64),
+        1.0,
+        capacity=volume,
     )
     out.sum().backward()
     assert volume.grad is not None
@@ -740,13 +851,19 @@ def test_a_forcing_polynomial_is_integrated_exactly_with_no_flow():
 
     net = flow_through_zone()
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([1.0]), flow_kind="airpath", boundary=["ambient"],
+        net,
+        "co2",
+        capacity=torch.tensor([1.0]),
+        flow_kind="airpath",
+        boundary=["ambient"],
         scheme="exact",
     )
     op = layer._advection_operator(torch.zeros(2, dtype=torch.float64), layer._capacity_arg(None))
     x0 = torch.tensor([1.0], dtype=torch.float64)
-    b0, c = torch.tensor([2.0], dtype=torch.float64), [torch.tensor([v], dtype=torch.float64)
-                                                       for v in (3.0, 4.0, 5.0)]
+    b0, c = (
+        torch.tensor([2.0], dtype=torch.float64),
+        [torch.tensor([v], dtype=torch.float64) for v in (3.0, 4.0, 5.0)],
+    )
     h = 2.0
     out = _expm_action(op, x0, b0, h, forcing_poly=c).x
     exact = 1.0 + 2.0 * h + 3.0 * h**2 / 2 + 4.0 * h**3 / 3 + 5.0 * h**4 / 4
@@ -773,8 +890,13 @@ def test_operator_with_batched_kinetics_matches_advection_operator_and_unbatched
         kin[b, 1] = torch.tensor([[-0.5 * r1, 0.0], [0.5 * r1, -0.5 * r2]], dtype=torch.float64)
 
     layer = TransportLayer(
-        net, "chem", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-        n_species=K, kinetics=kin,
+        net,
+        "chem",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=K,
+        kinetics=kin,
     )
 
     # Case 1: unbatched q with batched kinetics
@@ -797,8 +919,13 @@ def test_operator_with_batched_kinetics_matches_advection_operator_and_unbatched
     per_instance = []
     for b in range(B):
         single = TransportLayer(
-            net, "chem", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-            n_species=K, kinetics=kin[b],
+            net,
+            "chem",
+            capacity=cap,
+            flow_kind="airpath",
+            boundary=["ambient"],
+            n_species=K,
+            kinetics=kin[b],
         )
         Mb, _ = single.operator(q_batched[b])
         per_instance.append(Mb)
@@ -807,8 +934,13 @@ def test_operator_with_batched_kinetics_matches_advection_operator_and_unbatched
     # Case 3: multi-dimensional leading batch (2, 3, n_i, K, K)
     kin_2d = torch.stack([kin, 1.5 * kin], dim=0)
     layer_2d = TransportLayer(
-        net, "chem2d", capacity=cap, flow_kind="airpath", boundary=["ambient"],
-        n_species=K, kinetics=kin_2d,
+        net,
+        "chem2d",
+        capacity=cap,
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=K,
+        kinetics=kin_2d,
     )
     M_2d, _ = layer_2d.operator(q_unbatched)
     assert M_2d.shape == (2, B, K * n_i, K * n_i)
@@ -825,8 +957,11 @@ def test_steady_preserves_float32_dtype_and_matches_float64():
     # Standard single-species advection layer
     net64 = flow_through_zone()
     layer64 = TransportLayer(
-        net64, "co2", capacity=torch.tensor([1000.0], dtype=torch.float64),
-        flow_kind="airpath", boundary=["ambient"],
+        net64,
+        "co2",
+        capacity=torch.tensor([1000.0], dtype=torch.float64),
+        flow_kind="airpath",
+        boundary=["ambient"],
     )
     q64 = torch.tensor([0.5, 0.5], dtype=torch.float64)
     src64 = _full(layer64, torch.tensor([2.5], dtype=torch.float64))
@@ -835,8 +970,11 @@ def test_steady_preserves_float32_dtype_and_matches_float64():
     assert ref.dtype == torch.float64
 
     layer32 = TransportLayer(
-        flow_through_zone(), "co2", capacity=torch.tensor([1000.0], dtype=torch.float64),
-        flow_kind="airpath", boundary=["ambient"],
+        flow_through_zone(),
+        "co2",
+        capacity=torch.tensor([1000.0], dtype=torch.float64),
+        flow_kind="airpath",
+        boundary=["ambient"],
     )
     layer32.to(dtype=torch.float32)
     q32, src32, xb32 = q64.to(torch.float32), src64.to(torch.float32), xb64.to(torch.float32)
@@ -857,8 +995,12 @@ def test_steady_preserves_float32_dtype_and_matches_float64():
     net_f.add_edge("surf", "wall", kind="cond")
     net_f.add_edge("wall", "ambient", kind="cond")
     fold64 = TransportLayer(
-        net_f, "T", capacity=torch.tensor([100.0, 0.0], dtype=torch.float64),
-        flow_kind=(), boundary=["ambient"], conduction_kind="cond",
+        net_f,
+        "T",
+        capacity=torch.tensor([100.0, 0.0], dtype=torch.float64),
+        flow_kind=(),
+        boundary=["ambient"],
+        conduction_kind="cond",
         conductance=torch.tensor([2.0, 3.0, 1.0], dtype=torch.float64),
         storage_free=["surf"],
     )
@@ -882,14 +1024,21 @@ def test_steady_preserves_float32_dtype_and_matches_float64():
 def test_construction_rejects_nonpositive_and_nan_capacity_and_step_rejects_bad_dt():
     net = flow_through_zone()
     with pytest.raises(ValueError, match="strictly positive"):
-        TransportLayer(net, "co2", capacity=torch.tensor([0.0]), flow_kind="airpath",
-                       boundary=["ambient"])
+        TransportLayer(
+            net, "co2", capacity=torch.tensor([0.0]), flow_kind="airpath", boundary=["ambient"]
+        )
     with pytest.raises(ValueError, match="strictly positive"):
-        TransportLayer(net, "co2", capacity=torch.tensor([float("nan")]), flow_kind="airpath",
-                       boundary=["ambient"])
+        TransportLayer(
+            net,
+            "co2",
+            capacity=torch.tensor([float("nan")]),
+            flow_kind="airpath",
+            boundary=["ambient"],
+        )
 
-    layer = TransportLayer(net, "co2", capacity=torch.tensor([10.0]), flow_kind="airpath",
-                           boundary=["ambient"])
+    layer = TransportLayer(
+        net, "co2", capacity=torch.tensor([10.0]), flow_kind="airpath", boundary=["ambient"]
+    )
     x0 = torch.tensor([1.0], dtype=torch.float64)
     q = torch.tensor([0.5, 0.5], dtype=torch.float64)
     src = torch.zeros(net.n, dtype=torch.float64)
@@ -906,14 +1055,20 @@ def test_steady_with_hold_honours_on_failure_return():
 
     # Non-folded layer with hold + on_failure="return"
     net = flow_through_zone()
-    layer = TransportLayer(net, "co2", capacity=torch.tensor([10.0], dtype=torch.float64),
-                           flow_kind="airpath", boundary=["ambient"])
+    layer = TransportLayer(
+        net,
+        "co2",
+        capacity=torch.tensor([10.0], dtype=torch.float64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+    )
     hold = torch.tensor([2.5], dtype=torch.float64)
     res = layer.steady(
         torch.tensor([0.5, 0.5], dtype=torch.float64),
         torch.zeros(net.n, dtype=torch.float64),
         torch.tensor([1.0], dtype=torch.float64),
-        hold=hold, on_failure="return",
+        hold=hold,
+        on_failure="return",
     )
     assert isinstance(res, SolveResult) and bool(res.converged.all())
     torch.testing.assert_close(res.x, hold)
@@ -925,8 +1080,12 @@ def test_steady_with_hold_honours_on_failure_return():
     net_f.add_edge("ambient", "surf", kind="cond")
     net_f.add_edge("surf", "wall", kind="cond")
     fold = TransportLayer(
-        net_f, "T", capacity=torch.tensor([100.0, 0.0], dtype=torch.float64),
-        flow_kind=(), boundary=["ambient"], conduction_kind="cond",
+        net_f,
+        "T",
+        capacity=torch.tensor([100.0, 0.0], dtype=torch.float64),
+        flow_kind=(),
+        boundary=["ambient"],
+        conduction_kind="cond",
         conductance=torch.tensor([2.0, 3.0], dtype=torch.float64),
         storage_free=["surf"],
     )
@@ -934,7 +1093,8 @@ def test_steady_with_hold_honours_on_failure_return():
     src_f = torch.zeros(net_f.n, dtype=torch.float64)
     xb_f = torch.tensor([290.0], dtype=torch.float64)
     want = fold.steady(torch.zeros(0, dtype=torch.float64), src_f, xb_f, hold=hold_f)
-    res_f = fold.steady(torch.zeros(0, dtype=torch.float64), src_f, xb_f, hold=hold_f,
-                        on_failure="return")
+    res_f = fold.steady(
+        torch.zeros(0, dtype=torch.float64), src_f, xb_f, hold=hold_f, on_failure="return"
+    )
     assert isinstance(res_f, SolveResult) and bool(res_f.converged.all())
     torch.testing.assert_close(res_f.x, want)

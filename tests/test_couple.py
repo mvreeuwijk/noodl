@@ -65,19 +65,33 @@ def test_transport_boundary_inflow_hand_computed():
     boundary_idx = net.boundary_index(["boundary", "boundary2"])
     # q > 0 means source -> target: edge0 carries 3.0 INTO "mid", edge1 carries 3.0 OUT of "mid".
     q = torch.tensor([3.0, 3.0], dtype=F64)
-    x_interior = torch.tensor([5.0], dtype=F64)   # concentration at "mid"
+    x_interior = torch.tensor([5.0], dtype=F64)  # concentration at "mid"
     x_boundary = torch.tensor([2.0, 5.0], dtype=F64)  # "boundary"=2.0, "boundary2" sees mid's 5.0
     # Net inflow at "boundary" (position 0 in boundary_idx): edge0 flows OUT of "boundary" at
     # rate 3.0, carrying "boundary"'s own concentration 2.0 (boundary is the edge's SOURCE, so
     # it is upwind of itself) -- net inflow at "boundary" is therefore -3.0 * 2.0 = -6.0.
     inflow = transport_boundary_inflow(
-        net, q, ["link"], x_interior, x_boundary, interior_idx, boundary_idx, node_position=0,
+        net,
+        q,
+        ["link"],
+        x_interior,
+        x_boundary,
+        interior_idx,
+        boundary_idx,
+        node_position=0,
     )
     assert inflow.item() == pytest.approx(-6.0)
     # Net inflow at "boundary2" (position 1): edge1 flows INTO "boundary2" at rate 3.0,
     # carrying "mid"'s concentration 5.0 (mid is upwind) -- net inflow is +3.0 * 5.0 = 15.0.
     inflow2 = transport_boundary_inflow(
-        net, q, ["link"], x_interior, x_boundary, interior_idx, boundary_idx, node_position=1,
+        net,
+        q,
+        ["link"],
+        x_interior,
+        x_boundary,
+        interior_idx,
+        boundary_idx,
+        node_position=1,
     )
     assert inflow2.item() == pytest.approx(15.0)
 
@@ -86,9 +100,7 @@ def _dense_boundary_inflow(
     net, q, kind, x_interior, x_boundary, interior_idx, boundary_idx, node_position
 ):
     """A dense form, kept here as the reference for the sparse helper."""
-    batch_shape = torch.broadcast_shapes(
-        x_interior.shape[:-1], x_boundary.shape[:-1], q.shape[:-1]
-    )
+    batch_shape = torch.broadcast_shapes(x_interior.shape[:-1], x_boundary.shape[:-1], q.shape[:-1])
     full = torch.zeros(*batch_shape, net.n, dtype=F64)
     full[..., interior_idx] = x_interior.expand(*batch_shape, interior_idx.numel())
     full[..., boundary_idx] = x_boundary.expand(*batch_shape, boundary_idx.numel())
@@ -98,7 +110,7 @@ def _dense_boundary_inflow(
 
 
 @pytest.mark.parametrize("seed", range(4))
-def test_transport_boundary_inflow_matches_the_dense_form_on_signed_batched_multi_boundary_cases(  # noqa: E501
+def test_transport_boundary_inflow_matches_the_dense_form_on_signed_batched_multi_boundary_cases(
     seed,
 ):
     from noodl.couple import transport_boundary_inflow
@@ -108,8 +120,12 @@ def test_transport_boundary_inflow_matches_the_dense_form_on_signed_batched_mult
     for n in ("b0", "b1", "i0", "i1", "i2"):
         net.add_node(n)
     edges = [
-        ("b0", "i0"), ("i0", "i1"), ("i1", "b1"),
-        ("i2", "i0"), ("b1", "i2"), ("i1", "i2"),
+        ("b0", "i0"),
+        ("i0", "i1"),
+        ("i1", "b1"),
+        ("i2", "i0"),
+        ("b1", "i2"),
+        ("i1", "i2"),
     ]
     for u, v in edges:
         net.add_edge(u, v, kind="flow")
@@ -136,8 +152,13 @@ def _tiny_street_model():
     net.add_edge("seg0", "atm", kind="vent")
     net.add_edge("seg1", "atm", kind="vent")
     layer = TransportLayer(
-        net, "street", capacity=torch.tensor([10.0, 10.0], dtype=F64), flow_kind="vent",
-        boundary=["atm"], quantity="concentration", unit="kg/m3",
+        net,
+        "street",
+        capacity=torch.tensor([10.0, 10.0], dtype=F64),
+        flow_kind="vent",
+        boundary=["atm"],
+        quantity="concentration",
+        unit="kg/m3",
     )
 
     def closure(state, drivers):
@@ -145,8 +166,10 @@ def _tiny_street_model():
 
     model = Model(net, {"street": layer}, closures=[closure])
     state = {"street.x": torch.tensor([3.0, 4.0], dtype=F64)}
-    drivers = {"street.x_boundary": torch.zeros(1, dtype=F64),
-               "street.sources": torch.zeros(3, dtype=F64)}
+    drivers = {
+        "street.x_boundary": torch.zeros(1, dtype=F64),
+        "street.sources": torch.zeros(3, dtype=F64),
+    }
     return model, state, drivers
 
 
@@ -156,13 +179,19 @@ def test_one_way_union_sets_building_boundary_from_street_segment():
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = tiny_building_model()
     link = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
         convert="concentration_to_mass_fraction",
     )
     coupled_model, state, drivers = union(
-        {"street": (street_model, street_state, street_drivers),
-         "building": (building_model, building_state, building_drivers)},
+        {
+            "street": (street_model, street_state, street_drivers),
+            "building": (building_model, building_state, building_drivers),
+        },
         shared=[link],
     )
     new_state = coupled_model.step(state, drivers, dt=1.0)
@@ -179,9 +208,14 @@ def _two_way_link():  # -> ValueLink (imported in-body, like every other test he
     from noodl.couple import ValueLink
 
     return ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,
-        convert="concentration_to_mass_fraction", two_way=True,
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
+        convert="concentration_to_mass_fraction",
+        two_way=True,
     )
 
 
@@ -191,9 +225,12 @@ def _coupled_model(**kwargs):
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = tiny_building_model()
     return union(
-        {"street": (street_model, street_state, street_drivers),
-         "building": (building_model, building_state, building_drivers)},
-        shared=[_two_way_link()], **kwargs,
+        {
+            "street": (street_model, street_state, street_drivers),
+            "building": (building_model, building_state, building_drivers),
+        },
+        shared=[_two_way_link()],
+        **kwargs,
     ), (street_model, building_model)
 
 
@@ -213,7 +250,8 @@ def test_two_way_step_is_a_fixed_point_of_one_step_from_the_start_state():
     from noodl.couple import transport_boundary_inflow
 
     (coupled_model, state, drivers), (street_model, building_model) = _coupled_model(
-        iterate_rtol=1e-12, iterate_max=100)
+        iterate_rtol=1e-12, iterate_max=100
+    )
     diag: dict = {}
     new = coupled_model.step(state, drivers, dt=1.0, diagnostics=diag)
     assert diag["converged"] and 2 <= diag["passes"] <= 100
@@ -225,8 +263,14 @@ def test_two_way_step_is_a_fixed_point_of_one_step_from_the_start_state():
     species = building_model.transport["species"]
     q = building_model.current_flows("species", new["building"], building_drivers)
     inflow = transport_boundary_inflow(
-        building_model.net, q, species.flow_kinds, new["building"]["species.x"],
-        building_drivers["species.x_boundary"], species.interior_idx, species.boundary_idx, 0,
+        building_model.net,
+        q,
+        species.flow_kinds,
+        new["building"]["species.x"],
+        building_drivers["species.x_boundary"],
+        species.interior_idx,
+        species.boundary_idx,
+        0,
     )
     street_drivers = dict(drivers["street"])
     sources = street_drivers["street.sources"].clone()
@@ -238,9 +282,11 @@ def test_two_way_step_is_a_fixed_point_of_one_step_from_the_start_state():
     expect_building = building_model.step(state["building"], building_drivers, dt=1.0)
     expect_street = street_model.step(state["street"], street_drivers, dt=1.0)
     assert torch.allclose(
-        new["building"]["species.x"], expect_building["species.x"], rtol=1e-9, atol=1e-14)
+        new["building"]["species.x"], expect_building["species.x"], rtol=1e-9, atol=1e-14
+    )
     assert torch.allclose(
-        new["street"]["street.x"], expect_street["street.x"], rtol=1e-9, atol=1e-14)
+        new["street"]["street.x"], expect_street["street.x"], rtol=1e-9, atol=1e-14
+    )
 
     # The recipient's own integrated transfer, reported in diagnostics, is exactly the
     # source RATE the donor (street) was stepped with, times dt (an integrated amount,
@@ -258,13 +304,19 @@ def test_two_way_step_differs_from_a_one_way_pass_and_is_sensitive_to_the_glue()
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = tiny_building_model()
     one_way_link = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
         convert="concentration_to_mass_fraction",
     )
     loose, s1, d1 = union(
-        {"street": (street_model, street_state, street_drivers),
-         "building": (building_model, building_state, building_drivers)},
+        {
+            "street": (street_model, street_state, street_drivers),
+            "building": (building_model, building_state, building_drivers),
+        },
         shared=[one_way_link],
     )
     one_way = loose.step(s1, d1, dt=1.0)
@@ -276,7 +328,8 @@ def test_two_way_step_differs_from_a_one_way_pass_and_is_sensitive_to_the_glue()
 
 def test_two_way_union_raises_naming_the_link_the_instances_and_the_real_largest_change():
     (coupled_model, state, drivers), _ = _coupled_model(
-        iterate_rtol=0.0, iterate_atol=0.0, iterate_max=2)
+        iterate_rtol=0.0, iterate_atol=0.0, iterate_max=2
+    )
     with pytest.raises(RuntimeError, match="did not converge") as excinfo:
         coupled_model.step(state, drivers, dt=1.0)
     message = str(excinfo.value)
@@ -306,9 +359,12 @@ def test_two_way_convergence_and_non_convergence_are_judged_per_batch_instance()
         # is ~10x instance 0's at every pass and one absolute tolerance separates them:
         street_state["street.x"] = torch.tensor([[3.0, 4.0], [30.0, 4.0]], dtype=F64)
         return union(
-            {"street": (street_model, street_state, street_drivers),
-             "building": (building_model, building_state, building_drivers)},
-            shared=[_two_way_link()], **kwargs,
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[_two_way_link()],
+            **kwargs,
         )
 
     coupled_model, state, drivers = batched_coupled_model(iterate_rtol=1e-12, iterate_max=100)
@@ -322,14 +378,17 @@ def test_two_way_convergence_and_non_convergence_are_judged_per_batch_instance()
     (solo, s0, d0), _ = _coupled_model(iterate_rtol=1e-12, iterate_max=100)
     one = solo.step(s0, d0, dt=1.0)
     assert torch.allclose(
-        new["building"]["species.x"][0], one["building"]["species.x"], rtol=1e-9, atol=1e-14)
+        new["building"]["species.x"][0], one["building"]["species.x"], rtol=1e-9, atol=1e-14
+    )
     assert torch.allclose(
-        new["street"]["street.x"][0], one["street"]["street.x"], rtol=1e-9, atol=1e-14)
+        new["street"]["street.x"][0], one["street"]["street.x"], rtol=1e-9, atol=1e-14
+    )
 
     # A tolerance instance 0 meets within 6 passes and instance 1 does not (re-measured for
     # the recipient-first schedule: instance 0 is done by pass 4, instance 1 needs 7 total):
     coupled_model, state, drivers = batched_coupled_model(
-        iterate_rtol=0.0, iterate_atol=0.05, iterate_max=6)
+        iterate_rtol=0.0, iterate_atol=0.05, iterate_max=6
+    )
     with pytest.raises(RuntimeError, match=r"for instances \[1\]"):
         coupled_model.step(state, drivers, dt=1.0)
 
@@ -350,9 +409,13 @@ def test_two_way_feedback_adds_to_the_callers_own_sources_and_never_overwrites_t
     own_sources = torch.tensor([0.0, 0.7, 0.2], dtype=F64)
     street_drivers["street.sources"] = own_sources
     coupled_model, state, drivers = union(
-        {"street": (street_model, street_state, street_drivers),
-         "building": (building_model, building_state, building_drivers)},
-        shared=[_two_way_link()], iterate_rtol=1e-12, iterate_max=100,
+        {
+            "street": (street_model, street_state, street_drivers),
+            "building": (building_model, building_state, building_drivers),
+        },
+        shared=[_two_way_link()],
+        iterate_rtol=1e-12,
+        iterate_max=100,
     )
     diag: dict = {}
     dt = 1.0
@@ -372,7 +435,8 @@ def test_two_way_feedback_adds_to_the_callers_own_sources_and_never_overwrites_t
     hand_street["street.sources"] = expected_sources
     expect_street = street_model.step(state["street"], hand_street, dt=dt)
     assert torch.allclose(
-        new["street"]["street.x"], expect_street["street.x"], rtol=1e-9, atol=1e-14)
+        new["street"]["street.x"], expect_street["street.x"], rtol=1e-9, atol=1e-14
+    )
     # and the caller's own tensor was never written into:
     assert torch.equal(own_sources, torch.tensor([0.0, 0.7, 0.2], dtype=F64))
 
@@ -383,12 +447,21 @@ def test_a_to_key_that_is_not_a_boundary_driver_is_refused_at_construction():
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = tiny_building_model()
     bad = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.sources", to_index=0,
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.sources",
+        to_index=0,
     )
     with pytest.raises(ValueError, match="x_boundary"):
-        union({"street": (street_model, street_state, street_drivers),
-               "building": (building_model, building_state, building_drivers)}, shared=[bad])
+        union(
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[bad],
+        )
 
 
 def test_a_sources_key_that_is_not_a_source_term_is_refused_at_construction():
@@ -397,13 +470,23 @@ def test_a_sources_key_that_is_not_a_source_term_is_refused_at_construction():
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = tiny_building_model()
     bad = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,
-        two_way=True, sources_key="street.capacity",
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
+        two_way=True,
+        sources_key="street.capacity",
     )
     with pytest.raises(ValueError, match="sources"):
-        union({"street": (street_model, street_state, street_drivers),
-               "building": (building_model, building_state, building_drivers)}, shared=[bad])
+        union(
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[bad],
+        )
 
 
 def test_two_way_link_with_iterate_max_below_two_is_refused_at_construction():
@@ -430,14 +513,24 @@ def test_driver_alias_writes_every_target_through_its_own_conversion():
 
     building_model.step = spy
     coupled_model, state, drivers = union(
-        {"street": (street_model, street_state, street_drivers),
-         "building": (building_model, building_state, building_drivers)},
+        {
+            "street": (street_model, street_state, street_drivers),
+            "building": (building_model, building_state, building_drivers),
+        },
         shared=[
-            ValueLink(from_model="street", from_key="street.x", from_index=0,
-                      to_model="building", to_key="species.x_boundary", to_index=0,
-                      convert="concentration_to_mass_fraction"),
-            DriverAlias(source=("street", "theta_w"),
-                        targets=(("building", "theta_w", MATH_RAD_TO_COMPASS_DEG),)),
+            ValueLink(
+                from_model="street",
+                from_key="street.x",
+                from_index=0,
+                to_model="building",
+                to_key="species.x_boundary",
+                to_index=0,
+                convert="concentration_to_mass_fraction",
+            ),
+            DriverAlias(
+                source=("street", "theta_w"),
+                targets=(("building", "theta_w", MATH_RAD_TO_COMPASS_DEG),),
+            ),
         ],
     )
     coupled_model.step(state, drivers, dt=1.0)
@@ -453,12 +546,22 @@ def test_unregistered_conversion_is_refused_at_union_construction():
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = tiny_building_model()
     bad = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0, convert="furlongs",
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
+        convert="furlongs",
     )
     with pytest.raises(KeyError, match="furlongs"):
-        union({"street": (street_model, street_state, street_drivers),
-               "building": (building_model, building_state, building_drivers)}, shared=[bad])
+        union(
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[bad],
+        )
 
 
 def test_an_unconverted_link_between_unequal_units_is_refused_at_construction():
@@ -469,16 +572,25 @@ def test_an_unconverted_link_between_unequal_units_is_refused_at_construction():
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = tiny_building_model()
     bad = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,  # convert=None
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,  # convert=None
     )
     with pytest.raises(ValueError) as excinfo:
-        union({"street": (street_model, street_state, street_drivers),
-               "building": (building_model, building_state, building_drivers)}, shared=[bad])
+        union(
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[bad],
+        )
     message = str(excinfo.value)
     assert "street:street.x[0]->building:species.x_boundary" in message  # WHICH link
-    assert "'kg/m3'" in message and "'kg/kg'" in message                 # and both units
-    assert "concentration" in message and "mass_fraction" in message     # and both quantities
+    assert "'kg/m3'" in message and "'kg/kg'" in message  # and both units
+    assert "concentration" in message and "mass_fraction" in message  # and both quantities
 
 
 def test_unit_spellings_of_one_unit_are_accepted_on_an_unconverted_link():
@@ -490,11 +602,20 @@ def test_unit_spellings_of_one_unit_are_accepted_on_an_unconverted_link():
     building_model, building_state, building_drivers = tiny_building_model()
     building_model.layers["species"].unit = "kg/m^3"
     link = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,  # convert=None
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,  # convert=None
     )
-    union({"street": (street_model, street_state, street_drivers),
-           "building": (building_model, building_state, building_drivers)}, shared=[link])
+    union(
+        {
+            "street": (street_model, street_state, street_drivers),
+            "building": (building_model, building_state, building_drivers),
+        },
+        shared=[link],
+    )
 
 
 def test_a_conversion_whose_units_do_not_match_the_layers_is_refused_at_construction():
@@ -503,16 +624,25 @@ def test_a_conversion_whose_units_do_not_match_the_layers_is_refused_at_construc
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = tiny_building_model()
     bad = ValueLink(  # an ANGLE conversion on a species link: rad -> deg, not kg/m3 -> kg/kg
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
         convert=MATH_RAD_TO_COMPASS_DEG,
     )
     with pytest.raises(ValueError) as excinfo:
-        union({"street": (street_model, street_state, street_drivers),
-               "building": (building_model, building_state, building_drivers)}, shared=[bad])
+        union(
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[bad],
+        )
     message = str(excinfo.value)
     assert "street:street.x[0]->building:species.x_boundary" in message
-    assert "'rad'" in message and "'deg'" in message      # the conversion's own units
+    assert "'rad'" in message and "'deg'" in message  # the conversion's own units
     assert "'kg/m3'" in message and "'kg/kg'" in message  # against the layers'
 
 
@@ -527,8 +657,13 @@ def _multi_kind_building_model():
     net.add_edge("z0", "ambient", kind="a")
     net.add_edge("z0", "ambient", kind="b")
     layer = TransportLayer(
-        net, "species", capacity=torch.tensor([5.0], dtype=F64), flow_kind=("a", "b"),
-        boundary=["ambient"], quantity="mass_fraction", unit="kg/kg",
+        net,
+        "species",
+        capacity=torch.tensor([5.0], dtype=F64),
+        flow_kind=("a", "b"),
+        boundary=["ambient"],
+        quantity="mass_fraction",
+        unit="kg/kg",
     )
 
     def closure(state, drivers):
@@ -536,8 +671,10 @@ def _multi_kind_building_model():
 
     model = Model(net, {"species": layer}, closures=[closure])
     state = {"species.x": torch.tensor([0.1], dtype=F64)}
-    drivers = {"species.x_boundary": torch.zeros(1, dtype=F64),
-               "rho_amb": torch.tensor(1.2, dtype=F64)}
+    drivers = {
+        "species.x_boundary": torch.zeros(1, dtype=F64),
+        "rho_amb": torch.tensor(1.2, dtype=F64),
+    }
     return model, state, drivers
 
 
@@ -551,8 +688,14 @@ def _two_species_building_model():
     net.add_node("z0")
     net.add_edge("z0", "ambient", kind="airpath")
     layer = TransportLayer(
-        net, "species", capacity=torch.tensor([5.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], n_species=2, quantity="mass_fraction", unit="kg/kg",
+        net,
+        "species",
+        capacity=torch.tensor([5.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=2,
+        quantity="mass_fraction",
+        unit="kg/kg",
     )
 
     def closure(state, drivers):
@@ -560,8 +703,10 @@ def _two_species_building_model():
 
     model = Model(net, {"species": layer}, closures=[closure])
     state = {"species.x": torch.zeros(1, 2, dtype=F64)}
-    drivers = {"species.x_boundary": torch.zeros(1, 2, dtype=F64),
-               "rho_amb": torch.tensor(1.2, dtype=F64)}
+    drivers = {
+        "species.x_boundary": torch.zeros(1, 2, dtype=F64),
+        "rho_amb": torch.tensor(1.2, dtype=F64),
+    }
     return model, state, drivers
 
 
@@ -573,9 +718,13 @@ def test_a_two_way_link_into_a_multi_flow_kind_layer_is_refused_at_construction(
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = _multi_kind_building_model()
     with pytest.raises(ValueError, match="single flow kind") as excinfo:
-        union({"street": (street_model, street_state, street_drivers),
-               "building": (building_model, building_state, building_drivers)},
-              shared=[_two_way_link()])
+        union(
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[_two_way_link()],
+        )
     message = str(excinfo.value)
     assert "street:street.x[0]->building:species.x_boundary" in message
     assert "'a'" in message and "'b'" in message  # the kinds it actually has
@@ -589,9 +738,13 @@ def test_a_two_way_link_on_a_multi_species_layer_is_refused_at_construction():
     street_model, street_state, street_drivers = _tiny_street_model()
     building_model, building_state, building_drivers = _two_species_building_model()
     with pytest.raises(ValueError, match="n_species == 1") as excinfo:
-        union({"street": (street_model, street_state, street_drivers),
-               "building": (building_model, building_state, building_drivers)},
-              shared=[_two_way_link()])
+        union(
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[_two_way_link()],
+        )
     message = str(excinfo.value)
     assert "street:street.x[0]->building:species.x_boundary" in message
     assert "building:species has n_species=2" in message  # WHICH layer is out of scope
@@ -658,17 +811,20 @@ def test_write_at_broadcasts_a_batched_value_into_an_unbatched_target():
     assert torch.equal(reduced_target, torch.tensor([7.0, 8.0], dtype=F64))  # not in place
 
 
-@pytest.mark.parametrize("wd, theta", [(270.0, 0.0), (0.0, 1.5 * math.pi),
-                                       (90.0, math.pi), (180.0, 0.5 * math.pi)])
+@pytest.mark.parametrize(
+    "wd, theta", [(270.0, 0.0), (0.0, 1.5 * math.pi), (90.0, math.pi), (180.0, 0.5 * math.pi)]
+)
 def test_wind_direction_conversions_on_the_cardinal_points(wd, theta):
     from noodl.couple import COMPASS_DEG_TO_MATH_RAD, MATH_RAD_TO_COMPASS_DEG
 
     wd_t = torch.tensor(wd, dtype=F64)
     theta_t = torch.tensor(theta, dtype=F64)
     assert apply_conversion(COMPASS_DEG_TO_MATH_RAD, wd_t, {}).item() == pytest.approx(
-        theta, abs=1e-12)
+        theta, abs=1e-12
+    )
     assert apply_conversion(MATH_RAD_TO_COMPASS_DEG, theta_t, {}).item() == pytest.approx(
-        wd, abs=1e-9)
+        wd, abs=1e-9
+    )
 
 
 def test_original_models_still_run_standalone_unchanged_after_union():
@@ -680,10 +836,14 @@ def test_original_models_still_run_standalone_unchanged_after_union():
     building_snapshot = {k: v.clone() for k, v in building_drivers.items()}
 
     from noodl.couple import union
+
     coupled_model, state, drivers = union(
-        {"street": (street_model, street_state, street_drivers),
-         "building": (building_model, building_state, building_drivers)},
-        shared=[_two_way_link()], iterate_max=100,
+        {
+            "street": (street_model, street_state, street_drivers),
+            "building": (building_model, building_state, building_drivers),
+        },
+        shared=[_two_way_link()],
+        iterate_max=100,
     )
     coupled_model.step(state, drivers, dt=1.0)
 
@@ -692,7 +852,7 @@ def test_original_models_still_run_standalone_unchanged_after_union():
     assert torch.equal(baseline_street["street.x"], after_street["street.x"])
     assert torch.equal(baseline_building["species.x"], after_building["species.x"])
     for k, v in street_snapshot.items():
-        assert torch.equal(street_drivers[k], v), k   # the caller's driver tensors untouched
+        assert torch.equal(street_drivers[k], v), k  # the caller's driver tensors untouched
     for k, v in building_snapshot.items():
         assert torch.equal(building_drivers[k], v), k
 
@@ -715,9 +875,13 @@ def test_substeps_calls_the_fast_model_k_times_with_the_glue_held_constant():
     building_model.step = spy  # a per-instance spy; the class is untouched
     try:
         coupled_model, state, drivers = union(
-            {"street": (street_model, street_state, street_drivers),
-             "building": (building_model, building_state, building_drivers)},
-            shared=[_two_way_link()], substeps={"building": 6}, iterate_max=100,
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[_two_way_link()],
+            substeps={"building": 6},
+            iterate_max=100,
         )
         diag: dict = {}
         coupled_model.step(state, drivers, dt=60.0, diagnostics=diag)
@@ -729,7 +893,7 @@ def test_substeps_calls_the_fast_model_k_times_with_the_glue_held_constant():
     passes = diag["passes"] + 1
     assert len(calls) == 6 * passes
     for p in range(passes):
-        chunk = calls[6 * p:6 * (p + 1)]
+        chunk = calls[6 * p : 6 * (p + 1)]
         # 60 s in six 10 s sub-steps, boundary held EXACTLY constant across them:
         assert all(dt == pytest.approx(10.0) for dt, _ in chunk)
         first = chunk[0][1]
@@ -749,8 +913,14 @@ def _compartment(name, *, scheme="exact", circulation=False, initial=1.0, source
     if circulation:
         net.add_edge("ambient", "zone", kind="flow")
     layer = TransportLayer(
-        net, name, capacity=torch.tensor([1.0], dtype=F64), flow_kind="flow",
-        boundary=["ambient"], scheme=scheme, quantity="concentration", unit="kg/m3",
+        net,
+        name,
+        capacity=torch.tensor([1.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["ambient"],
+        scheme=scheme,
+        quantity="concentration",
+        unit="kg/m3",
     )
     q = torch.tensor([1.0, 1.0] if circulation else [0.0], dtype=F64)
 
@@ -762,8 +932,10 @@ def _compartment(name, *, scheme="exact", circulation=False, initial=1.0, source
     # Deliberately omits the original helper's Tensor-source branch (`torch.stack([...])` to
     # keep `source` on the autograd graph when it is itself a Tensor): no caller here passes
     # a Tensor `source`. A grad-tracked source would need that `torch.stack` branch back.
-    drivers = {f"{name}.x_boundary": torch.tensor([0.0], dtype=F64),
-               f"{name}.sources": torch.tensor([0.0, source], dtype=F64)}
+    drivers = {
+        f"{name}.x_boundary": torch.tensor([0.0], dtype=F64),
+        f"{name}.sources": torch.tensor([0.0, source], dtype=F64),
+    }
     return model, state, drivers
 
 
@@ -781,16 +953,26 @@ def _pair_with_links(links, *, extra_donor=False):
     "links, extra_donor",
     [
         pytest.param(
-            [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)] * 2, False,
-            id="same-two-way-link-twice"),
+            [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)] * 2,
+            False,
+            id="same-two-way-link-twice",
+        ),
         pytest.param(
-            [ValueLink("A", "a.x", 0, "B", "b.x_boundary", 0, two_way=True),
-             ValueLink("C", "c.x", 0, "B", "b.x_boundary", 0, two_way=True)], True,
-            id="two-donors-one-boundary-entry"),
+            [
+                ValueLink("A", "a.x", 0, "B", "b.x_boundary", 0, two_way=True),
+                ValueLink("C", "c.x", 0, "B", "b.x_boundary", 0, two_way=True),
+            ],
+            True,
+            id="two-donors-one-boundary-entry",
+        ),
         pytest.param(
-            [ValueLink("A", "a.x", 0, "B", "b.x_boundary", 0),
-             ValueLink("C", "c.x", 0, "B", "b.x_boundary", 0)], True,
-            id="two-one-way-writers"),
+            [
+                ValueLink("A", "a.x", 0, "B", "b.x_boundary", 0),
+                ValueLink("C", "c.x", 0, "B", "b.x_boundary", 0),
+            ],
+            True,
+            id="two-one-way-writers",
+        ),
     ],
 )
 def test_a_second_writer_of_a_boundary_entry_is_refused_by_name(links, extra_donor):
@@ -811,19 +993,33 @@ def test_two_links_into_different_entries_of_one_boundary_key_are_accepted():
         net.add_node(n)
     net.add_edge("amb1", "zone", kind="flow")
     net.add_edge("zone", "amb2", kind="flow")
-    layer = TransportLayer(net, "b", capacity=torch.tensor([1.0], dtype=F64), flow_kind="flow",
-                           boundary=["amb1", "amb2"], scheme="backward_euler",
-                           quantity="concentration", unit="kg/m3")
+    layer = TransportLayer(
+        net,
+        "b",
+        capacity=torch.tensor([1.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["amb1", "amb2"],
+        scheme="backward_euler",
+        quantity="concentration",
+        unit="kg/m3",
+    )
     q = torch.tensor([1.0, 1.0], dtype=F64)
     b_model = Model(net, {"b": layer}, closures=[lambda s, d: {"b.q": q}])
-    b = (b_model, {"b.x": torch.tensor([0.0], dtype=F64)},
-         {"b.x_boundary": torch.zeros(2, dtype=F64), "b.sources": torch.zeros(3, dtype=F64)})
+    b = (
+        b_model,
+        {"b.x": torch.tensor([0.0], dtype=F64)},
+        {"b.x_boundary": torch.zeros(2, dtype=F64), "b.sources": torch.zeros(3, dtype=F64)},
+    )
     union(
-        {"A": _compartment("a", scheme="backward_euler"),
-         "C": _compartment("c", scheme="backward_euler"),
-         "B": b},
-        [ValueLink("A", "a.x", 0, "B", "b.x_boundary", 0, two_way=True),
-         ValueLink("C", "c.x", 0, "B", "b.x_boundary", 1, two_way=True)],
+        {
+            "A": _compartment("a", scheme="backward_euler"),
+            "C": _compartment("c", scheme="backward_euler"),
+            "B": b,
+        },
+        [
+            ValueLink("A", "a.x", 0, "B", "b.x_boundary", 0, two_way=True),
+            ValueLink("C", "c.x", 0, "B", "b.x_boundary", 1, two_way=True),
+        ],
     )
 
 
@@ -838,18 +1034,22 @@ def test_gradient_flows_across_the_join_and_matches_central_differences():
         street_state = dict(street_state)
         street_state["street.x"] = torch.stack([x0, street_state["street.x"][1]])
         coupled_model, state, drivers = union(
-            {"street": (street_model, street_state, street_drivers),
-             "building": (building_model, building_state, building_drivers)},
-            shared=[_two_way_link()], iterate_rtol=1e-12, iterate_max=200,
+            {
+                "street": (street_model, street_state, street_drivers),
+                "building": (building_model, building_state, building_drivers),
+            },
+            shared=[_two_way_link()],
+            iterate_rtol=1e-12,
+            iterate_max=200,
         )
         return coupled_model.step(state, drivers, dt=1.0)["building"]["species.x"].sum()
 
     x0 = torch.tensor(3.0, dtype=F64, requires_grad=True)
-    grad, = torch.autograd.grad(indoor(x0), x0)
+    (grad,) = torch.autograd.grad(indoor(x0), x0)
     h = 1e-5
-    fd = (
-        indoor(torch.tensor(3.0 + h, dtype=F64)) - indoor(torch.tensor(3.0 - h, dtype=F64))
-    ) / (2 * h)
+    fd = (indoor(torch.tensor(3.0 + h, dtype=F64)) - indoor(torch.tensor(3.0 - h, dtype=F64))) / (
+        2 * h
+    )
     assert grad.item() == pytest.approx(fd.item(), rel=1e-5)
     assert abs(grad.item()) > 0.0
 
@@ -868,11 +1068,15 @@ def test_the_ambient_density_of_a_conversion_follows_a_changed_ambient_temperatu
     building, b_state, b_drivers = project_to_model(project)
     T = b_drivers["T"].clone()
     T[project.net.node_index(project.ambient)] = 263.15
-    b_drivers = {**b_drivers, "T": T}                  # rho_amb left at its initial value
+    b_drivers = {**b_drivers, "T": T}  # rho_amb left at its initial value
     street, s_state, s_drivers = _tiny_street_model()
     link = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
         convert="concentration_to_mass_fraction",
     )
     coupled, state, drivers = union(
@@ -882,13 +1086,18 @@ def test_the_ambient_density_of_a_conversion_follows_a_changed_ambient_temperatu
     new = coupled.step(state, drivers, dt=300.0)
     rho_amb = float(b_drivers["P_ref"]) / (R_AIR * 263.15)
     expected = building.step(
-        b_state, {**b_drivers, "species.x_boundary": torch.tensor([[3.0 / rho_amb]], dtype=F64)},
-        dt=300.0)
-    torch.testing.assert_close(new["building"]["species.x"], expected["species.x"],
-                               rtol=1e-12, atol=1e-18)
+        b_state,
+        {**b_drivers, "species.x_boundary": torch.tensor([[3.0 / rho_amb]], dtype=F64)},
+        dt=300.0,
+    )
+    torch.testing.assert_close(
+        new["building"]["species.x"], expected["species.x"], rtol=1e-12, atol=1e-18
+    )
     stale = building.step(
-        b_state, {**b_drivers, "species.x_boundary": 3.0 / b_drivers["rho_amb"].reshape(1, 1)},
-        dt=300.0)
+        b_state,
+        {**b_drivers, "species.x_boundary": 3.0 / b_drivers["rho_amb"].reshape(1, 1)},
+        dt=300.0,
+    )
     assert not torch.allclose(stale["species.x"], expected["species.x"], rtol=1e-6)
 
 
@@ -899,8 +1108,9 @@ def _ramp_circuit():
     from noodl.apps.electrical.analysis import initial_state
     from noodl.apps.electrical.circuit import Circuit, Resistor, VoltageSource, build_model
 
-    circuit = Circuit([VoltageSource("V1", "a", "0", 1.0, Ramp(1.0)),
-                       Resistor("R1", "a", "0", 1.0)])
+    circuit = Circuit(
+        [VoltageSource("V1", "a", "0", 1.0, Ramp(1.0)), Resistor("R1", "a", "0", 1.0)]
+    )
     model, _, drivers = build_model(circuit)
     return model, initial_state(model, drivers, t=0.0), drivers
 
@@ -972,13 +1182,18 @@ def test_the_ambient_density_of_a_conversion_is_evaluated_at_the_step_clock(k):
     density = _ClockDensity()
     building = Model(building.net, building.transport, closures=[*building.closures, density])
     link = ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
         convert="concentration_to_mass_fraction",
     )
     coupled, state, drivers = union(
         {"street": (street, s_state, s_drivers), "building": (building, b_state, b_drivers)},
-        shared=[link], substeps={"building": k},
+        shared=[link],
+        substeps={"building": k},
     )
     t, dt = 30.0, 2.0
     new = coupled.step(state, drivers, dt=dt, t=t)
@@ -988,10 +1203,12 @@ def test_the_ambient_density_of_a_conversion_is_evaluated_at_the_step_clock(k):
     b_drv = {**b_drivers, "species.x_boundary": torch.tensor([3.0 / rho_amb], dtype=F64)}
     for i in range(k):
         expected = building.step(expected, b_drv, dt / k, t=t + i * dt / k)
-    torch.testing.assert_close(new["building"]["species.x"], expected["species.x"],
-                               rtol=1e-12, atol=1e-18)
-    stale = building.step(b_state, {**b_drivers, "species.x_boundary": torch.tensor(
-        [3.0 / 1.2], dtype=F64)}, dt, t=t)
+    torch.testing.assert_close(
+        new["building"]["species.x"], expected["species.x"], rtol=1e-12, atol=1e-18
+    )
+    stale = building.step(
+        b_state, {**b_drivers, "species.x_boundary": torch.tensor([3.0 / 1.2], dtype=F64)}, dt, t=t
+    )
     assert not torch.allclose(stale["species.x"], expected["species.x"], rtol=1e-6)
 
 

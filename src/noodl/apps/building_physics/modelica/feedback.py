@@ -86,13 +86,12 @@ def closed_loop(doc: ModelicaDoc, graph: ComponentGraph) -> set[str]:
     while changed:
         changed = False
         for s in doc.signals:
-            if s.name in closed or (s.cls not in schema.CONTROLLERS
-                                    and s.cls not in schema.MATH):
+            if s.name in closed or (s.cls not in schema.CONTROLLERS and s.cls not in schema.MATH):
                 continue
             ins = [f"{s.name}.{p}" for p in signals.block_inputs(s)]
             if s.cls in schema.CONTROLLERS or any(
-                    t in sensed or (t in by_target and by_target[t].name in closed)
-                    for t in ins):
+                t in sensed or (t in by_target and by_target[t].name in closed) for t in ins
+            ):
                 closed.add(s.name)
                 changed = True
     return closed
@@ -100,13 +99,13 @@ def closed_loop(doc: ModelicaDoc, graph: ComponentGraph) -> set[str]:
 
 def _controller(sig: Signal, u: list[int], errors: list[str]) -> Block:
     where, p = f"{sig.name} ({sig.cls})", sig.parameters
-    kind = _short(p.get("controllerType"), "PID")         # Continuous.mo: default PID
+    kind = _short(p.get("controllerType"), "PID")  # Continuous.mo: default PID
     bad = []
     if kind != "P":
         bad.append(f"controllerType {kind} is not supported (P is)")
     if p.get("withFeedForward", False):
         bad.append("feed-forward is not supported")
-    init = _short(p.get("initType"), "InitialState")      # Continuous.mo: InitialState
+    init = _short(p.get("initType"), "InitialState")  # Continuous.mo: InitialState
     if init not in ("InitialState", "NoInit"):
         bad.append(f"initType {init} is not supported (InitialState and NoInit are)")
     for key in ("k", "yMax"):
@@ -116,9 +115,15 @@ def _controller(sig: Signal, u: list[int], errors: list[str]) -> Block:
         errors.extend(f"{where}: {b}" for b in bad)
         return Constant(0.0, name=where)
     y_max = float(p["yMax"])
-    return LimitedPID(u[0], u[1], gain=float(p["k"]), y_max=y_max,
-                      y_min=float(p.get("yMin", -y_max)),
-                      setpoint_weight=float(p.get("wp", 1.0)), name=where)
+    return LimitedPID(
+        u[0],
+        u[1],
+        gain=float(p["k"]),
+        y_max=y_max,
+        y_min=float(p.get("yMin", -y_max)),
+        setpoint_weight=float(p.get("wp", 1.0)),
+        name=where,
+    )
 
 
 def _math(sig: Signal, u: list[int]) -> Block:
@@ -134,17 +139,22 @@ def _math(sig: Signal, u: list[int]) -> Block:
         return Divide(u[0], u[1], name=where)
     if short in ("Add", "Add3"):
         weights = [float(p.get(f"k{i}", 1.0)) for i in range(1, len(u) + 1)]
-    else:                                                 # Sum, MultiSum: k vector
+    else:  # Sum, MultiSum: k vector
         k = p.get("k")
         k = k if k is None or isinstance(k, list) else [k]
         weights = [1.0] * len(u) if k is None else [float(v) for v in k]
     return Sum(*u, weights=weights, name=where)
 
 
-def feedback_network(doc: ModelicaDoc, graph: ComponentGraph, *,
-                     zone_index: Mapping[str, int],
-                     zone_temperature: Callable, pinned: set[str],
-                     errors: list[str]) -> Feedback | None:
+def feedback_network(
+    doc: ModelicaDoc,
+    graph: ComponentGraph,
+    *,
+    zone_index: Mapping[str, int],
+    zone_temperature: Callable,
+    pinned: set[str],
+    errors: list[str],
+) -> Feedback | None:
     """The continuous network of the closed-loop blocks, or None when there are none.
     `zone_index` maps a zone to its full-node position, `zone_temperature(state, drivers)`
     gives every node's temperature (K), `pinned` are the zones a fixed temperature holds;
@@ -157,7 +167,7 @@ def feedback_network(doc: ModelicaDoc, graph: ComponentGraph, *,
     sensor_zone = {c.name: zone for c, zone in graph.heat_sensors}
     path = expand.modelica_path
     blocks: list[Block] = []
-    reads: list[frozenset[str]] = []      # per block: the zones whose temperature it reads
+    reads: list[frozenset[str]] = []  # per block: the zones whose temperature it reads
     position: dict = {}
     inputs: list[str] = []
     visiting: set[str] = set()
@@ -173,14 +183,17 @@ def feedback_network(doc: ModelicaDoc, graph: ComponentGraph, *,
             if ("sensor", sensor) not in position:
                 zone = sensor_zone[sensor]
                 node = zone_index[zone]
-                position[("sensor", sensor)] = add(Sensor(FunctionReading(
-                    lambda s, d, n=node: zone_temperature(s, d)[..., n]),
-                    name=f"{sensor} (temperature sensor)"), frozenset({zone}))
+                position[("sensor", sensor)] = add(
+                    Sensor(
+                        FunctionReading(lambda s, d, n=node: zone_temperature(s, d)[..., n]),
+                        name=f"{sensor} (temperature sensor)",
+                    ),
+                    frozenset({zone}),
+                )
             return position[("sensor", sensor)]
         sig = by_target.get(target)
         if sig is None:
-            errors.append(f"{target}: input of a feedback block that no supported signal "
-                          f"drives")
+            errors.append(f"{target}: input of a feedback block that no supported signal drives")
             if ("none", target) not in position:
                 position[("none", target)] = add(Constant(0.0, name=target))
             return position[("none", target)]
@@ -188,7 +201,8 @@ def feedback_network(doc: ModelicaDoc, graph: ComponentGraph, *,
             return block(sig)
         if ("input", target) not in position:
             position[("input", target)] = add(
-                DriverValue(INPUT_KEY, len(inputs), name=f"{sig.name} ({sig.cls})"))
+                DriverValue(INPUT_KEY, len(inputs), name=f"{sig.name} ({sig.cls})")
+            )
             inputs.append(target)
         return position[("input", target)]
 
@@ -205,20 +219,23 @@ def feedback_network(doc: ModelicaDoc, graph: ComponentGraph, *,
         fed = [reads[i] for i in u]
         short = sig.cls.rsplit(".", 1)[-1]
         if short == "Product" and sum(bool(z) for z in fed) > 1:
-            errors.append(f"{where}: multiplies two feedback signals; a heat flow must be "
-                          f"affine in the zone temperature")
+            errors.append(
+                f"{where}: multiplies two feedback signals; a heat flow must be "
+                f"affine in the zone temperature"
+            )
         if short == "Division" and fed and fed[-1]:
-            errors.append(f"{where}: divides by a feedback signal; a heat flow must be "
-                          f"affine in the zone temperature")
-        made = (_controller(sig, u, errors) if sig.cls in schema.CONTROLLERS
-                else _math(sig, u))
+            errors.append(
+                f"{where}: divides by a feedback signal; a heat flow must be "
+                f"affine in the zone temperature"
+            )
+        made = _controller(sig, u, errors) if sig.cls in schema.CONTROLLERS else _math(sig, u)
         position[sig.name] = add(made, frozenset().union(*fed))
         return position[sig.name]
 
     heat_zone = {f"{c.name}.Q_flow": zone for c, zone in graph.heat_sources}
     heat: list[tuple[int, str]] = []
     used: set[str] = set()
-    for sig in doc.signals:                               # document order: deterministic
+    for sig in doc.signals:  # document order: deterministic
         if sig.name not in closed:
             continue
         b = block(sig)
@@ -228,16 +245,22 @@ def feedback_network(doc: ModelicaDoc, graph: ComponentGraph, *,
                 continue
             zone = heat_zone.get(target)
             if zone is None:
-                errors.append(f"{where}: drives {target}; a feedback signal may drive only a "
-                              f"PrescribedHeatFlow's Q_flow")
+                errors.append(
+                    f"{where}: drives {target}; a feedback signal may drive only a "
+                    f"PrescribedHeatFlow's Q_flow"
+                )
             elif zone in pinned:
-                errors.append(f"{where}: drives {target}, a heat flow into zone {path(zone)}, "
-                              f"which a fixed temperature holds")
+                errors.append(
+                    f"{where}: drives {target}, a heat flow into zone {path(zone)}, "
+                    f"which a fixed temperature holds"
+                )
             elif reads[b] - {zone}:
                 other = ", ".join(sorted(path(z) for z in reads[b] - {zone}))
-                errors.append(f"{where}: drives {target}, a heat flow into zone {path(zone)}, "
-                              f"from the temperature of zone {other}; a feedback heat flow "
-                              f"may read only its own zone's temperature")
+                errors.append(
+                    f"{where}: drives {target}, a heat flow into zone {path(zone)}, "
+                    f"from the temperature of zone {other}; a feedback heat flow "
+                    f"may read only its own zone's temperature"
+                )
             else:
                 heat.append((b, zone))
                 used.add(target)
@@ -246,11 +269,14 @@ def feedback_network(doc: ModelicaDoc, graph: ComponentGraph, *,
         if isinstance(key, tuple) and key[0] == "sensor":
             sensors.setdefault(sensor_zone[key[1]], []).append(i)
     network = ControlNetwork(blocks, (), sampled=False)
-    return Feedback(network, tuple(inputs),
-                    {s.name: position[s.name] for s in doc.signals if s.name in closed
-                     and s.name in position},
-                    tuple(heat), frozenset(used),
-                    {z: tuple(sorted(v)) for z, v in sensors.items()})
+    return Feedback(
+        network,
+        tuple(inputs),
+        {s.name: position[s.name] for s in doc.signals if s.name in closed and s.name in position},
+        tuple(heat),
+        frozenset(used),
+        {z: tuple(sorted(v)) for z, v in sensors.items()},
+    )
 
 
 class FeedbackHeat:
@@ -263,8 +289,9 @@ class FeedbackHeat:
     records the network's outputs); `run._Midpoint` evaluates `affine` itself, on the piece of
     the whole step (`pieces_between`)."""
 
-    def __init__(self, fb: Feedback, *, zone_index: Mapping[str, int],
-                 zone_temperature: Callable, layer) -> None:
+    def __init__(
+        self, fb: Feedback, *, zone_index: Mapping[str, int], zone_temperature: Callable, layer
+    ) -> None:
         self.network = fb.network
         self.heat = tuple((b, int(zone_index[z])) for b, z in fb.heat)
         self.zone_temperature = zone_temperature
@@ -272,8 +299,9 @@ class FeedbackHeat:
         self._sensors = {int(zone_index[z]): frozenset(v) for z, v in fb.sensors.items()}
         self._pids = [b for b in self.network.blocks if isinstance(b, LimitedPID)]
 
-    def _walk(self, state, drivers, pieces: Tensor | None = None,
-              bump: frozenset[int] = frozenset()) -> tuple[Tensor, Tensor]:
+    def _walk(
+        self, state, drivers, pieces: Tensor | None = None, bump: frozenset[int] = frozenset()
+    ) -> tuple[Tensor, Tensor]:
         """Every block's output (`(..., n_blocks)`) and every limiter's input `v`
         (`(..., n_limiters)`); on `pieces` (+1 at the upper limit, -1 at the lower, 0
         between) when given, else on the pieces `v` lies on. The sensor blocks in `bump`
@@ -285,17 +313,20 @@ class FeedbackHeat:
                 vi = block.unlimited(u, memory)
                 if pieces is not None:
                     p = pieces[..., len(v)]
-                    y = torch.where(p > 0, torch.as_tensor(block.y_max, dtype=F64),
-                                    torch.where(p < 0, torch.as_tensor(block.y_min, dtype=F64),
-                                                vi))
+                    y = torch.where(
+                        p > 0,
+                        torch.as_tensor(block.y_max, dtype=F64),
+                        torch.where(p < 0, torch.as_tensor(block.y_min, dtype=F64), vi),
+                    )
                 v.append(vi)
             elif i in bump:
                 y = y + 1.0
             return y
 
         out = self.network.evaluate(state, drivers, output=output)
-        return out, (torch.stack(torch.broadcast_tensors(*v), dim=-1) if v
-                     else torch.zeros(0, dtype=F64))
+        return out, (
+            torch.stack(torch.broadcast_tensors(*v), dim=-1) if v else torch.zeros(0, dtype=F64)
+        )
 
     def _limits(self, side: str) -> Tensor:
         """Every limiter's `y_max` or `y_min` on the last axis (floats or tensors, as the
@@ -307,8 +338,9 @@ class FeedbackHeat:
 
     def _piece(self, v: Tensor) -> Tensor:
         one = torch.ones_like(v)
-        return torch.where(v > self._limits("y_max"), one,
-                           torch.where(v < self._limits("y_min"), -one, 0 * one))
+        return torch.where(
+            v > self._limits("y_max"), one, torch.where(v < self._limits("y_min"), -one, 0 * one)
+        )
 
     def pieces(self, state, drivers) -> Tensor:
         """Each limiter's piece at `state` (+1 at its upper limit, -1 at its lower, 0
@@ -331,8 +363,9 @@ class FeedbackHeat:
         parts: list[tuple[int, Tensor, Tensor]] = []
         for b, node in self.heat:
             if node not in bumped:
-                bumped[node] = self._walk(state, drivers, pieces,
-                                          self._sensors.get(node, frozenset()))[0]
+                bumped[node] = self._walk(
+                    state, drivers, pieces, self._sensors.get(node, frozenset())
+                )[0]
             q = out[..., b]
             slope = bumped[node][..., b] - q
             parts.append((node, q - slope * T[..., node], slope))
@@ -363,5 +396,7 @@ class FeedbackHeat:
         base = drivers.get("thermal.sources")
         removal = self.removal(B, cap)
         base_removal = drivers.get("thermal.removal")
-        return {"thermal.sources": A if base is None else base + A,
-                "thermal.removal": removal if base_removal is None else base_removal + removal}
+        return {
+            "thermal.sources": A if base is None else base + A,
+            "thermal.removal": removal if base_removal is None else base_removal + removal,
+        }

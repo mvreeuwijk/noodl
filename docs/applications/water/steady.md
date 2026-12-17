@@ -25,14 +25,16 @@ FCVs, PBVs, GPVs, PRVs, PSVs in that order; `validate()` refuses anything out of
 ```py
 model, state, drivers = build_model(
     net,
-    headloss=None,      # 'H-W' (default) or 'D-W'; None takes the network's own
-    pda=None,           # pressure-driven demand; None takes net.options
-    p_min=None, p_req=None, exponent=None,
-    quality=None,       # bulk decay coefficient, 1/day; adds a quality TransportLayer
+    headloss=None,  # 'H-W' (default) or 'D-W'; None takes the network's own
+    pda=None,  # pressure-driven demand; None takes net.options
+    p_min=None,
+    p_req=None,
+    exponent=None,
+    quality=None,  # bulk decay coefficient, 1/day; adds a quality TransportLayer
     coupling="pingpong",
-    dt=None,            # overrides net.hydraulic_timestep for the tank closure
+    dt=None,  # overrides net.hydraulic_timestep for the tank closure
     friction="composite",  # D-W friction law: 'composite' (default) or 'colebrook'
-    pipe_form=None,     # 'flow' (resistance form; the default) or 'potential'
+    pipe_form=None,  # 'flow' (resistance form; the default) or 'potential'
     tank_scheme="forward_euler",
     valve_smoothing=0.0,  # m: smooth the PRV/PSV switch over a band of this width
 )
@@ -84,7 +86,7 @@ from noodl.apps.water import build_model, initial_drivers, twoloop, water_steady
 
 model, state, drivers = build_model(twoloop())
 water = model.refs.water
-more = initial_drivers(model, demand={"J2": 0.012})      # m3/s withdrawn at J2
+more = initial_drivers(model, demand={"J2": 0.012})  # m3/s withdrawn at J2
 final = water_steady(model, state, more)
 print(round(float(water.head.named(final[water.head])["J2"]), 6))
 ```

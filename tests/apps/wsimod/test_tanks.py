@@ -551,7 +551,7 @@ def test_user_alt_queue_arc_equals_wsimod_on_random_pushes(wsimod_tanks, n):
             )
             for b, arc in enumerate(theirs):
                 if active[b]:
-                    full = {name: 0.0 for name in wsimod_tanks.constants.POLLUTANTS}
+                    full = dict.fromkeys(wsimod_tanks.constants.POLLUTANTS, 0.0)
                     full.update(requests[b])
                     ref = arc.send_push_request(full, force=kind == "force", time=time)
                     w.vqip(f"n={n} day {d} call {k} {kind} [{b}]", got[b], ref)

@@ -187,30 +187,62 @@ _THERMAL_ROLES = ("thermal_conductor", "heat_capacitor", "fixed_temperature")
 _ITERATE_TOL = {LAYER: 1e-10, THERMAL: 1e-10}
 _ITERATE_FLOW_TOL = {LAYER: 1e-10}
 _ITERATE_MAX = 100
-_KINDS = ("voltage_source", "resistor", "diode", "capacitor", "inductor", "transformer",
-          "ideal_transformer", "impedance", "load", "impedance_transformer",
-          "power_converter")
+_KINDS = (
+    "voltage_source",
+    "resistor",
+    "diode",
+    "capacitor",
+    "inductor",
+    "transformer",
+    "ideal_transformer",
+    "impedance",
+    "load",
+    "impedance_transformer",
+    "power_converter",
+)
 _BLOCKS = "Modelica.Blocks.Sources."
 _MSL_SOURCES = "Modelica.Electrical.Analog.Sources."
-_VARIABLE_FREQUENCY = ("SineVoltageVariableFrequencyAndAmplitude",
-                       "CosineVoltageVariableFrequencyAndAmplitude")
+_VARIABLE_FREQUENCY = (
+    "SineVoltageVariableFrequencyAndAmplitude",
+    "CosineVoltageVariableFrequencyAndAmplitude",
+)
 # MSL voltage source -> (equivalent Blocks.Sources block, {block parameter: source parameter}).
 _EQUIVALENT = {
     "ConstantVoltage": ("Constant", {"k": "V"}),
     "StepVoltage": ("Step", {"height": "V", "offset": "offset", "startTime": "startTime"}),
-    "SineVoltage": ("Sine", {"amplitude": "V", "f": "f", "phase": "phase",
-                             "offset": "offset", "startTime": "startTime"}),
-    "RampVoltage": ("Ramp", {"height": "V", "duration": "duration", "offset": "offset",
-                             "startTime": "startTime"}),
-    "PulseVoltage": ("Pulse", {"amplitude": "V", "width": "width", "period": "period",
-                               "nperiod": "nperiod", "offset": "offset",
-                               "startTime": "startTime"}),
+    "SineVoltage": (
+        "Sine",
+        {
+            "amplitude": "V",
+            "f": "f",
+            "phase": "phase",
+            "offset": "offset",
+            "startTime": "startTime",
+        },
+    ),
+    "RampVoltage": (
+        "Ramp",
+        {"height": "V", "duration": "duration", "offset": "offset", "startTime": "startTime"},
+    ),
+    "PulseVoltage": (
+        "Pulse",
+        {
+            "amplitude": "V",
+            "width": "width",
+            "period": "period",
+            "nperiod": "nperiod",
+            "offset": "offset",
+            "startTime": "startTime",
+        },
+    ),
 }
-_PF_LIMIT, _PF_BAND = 0.99999, 2.5e-6       # MBL InductiveLoad: smoothMin(pf, 0.99999, 2.5e-6)
-_LOAD_EPS = 1e-10                           # MBL Interfaces/Load.mo: load = eps + (1 - eps) y
+_PF_LIMIT, _PF_BAND = 0.99999, 2.5e-6  # MBL InductiveLoad: smoothMin(pf, 0.99999, 2.5e-6)
+_LOAD_EPS = 1e-10  # MBL Interfaces/Load.mo: load = eps + (1 - eps) y
 _MODE = "Buildings.Electrical.Types.Load."
-_TERMINAL = re.compile(r"^(?P<inst>[^.]+)\.(?P<term>terminal(?:_n|_p)?)\."
-                       r"(?P<var>[vi])\[(?P<k>[12])\]$")
+_TERMINAL = re.compile(
+    r"^(?P<inst>[^.]+)\.(?P<term>terminal(?:_n|_p)?)\."
+    r"(?P<var>[vi])\[(?P<k>[12])\]$"
+)
 
 
 # ------------------------------------------------------------------------------ names
@@ -265,8 +297,7 @@ class CircuitNames:
             raise KeyError(f"no compared column {column!r}")
         col = self.columns[column]
         x = history[col.key]
-        total = sum((c * x[..., i] for i, c in col.terms),
-                    torch.full_like(x[..., 0], col.offset))
+        total = sum((c * x[..., i] for i, c in col.terms), torch.full_like(x[..., 0], col.offset))
         if total.is_complex():
             return total.imag if col.part == "imag" else total.real
         return torch.zeros_like(total) if col.part == "imag" else total
@@ -277,20 +308,21 @@ def _shown(value) -> str:
     """`repr(value)`, shortened for the message (a huge integer has a very long one)."""
     try:
         text = repr(value)
-    except ValueError:          # an integer beyond Python's digit limit for str()
+    except ValueError:  # an integer beyond Python's digit limit for str()
         return "a very large integer"
     return text if len(text) <= 40 else f"{text[:20]}...({len(text)} characters)"
 
 
-def _number(device: Device, key: str, problems: list[str], default: float | None = None
-            ) -> float:
+def _number(device: Device, key: str, problems: list[str], default: float | None = None) -> float:
     """A finite numeric parameter of `device` (`default` when given and absent); a missing,
     non-numeric or non-finite one is a problem (0.0 stands in for it)."""
     value = device.parameters.get(key, default)
     number = _finite(value)
     if number is None:
-        problems.append(f"{device.name} ({device.cls}): parameter {key} must be a finite "
-                        f"number, found {_shown(value)}")
+        problems.append(
+            f"{device.name} ({device.cls}): parameter {key} must be a finite "
+            f"number, found {_shown(value)}"
+        )
         return 0.0
     return number
 
@@ -301,22 +333,28 @@ def _positive(device: Device, key: str, problems: list[str]) -> float | None:
     value = device.parameters.get(key)
     number = _finite(value)
     if number is None or not number > 0:
-        problems.append(f"{device.name} ({device.cls}): parameter {key} must be a finite "
-                        f"number > 0, found {_shown(value)}")
+        problems.append(
+            f"{device.name} ({device.cls}): parameter {key} must be a finite "
+            f"number > 0, found {_shown(value)}"
+        )
         return None
     return number
 
 
 def _flag(device: Device, key: str, problems: list[str]) -> bool:
     """A Boolean parameter of `device`, its Modelica default when not exported."""
-    return flag(device.parameters, key, default=FLAG_DEFAULTS.get(key, False),
-                problems=problems, where=f"{device.name} ({device.cls})")
+    return flag(
+        device.parameters,
+        key,
+        default=FLAG_DEFAULTS.get(key, False),
+        problems=problems,
+        where=f"{device.name} ({device.cls})",
+    )
 
 
 def _initial(device: Device, key: str, problems: list[str]) -> float:
     if key not in device.initial:
-        problems.append(f"{device.name} ({device.cls}): the start value of {key} was not "
-                        f"exported")
+        problems.append(f"{device.name} ({device.cls}): the start value of {key} was not exported")
         return 0.0
     return float(device.initial[key])
 
@@ -340,9 +378,9 @@ class _Builder:
         self.doc = doc
         self.problems: list[str] = []
         self.edges: dict[str, list[_Edge]] = {k: [] for k in _KINDS}
-        self.added: list[tuple[str, _Edge]] = []     # (kind, edge) in the order added
-        self.grounded: list[_Edge] = []              # capacitors to ground: storage entries
-        self.capacitors: list[_Edge] = []            # every capacitor, in the order added
+        self.added: list[tuple[str, _Edge]] = []  # (kind, edge) in the order added
+        self.grounded: list[_Edge] = []  # capacitors to ground: storage entries
+        self.capacitors: list[_Edge] = []  # every capacitor, in the order added
         self.source_blocks: list[Signal] = []
 
         # the step grid: output times plus every event of the signals and source blocks
@@ -359,8 +397,9 @@ class _Builder:
         self.times = timeline.experiment_times(doc.experiment)
         self.grid = timeline.driver_grid(doc.experiment, events, substeps)
         jumps, _ = timeline.grid_events(self.grid, events)
-        self.restarts = frozenset({0} | {int(k) for k in
-                                         torch.nonzero(torch.isin(self.grid, jumps)).flatten()})
+        self.restarts = frozenset(
+            {0} | {int(k) for k in torch.nonzero(torch.isin(self.grid, jumps)).flatten()}
+        )
         self.inputs = SignalResolver(netlist.signals, self.grid, self.problems)
         self.n_grid = self.grid.numel()
 
@@ -372,11 +411,16 @@ class _Builder:
             if src in device.parameters:
                 parameters[key] = device.parameters[src]
         if "V" not in device.parameters:
-            self.problems.append(f"{device.name} ({device.cls}): parameter V must be a "
-                                 f"number, found None")
+            self.problems.append(
+                f"{device.name} ({device.cls}): parameter V must be a number, found None"
+            )
             return None
-        return Signal(name=device.name, cls=_BLOCKS + block, parameters=parameters,
-                      drives=(f"{device.name}.v",))
+        return Signal(
+            name=device.name,
+            cls=_BLOCKS + block,
+            parameters=parameters,
+            drives=(f"{device.name}.v",),
+        )
 
     def _source_series(self, device: Device) -> Tensor | None:
         """An MSL source's value at every grid time."""
@@ -394,8 +438,9 @@ class _Builder:
             return self.inputs.require(device, "v")
         if short in _VARIABLE_FREQUENCY:
             return self._variable_frequency(device, cosine=short.startswith("Cosine"))
-        self.problems.append(f"{device.name} ({device.cls}): voltage source is not "
-                             f"supported")  # pragma: no cover - every role class is handled
+        self.problems.append(
+            f"{device.name} ({device.cls}): voltage source is not supported"
+        )  # pragma: no cover - every role class is handled
         return None
 
     def _variable_frequency(self, device: Device, *, cosine: bool) -> Tensor | None:
@@ -409,8 +454,9 @@ class _Builder:
             if self.inputs.require(device, "f") is None:
                 return None
             target = f"{device.name}.f"
-            means = signals.interval_means(lambda t: self.inputs.values_at(target, t),
-                                           self.grid, self.inputs.breaks(target))[1:]
+            means = signals.interval_means(
+                lambda t: self.inputs.values_at(target, t), self.grid, self.inputs.breaks(target)
+            )[1:]
         phi = 2.0 * math.pi * torch.cat([torch.zeros(1, dtype=F64), torch.cumsum(means * dt, 0)])
         if _flag(device, "useConstantAmplitude", p):
             amplitude = _number(device, "constantAmplitude", p)
@@ -431,8 +477,12 @@ class _Builder:
         the ground (node 0) of a time-domain model, else a `capacitor` edge."""
         if not self.nl.phasor and (u == 0) != (v == 0):
             # initial potential of the node: v0 (ground is pin n), -v0 (ground is pin p)
-            edge = _Edge(d.name, u, v, {**values, "node": v if u == 0 else u,
-                                        "sign": -1.0 if u == 0 else 1.0})
+            edge = _Edge(
+                d.name,
+                u,
+                v,
+                {**values, "node": v if u == 0 else u, "sign": -1.0 if u == 0 else 1.0},
+            )
             self.grounded.append(edge)
             self.capacitors.append(edge)
             return
@@ -446,25 +496,37 @@ class _Builder:
             self.add("voltage_source", d, n["p"], n["n"], series=series, amplitude=0.0)
         elif role == "dc_source":
             V = _number(d, "V", p)
-            self.add("voltage_source", d, n["c1"], 0,
-                     series=torch.full((self.n_grid,), V, dtype=F64), amplitude=complex(V))
+            self.add(
+                "voltage_source",
+                d,
+                n["c1"],
+                0,
+                series=torch.full((self.n_grid,), V, dtype=F64),
+                amplitude=complex(V),
+            )
         elif role == "ac_source":
             V, phase = _number(d, "V", p), _number(d, "phiSou", p, 0.0)
-            self.add("voltage_source", d, n["a"], 0, series=None,
-                     amplitude=V * complex(math.cos(phase), math.sin(phase)))
+            self.add(
+                "voltage_source",
+                d,
+                n["a"],
+                0,
+                series=None,
+                amplitude=V * complex(math.cos(phase), math.sin(phase)),
+            )
         elif role == "resistor":
             self._resistor(d)
         elif role == "diode":
-            values = {k: _number(d, k, p) for k in
-                      ("Ids", "Vt", "Maxexp", "R", "N", "TNOM", "XTI", "EG", "T")}
+            values = {
+                k: _number(d, k, p)
+                for k in ("Ids", "Vt", "Maxexp", "R", "N", "TNOM", "XTI", "EG", "T")
+            }
             values["dependent"] = _flag(d, "useTemperatureDependency", p)
             self.add("diode", d, n["p"], n["n"], **values)
         elif role == "capacitor":
-            self.add_capacitor(d, n["p"], n["n"], C=_number(d, "C", p),
-                               v0=_initial(d, "v", p))
+            self.add_capacitor(d, n["p"], n["n"], C=_number(d, "C", p), v0=_initial(d, "v", p))
         elif role == "inductor":
-            self.add("inductor", d, n["p"], n["n"], L=_number(d, "L", p),
-                     i0=_initial(d, "i", p))
+            self.add("inductor", d, n["p"], n["n"], L=_number(d, "L", p), i0=_initial(d, "i", p))
         elif role == "mutual_inductance":
             values = {k: _number(d, k, p) for k in ("L1", "L2", "M")}
             i1, i2 = _initial(d, "i1", p), _initial(d, "i2", p)
@@ -482,8 +544,9 @@ class _Builder:
             self.add("impedance", d, n["p1"], n["mid"], R=half, L=0.0, C=math.inf)
             self.add("impedance", d, n["n1"], n["mid"], R=half, L=0.0, C=math.inf)
             if _flag(d, "use_C", p):
-                self.add_capacitor(d, n["mid"], n["c2"], C=_number(d, "C", p),
-                                   v0=_initial(d, "Vc", p))
+                self.add_capacitor(
+                    d, n["mid"], n["c2"], C=_number(d, "C", p), v0=_initial(d, "Vc", p)
+                )
         elif role == "ac_impedance":
             self._ac_impedance(d)
         elif role == "ac_line":
@@ -494,8 +557,8 @@ class _Builder:
             v_high, v_low, base = (_positive(d, k, p) for k in ("VHigh", "VLow", "VABase"))
             zperc, x_over_r = _number(d, "Zperc", p), _number(d, "XoverR", p)
             if None in (v_high, v_low, base):
-                return      # reported: no arithmetic on a missing or non-positive rating
-            zp = v_high ** 2 * zperc / base
+                return  # reported: no arithmetic on a missing or non-positive rating
+            zp = v_high**2 * zperc / base
             angle = math.atan(x_over_r)
             z = zp * complex(math.cos(angle), math.sin(angle))
             ratio = v_high / v_low
@@ -521,16 +584,17 @@ class _Builder:
         p = self.problems
         for key in ("use_R_in", "use_L_in", "use_C_in"):
             if d.parameters.get(key) is True:
-                p.append(f"{d.name} ({d.cls}): {key} = true: impedances following a signal "
-                         f"are not supported")
+                p.append(
+                    f"{d.name} ({d.cls}): {key} = true: impedances following a signal "
+                    f"are not supported"
+                )
         R = _number(d, "R", p)
         if _flag(d, "inductive", p):
             L, C = _number(d, "L", p), math.inf
         else:
             L, C = 0.0, _number(d, "C", p)
             if not C > 0.0:
-                p.append(f"{d.name} ({d.cls}): a capacitive impedance needs C > 0, found "
-                         f"C = {C!r}")
+                p.append(f"{d.name} ({d.cls}): a capacitive impedance needs C > 0, found C = {C!r}")
                 C = math.inf
         if d.parameters.get("star", True) is False:
             R, L, C = R / 3.0, L / 3.0, C * 3.0
@@ -545,7 +609,7 @@ class _Builder:
         else:
             R, L = _number(d, "R", p), _number(d, "L", p)
         if "mid" not in n:
-            if short == "Line":           # one-phase Line: TwoPortRL(R/3, L/3)
+            if short == "Line":  # one-phase Line: TwoPortRL(R/3, L/3)
                 R, L = R / 3.0, L / 3.0
             self.add("impedance", d, n["p"], n["n"], R=R, L=L, C=math.inf)
             return
@@ -572,23 +636,35 @@ class _Builder:
         tangent = 0.0
         if _short(d) == "Inductive":
             if d.parameters.get("use_pf_in") is not False:
-                p.append(f"{d.name} ({d.cls}): use_pf_in = {d.parameters.get('use_pf_in')!r}: "
-                         f"a power factor input is not supported")
+                p.append(
+                    f"{d.name} ({d.cls}): use_pf_in = {d.parameters.get('use_pf_in')!r}: "
+                    f"a power factor input is not supported"
+                )
             pf = _number(d, "pf", p)
             if not 0.0 < pf <= 1.0:
-                p.append(f"{d.name} ({d.cls}): pf = {pf!r}: a power factor must lie in "
-                         f"(0, 1]")
+                p.append(f"{d.name} ({d.cls}): pf = {pf!r}: a power factor must lie in (0, 1]")
             elif abs(pf - _PF_LIMIT) < _PF_BAND:
-                p.append(f"{d.name} ({d.cls}): pf = {pf!r} lies in the band of MBL's "
-                         f"smoothMin(pf, {_PF_LIMIT}, {_PF_BAND}), where its blend is not "
-                         f"transcribed")
+                p.append(
+                    f"{d.name} ({d.cls}): pf = {pf!r} lies in the band of MBL's "
+                    f"smoothMin(pf, {_PF_LIMIT}, {_PF_BAND}), where its blend is not "
+                    f"transcribed"
+                )
             else:
                 tangent = math.tan(math.acos(min(pf, _PF_LIMIT)))
         a = d.nodes["a"] if d.role == "ac_load" else d.nodes["c1"]
         b = 0 if d.role == "ac_load" else d.nodes["c2"]
-        self.add("load", d, a, b, P=-P, Q=-P * tangent, V_nominal=_number(d, "V_nominal", p),
-                 linearized=_flag(d, "linearized", p), direct_current=d.role == "dc_load",
-                 scale=scale)
+        self.add(
+            "load",
+            d,
+            a,
+            b,
+            P=-P,
+            Q=-P * tangent,
+            V_nominal=_number(d, "V_nominal", p),
+            linearized=_flag(d, "linearized", p),
+            direct_current=d.role == "dc_load",
+            scale=scale,
+        )
 
     # ---------------------------------------------------------------- laws
     def _same(self, kind: str, key: str, what: str):
@@ -598,20 +674,24 @@ class _Builder:
             self.problems.append(f"{names}: {what} cannot be mixed in one model")
         return next(iter(values))
 
-    def _series_driver(self, drivers: Drivers, key: str, columns: list[Tensor | None]
-                       ) -> None:
+    def _series_driver(self, drivers: Drivers, key: str, columns: list[Tensor | None]) -> None:
         drivers[_SERIES + key] = torch.stack(
-            [torch.ones(self.n_grid, dtype=F64) if c is None else c for c in columns], dim=-1)
+            [torch.ones(self.n_grid, dtype=F64) if c is None else c for c in columns], dim=-1
+        )
 
     def storage(self) -> list:
         """The `LinearStorage` carrying every capacitor to ground, in the order added."""
         if not self.grounded:
             return []
-        return [LinearStorage(
-            [e.values["node"] for e in self.grounded],
-            torch.tensor([e.values["C"] for e in self.grounded], dtype=F64),
-            initial=torch.tensor([e.values["sign"] * e.values["v0"] for e in self.grounded],
-                                 dtype=F64))]
+        return [
+            LinearStorage(
+                [e.values["node"] for e in self.grounded],
+                torch.tensor([e.values["C"] for e in self.grounded], dtype=F64),
+                initial=torch.tensor(
+                    [e.values["sign"] * e.values["v0"] for e in self.grounded], dtype=F64
+                ),
+            )
+        ]
 
     def laws(self, drivers: Drivers) -> list:
         laws = []
@@ -628,51 +708,79 @@ class _Builder:
                     amplitude = torch.tensor([e.values["amplitude"] for e in edges], dtype=C128)
                     laws.append(PrescribedVoltage(amplitude, waveforms=Constant()))
                 else:
-                    self._series_driver(drivers, SOURCE_KEY,
-                                        [e.values["series"] for e in edges])
-                    laws.append(PrescribedVoltage(1.0, waveforms=[
-                        SignalWaveform(SOURCE_KEY, i) for i in range(len(edges))]))
+                    self._series_driver(drivers, SOURCE_KEY, [e.values["series"] for e in edges])
+                    laws.append(
+                        PrescribedVoltage(
+                            1.0,
+                            waveforms=[SignalWaveform(SOURCE_KEY, i) for i in range(len(edges))],
+                        )
+                    )
             elif kind == "resistor":
                 variable = any(e.values["scale"] is not None for e in edges)
                 if variable:
-                    self._series_driver(drivers, RESISTOR_SCALE,
-                                        [e.values["scale"] for e in edges])
+                    self._series_driver(drivers, RESISTOR_SCALE, [e.values["scale"] for e in edges])
                 drivers[RESISTOR_T] = col("T")
-                laws.append(Resistance(col("R"), alpha=col("alpha"), T_ref=col("T_ref"),
-                                       temperature=RESISTOR_T,
-                                       scale=RESISTOR_SCALE if variable else None))
+                laws.append(
+                    Resistance(
+                        col("R"),
+                        alpha=col("alpha"),
+                        T_ref=col("T_ref"),
+                        temperature=RESISTOR_T,
+                        scale=RESISTOR_SCALE if variable else None,
+                    )
+                )
             elif kind == "diode":
-                dependent = self._same(kind, "dependent",
-                                       "diodes with and without useTemperatureDependency")
+                dependent = self._same(
+                    kind, "dependent", "diodes with and without useTemperatureDependency"
+                )
                 if dependent:
                     drivers[DIODE_T] = col("T")
-                laws.append(JunctionDiode(col("Ids"), col("Vt"), col("Maxexp"), col("R"),
-                                          temperature=DIODE_T if dependent else None,
-                                          N=col("N"), TNOM=col("TNOM"), XTI=col("XTI"),
-                                          EG=col("EG")))
+                laws.append(
+                    JunctionDiode(
+                        col("Ids"),
+                        col("Vt"),
+                        col("Maxexp"),
+                        col("R"),
+                        temperature=DIODE_T if dependent else None,
+                        N=col("N"),
+                        TNOM=col("TNOM"),
+                        XTI=col("XTI"),
+                        EG=col("EG"),
+                    )
+                )
             elif kind == "capacitor":
                 laws.append(Capacitance(col("C"), v0=col("v0")))
             elif kind == "inductor":
                 laws.append(Inductance(col("L"), i0=col("i0")))
             elif kind == "transformer":
-                laws.append(MutualInductance(col("L1")[::2], col("L2")[::2], col("M")[::2],
-                                             i0=col("i0").reshape(-1, 2)))
+                laws.append(
+                    MutualInductance(
+                        col("L1")[::2], col("L2")[::2], col("M")[::2], i0=col("i0").reshape(-1, 2)
+                    )
+                )
             elif kind == "ideal_transformer":
                 laws.append(TransformerRatio(col("n")[::2]))
             elif kind == "impedance":
                 laws.append(Impedance(col("R"), L=col("L"), C=col("C")))
             elif kind == "load":
                 linearized = self._same(kind, "linearized", "linearized and nonlinear loads")
-                direct = self._same(kind, "direct_current", "direct- and alternating-current "
-                                    "loads")
-                variable = any(e.values["scale"] is None or
-                               bool((e.values["scale"] != 1.0).any()) for e in edges)
+                direct = self._same(kind, "direct_current", "direct- and alternating-current loads")
+                variable = any(
+                    e.values["scale"] is None or bool((e.values["scale"] != 1.0).any())
+                    for e in edges
+                )
                 if variable:
                     self._series_driver(drivers, LOAD_SCALE, [e.values["scale"] for e in edges])
-                laws.append(ConstantPowerLoad(col("P"), col("Q") if not direct else 0.0,
-                                              V_nominal=col("V_nominal"),
-                                              linearized=linearized, direct_current=direct,
-                                              scale=LOAD_SCALE if variable else None))
+                laws.append(
+                    ConstantPowerLoad(
+                        col("P"),
+                        col("Q") if not direct else 0.0,
+                        V_nominal=col("V_nominal"),
+                        linearized=linearized,
+                        direct_current=direct,
+                        scale=LOAD_SCALE if variable else None,
+                    )
+                )
             elif kind == "impedance_transformer":
                 z = torch.tensor([e.values["Z"] for e in edges[::2]], dtype=C128)
                 laws.append(ImpedanceTransformer(col("n")[::2], z))
@@ -697,8 +805,9 @@ class _Builder:
             phi[:n_e] = self._capacitor_potentials(n_e)
         else:
             if self.nl.phasor:
-                ref = max((abs(e.values["amplitude"]) for e in self.edges["voltage_source"]),
-                          default=0.0)
+                ref = max(
+                    (abs(e.values["amplitude"]) for e in self.edges["voltage_source"]), default=0.0
+                )
             else:
                 values = drivers.get(_SERIES + SOURCE_KEY)
                 ref = 0.0 if values is None else float(values[0].abs().max())
@@ -739,8 +848,9 @@ class _Builder:
             out.setdefault(e.device, (kind, []))[1].append(index[id(e)])
         return {name: (kind, tuple(edges)) for name, (kind, edges) in out.items()}
 
-    def column(self, name: str, devices: dict[str, Device], positions,
-               temperatures: dict[int, int | float]) -> Column | None:
+    def column(
+        self, name: str, devices: dict[str, Device], positions, temperatures: dict[int, int | float]
+    ) -> Column | None:
         """The `Column` of compared variable `name`, or `None` when it maps to nothing.
         `temperatures` maps a thermal node to its position in `"thermal.x"` (an `int`) or
         to its fixed temperature (a `float`)."""
@@ -753,11 +863,12 @@ class _Builder:
             if d is None:
                 return None
             if var == "v":
-                if f"{inst}.{term}[{k}]" in nl.node_of:          # DC: one node per conductor
+                if f"{inst}.{term}[{k}]" in nl.node_of:  # DC: one node per conductor
                     return Column(phi, ((nl.node_of[f"{inst}.{term}[{k}]"], 1.0),))
-                if f"{inst}.{term}" in nl.node_of:               # AC: one complex node
-                    return Column(phi, ((nl.node_of[f"{inst}.{term}"], 1.0),),
-                                  "real" if k == 1 else "imag")
+                if f"{inst}.{term}" in nl.node_of:  # AC: one complex node
+                    return Column(
+                        phi, ((nl.node_of[f"{inst}.{term}"], 1.0),), "real" if k == 1 else "imag"
+                    )
                 return None
             ac = f"{inst}.{term}" in nl.node_of
             if k == 2 and not ac:
@@ -766,8 +877,7 @@ class _Builder:
             if found is None or d.name not in positions:
                 return None
             edge, sign = found
-            return Column(q, ((positions[d.name][1][edge], sign),),
-                          "imag" if k == 2 else "real")
+            return Column(q, ((positions[d.name][1][edge], sign),), "imag" if k == 2 else "real")
         inst, _, var = name.partition(".")
         d = devices.get(inst)
         if d is None:
@@ -808,14 +918,20 @@ def _temperature_column(at: int | float | None) -> Column | None:
 # `i` is the current INTO the device there, so `+q` on an edge leaving that terminal's node,
 # `-q` on an edge entering it.
 _TERMINAL_CURRENTS = {
-    ("dc_source", "terminal"): (0, 1.0), ("dc_resistor", "terminal"): (0, 1.0),
+    ("dc_source", "terminal"): (0, 1.0),
+    ("dc_resistor", "terminal"): (0, 1.0),
     ("dc_load", "terminal"): (0, 1.0),
-    ("dc_line", "terminal_n"): (0, 1.0), ("dc_line", "terminal_p"): (0, -1.0),
-    ("dc_rc_line", "terminal_n"): (0, 1.0), ("dc_rc_line", "terminal_p"): (1, 1.0),
-    ("ac_source", "terminal"): (0, 1.0), ("ac_impedance", "terminal"): (0, 1.0),
+    ("dc_line", "terminal_n"): (0, 1.0),
+    ("dc_line", "terminal_p"): (0, -1.0),
+    ("dc_rc_line", "terminal_n"): (0, 1.0),
+    ("dc_rc_line", "terminal_p"): (1, 1.0),
+    ("ac_source", "terminal"): (0, 1.0),
+    ("ac_impedance", "terminal"): (0, 1.0),
     ("ac_load", "terminal"): (0, 1.0),
-    ("ac_transformer", "terminal_n"): (0, 1.0), ("ac_transformer", "terminal_p"): (1, 1.0),
-    ("ac_dc_converter", "terminal_n"): (0, 1.0), ("ac_dc_converter", "terminal_p"): (1, 1.0),
+    ("ac_transformer", "terminal_n"): (0, 1.0),
+    ("ac_transformer", "terminal_p"): (1, 1.0),
+    ("ac_dc_converter", "terminal_n"): (0, 1.0),
+    ("ac_dc_converter", "terminal_p"): (1, 1.0),
 }
 
 
@@ -863,60 +979,96 @@ def _heat_network(netlist: Netlist, problems: list[str]) -> _HeatNetwork:
             start.setdefault(port, _initial(d, "T", problems))
     fixed = dict(netlist.fixed_temperatures)
     reached = {k for u, v, _ in conductors for k in (u, v)}
-    unreached = [netlist.thermal_names[k] for k in range(len(netlist.thermal_names))
-                 if k not in reached and k not in fixed]
+    unreached = [
+        netlist.thermal_names[k]
+        for k in range(len(netlist.thermal_names))
+        if k not in reached and k not in fixed
+    ]
     if unreached:
-        problems.append(f"the thermal nodes {', '.join(unreached)} are reached by no "
-                        f"ThermalConductor and hold no fixed temperature; noodl's heat layer "
-                        f"conducts heat only along conductors (put a ThermalConductor between "
-                        f"the heat port and its heat capacitor)")
-    interior = tuple(k for k in range(len(netlist.thermal_names))
-                     if k in reached and k not in fixed)
+        problems.append(
+            f"the thermal nodes {', '.join(unreached)} are reached by no "
+            f"ThermalConductor and hold no fixed temperature; noodl's heat layer "
+            f"conducts heat only along conductors (put a ThermalConductor between "
+            f"the heat port and its heat capacitor)"
+        )
+    interior = tuple(
+        k for k in range(len(netlist.thermal_names)) if k in reached and k not in fixed
+    )
     return _HeatNetwork(tuple(conductors), capacity, start, fixed, interior)
 
 
-def _thermal(b: _Builder, net: Network, heated: list[Device], heat: _HeatNetwork, n_e: int,
-             names: list[str], drivers: Drivers, positions: dict
-             ) -> tuple[TransportLayer, JouleHeating, State]:
+def _thermal(
+    b: _Builder,
+    net: Network,
+    heated: list[Device],
+    heat: _HeatNetwork,
+    n_e: int,
+    names: list[str],
+    drivers: Drivers,
+    positions: dict,
+) -> tuple[TransportLayer, JouleHeating, State]:
     """The heat layer, the coupling closure and the thermal start state; writes the thermal
     drivers (fixed temperatures, heat-port temperatures) into `drivers`."""
     fixed = sorted(heat.fixed)
     capacity = [heat.capacity.get(k, 0.0) for k in heat.interior]
     layer = TransportLayer(
-        net, THERMAL, flow_kind=(), boundary=[names[n_e + k] for k in fixed],
+        net,
+        THERMAL,
+        flow_kind=(),
+        boundary=[names[n_e + k] for k in fixed],
         capacity=torch.tensor(capacity, dtype=F64),
         conduction_kind=CONDUCTOR,
         conductance=torch.tensor([g for *_, g in heat.conductors], dtype=F64),
-        storage_free=[names[n_e + k] for k, c in zip(heat.interior, capacity, strict=True)
-                      if c == 0.0],
-        scheme="trapezoidal", quantity="temperature", unit="K", source_unit="W",
-        capacity_unit="J/K", conductance_unit="W/K", linear_solver="direct")
+        storage_free=[
+            names[n_e + k] for k, c in zip(heat.interior, capacity, strict=True) if c == 0.0
+        ],
+        scheme="trapezoidal",
+        quantity="temperature",
+        unit="K",
+        source_unit="W",
+        capacity_unit="J/K",
+        conductance_unit="W/K",
+        linear_solver="direct",
+    )
     if layer.interior_idx.tolist() != [n_e + k for k in heat.interior]:
         raise RuntimeError(
             f"read_modelica_circuit: the heat layer's interior nodes "
             f"{[names[i] for i in layer.interior_idx.tolist()]} are not the thermal network's "
             f"solved nodes {[names[n_e + k] for k in heat.interior]} (an internal "
-            f"inconsistency of the reader; please report it)")
+            f"inconsistency of the reader; please report it)"
+        )
 
     # start temperatures: heat capacitors, the mean of those and the fixed ones elsewhere
     known = {**heat.start, **heat.fixed}
-    mean = (sum(known.values()) / len(known) if known
-            else sum(float(d.parameters.get("T", 0.0)) for d in heated) / len(heated))
+    mean = (
+        sum(known.values()) / len(known)
+        if known
+        else sum(float(d.parameters.get("T", 0.0)) for d in heated) / len(heated)
+    )
     x = torch.tensor([heat.start.get(k, mean) for k in heat.interior], dtype=F64)
     drivers[f"{THERMAL}.x_boundary"] = torch.tensor([heat.fixed[k] for k in fixed], dtype=F64)
-    at = {**{k: float(heat.fixed[k]) for k in fixed},
-          **{k: float(x[i]) for i, k in enumerate(heat.interior)}}
+    at = {
+        **{k: float(heat.fixed[k]) for k in fixed},
+        **{k: float(x[i]) for i, k in enumerate(heat.interior)},
+    }
 
     keys = {"resistor": RESISTOR_T, "diode": DIODE_T}
     base = {key: drivers[key].clone() for key in keys.values() if key in drivers}
     edge_list = []
     for d in heated:
         slot = next(k for k, e in enumerate(b.edges[d.role]) if e.device == d.name)
-        edge_list.append(HeatedEdge(edge=positions[d.name][1][0], p=d.nodes["p"],
-                                    n=d.nodes["n"], heat_node=n_e + d.heat_node,
-                                    temperature_key=keys[d.role], slot=slot))
+        edge_list.append(
+            HeatedEdge(
+                edge=positions[d.name][1][0],
+                p=d.nodes["p"],
+                n=d.nodes["n"],
+                heat_node=n_e + d.heat_node,
+                temperature_key=keys[d.role],
+                slot=slot,
+            )
+        )
     closure = JouleHeating(edge_list, layer, electrical=LAYER, base_temperatures=base)
-    for d, h in zip(heated, edge_list, strict=True):   # the heat ports' start temperatures
+    for d, h in zip(heated, edge_list, strict=True):  # the heat ports' start temperatures
         values = drivers[h.temperature_key].clone()
         values[h.slot] = at[d.heat_node]
         drivers[h.temperature_key] = values
@@ -924,8 +1076,9 @@ def _thermal(b: _Builder, net: Network, heated: list[Device], heat: _HeatNetwork
     return layer, closure, state
 
 
-def build(netlist: Netlist, doc: CircuitDoc, *, substeps: int = 1
-          ) -> tuple[Model, State, Drivers, CircuitNames]:
+def build(
+    netlist: Netlist, doc: CircuitDoc, *, substeps: int = 1
+) -> tuple[Model, State, Drivers, CircuitNames]:
     """Assemble `netlist` (from `doc`) into `(model, state, drivers, names)` (module
     docstring). Every problem found (a missing parameter, an undriven or unread input, an
     unsupported setting, a compared column that maps to nothing) is raised as ONE
@@ -943,16 +1096,18 @@ def build(netlist: Netlist, doc: CircuitDoc, *, substeps: int = 1
     columns: dict[str, Column] = {}
     for column in doc.compared:
         if column.partition(".")[0] in netlist.omitted:
-            continue        # an omitted component's column
+            continue  # an omitted component's column
         found = b.column(column, by_name, positions, temperatures)
         if found is None:
             b.problems.append(f"compared column {column!r} maps to no noodl quantity")
         else:
             columns[column] = found
     if not heated and any(d.role in _THERMAL_ROLES for d in netlist.devices):
-        b.problems.append("the thermal components heat no circuit device (no resistor or "
-                          "diode has an enabled heat port): a thermal network alone is not "
-                          "supported")
+        b.problems.append(
+            "the thermal components heat no circuit device (no resistor or "
+            "diode has an enabled heat port): a thermal network alone is not "
+            "supported"
+        )
     raise_problems(b.problems)
 
     net = Network(dtype=F64)
@@ -970,18 +1125,35 @@ def build(netlist: Netlist, doc: CircuitDoc, *, substeps: int = 1
     drivers: Drivers = {f"{LAYER}.phi_boundary": torch.zeros(1, dtype=dtype)}
     laws = b.laws(drivers)
     raise_problems(b.problems)
-    layer = KirchhoffLayer(net, LAYER, laws, boundary=["0"], phasor=netlist.phasor,
-                           quantity="voltage", unit="V", flow_unit="A", storage=b.storage())
+    layer = KirchhoffLayer(
+        net,
+        LAYER,
+        laws,
+        boundary=["0"],
+        phasor=netlist.phasor,
+        quantity="voltage",
+        unit="V",
+        flow_unit="A",
+        storage=b.storage(),
+    )
     if netlist.phasor:
         drivers[layer.frequency_key] = torch.tensor(netlist.frequency, dtype=F64)
     dynamic = layer.dynamic
     if heated:
-        thermal, closure, thermal_state = _thermal(b, net, heated, heat, n_e, names,
-                                                   drivers, positions)
+        thermal, closure, thermal_state = _thermal(
+            b, net, heated, heat, n_e, names, drivers, positions
+        )
         dynamic = dynamic or bool(heat.capacity.keys() - heat.fixed.keys())
-        model = Model(net, [layer, thermal], closures=[closure], coupling="iterate",
-                      iterate_tol=_ITERATE_TOL, iterate_flow_tol=_ITERATE_FLOW_TOL,
-                      iterate_acceleration="anderson", iterate_max=_ITERATE_MAX)
+        model = Model(
+            net,
+            [layer, thermal],
+            closures=[closure],
+            coupling="iterate",
+            iterate_tol=_ITERATE_TOL,
+            iterate_flow_tol=_ITERATE_FLOW_TOL,
+            iterate_acceleration="anderson",
+            iterate_max=_ITERATE_MAX,
+        )
     else:
         model = Model(net, [layer])
     # with only the thermal side dynamic the circuit has no capacitor or inductor, so its
@@ -991,10 +1163,17 @@ def build(netlist: Netlist, doc: CircuitDoc, *, substeps: int = 1
         state.update(thermal_state)
     sources = {e.device: i for i, e in enumerate(b.edges["voltage_source"])}
     circuit_names = CircuitNames(
-        model=doc.model, times=b.times, grid=b.grid, restarts=b.restarts, dynamic=dynamic,
+        model=doc.model,
+        times=b.times,
+        grid=b.grid,
+        restarts=b.restarts,
+        dynamic=dynamic,
         phasor=netlist.phasor,
         nodes={name: k for k, name in enumerate(netlist.node_names)},
         thermal_nodes={netlist.thermal_names[k]: i for i, k in enumerate(heat.interior)},
-        devices=positions, sources=sources, columns=columns,
-        storage={e.device: k for k, e in enumerate(b.grounded)})
+        devices=positions,
+        sources=sources,
+        columns=columns,
+        storage={e.device: k for k, e in enumerate(b.grounded)},
+    )
     return model, state, drivers, circuit_names

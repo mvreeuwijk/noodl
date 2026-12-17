@@ -32,16 +32,17 @@ def test_solve_qp_on_small_diode_networks():
     x, active, u = solve_qp(g, a, c, b, 1e-9)
     assert x.tolist() == pytest.approx([90.0], abs=1e-12)
     assert active == [2] and u == pytest.approx([30.0], abs=1e-12)
-    x, active, u = solve_qp(g, torch.tensor([-210.0], dtype=F64), c,
-                                    torch.tensor([-100.0, 50.0, 60.0], dtype=F64), 1e-9)
+    x, active, u = solve_qp(
+        g, torch.tensor([-210.0], dtype=F64), c, torch.tensor([-100.0, 50.0, 60.0], dtype=F64), 1e-9
+    )
     assert x.tolist() == pytest.approx([70.0], abs=1e-12) and active == [] and u == []
 
     g = torch.tensor([[3.0, -1.0], [-1.0, 12.0]], dtype=F64)
     a = torch.tensor([-155.0, -60.0], dtype=F64)
-    c = torch.tensor([[1.0, 0.0], [-1.0, 1.0], [0.0, 1.0]], dtype=F64)   # Pa, P7, Pb
+    c = torch.tensor([[1.0, 0.0], [-1.0, 1.0], [0.0, 1.0]], dtype=F64)  # Pa, P7, Pb
     b = torch.tensor([90.0, 0.0, 60.0], dtype=F64)
     x0 = -torch.linalg.solve(g, a)
-    assert int(torch.argmin(c @ x0 - b)) == 2   # Pb is the first constraint it reaches
+    assert int(torch.argmin(c @ x0 - b)) == 2  # Pb is the first constraint it reaches
     x, active, u = solve_qp(g, a, c, b, 1e-9)
     assert x.tolist() == pytest.approx([90.0, 90.0], abs=1e-12)
     assert sorted(active) == [0, 1] and 2 not in active
@@ -50,10 +51,9 @@ def test_solve_qp_on_small_diode_networks():
 
 def test_an_infeasible_program_is_refused():
     g = torch.tensor([[1.0]], dtype=F64)
-    c = torch.tensor([[1.0], [-1.0]], dtype=F64)    # x >= 2 and x <= 1
+    c = torch.tensor([[1.0], [-1.0]], dtype=F64)  # x >= 2 and x <= 1
     with pytest.raises(InfeasibleConstraints):
-        solve_qp(g, torch.zeros(1, dtype=F64), c,
-                         torch.tensor([2.0, -1.0], dtype=F64), 1e-9)
+        solve_qp(g, torch.zeros(1, dtype=F64), c, torch.tensor([2.0, -1.0], dtype=F64), 1e-9)
 
 
 def test_solve_qp_handles_float32_feasible_and_infeasible():

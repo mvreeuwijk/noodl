@@ -53,8 +53,8 @@ from noodl.apps.street_aq.routing import StreetFlows
 
 DT = torch.float64
 FIXTURE = Path(__file__).resolve().parents[1] / "data" / "street" / "sirane_south_kensington"
-PRINTED_HALF_STEP = 0.005          # m/s: SIRANE prints U_moy, Sigma_wH, u_d, Ustar to 0.01
-SIGMA_W_FLOOR = 0.30               # m/s: SIRANE's default sigma_w floor, active in this run
+PRINTED_HALF_STEP = 0.005  # m/s: SIRANE prints U_moy, Sigma_wH, u_d, Ustar to 0.01
+SIGMA_W_FLOOR = 0.30  # m/s: SIRANE's default sigma_w floor, active in this run
 SPECIES = "O3"
 
 
@@ -83,7 +83,10 @@ def _model(**extra):
     """The model of the case's own options (`model_options()`), `extra` overriding them."""
     case = _case()
     model, state, _ = build_model(
-        case.network, species=(SPECIES,), meteo="per_street", background="per_street",
+        case.network,
+        species=(SPECIES,),
+        meteo="per_street",
+        background="per_street",
         **dict(case.model_options(), **extra),
     )
     return model, state
@@ -95,9 +98,10 @@ def _drivers(model, k):
     res = _results()
     drivers = drivers_at(_driven_case(), model, k, species=[SPECIES])
     spread = np.unique(res.meteo["sigma_theta"][k])
-    assert spread.size == 1                        # one meteorological station
-    drivers["sigma_theta"] = torch.full((len(_case().network.junctions),),
-                                        float(spread[0]), dtype=DT)
+    assert spread.size == 1  # one meteorological station
+    drivers["sigma_theta"] = torch.full(
+        (len(_case().network.junctions),), float(spread[0]), dtype=DT
+    )
     return drivers
 
 
@@ -167,11 +171,13 @@ def test_the_canyon_wind_of_every_street_against_sirane(record_property, capsys)
         outside = np.abs(ours - theirs) > envelope
         worst = int(np.argmax(rel))
         with capsys.disabled():
-            print(f"\nSIRANE canyon wind, hour {k:02d}: median |rel| {np.median(rel):.3f}, "
-                  f"p90 {np.percentile(rel, 90):.3f}, worst street {case.street_ids[worst]} "
-                  f"(noodl {ours[worst]:.4f} vs SIRANE {theirs[worst]:.2f} m/s); "
-                  f"one-sided {np.round(rel[one_sided], 3).tolist()}; "
-                  f"{int(outside.sum())} of 46 outside the rounding envelope")
+            print(
+                f"\nSIRANE canyon wind, hour {k:02d}: median |rel| {np.median(rel):.3f}, "
+                f"p90 {np.percentile(rel, 90):.3f}, worst street {case.street_ids[worst]} "
+                f"(noodl {ours[worst]:.4f} vs SIRANE {theirs[worst]:.2f} m/s); "
+                f"one-sided {np.round(rel[one_sided], 3).tolist()}; "
+                f"{int(outside.sum())} of 46 outside the rounding envelope"
+            )
         # Measured, both hours: median 0.045, p90 0.128, worst street 40 (0.0147 vs 0.01,
         # the smallest printed value, where the printing alone allows 50 %); median ratio
         # 1.03, i.e. u* = 0.14 printed for ~0.136. The one-sided streets 3, 14, 42: 0.030,
@@ -183,22 +189,27 @@ def test_the_canyon_wind_of_every_street_against_sirane(record_property, capsys)
         assert float(np.percentile(rel, 90)) < 0.20
         assert float(np.median(rel[one_sided])) < 0.08
         assert not bool(outside.any())
-        per_hour.append({"hour": k, "median_rel": float(np.median(rel)),
-                         "p90_rel": float(np.percentile(rel, 90)),
-                         "one_sided_rel": np.round(rel[one_sided], 4).tolist()})
+        per_hour.append(
+            {
+                "hour": k,
+                "median_rel": float(np.median(rel)),
+                "p90_rel": float(np.percentile(rel, 90)),
+                "one_sided_rel": np.round(rel[one_sided], 4).tolist(),
+            }
+        )
     # Here and below, the scalar measured_* properties are the last hour's (the archive's
     # two hours are identical); measured_per_hour records every hour.
     record_property("check", "In-canyon wind |u_canyon| vs SIRANE U_moy, 46 streets")
-    record_property("tolerance", "median rel < 0.08, p90 < 0.20, all inside the "
-                                 "two-decimal rounding envelope")
+    record_property(
+        "tolerance", "median rel < 0.08, p90 < 0.20, all inside the two-decimal rounding envelope"
+    )
     record_property("measured_median_rel", float(np.median(rel)))
     record_property("measured_p90_rel", float(np.percentile(rel, 90)))
     record_property("measured_one_sided_rel", np.round(rel[one_sided], 4).tolist())
     record_property("measured_per_hour", per_hour)
 
 
-def test_the_archived_concentrations_come_from_another_emission_field(record_property,
-                                                                       capsys):
+def test_the_archived_concentrations_come_from_another_emission_field(record_property, capsys):
     """The in-canyon concentration with SIRANE's above-roof field imposed.
 
     Set-up, as SIRANE's: per-street background = SIRANE's `Cext` (O3), the deck's unit
@@ -244,18 +255,29 @@ def test_the_archived_concentrations_come_from_another_emission_field(record_pro
         ours = model.steady(state, _drivers(model, k))["street.x"].numpy()
         rel = np.abs(ours / c_in - 1.0)
         with capsys.disabled():
-            print(f"\nSIRANE in-canyon O3, hour {k:02d}: SIRANE roof export "
-                  f"{roof_export * 1e3:.2f} g/s + deposition {deposition * 1e3:.2f} g/s vs "
-                  f"deck emission {emitted * 1e3:.2f} g/s; noodl under the deck's "
-                  f"emission: median |rel| {np.median(rel):.3f}, "
-                  f"p90 {np.percentile(rel, 90):.3f}")
-        per_hour.append({"hour": k, "sirane_roof_export_kg_s": roof_export,
-                         "sirane_deposition_kg_s": deposition, "deck_emission_kg_s": emitted,
-                         "median_rel": float(np.median(rel)),
-                         "p90_rel": float(np.percentile(rel, 90))})
+            print(
+                f"\nSIRANE in-canyon O3, hour {k:02d}: SIRANE roof export "
+                f"{roof_export * 1e3:.2f} g/s + deposition {deposition * 1e3:.2f} g/s vs "
+                f"deck emission {emitted * 1e3:.2f} g/s; noodl under the deck's "
+                f"emission: median |rel| {np.median(rel):.3f}, "
+                f"p90 {np.percentile(rel, 90):.3f}"
+            )
+        per_hour.append(
+            {
+                "hour": k,
+                "sirane_roof_export_kg_s": roof_export,
+                "sirane_deposition_kg_s": deposition,
+                "deck_emission_kg_s": emitted,
+                "median_rel": float(np.median(rel)),
+                "p90_rel": float(np.percentile(rel, 90)),
+            }
+        )
     record_property("check", "In-canyon O3 with SIRANE's Cext imposed vs SIRANE Cint")
-    record_property("tolerance", "not asserted: the archived run's emission field is not "
-                                 "the deck's (SIRANE roof export > 10x deck emission)")
+    record_property(
+        "tolerance",
+        "not asserted: the archived run's emission field is not "
+        "the deck's (SIRANE roof export > 10x deck emission)",
+    )
     record_property("sirane_roof_export_kg_s", roof_export)
     record_property("sirane_deposition_kg_s", deposition)
     record_property("deck_emission_kg_s", emitted)
@@ -292,7 +314,7 @@ def _plume_inputs(k):
     c_ext = torch.as_tensor(res.c_above[SPECIES][k], dtype=DT)[:, None]
     f_s, up, down = roof_fluxes(roof_wiring(model), q, c_in, c_ext, torch.zeros_like(c_in))
     theta = np.unique(drivers["theta_w"].numpy())
-    assert theta.size == 1                         # one meteorological station
+    assert theta.size == 1  # one meteorological station
     return f_s[:, 0], up[:, 0], down[:, 0], float(theta[0])
 
 
@@ -310,9 +332,19 @@ SK_THETA_STAR = 0.060
 _DECK_CELL = object()
 
 
-def _plume_c_ext(k, *, u_star=SK_U_STAR, theta_star=SK_THETA_STAR, floors=True,
-                 junction_source="upward", self_contribution=False, junctions=True,
-                 rotate_rad=0.0, meteo_cell_dx=_DECK_CELL, **table_options):
+def _plume_c_ext(
+    k,
+    *,
+    u_star=SK_U_STAR,
+    theta_star=SK_THETA_STAR,
+    floors=True,
+    junction_source="upward",
+    self_contribution=False,
+    junctions=True,
+    rotate_rad=0.0,
+    meteo_cell_dx=_DECK_CELL,
+    **table_options,
+):
     """noodl physics' `C_ext = K_s F_s + K_j F_j` at hour `k` on SIRANE's fluxes, with
     SIRANE's meteorology (`Resul_Meteo.dat`: the boundary-layer height, the Obukhov
     length, the direction, `SigmaTheta` and the temperature; u* and theta* as above), the
@@ -326,25 +358,40 @@ def _plume_c_ext(k, *, u_star=SK_U_STAR, theta_star=SK_THETA_STAR, floors=True,
     case, res = _case(), _results()
     f_s, up, down, theta = _plume_inputs(k)
     site = case.native["site_disp"]
-    met = {key: float(np.unique(res.meteo[key][k])[0])
-           for key in ("h_abl", "lmo", "sigma_theta", "temperature")}
+    met = {
+        key: float(np.unique(res.meteo[key][k])[0])
+        for key in ("h_abl", "lmo", "sigma_theta", "temperature")
+    }
     if not floors:
         table_options.update(sigma_v_min=0.0, sigma_w_min=0.0)
     if meteo_cell_dx is _DECK_CELL:
         meteo_cell_dx = case.native["meteo_grid"]["dx"]
     if meteo_cell_dx is not None:
-        table_options.setdefault("x_max", float(plume.downwind_cutoff(
-            theta + rotate_rad, meteo_cell_dx)))
+        table_options.setdefault(
+            "x_max", float(plume.downwind_cutoff(theta + rotate_rad, meteo_cell_dx))
+        )
     table = plume.plume_table(
-        u_star=u_star, h_abl=met["h_abl"], lmo=met["lmo"],
-        h_canopy=float(case.native["options"]["H_R"]), z0=site["Z0D"], d=site["ZDISPL"],
-        sigma_theta=met["sigma_theta"], theta_star=theta_star,
-        temperature=met["temperature"], **table_options)
-    k_s = plume.street_kernel(case.network, table, theta_w=theta + rotate_rad,
-                              self_contribution=self_contribution,
-                              meteo_cell_dx=meteo_cell_dx)
-    k_j = plume.junction_kernel(case.network, table, theta_w=theta + rotate_rad,
-                                meteo_cell_dx=meteo_cell_dx)
+        u_star=u_star,
+        h_abl=met["h_abl"],
+        lmo=met["lmo"],
+        h_canopy=float(case.native["options"]["H_R"]),
+        z0=site["Z0D"],
+        d=site["ZDISPL"],
+        sigma_theta=met["sigma_theta"],
+        theta_star=theta_star,
+        temperature=met["temperature"],
+        **table_options,
+    )
+    k_s = plume.street_kernel(
+        case.network,
+        table,
+        theta_w=theta + rotate_rad,
+        self_contribution=self_contribution,
+        meteo_cell_dx=meteo_cell_dx,
+    )
+    k_j = plume.junction_kernel(
+        case.network, table, theta_w=theta + rotate_rad, meteo_cell_dx=meteo_cell_dx
+    )
     f_j = up if junction_source == "upward" else up - down
     return (k_s @ f_s + (k_j @ f_j if junctions else 0.0)).numpy()
 
@@ -374,13 +421,16 @@ def test_the_plume_kernel_on_sirane_fluxes_reproduces_sirane_cext(record_propert
     for k in range(len(res.times)):
         theirs = res.c_above[SPECIES][k]
         rel, ratio, seen = _against_sirane(_plume_c_ext(k), theirs)
-        worst = [(case.street_ids[seen[i]], round(float(ratio[i]), 4))
-                 for i in np.argsort(-rel)[:3]]
+        worst = [
+            (case.street_ids[seen[i]], round(float(ratio[i]), 4)) for i in np.argsort(-rel)[:3]
+        ]
         with capsys.disabled():
-            print(f"\nSIRANE Cext from SIRANE's fluxes, hour {k:02d}: median |rel| "
-                  f"{np.median(rel):.4f}, p90 {np.percentile(rel, 90):.4f}, max "
-                  f"{rel.max():.4f}, median ratio {np.median(ratio):.4f}; worst (street, "
-                  f"ours/SIRANE) {worst}")
+            print(
+                f"\nSIRANE Cext from SIRANE's fluxes, hour {k:02d}: median |rel| "
+                f"{np.median(rel):.4f}, p90 {np.percentile(rel, 90):.4f}, max "
+                f"{rel.max():.4f}, median ratio {np.median(ratio):.4f}; worst (street, "
+                f"ours/SIRANE) {worst}"
+            )
         # Measured, both hours: median |rel| 0.0032, p90 0.0138, max 0.028, median ratio
         # 1.0031, over all 45 streets (with the 700 m cut-off instead: 0.0031, 0.0106,
         # 0.023, 1.0000; see the next test). Tolerances: median 0.005, p90 0.02 and max
@@ -391,14 +441,23 @@ def test_the_plume_kernel_on_sirane_fluxes_reproduces_sirane_cext(record_propert
         assert float(np.percentile(rel, 90)) < 0.02
         assert float(rel.max()) < 0.04
         assert abs(float(np.median(ratio)) - 1.0) < 0.006
-        per_hour.append({"hour": k, "median_rel": float(np.median(rel)),
-                         "p90_rel": float(np.percentile(rel, 90)),
-                         "max_rel": float(rel.max()),
-                         "median_ratio": float(np.median(ratio)), "worst_streets": worst})
-    record_property("check", "Above-roof Cext from SIRANE's own roof and junction fluxes "
-                             "vs SIRANE Cext, 45 streets")
-    record_property("tolerance", "median |rel| < 0.005, p90 < 0.02, max < 0.04, "
-                                 "|median ratio - 1| < 0.006")
+        per_hour.append(
+            {
+                "hour": k,
+                "median_rel": float(np.median(rel)),
+                "p90_rel": float(np.percentile(rel, 90)),
+                "max_rel": float(rel.max()),
+                "median_ratio": float(np.median(ratio)),
+                "worst_streets": worst,
+            }
+        )
+    record_property(
+        "check",
+        "Above-roof Cext from SIRANE's own roof and junction fluxes vs SIRANE Cext, 45 streets",
+    )
+    record_property(
+        "tolerance", "median |rel| < 0.005, p90 < 0.02, max < 0.04, |median ratio - 1| < 0.006"
+    )
     record_property("measured_median_rel", float(np.median(rel)))
     record_property("measured_p90_rel", float(np.percentile(rel, 90)))
     record_property("measured_max_rel", float(rel.max()))
@@ -438,12 +497,17 @@ def test_the_plume_inputs_sirane_discriminates(record_property, capsys):
         "cutoff_700": {"meteo_cell_dx": None},
     }.items():
         rel, ratio, _ = _against_sirane(_plume_c_ext(0, **kwargs), theirs)
-        measured[label] = (float(np.median(rel)), float(np.percentile(rel, 90)),
-                           float(np.median(ratio)), float(rel.max()))
+        measured[label] = (
+            float(np.median(rel)),
+            float(np.percentile(rel, 90)),
+            float(np.median(ratio)),
+            float(rel.max()),
+        )
     with capsys.disabled():
-        print("\nSIRANE Cext, input variants (median |rel|, p90, median ratio): "
-              + "; ".join(f"{k} {v[0]:.4f} {v[1]:.4f} {v[2]:.4f}"
-                          for k, v in measured.items()))
+        print(
+            "\nSIRANE Cext, input variants (median |rel|, p90, median ratio): "
+            + "; ".join(f"{k} {v[0]:.4f} {v[1]:.4f} {v[2]:.4f}" for k, v in measured.items())
+        )
     default = measured["default"]
     # theta* from u* and L (0.0135 K): measured median 0.052, p90 0.097, ratio 0.948.
     assert measured["theta_star_from_u_star_and_L"][0] > 5 * default[0]
@@ -493,7 +557,7 @@ def test_the_plume_inputs_sirane_discriminates(record_property, capsys):
 # h = 330 m (the L = -30000 m case, neutral to 1e-4 in the wind, scores as L = -1500 m).
 
 PROBES = Path(__file__).resolve().parents[1] / "data" / "street" / "sirane_kernel_probe"
-NEUTRAL_LMO = 1.0e5        # m: SIRANE prints L = 1e6 m for a neutral hour
+NEUTRAL_LMO = 1.0e5  # m: SIRANE prints L = 1e6 m for a neutral hour
 
 
 @functools.lru_cache(maxsize=1)
@@ -510,19 +574,28 @@ def _probe_table(run):
     m3f = run.endswith("_M3F")
     lmo = math.inf if met["lmo"] >= NEUTRAL_LMO else met["lmo"]
     return plume.plume_table(
-        u_star=SK_U_STAR if m3f else met["u_star"], h_abl=met["h_abl"], lmo=lmo,
-        h_canopy=opt["H_R"], z0=site["Z0D"], d=site["ZDISPL"],
+        u_star=SK_U_STAR if m3f else met["u_star"],
+        h_abl=met["h_abl"],
+        lmo=lmo,
+        h_canopy=opt["H_R"],
+        z0=site["Z0D"],
+        d=site["ZDISPL"],
         sigma_theta=math.radians(met["sigma_theta_deg"]),
         theta_star=SK_THETA_STAR if m3f else None,
         temperature=met["temperature_c"] + 273.15,
-        sigma_v_min=opt["SIGMA_V_MIN"], sigma_w_min=opt["SIGMA_W_MIN"])
+        sigma_v_min=opt["SIGMA_V_MIN"],
+        sigma_w_min=opt["SIGMA_W_MIN"],
+    )
 
 
 def _probe_net(run):
     spec = _probe_manifest()[run]
     (x0, y0), (x1, y1) = spec["street"]
-    return StreetNetwork([Street("probe", "u", "v", math.hypot(x1 - x0, y1 - y0), spec["W"],
-                                 spec["H"])], {"u": x0, "v": x1}, {"u": y0, "v": y1})
+    return StreetNetwork(
+        [Street("probe", "u", "v", math.hypot(x1 - x0, y1 - y0), spec["W"], spec["H"])],
+        {"u": x0, "v": x1},
+        {"u": y0, "v": y1},
+    )
 
 
 def _probe_prediction(run, xy):
@@ -533,13 +606,17 @@ def _probe_prediction(run, xy):
     table = _probe_table(run)
     rec = torch.as_tensor(np.asarray(xy, dtype=float), dtype=DT)
     src = plume.source_points(net, theta_w=0.0)
-    street = plume.plume_kernel(rec, src.xy, table, theta_w=0.0, width=src.width,
-                                clamp=src.clamp) @ src.weight
+    street = (
+        plume.plume_kernel(rec, src.xy, table, theta_w=0.0, width=src.width, clamp=src.clamp)
+        @ src.weight
+    )
     jxy, width, clamp = plume.junction_sources(net)
-    node_flux = torch.tensor([spec["node_flux_g_s"][0 if j == "u" else 1]
-                              for j in net.junctions], dtype=DT)
-    junctions = plume.plume_kernel(rec, jxy, table, theta_w=0.0, width=width,
-                                   clamp=clamp) @ node_flux
+    node_flux = torch.tensor(
+        [spec["node_flux_g_s"][0 if j == "u" else 1] for j in net.junctions], dtype=DT
+    )
+    junctions = (
+        plume.plume_kernel(rec, jxy, table, theta_w=0.0, width=width, clamp=clamp) @ node_flux
+    )
     return (1e6 * (street * spec["street_flux_g_s"] + junctions)).numpy()
 
 
@@ -557,13 +634,21 @@ PROBE_TOLERANCES = {
     # G2_M1 1.87e-4, 1.19e-3; G2_M3F 1.57e-4, 1.63e-3; G3_M1 1.62e-3, 3.51e-3;
     # G3_M2 5.84e-3, 1.87e-2; G6_M1 1.17e-3, 2.89e-3. The largest are the stable runs'
     # far field (the stable sigma_z law) and the ends of the oblique street in stable air.
-    "G1_M1": (2.5e-3, 7e-3), "G1_M1_H10": (2.5e-3, 7.5e-3), "G1_M1_W10": (2e-3, 1.2e-2),
-    "G1_M2": (6e-3, 1.2e-2), "G1_M3F": (6.5e-3, 4.5e-2), "G2_M1": (3e-4, 2e-3),
-    "G2_M3F": (2.5e-4, 2.5e-3), "G3_M1": (2.5e-3, 5.5e-3), "G3_M2": (9e-3, 2.8e-2),
+    "G1_M1": (2.5e-3, 7e-3),
+    "G1_M1_H10": (2.5e-3, 7.5e-3),
+    "G1_M1_W10": (2e-3, 1.2e-2),
+    "G1_M2": (6e-3, 1.2e-2),
+    "G1_M3F": (6.5e-3, 4.5e-2),
+    "G2_M1": (3e-4, 2e-3),
+    "G2_M3F": (2.5e-4, 2.5e-3),
+    "G3_M1": (2.5e-3, 5.5e-3),
+    "G3_M2": (9e-3, 2.8e-2),
     "G6_M1": (2e-3, 4.5e-3),
     # weakly unstable, measured (median, p90): G1_U1500 1.96e-3, 9.46e-3; G1_U30K 1.98e-3,
     # 1.07e-2; G3_U1500 3.35e-3, 1.06e-2; G3_U5000 3.44e-3, 1.06e-2.
-    "G1_U1500": (3e-3, 1.5e-2), "G1_U30K": (3e-3, 1.6e-2), "G3_U1500": (5e-3, 1.6e-2),
+    "G1_U1500": (3e-3, 1.5e-2),
+    "G1_U30K": (3e-3, 1.6e-2),
+    "G3_U1500": (5e-3, 1.6e-2),
     "G3_U5000": (5.5e-3, 1.6e-2),
     # just below SIRANE's regime boundary (L = -1137.93 m, h = 330 m: h / |L| = 0.29), along
     # the wind: measured 3.09e-4, 1.56e-2 (the far field near the centreline).
@@ -572,7 +657,9 @@ PROBE_TOLERANCES = {
     # G2_S025 (h/L = 0.25) 2.62e-4, 1.84e-2; G2_S05 (0.5) 2.27e-4, 1.75e-2; G2_S09 (0.9)
     # 2.37e-4, 1.57e-2 -- SIRANE's neutral class (the stable law gave 1.12e-1, 2.07e-1;
     # 2.85e-2, 7.01e-2; 1.23e-2, 3.14e-2); G2_S11 (h/L = 1.1, stable law) 3.00e-4, 2.65e-2.
-    "G2_S025": (4e-4, 2.8e-2), "G2_S05": (3.5e-4, 2.7e-2), "G2_S09": (3.5e-4, 2.4e-2),
+    "G2_S025": (4e-4, 2.8e-2),
+    "G2_S05": (3.5e-4, 2.7e-2),
+    "G2_S09": (3.5e-4, 2.4e-2),
     "G2_S11": (4.5e-4, 4e-2),
 }
 
@@ -585,8 +672,10 @@ def test_the_kernel_reproduces_sirane_probe_grids(run, record_property, capsys):
     rel = np.abs(ours / arr["cell_c"] - 1.0)
     median, p90 = float(np.median(rel)), float(np.percentile(rel, 90))
     with capsys.disabled():
-        print(f"\nSIRANE probe {run}: median |rel| {median:.2e}, p90 {p90:.2e}, "
-              f"max {rel.max():.2e} over {rel.size} cells")
+        print(
+            f"\nSIRANE probe {run}: median |rel| {median:.2e}, p90 {p90:.2e}, "
+            f"max {rel.max():.2e} over {rel.size} cells"
+        )
     tol_median, tol_p90 = PROBE_TOLERANCES[run]
     assert median < tol_median
     assert p90 < tol_p90
@@ -652,10 +741,15 @@ def test_the_probe_plateau_fixes_the_wind_at_the_reflection_height(run, u_star):
     assert int(np.sum(np.abs(near - plateau) <= 1e-6 * plateau)) >= 5
     u_hr = spec["node_flux_g_s"][1] * 1e6 / (spec["W"] * spec["H"] * plateau)
     met = spec["meteo"]
-    per_u_star = float(plume.wind_speed(
-        spec["options"]["H_R"], u_star=1.0,
-        lmo=math.inf if met["lmo"] >= NEUTRAL_LMO else met["lmo"],
-        z0=spec["site"]["Z0D"], d=spec["site"]["ZDISPL"]))
+    per_u_star = float(
+        plume.wind_speed(
+            spec["options"]["H_R"],
+            u_star=1.0,
+            lmo=math.inf if met["lmo"] >= NEUTRAL_LMO else met["lmo"],
+            z0=spec["site"]["Z0D"],
+            d=spec["site"]["ZDISPL"],
+        )
+    )
     # measured 1.7e-5 (G2_M1) and 9e-6 (G2_M3F) relative: the grid is float32
     assert u_hr / per_u_star == pytest.approx(u_star, rel=1e-4)
 
@@ -668,9 +762,15 @@ def test_the_probe_plateau_fixes_the_wind_at_the_reflection_height(run, u_star):
 # these, rounded up; the largest are the 650 m columns of the stable runs and of the
 # oblique street in stable air (the stable sigma_z law).
 CROSSWIND_TOLERANCES = {
-    "G1_M1": (4e-3, 1.4e-2), "G1_M1_H10": (4.1e-3, 1.4e-2), "G1_M1_W10": (4e-3, 1.4e-2),
-    "G1_M2": (7e-3, 4.2e-2), "G1_M3F": (9e-4, 6.4e-2), "G2_M1": (1.3e-3, 8.3e-3),
-    "G2_M3F": (6.3e-3, 7.1e-3), "G3_M1": (2.3e-3, 9.7e-2), "G3_M2": (1.3e-2, 0.19),
+    "G1_M1": (4e-3, 1.4e-2),
+    "G1_M1_H10": (4.1e-3, 1.4e-2),
+    "G1_M1_W10": (4e-3, 1.4e-2),
+    "G1_M2": (7e-3, 4.2e-2),
+    "G1_M3F": (9e-4, 6.4e-2),
+    "G2_M1": (1.3e-3, 8.3e-3),
+    "G2_M3F": (6.3e-3, 7.1e-3),
+    "G3_M1": (2.3e-3, 9.7e-2),
+    "G3_M2": (1.3e-2, 0.19),
     "G6_M1": (1.9e-3, 8e-3),
 }
 

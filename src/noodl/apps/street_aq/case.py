@@ -5,6 +5,7 @@ SIRANE-specific element belongs on `StreetCase` itself. Each source model's own 
 `_sirane_files` for SIRANE); this module knows only plain SI arrays in the neutral
 vocabulary and the `StreetNetwork` they describe.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -39,8 +40,15 @@ __all__ = [
     "write_sweep",
 ]
 
-METEO_KEYS = ("wind_dir_from_deg", "wind_speed", "h_abl", "u_star", "lmo", "temperature",
-              "sigma_theta")
+METEO_KEYS = (
+    "wind_dir_from_deg",
+    "wind_speed",
+    "h_abl",
+    "u_star",
+    "lmo",
+    "temperature",
+    "sigma_theta",
+)
 """The neutral meteorology keys a `StreetCase` may carry: the wind direction in degrees
 clockwise from north, the direction the wind blows FROM; the reference wind speed (m/s);
 the boundary-layer height (m); the friction velocity (m/s); the Obukhov length (m); the
@@ -57,30 +65,43 @@ degrees, until converted; `U_ref` is stored as `wind_speed`). Every other key
 
 _MUNICH_OPTION_MAP: dict[str, tuple[str, dict[str, str]]] = {
     "Mean_wind_speed_parameterization": (
-        "canyon_wind", {"exponential": "exponential_profile", "sirane": "bessel_profile"}),
+        "canyon_wind",
+        {"exponential": "exponential_profile", "sirane": "bessel_profile"},
+    ),
     "Transfer_parameterization": (
-        "roof_exchange", {"schulte": "aspect_ratio_scaled", "sirane": "turbulent_velocity"}),
+        "roof_exchange",
+        {"schulte": "aspect_ratio_scaled", "sirane": "turbulent_velocity"},
+    ),
     "Building_height_wind_speed_parameterization": (
-        "roof_wind", {"sirane": "bessel_canyon_mean", "macdonald": "canopy_log_law"}),
-    "With_horizontal_fluctuation": (
-        "direction_averaging", {"yes": "rectangle_rule", "no": "none"}),
+        "roof_wind",
+        {"sirane": "bessel_canyon_mean", "macdonald": "canopy_log_law"},
+    ),
+    "With_horizontal_fluctuation": ("direction_averaging", {"yes": "rectangle_rule", "no": "none"}),
 }
 """MUNICH `[street]` key -> (the `build_model` keyword it sets, MUNICH value (lower case) ->
 noodl value). A value missing from its map (e.g. MUNICH's `Wang` transfer) has no noodl
 counterpart. MUNICH's direction spread is the `munich` preset's
 `direction_spread="turbulence_intensity"`."""
 
-_SIRANE_KEYWORD_MAP = {"SIGMA_W_MIN": "sigma_w_min", "SIGMA_V_MIN": "sigma_v_min",
-                       "H_R": "h_canopy"}
+_SIRANE_KEYWORD_MAP = {
+    "SIGMA_W_MIN": "sigma_w_min",
+    "SIGMA_V_MIN": "sigma_v_min",
+    "H_R": "h_canopy",
+}
 """SIRANE master-file keyword -> the `build_model` keyword it sets: the turbulence floors
 and the canopy height at which the exchange's `sigma_w` is evaluated."""
 
-_MUNICH_FLOAT_MAP = {"Zref": "z_ref", "Minimum_Street_Wind_Speed": "canyon_wind_min",
-                     "z0_surface": "z0_s"}
+_MUNICH_FLOAT_MAP = {
+    "Zref": "z_ref",
+    "Minimum_Street_Wind_Speed": "canyon_wind_min",
+    "z0_surface": "z0_s",
+}
 """MUNICH `[street]` key -> the float `build_model` keyword it sets."""
 
-_MUNICH_FLOAT_DEFAULTS = {"Minimum_Street_Wind_Speed": 0.1,
-                          "z0_surface": _munich_files.MUNICH_Z0_SURFACE_DEFAULT}
+_MUNICH_FLOAT_DEFAULTS = {
+    "Minimum_Street_Wind_Speed": 0.1,
+    "z0_surface": _munich_files.MUNICH_Z0_SURFACE_DEFAULT,
+}
 """`_MUNICH_FLOAT_MAP` keys MUNICH itself defaults when `[street]` lacks them, instead of
 `model_options` raising: `Minimum_Street_Wind_Speed` -> `ustreet_min = 0.1`
 (`StreetNetworkTransport.cxx:164-168`) and `z0_surface` -> `z0s = 0.01` (`:157-160`).
@@ -99,8 +120,7 @@ def _hours_by(value, n_hours: int, tail: tuple[int, ...], label: str) -> np.ndar
             f"StreetCase.synthetic: {label} must be a scalar or have leading shape of "
             f"{full} (n_hours first), got {arr.shape}"
         )
-    return np.broadcast_to(arr.reshape(arr.shape + (1,) * (len(full) - arr.ndim)),
-                           full).copy()
+    return np.broadcast_to(arr.reshape(arr.shape + (1,) * (len(full) - arr.ndim)), full).copy()
 
 
 @dataclass(frozen=True)
@@ -191,28 +211,34 @@ class StreetCase:
         missing = [k for k in _REQUIRED_METEO if k not in meteo]
         if missing:
             raise ValueError(
-                f"StreetCase.synthetic: meteo needs {list(_REQUIRED_METEO)}; missing "
-                f"{missing}"
+                f"StreetCase.synthetic: meteo needs {list(_REQUIRED_METEO)}; missing {missing}"
             )
         tables = {}
-        for label, table, n_columns in (("meteo", meteo, n_streets),
-                                        ("meteo_junction", meteo_junction or {}, n_junctions)):
+        for label, table, n_columns in (
+            ("meteo", meteo, n_streets),
+            ("meteo_junction", meteo_junction or {}, n_junctions),
+        ):
             unknown = sorted(set(table) - set(METEO_KEYS))
             if unknown:
                 raise ValueError(
-                    f"StreetCase.synthetic: {label} keys {unknown} are not among "
-                    f"{list(METEO_KEYS)}"
+                    f"StreetCase.synthetic: {label} keys {unknown} are not among {list(METEO_KEYS)}"
                 )
-            tables[label] = {k: _hours_by(v, n_hours, (n_columns,), f"{label}[{k!r}]")
-                             for k, v in table.items()}
+            tables[label] = {
+                k: _hours_by(v, n_hours, (n_columns,), f"{label}[{k!r}]") for k, v in table.items()
+            }
         return cls(
-            source="synthetic", network=network, times=times,
+            source="synthetic",
+            network=network,
+            times=times,
             street_ids=[s.name for s in network.streets],
-            junction_ids=list(network.junctions), species=species,
-            meteo=tables["meteo"], meteo_junction=tables["meteo_junction"],
+            junction_ids=list(network.junctions),
+            species=species,
+            meteo=tables["meteo"],
+            meteo_junction=tables["meteo_junction"],
             emissions=_hours_by(emissions, n_hours, (n_streets, n_species), "emissions"),
             background=_hours_by(background, n_hours, (n_streets, n_species), "background"),
-            native={}, start=start,
+            native={},
+            start=start,
         )
 
     def model_options(self) -> dict:
@@ -278,9 +304,7 @@ class StreetCase:
 
         def value(key: str) -> str:
             if key not in street:
-                raise ValueError(
-                    f"StreetCase.model_options: munich.cfg [street] has no {key!r}"
-                )
+                raise ValueError(f"StreetCase.model_options: munich.cfg [street] has no {key!r}")
             return street[key]
 
         options = {"preset": "munich", "kappa": KAPPA_041}
@@ -455,8 +479,7 @@ def write_case(
     """
     if format not in ("munich", "sirane"):
         raise NotImplementedError(
-            f"write_case: format {format!r} is not implemented; only 'munich' and 'sirane' "
-            f"are"
+            f"write_case: format {format!r} is not implemented; only 'munich' and 'sirane' are"
         )
     if case.start is None:
         raise ValueError(
@@ -465,19 +488,32 @@ def write_case(
         )
     if format == "sirane":
         _sirane_files.write_sirane_case(
-            out_dir, network=case.network, times=case.times, start=case.start,
-            junction_ids=case.junction_ids, species=case.species, meteo=case.meteo,
-            emissions=_scaled_emissions(case), background=case.background,
+            out_dir,
+            network=case.network,
+            times=case.times,
+            start=case.start,
+            junction_ids=case.junction_ids,
+            species=case.species,
+            meteo=case.meteo,
+            emissions=_scaled_emissions(case),
+            background=case.background,
             native=case.native if case.source == "sirane" else None,
             options=dict(options or {}),
         )
         return Path(out_dir)
     return _munich_files.write_munich_case(
-        out_dir, network=case.network, times=case.times, start=case.start,
+        out_dir,
+        network=case.network,
+        times=case.times,
+        start=case.start,
         junction_ids=case.junction_ids,
-        species=case.species, meteo=case.meteo, meteo_junction=case.meteo_junction,
-        emissions=_scaled_emissions(case), background=case.background,
-        native=case.native if case.source == "munich" else None, options=options,
+        species=case.species,
+        meteo=case.meteo,
+        meteo_junction=case.meteo_junction,
+        emissions=_scaled_emissions(case),
+        background=case.background,
+        native=case.native if case.source == "munich" else None,
+        options=options,
     )
 
 
@@ -546,8 +582,9 @@ def write_sweep(
     street id).
     """
     out_dir = Path(out_dir)
-    variants = dict(variants if variants is not None
-                    else {"plume_on": {"plume": 1}, "plume_off": {"plume": 0}})
+    variants = dict(
+        variants if variants is not None else {"plume_on": {"plume": 1}, "plume_off": {"plume": 0}}
+    )
     if not variants:
         raise ValueError("write_sweep: variants is empty; give at least one")
     bad = [name for name in variants if not _RUN_NAME.match(name)]
@@ -567,6 +604,7 @@ def write_sweep(
         case_species = ["NO2", "NO", "O3"]
     else:
         case_species = [species]
+
     def run_options(variant_options: Mapping[str, object]) -> dict:
         own_chapman = {"chapman", "CHAPMAN"} & set(variant_options)
         return dict({} if own_chapman else {"chapman": chapman}, **variant_options)
@@ -578,8 +616,9 @@ def write_sweep(
                 f"write_sweep: a variant may not set {forbidden}; the sweep lays out its "
                 f"own decks and results"
             )
-        _sirane_files.check_sirane_options(run_options(variant_options), case_species,
-                                           who="write_sweep")
+        _sirane_files.check_sirane_options(
+            run_options(variant_options), case_species, who="write_sweep"
+        )
     directions = [float(d) for d in directions_deg]
     speed_values = [float(u) for u in speeds]
     if not directions or not speed_values:
@@ -587,8 +626,7 @@ def write_sweep(
     for d in directions:
         if abs(d - round(d)) > 1e-9:
             raise ValueError(
-                f"write_sweep: direction {d} deg is not whole degrees (SIRANE's meteo file "
-                f"format)"
+                f"write_sweep: direction {d} deg is not whole degrees (SIRANE's meteo file format)"
             )
     for u in speed_values:
         if not u > 0 or abs(u * 10 - round(u * 10)) > 1e-9:
@@ -619,8 +657,11 @@ def write_sweep(
         meteo_base["temperature"] = float(np.mean(base_case.meteo["temperature"][0]))
     native: dict = {}
     if base_case.source == "sirane":
-        native = {k: v for k, v in base_case.native.items()
-                  if k in ("options", "site_disp", "site_meteo", "streets")}
+        native = {
+            k: v
+            for k, v in base_case.native.items()
+            if k in ("options", "site_disp", "site_meteo", "streets")
+        }
         raw = base_case.native.get("meteo_raw", {})
         native["meteo_raw"] = {k: [v[0], v[0]] for k, v in raw.items() if v}
 
@@ -630,11 +671,21 @@ def write_sweep(
             for source in source_streets:
                 index = street_ids.index(source)
                 for variant, variant_options in variants.items():
-                    run_id = (f"d{int(round(d)) % 360:03d}_u{u:.1f}".replace(".", "p")
-                              + f"_s{index:0{width}d}_{variant}")
-                    runs.append({"run_id": run_id, "direction_deg": d, "speed": u,
-                                 "source_street": source, "source_index": index,
-                                 "variant": variant, "options": run_options(variant_options)})
+                    run_id = (
+                        f"d{round(d) % 360:03d}_u{u:.1f}".replace(".", "p")
+                        + f"_s{index:0{width}d}_{variant}"
+                    )
+                    runs.append(
+                        {
+                            "run_id": run_id,
+                            "direction_deg": d,
+                            "speed": u,
+                            "source_street": source,
+                            "source_index": index,
+                            "variant": variant,
+                            "options": run_options(variant_options),
+                        }
+                    )
     ids = [r["run_id"] for r in runs]
     if len(set(ids)) != len(ids):
         duplicated = sorted({i for i in ids if ids.count(i) > 1})
@@ -646,25 +697,40 @@ def write_sweep(
     s_index = case_species.index(species)
     zeros = np.zeros((2, n_streets, len(case_species)), dtype=np.float64)
 
-    unit_network = dataclasses.replace(base_case.network, streets=[
-        dataclasses.replace(st, emission_scale=1.0) for st in base_case.network.streets])
+    unit_network = dataclasses.replace(
+        base_case.network,
+        streets=[dataclasses.replace(st, emission_scale=1.0) for st in base_case.network.streets],
+    )
 
     def write_run(root: Path, run: dict) -> None:
         emissions = zeros.copy()
         emissions[:, run["source_index"], s_index] = 1e-3
-        meteo = {key: np.full((2, n_streets), value, dtype=np.float64)
-                 for key, value in dict(meteo_base, wind_dir_from_deg=run["direction_deg"],
-                                        wind_speed=run["speed"]).items()}
+        meteo = {
+            key: np.full((2, n_streets), value, dtype=np.float64)
+            for key, value in dict(
+                meteo_base, wind_dir_from_deg=run["direction_deg"], wind_speed=run["speed"]
+            ).items()
+        }
         case = StreetCase(
-            source="sirane" if native else "synthetic", network=unit_network,
-            times=[0.0, 3600.0], street_ids=street_ids,
-            junction_ids=list(base_case.junction_ids), species=case_species, meteo=meteo,
-            meteo_junction={}, emissions=emissions, background=zeros.copy(),
-            native=native, start=start,
+            source="sirane" if native else "synthetic",
+            network=unit_network,
+            times=[0.0, 3600.0],
+            street_ids=street_ids,
+            junction_ids=list(base_case.junction_ids),
+            species=case_species,
+            meteo=meteo,
+            meteo_junction={},
+            emissions=emissions,
+            background=zeros.copy(),
+            native=native,
+            start=start,
         )
         run_id = run["run_id"]
-        options = dict(run["options"], input_dir=f"decks/{run_id}",
-                       result_dir=f"decks/{run_id}/{_sirane_files.RESULT_SUBDIR}")
+        options = dict(
+            run["options"],
+            input_dir=f"decks/{run_id}",
+            result_dir=f"decks/{run_id}/{_sirane_files.RESULT_SUBDIR}",
+        )
         write_case(root / "decks" / run_id, case, format="sirane", options=options)
 
     # Every deck-level check (the network, the base case's own settings) runs on a throwaway
@@ -740,8 +806,7 @@ def drivers_at(
         )
     if model_species is not None:
         try:
-            layout.species_columns(model_species, species_names, where="drivers_at",
-                                   order="exact")
+            layout.species_columns(model_species, species_names, where="drivers_at", order="exact")
         except ValueError:
             raise ValueError(
                 f"drivers_at: species {species_names} are not the model's species "
@@ -763,9 +828,7 @@ def drivers_at(
     emissions_row = pick_species(case.emissions[k])
     background_row = pick_species(case.background[k])
 
-    sources = torch.zeros(
-        (model.net.n,) if n_species == 1 else (model.net.n, n_species), dtype=F64
-    )
+    sources = torch.zeros((model.net.n,) if n_species == 1 else (model.net.n, n_species), dtype=F64)
     # The driver is the unscaled inventory: `Street.emission_scale` is applied inside the
     # model's transport layer (see `build_model`), once, so it is NOT applied here.
     sources[layer.interior_idx.to(sources.device)] = torch.as_tensor(
@@ -796,10 +859,12 @@ def drivers_at(
     lmo = case.meteo["lmo"][k] if "lmo" in case.meteo else None
     temperature = case.meteo["temperature"][k] if "temperature" in case.meteo else None
     spread_driven = flows.direction_spread == "driver"
-    spread = case.meteo["sigma_theta"][k] if spread_driven and "sigma_theta" in case.meteo \
+    spread = case.meteo["sigma_theta"][k] if spread_driven and "sigma_theta" in case.meteo else None
+    spread_junction = (
+        case.meteo_junction["sigma_theta"][k]
+        if spread_driven and "sigma_theta" in case.meteo_junction
         else None
-    spread_junction = (case.meteo_junction["sigma_theta"][k]
-                       if spread_driven and "sigma_theta" in case.meteo_junction else None)
+    )
     theta_w_all = apply_conversion(
         COMPASS_DEG_TO_MATH_RAD, torch.as_tensor(theta_deg, dtype=F64), {}
     )
@@ -845,9 +910,7 @@ def drivers_at(
         if h_abl is not None:
             out["h_abl"] = torch.tensor(float(np.mean(h_abl)), dtype=F64)
         if lmo is not None:
-            out["lmo"] = torch.tensor(
-                float(_munich_files.reciprocal_mean(lmo, axis=0)), dtype=F64
-            )
+            out["lmo"] = torch.tensor(float(_munich_files.reciprocal_mean(lmo, axis=0)), dtype=F64)
         if temperature is not None:
             out["temperature"] = torch.tensor(float(np.mean(temperature)), dtype=F64)
         if spread is not None:

@@ -45,8 +45,8 @@ def test_two_orifice_doorway_reproduces_brown_solvason_with_the_neutral_plane_at
     drivers.update(EdgeHeads(layer, [Stack.from_network(net, "airpath")])(None, drivers))
     q = layer.flows(torch.zeros(2, dtype=F64), drivers)
     w = 0.78 / 3.0 * 0.8 * math.sqrt(rho * G * (1.25 - 1.15) * 2.0**3)
-    assert q[0].item() == pytest.approx(w, rel=1e-12)    # low opening: cold -> warm
-    assert q[1].item() == pytest.approx(-w, rel=1e-12)   # high opening: warm -> cold
+    assert q[0].item() == pytest.approx(w, rel=1e-12)  # low opening: cold -> warm
+    assert q[1].item() == pytest.approx(-w, rel=1e-12)  # high opening: warm -> cold
 
 
 def test_add_large_opening_validates_geometry_and_records_area_and_cd():

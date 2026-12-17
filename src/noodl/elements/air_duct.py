@@ -13,17 +13,18 @@ from collections.abc import Mapping
 
 import torch
 
+from noodl.elements._utils import _f64
 from noodl.elements.base import ConstitutiveLaw
 from noodl.solvers.scalar import solve_monotone
 
 Tensor = torch.Tensor
 
-MU_REF = 1.81625e-5          # Pa s, air at T_MU_REF
-T_MU_REF = 293.15            # K
-MU_SLOPE = 4.92859e-8        # Pa s / K
-LAMINAR_RE = 2300.0          # f = 64 / Re at and below
-TURBULENT_RE = 3500.0        # Colebrook at and above; f linear in Re in between
-TERMINAL_RE = 30.0           # a terminal is linear below F = 30 mu sqrt(A)
+MU_REF = 1.81625e-5  # Pa s, air at T_MU_REF
+T_MU_REF = 293.15  # K
+MU_SLOPE = 4.92859e-8  # Pa s / K
+LAMINAR_RE = 2300.0  # f = 64 / Re at and below
+TURBULENT_RE = 3500.0  # Colebrook at and above; f linear in Re in between
+TERMINAL_RE = 30.0  # a terminal is linear below F = 30 mu sqrt(A)
 MIN_OPENING = 1e-6
 _LN10 = math.log(10.0)
 
@@ -40,8 +41,10 @@ def _endpoints(src, tgt, where: str) -> tuple[Tensor, Tensor]:
     s = torch.as_tensor(src).to(torch.long).reshape(-1)
     t = torch.as_tensor(tgt).to(torch.long).reshape(-1)
     if s.shape != t.shape:
-        raise ValueError(f"{where}: src and tgt must give one node position per edge, got "
-                         f"{tuple(s.shape)} and {tuple(t.shape)}")
+        raise ValueError(
+            f"{where}: src and tgt must give one node position per edge, got "
+            f"{tuple(s.shape)} and {tuple(t.shape)}"
+        )
     return s, t
 
 
@@ -67,9 +70,7 @@ def _colebrook(Re: Tensor, relative_roughness: Tensor, n_iter: int = 6) -> tuple
     return 1.0 / (g * g), -2.0 * dg / (g * g * g)
 
 
-def _friction(
-    Re: Tensor, rel: Tensor, f_3500: Tensor | None = None
-) -> tuple[Tensor, Tensor]:
+def _friction(Re: Tensor, rel: Tensor, f_3500: Tensor | None = None) -> tuple[Tensor, Tensor]:
     """ContamX's friction factor above Re 2300 and its derivative in Re: linear in Re up to
     Re 3500, Colebrook from there. (Below 2300 the laminar law is used directly.)"""
     f_edge = 64.0 / LAMINAR_RE
@@ -83,8 +84,17 @@ def _friction(
     return torch.where(turbulent, f_turb, f_mid), torch.where(turbulent, df_turb, slope_mid)
 
 
-def _duct_loss(F: Tensor, rho: Tensor, mu: Tensor, L: Tensor, D: Tensor, eps: Tensor,
-               C: Tensor, A: Tensor, f_3500: Tensor | None = None) -> Tensor:
+def _duct_loss(
+    F: Tensor,
+    rho: Tensor,
+    mu: Tensor,
+    L: Tensor,
+    D: Tensor,
+    eps: Tensor,
+    C: Tensor,
+    A: Tensor,
+    f_3500: Tensor | None = None,
+) -> Tensor:
     """dp (Pa) of a duct carrying F >= 0 kg/s, ContamX's friction factor."""
     Re = F * D / (mu * A)
     f, _ = _friction(Re, eps / D, f_3500=f_3500)
@@ -93,8 +103,9 @@ def _duct_loss(F: Tensor, rho: Tensor, mu: Tensor, L: Tensor, D: Tensor, eps: Te
     return torch.where(Re <= LAMINAR_RE, laminar, f * L / D * dynamic) + C * dynamic
 
 
-def _duct_loss_slope(F: Tensor, rho: Tensor, mu: Tensor, L: Tensor, D: Tensor, eps: Tensor,
-                     C: Tensor, A: Tensor) -> Tensor:
+def _duct_loss_slope(
+    F: Tensor, rho: Tensor, mu: Tensor, L: Tensor, D: Tensor, eps: Tensor, C: Tensor, A: Tensor
+) -> Tensor:
     """d dp / d F of `_duct_loss` at F >= 0, in closed form."""
     Re = F * D / (mu * A)
     f, df = _friction(Re, eps / D)
@@ -123,14 +134,6 @@ def _scaled_residual(x, scale, target, rho, mu, L, D, eps, C, A, f_3500):
     return _duct_loss(scale * x, rho, mu, L, D, eps, C, A, f_3500=f_3500) - target
 
 
-def _f64(value):
-    """A Python number or sequence as float64 (never the float32 default); a tensor keeps
-    its own dtype."""
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.as_tensor(value, dtype=torch.float64)
-
-
 class _UpstreamAir(ConstitutiveLaw):
     """Shared by the duct laws: per-edge upstream density and viscosity from the drivers."""
 
@@ -141,22 +144,28 @@ class _UpstreamAir(ConstitutiveLaw):
         self.rho_key = str(rho_key)
         self.temperature_key = temperature_key
 
-    def _air(self, forward: Tensor, drivers: Mapping[str, Tensor] | None,
-             dtype: torch.dtype) -> tuple[Tensor, Tensor]:
+    def _air(
+        self, forward: Tensor, drivers: Mapping[str, Tensor] | None, dtype: torch.dtype
+    ) -> tuple[Tensor, Tensor]:
         """(rho, mu) of the air entering each edge, upstream `src` where `forward`."""
         name = f"{type(self).__name__} (kind {self.kind!r})"
         if drivers is None or self.rho_key not in drivers:
-            raise KeyError(f"{name}: driver {self.rho_key!r} not found; it needs the "
-                           f"full-node air density")
+            raise KeyError(
+                f"{name}: driver {self.rho_key!r} not found; it needs the full-node air density"
+            )
         rho = _upstream(
             torch.as_tensor(drivers[self.rho_key], device=forward.device).to(dtype),
-            self.src, self.tgt, forward,
+            self.src,
+            self.tgt,
+            forward,
         )
         if self.temperature_key is None:
             return rho, air_viscosity(torch.full_like(rho, T_MU_REF))
         if self.temperature_key not in drivers:
-            raise KeyError(f"{name}: driver {self.temperature_key!r} not found; it needs "
-                           f"the full-node air temperature for the viscosity")
+            raise KeyError(
+                f"{name}: driver {self.temperature_key!r} not found; it needs "
+                f"the full-node air temperature for the viscosity"
+            )
         T = torch.as_tensor(drivers[self.temperature_key], device=forward.device).to(dtype)
         return rho, air_viscosity(_upstream(T, self.src, self.tgt, forward))
 
@@ -188,24 +197,40 @@ class AirDuct(_UpstreamAir):
     `learnable=True` a later update can leave it unchecked, so keep a learned roughness inside it.
     """
 
-    def __init__(self, length, diameter, roughness, loss=0.0, *, area=None, src, tgt,
-                 rho_key: str = "rho", temperature_key: str | None = None,
-                 kind: str = "duct", learnable: bool = False) -> None:
+    def __init__(
+        self,
+        length,
+        diameter,
+        roughness,
+        loss=0.0,
+        *,
+        area=None,
+        src,
+        tgt,
+        rho_key: str = "rho",
+        temperature_key: str | None = None,
+        kind: str = "duct",
+        learnable: bool = False,
+    ) -> None:
         super().__init__(kind)
         where = f"AirDuct (kind {kind!r})"
-        for label, value in (("length", length), ("diameter", diameter),
-                             ("roughness", roughness)):
+        for label, value in (("length", length), ("diameter", diameter), ("roughness", roughness)):
             if not bool((torch.as_tensor(value, dtype=torch.float64) > 0).all()):
                 raise ValueError(f"{where}: {label} must be strictly positive, got {value!r}")
         if not bool((torch.as_tensor(loss, dtype=torch.float64) >= 0).all()):
             raise ValueError(f"{where}: loss must be non-negative, got {loss!r}")
-        if not bool((torch.as_tensor(roughness, dtype=torch.float64)
-                     < 3.7 * torch.as_tensor(diameter, dtype=torch.float64)).all()):
-            raise ValueError(f"{where}: roughness must be below 3.7 diameters (the Colebrook "
-                             f"equation has no solution beyond), got roughness {roughness!r} "
-                             f"and diameter {diameter!r}")
-        if area is not None and not bool((torch.as_tensor(area, dtype=torch.float64) > 0)
-                                         .all()):
+        if not bool(
+            (
+                torch.as_tensor(roughness, dtype=torch.float64)
+                < 3.7 * torch.as_tensor(diameter, dtype=torch.float64)
+            ).all()
+        ):
+            raise ValueError(
+                f"{where}: roughness must be below 3.7 diameters (the Colebrook "
+                f"equation has no solution beyond), got roughness {roughness!r} "
+                f"and diameter {diameter!r}"
+            )
+        if area is not None and not bool((torch.as_tensor(area, dtype=torch.float64) > 0).all()):
             raise ValueError(f"{where}: area must be strictly positive, got {area!r}")
         self.length = self._param(_f64(length), learnable)
         self.diameter = self._param(_f64(diameter), learnable)
@@ -215,8 +240,9 @@ class AirDuct(_UpstreamAir):
         self._set_endpoints(src, tgt, rho_key, temperature_key)
 
     def _geometry(self, dtype: torch.dtype) -> list[Tensor]:
-        L, D, eps, C = (p.to(dtype) for p in (self.length, self.diameter, self.roughness,
-                                              self.loss))
+        L, D, eps, C = (
+            p.to(dtype) for p in (self.length, self.diameter, self.roughness, self.loss)
+        )
         A = math.pi * D * D / 4.0 if self.area is None else self.area.to(dtype)
         return [L, D, eps, C, A]
 
@@ -246,13 +272,28 @@ class AirDuct(_UpstreamAir):
         # so F = 0 exactly; the unit scale there only keeps the implicit derivative finite
         # (it multiplies x = 0, and dF/ddp comes out as 1 / a).
         safe = torch.where(positive, target, torch.ones_like(target))
-        bound = 2.0 * torch.minimum(safe / _laminar_resistance(rho, mu, L, D, A),
-                                    torch.sqrt(safe / _least_quadratic_loss(rho, L, D,
-                                                                            eps, C, A)))
+        bound = 2.0 * torch.minimum(
+            safe / _laminar_resistance(rho, mu, L, D, A),
+            torch.sqrt(safe / _least_quadratic_loss(rho, L, D, eps, C, A)),
+        )
         scale = torch.where(positive, bound, torch.ones_like(bound))
         hi = positive.to(dp.dtype)
-        x = solve_monotone(_scaled_residual, torch.zeros_like(hi), hi, scale, target, rho, mu,
-                           L, D, eps, C, A, f_3500, tol=4.0 * torch.finfo(dp.dtype).eps)
+        x = solve_monotone(
+            _scaled_residual,
+            torch.zeros_like(hi),
+            hi,
+            scale,
+            target,
+            rho,
+            mu,
+            L,
+            D,
+            eps,
+            C,
+            A,
+            f_3500,
+            tol=4.0 * torch.finfo(dp.dtype).eps,
+        )
         F = scale * x
         return torch.where(forward, F, -F)
 
@@ -286,9 +327,19 @@ class DuctTerminal(_UpstreamAir):
     (Ce ~ 1e6), and nothing opens it beyond S = 1. rho and mu are the upstream node's, as for
     `AirDuct`."""
 
-    def __init__(self, area, loss, *, src, tgt, rho_key: str = "rho",
-                 temperature_key: str | None = None, opening_key: str | None = None,
-                 kind: str = "duct_terminal", learnable: bool = False) -> None:
+    def __init__(
+        self,
+        area,
+        loss,
+        *,
+        src,
+        tgt,
+        rho_key: str = "rho",
+        temperature_key: str | None = None,
+        opening_key: str | None = None,
+        kind: str = "duct_terminal",
+        learnable: bool = False,
+    ) -> None:
         super().__init__(kind)
         where = f"DuctTerminal (kind {kind!r})"
         if not bool((torch.as_tensor(area, dtype=torch.float64) > 0).all()):
@@ -306,9 +357,11 @@ class DuctTerminal(_UpstreamAir):
         A, Ce = self.area.to(dtype), self.loss.to(dtype)
         if self.opening_key is not None:
             if drivers is None or self.opening_key not in drivers:
-                raise KeyError(f"DuctTerminal (kind {self.kind!r}): driver "
-                               f"{self.opening_key!r} not found; it needs the opening, one "
-                               f"value per edge")
+                raise KeyError(
+                    f"DuctTerminal (kind {self.kind!r}): driver "
+                    f"{self.opening_key!r} not found; it needs the opening, one "
+                    f"value per edge"
+                )
             S = torch.as_tensor(drivers[self.opening_key], device=forward.device).to(dtype)
             S = S.clamp(min=MIN_OPENING, max=1.0)
             Ce = Ce + (1.0 - S) / S
@@ -327,8 +380,7 @@ class DuctTerminal(_UpstreamAir):
     def flow(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None) -> Tensor:
         c, F_t, above, safe = self._regime(dp, drivers)
         quadratic = torch.sqrt(safe / c)
-        return torch.where(above, torch.where(dp >= 0, quadratic, -quadratic),
-                           dp / (c * F_t))
+        return torch.where(above, torch.where(dp >= 0, quadratic, -quadratic), dp / (c * F_t))
 
     def dflow(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None) -> Tensor:
         c, F_t, above, safe = self._regime(dp, drivers)

@@ -20,8 +20,8 @@ def test_detached_detaches_every_nested_tensor_and_keeps_the_rest():
     assert not out["a"]["x"].requires_grad and out["a"]["x"].item() == 6.0
     assert out["a"]["n"] == 4 and out["a"]["s"] == "text"
     assert not out["b"].requires_grad
-    assert out["c"] is diag["c"]                 # only dicts are walked, as before the move
-    assert diag["b"].requires_grad               # the input is not modified
+    assert out["c"] is diag["c"]  # only dicts are walked, as before the move
+    assert diag["b"].requires_grad  # the input is not modified
 
 
 def test_unsolved_mask_is_none_when_every_named_solve_converged():
@@ -33,13 +33,14 @@ def test_unsolved_mask_ors_the_failures_of_the_named_layers_only():
     diag = {
         "a": {"converged": torch.tensor([True, False, True])},
         "b": {"converged": torch.tensor([False, True, True])},
-        "c": {"converged": torch.tensor([False, False, False])},     # not named
+        "c": {"converged": torch.tensor([False, False, False])},  # not named
     }
     assert unsolved_mask(diag, ["a", "b"]).tolist() == [True, True, False]
     assert unsolved_mask({"a": {"converged": False}}, ["a"]).item() is True
 
 
 # --- run_passes / confirm_gradient_dependence on toy problems, with no Model -------------
+
 
 class _Toy:
     """z -> g(z), judged on |g(z) - z| <= tol per instance and relaxed by `w`. `g` gets the
@@ -92,8 +93,7 @@ def test_the_verdict_is_per_instance_and_the_loop_runs_until_all_converge():
     toy = _Toy(lambda z: rate * z + 1.0)
     outcome = run_passes(toy, torch.zeros(2, dtype=F64), max_passes=1000)
     assert outcome.verdict.converged.shape == (2,) and outcome.converged
-    fast = run_passes(_Toy(lambda z: 0.1 * z + 1.0), torch.zeros((), dtype=F64),
-                      max_passes=1000)
+    fast = run_passes(_Toy(lambda z: 0.1 * z + 1.0), torch.zeros((), dtype=F64), max_passes=1000)
     assert fast.passes < outcome.passes
 
 
@@ -107,7 +107,7 @@ def test_non_convergence_stops_at_the_budget_without_a_next_iterate():
     toy = _Toy(lambda z: z + 1.0)
     outcome = run_passes(toy, torch.tensor(0.0, dtype=F64), max_passes=4)
     assert outcome.passes == 4 and not outcome.converged and not outcome.stopped_early
-    assert len(toy.advanced) == 3                    # none formed after the last pass
+    assert len(toy.advanced) == 3  # none formed after the last pass
     assert outcome.certified.item() == 3.0 and outcome.out.item() == 4.0
     assert outcome.needs_adjoint is False
 
@@ -116,7 +116,7 @@ def test_stop_early_ends_the_loop_and_is_reported():
     toy = _Toy(lambda z: z + 1.0, stall_at=3)
     outcome = run_passes(toy, torch.tensor(0.0, dtype=F64), max_passes=50)
     assert outcome.passes == 3 and outcome.stopped_early and not outcome.converged
-    assert outcome.certified.item() == 2.0           # the fed iterate of the last pass run
+    assert outcome.certified.item() == 2.0  # the fed iterate of the last pass run
 
 
 def test_pass_one_observes_a_gradient_and_drops_its_graph():
@@ -127,7 +127,7 @@ def test_pass_one_observes_a_gradient_and_drops_its_graph():
     assert not outcome.out.requires_grad and not outcome.certified.requires_grad
     calls = len(toy.runs)
     assert confirm_gradient_dependence(toy, outcome) is True
-    assert len(toy.runs) == calls                    # pass 1's answer: no probe pass
+    assert len(toy.runs) == calls  # pass 1's answer: no probe pass
 
 
 def test_the_gradient_found_only_at_the_certified_point_is_confirmed_there():
@@ -136,7 +136,7 @@ def test_the_gradient_found_only_at_the_certified_point_is_confirmed_there():
 
     def g(z):
         if z.item() > 1.0:
-            return 1.5 + p * (z - z.detach())       # 1.5, but now carrying p's graph
+            return 1.5 + p * (z - z.detach())  # 1.5, but now carrying p's graph
         return 0.5 * z + 1.0
 
     toy = _Toy(g)
@@ -144,8 +144,8 @@ def test_the_gradient_found_only_at_the_certified_point_is_confirmed_there():
     assert outcome.converged and not outcome.needs_adjoint
     passes = outcome.passes
     assert confirm_gradient_dependence(toy, outcome) is True
-    assert len(toy.runs) == passes + 1 and toy.runs[-1] is True   # one probe, under grad
-    assert outcome.passes == passes                                # not counted
+    assert len(toy.runs) == passes + 1 and toy.runs[-1] is True  # one probe, under grad
+    assert outcome.passes == passes  # not counted
 
 
 def test_grad_mode_on_always_probes_even_with_nothing_requiring_grad():

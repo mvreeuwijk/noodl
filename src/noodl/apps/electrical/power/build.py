@@ -45,11 +45,13 @@ from dataclasses import dataclass
 
 import torch
 
+from noodl._unionfind import UnionFind
 from noodl.apps.electrical.loads import ConstantPowerLoad
 from noodl.apps.electrical.power.laws import PiBranch, Shunt, VoltageControlledGenerator
 from noodl.apps.electrical.power.network import PowerNetwork
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.model import Model
+from noodl.refs import _clone_drivers
 from noodl.topology import Network
 
 Tensor = torch.Tensor
@@ -114,10 +116,10 @@ class _Analysis:
     """A checked network: its index and the per-bus values the builder needs (p.u.)."""
 
     index: PowerFlowIndex
-    setpoints: dict[int, float]          # regulated bus -> voltage setpoint
-    generation: dict[int, float]         # PV bus -> summed real generation
-    demand: dict[int, complex]           # load bus -> net fixed demand
-    shunts: dict[int, complex]           # shunt bus -> g + jb
+    setpoints: dict[int, float]  # regulated bus -> voltage setpoint
+    generation: dict[int, float]  # PV bus -> summed real generation
+    demand: dict[int, complex]  # load bus -> net fixed demand
+    shunts: dict[int, complex]  # shunt bus -> g + jb
 
 
 def _analyse(net: PowerNetwork, dc: bool) -> _Analysis:
@@ -171,19 +173,12 @@ def _analyse(net: PowerNetwork, dc: bool) -> _Analysis:
                 f"flow's conductance layer needs positive branch susceptance 1 / (x tau)"
             )
 
-    parent = {b.id: b.id for b in net.buses}
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
+    uf = UnionFind(b.id for b in net.buses)
     for k in rows:
         br = net.branches[k]
-        parent[find(br.from_bus)] = find(br.to_bus)
-    root = find(slack)
-    island = [b.id for b in net.buses if find(b.id) != root]
+        uf.union(br.from_bus, br.to_bus)
+    root = uf.find(slack)
+    island = [b.id for b in net.buses if uf.find(b.id) != root]
     if island:
         raise ValueError(
             f"PowerNetwork {net.name!r}: buses not connected to the slack bus {slack} "
@@ -191,8 +186,11 @@ def _analyse(net: PowerNetwork, dc: bool) -> _Analysis:
         )
 
     base = net.base_mva
-    fixed = {bus: complex(sum(g.p_mw for g in gens), sum(g.q_mvar for g in gens)) / base
-             for bus, gens in gens_at.items() if gens and bus not in setpoints}
+    fixed = {
+        bus: complex(sum(g.p_mw for g in gens), sum(g.q_mvar for g in gens)) / base
+        for bus, gens in gens_at.items()
+        if gens and bus not in setpoints
+    }
     load_mw = {b.id: 0j for b in net.buses}
     for ld in net.loads:
         load_mw[ld.bus] += complex(ld.p_mw, ld.q_mvar)
@@ -242,7 +240,10 @@ def _f64(values) -> Tensor:
 
 
 def build_power_flow(
-    net: PowerNetwork, *, frequency=50.0, learnable: bool = False,
+    net: PowerNetwork,
+    *,
+    frequency=50.0,
+    learnable: bool = False,
     enforce_q_limits: bool = False,
 ) -> tuple[Model, State, Drivers]:
     """The AC power flow of `net` as `(model, state, drivers)`, by the build rules of
@@ -274,32 +275,60 @@ def build_power_flow(
         for br in branches:
             graph.add_edge(str(br.from_bus), _GROUND, kind="branch")
             graph.add_edge(str(br.to_bus), _GROUND, kind="branch")
-        laws.append(PiBranch(
-            _f64(br.r for br in branches), _f64(br.x for br in branches),
-            _f64(br.b for br in branches), _f64(br.ratio for br in branches),
-            _f64(math.radians(br.shift_deg) for br in branches), learnable=learnable))
+        laws.append(
+            PiBranch(
+                _f64(br.r for br in branches),
+                _f64(br.x for br in branches),
+                _f64(br.b for br in branches),
+                _f64(br.ratio for br in branches),
+                _f64(math.radians(br.shift_deg) for br in branches),
+                learnable=learnable,
+            )
+        )
     if found.demand:
         for bus in found.demand:
             graph.add_edge(str(bus), _GROUND, kind="load")
-        laws.append(ConstantPowerLoad(
-            _f64(s.real for s in found.demand.values()),
-            _f64(s.imag for s in found.demand.values()), kind="load", learnable=learnable))
+        laws.append(
+            ConstantPowerLoad(
+                _f64(s.real for s in found.demand.values()),
+                _f64(s.imag for s in found.demand.values()),
+                kind="load",
+                learnable=learnable,
+            )
+        )
     if found.shunts:
         for bus in found.shunts:
             graph.add_edge(str(bus), _GROUND, kind="shunt")
-        laws.append(Shunt(_f64(y.real for y in found.shunts.values()),
-                          _f64(y.imag for y in found.shunts.values()), learnable=learnable))
+        laws.append(
+            Shunt(
+                _f64(y.real for y in found.shunts.values()),
+                _f64(y.imag for y in found.shunts.values()),
+                learnable=learnable,
+            )
+        )
     setpoint = found.setpoints
     if found.generation:
         for bus in found.generation:
             graph.add_edge(str(bus), _GROUND, kind="generator")
-        laws.append(VoltageControlledGenerator(
-            _f64(found.generation.values()),
-            _f64(setpoint[b] for b in found.generation), learnable=learnable))
+        laws.append(
+            VoltageControlledGenerator(
+                _f64(found.generation.values()),
+                _f64(setpoint[b] for b in found.generation),
+                learnable=learnable,
+            )
+        )
 
     slack = str(index.slack_bus)
-    layer = KirchhoffLayer(graph, POWER_LAYER, laws, boundary=[_GROUND, slack],
-                           phasor=True, quantity="voltage", unit="p.u.", flow_unit="p.u.")
+    layer = KirchhoffLayer(
+        graph,
+        POWER_LAYER,
+        laws,
+        boundary=[_GROUND, slack],
+        phasor=True,
+        quantity="voltage",
+        unit="p.u.",
+        flow_unit="p.u.",
+    )
     model = Model(graph, [layer])
     model.power_index = index
     model.power_network = net
@@ -307,8 +336,9 @@ def build_power_flow(
     angle = math.radians(buses[index.slack_bus].va_deg)
     v_slack = cmath.rect(setpoint[index.slack_bus], angle)
     nodes = graph.nodes
-    boundary = torch.tensor([v_slack if nodes[i] == slack else 0j
-                             for i in layer.bound.tolist()], dtype=C128)
+    boundary = torch.tensor(
+        [v_slack if nodes[i] == slack else 0j for i in layer.bound.tolist()], dtype=C128
+    )
     start = [cmath.rect(setpoint.get(b.id, 1.0), angle) for b in net.buses] + [0j]
     state: State = {
         f"{POWER_LAYER}.phi": torch.tensor(start, dtype=C128),
@@ -318,11 +348,20 @@ def build_power_flow(
         f"{POWER_LAYER}.phi_boundary": boundary,
         layer.frequency_key: torch.tensor(float(frequency), dtype=F64),
     }
+    model.driver_template = _clone_drivers(drivers)
     return model, state, drivers
 
 
-def solve_power_flow(model: Model, state: State, drivers: Drivers, *, atol: float = 1e-11,
-                     rtol: float = 0.0, max_iter: int = 30, **solve_kwargs) -> State:
+def solve_power_flow(
+    model: Model,
+    state: State,
+    drivers: Drivers,
+    *,
+    atol: float = 1e-11,
+    rtol: float = 0.0,
+    max_iter: int = 30,
+    **solve_kwargs,
+) -> State:
     """The solved power flow, AC or DC: `model.steady(state, drivers, atol=atol, rtol=rtol,
     max_iter=max_iter, **solve_kwargs)`, for a model from `build_power_flow` or
     `dc_power_flow`. For the AC power flow Newton stops when the residual's max-norm (p.u.)
@@ -337,8 +376,7 @@ def solve_power_flow(model: Model, state: State, drivers: Drivers, *, atol: floa
     passes through unchanged.
     """
     try:
-        return model.steady(state, drivers, atol=atol, rtol=rtol, max_iter=max_iter,
-                            **solve_kwargs)
+        return model.steady(state, drivers, atol=atol, rtol=rtol, max_iter=max_iter, **solve_kwargs)
     except RuntimeError as exc:
         message = str(exc)
         failed = "failed to converge" in message or "singular" in message
@@ -393,8 +431,15 @@ def power_flow_solution(model: Model, state: State) -> PowerFlowSolution:
     else:
         sf = st = v[..., :0]
     return PowerFlowSolution(
-        bus_ids=index.bus_ids, vm=v.abs(), va=v.angle(), gen_buses=index.gen_buses,
-        pg=gen.real, qg=gen.imag, branch_rows=index.branch_rows, sf=sf, st=st,
+        bus_ids=index.bus_ids,
+        vm=v.abs(),
+        va=v.angle(),
+        gen_buses=index.gen_buses,
+        pg=gen.real,
+        qg=gen.imag,
+        branch_rows=index.branch_rows,
+        sf=sf,
+        st=st,
     )
 
 

@@ -60,10 +60,16 @@ def test_kinetics_gradient(scheme):
     def f(k):
         kinetics = torch.stack([torch.stack([-k, 0 * k]), torch.stack([k, 0 * k])])  # (2, 2)
         layer = TransportLayer(
-            net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-            n_species=2, kinetics=kinetics, scheme=scheme,
+            net,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            n_species=2,
+            kinetics=kinetics,
+            scheme=scheme,
         )
-        x0 = _t([[1.0, 0.0]])          # (n_i, K)
+        x0 = _t([[1.0, 0.0]])  # (n_i, K)
         sources = torch.zeros(2, 2, dtype=F64)
         return layer.step(x0, _t([1.0]), sources, torch.zeros(1, 2, dtype=F64), 1.0)
 
@@ -77,10 +83,16 @@ def test_kinetics_gradient_steady():
     def f(k):
         kinetics = torch.stack([torch.stack([-k, 0 * k]), torch.stack([k, 0 * k])])
         layer = TransportLayer(
-            net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-            n_species=2, kinetics=kinetics, scheme="backward_euler",
+            net,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            n_species=2,
+            kinetics=kinetics,
+            scheme="backward_euler",
         )
-        sources = _t([[0.0, 0.0], [1.0, 0.0]])   # full node order: species 0 fed at zone
+        sources = _t([[0.0, 0.0], [1.0, 0.0]])  # full node order: species 0 fed at zone
         return layer.steady(_t([1.0]), sources, torch.zeros(1, 2, dtype=F64))
 
     k = torch.tensor(0.5, dtype=F64, requires_grad=True)
@@ -93,8 +105,14 @@ def test_conductance_gradient(scheme):
 
     def f(g):
         layer = TransportLayer(
-            net, "heat", capacity=_t([1.0, 1.0]), flow_kind="flow", boundary=["ambient"],
-            conduction_kind="wall", conductance=g.reshape(1), scheme=scheme,
+            net,
+            "heat",
+            capacity=_t([1.0, 1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            conduction_kind="wall",
+            conductance=g.reshape(1),
+            scheme=scheme,
         )
         return layer.step(_t([1.0, 0.0]), _t([1.0]), torch.zeros(3, dtype=F64), _t([0.0]), 1.0)
 
@@ -107,8 +125,14 @@ def test_conductance_gradient_steady():
 
     def f(g):
         layer = TransportLayer(
-            net, "heat", capacity=_t([1.0, 1.0]), flow_kind="flow", boundary=["ambient"],
-            conduction_kind="wall", conductance=g.reshape(1), scheme="backward_euler",
+            net,
+            "heat",
+            capacity=_t([1.0, 1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            conduction_kind="wall",
+            conductance=g.reshape(1),
+            scheme="backward_euler",
         )
         return layer.steady(_t([1.0]), _t([0.0, 0.0, 1.0]), _t([0.0]))
 
@@ -123,8 +147,13 @@ def test_carrier_gradient(scheme):
 
     def f(c):
         layer = TransportLayer(
-            net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-            carrier=c, scheme=scheme,
+            net,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            carrier=c,
+            scheme=scheme,
         )
         return layer.step(_t([1.0]), _t([1.0]), _t([0.0, 0.0]), _t([0.0]), 1.0)
 
@@ -137,8 +166,13 @@ def test_carrier_gradient_steady():
 
     def f(c):
         layer = TransportLayer(
-            net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-            carrier=c, scheme="backward_euler",
+            net,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            carrier=c,
+            scheme="backward_euler",
         )
         return layer.steady(_t([1.0]), _t([0.0, 1.0]), _t([0.0]))
 
@@ -153,8 +187,13 @@ def test_removal_gradient(scheme):
 
     def f(r):
         layer = TransportLayer(
-            net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-            removal=r, scheme=scheme,
+            net,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            removal=r,
+            scheme=scheme,
         )
         return layer.step(_t([1.0]), _t([1.0]), _t([0.0, 0.0]), _t([0.0]), 1.0)
 
@@ -167,8 +206,13 @@ def test_removal_gradient_steady():
 
     def f(r):
         layer = TransportLayer(
-            net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-            removal=r, scheme="backward_euler",
+            net,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            removal=r,
+            scheme="backward_euler",
         )
         return layer.steady(_t([1.0]), _t([0.0, 1.0]), _t([0.0]))
 
@@ -184,8 +228,13 @@ def test_transmission_gradient(scheme):
 
     def f(t_):
         layer = TransportLayer(
-            net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-            transmission=t_, scheme=scheme,
+            net,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            transmission=t_,
+            scheme=scheme,
         )
         return layer.step(_t([1.0]), _t([1.0, 1.0]), _t([0.0, 0.0]), _t([1.0]), 1.0)
 
@@ -198,8 +247,13 @@ def test_transmission_gradient_steady():
 
     def f(t_):
         layer = TransportLayer(
-            net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-            transmission=t_, scheme="backward_euler",
+            net,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            transmission=t_,
+            scheme="backward_euler",
         )
         return layer.steady(_t([1.0, 1.0]), _t([0.0, 0.0]), _t([1.0]))
 
@@ -220,13 +274,19 @@ def test_shared_coefficient_across_two_layers_accumulates_both_gradients(scheme)
         net.add_edge("zone", "ambient", kind="flow")
         nets.append(net)
     layers = [
-        TransportLayer(n, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-                       removal=r, scheme=scheme)
+        TransportLayer(
+            n,
+            "c",
+            capacity=_t([1.0]),
+            flow_kind="flow",
+            boundary=["ambient"],
+            removal=r,
+            scheme=scheme,
+        )
         for n in nets
     ]
     total = sum(
-        layer.step(_t([1.0]), _t([1.0]), _t([0.0, 0.0]), _t([0.0]), 1.0).sum()
-        for layer in layers
+        layer.step(_t([1.0]), _t([1.0]), _t([0.0, 0.0]), _t([0.0]), 1.0).sum() for layer in layers
     )
     (dr,) = torch.autograd.grad(total, (r,))
     single = {"backward_euler": -1.0 / 2.5**2, "trapezoidal": -1.0 / 1.75**2}[scheme]

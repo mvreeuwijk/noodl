@@ -149,8 +149,8 @@ from noodl.apps.sewer import read_swmm_inp, build_model, simulate_dynamic_wave
 
 net, _, _ = read_swmm_inp("tree_dynwave.inp")
 model, state, drivers = build_model(net)
-state, hist = simulate_dynamic_wave(model, state, drivers, steps=24)    # 24 x 5 s
-print([round(float(q), 4) for q in hist["water.q"][-1]])                # m3/s, C1..C5
+state, hist = simulate_dynamic_wave(model, state, drivers, steps=24)  # 24 x 5 s
+print([round(float(q), 4) for q in hist["water.q"][-1]])  # m3/s, C1..C5
 ```
 
 ```text

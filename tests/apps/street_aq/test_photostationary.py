@@ -15,7 +15,7 @@ from noodl.apps.street_aq.reactions import (
 )
 
 DT = torch.float64
-T298 = 298.0                       # K: the temperature K_NO_O3 is quoted at
+T298 = 298.0  # K: the temperature K_NO_O3 is quoted at
 
 
 def _state(no, no2, o3, n=1):
@@ -55,14 +55,14 @@ def test_photostationary_satisfies_the_state_and_conserves_nox_and_ox():
 
 def test_zero_photolysis_consumes_whichever_of_no_and_o3_runs_out_first():
     y = Photostationary(0, 1, 2).apply(
-        _state(2.0e-8, 4.0e-8, 6.0e-8), None,
+        _state(2.0e-8, 4.0e-8, 6.0e-8),
+        None,
         {"temperature": T298, "J_NO2": torch.zeros(1, dtype=DT)},
     )
     c = _molar(y)
     p = 2.0e-8 / MOLAR_MASS["no"] + 4.0e-8 / MOLAR_MASS["no2"]
     q = 4.0e-8 / MOLAR_MASS["no2"] + 6.0e-8 / MOLAR_MASS["o3"]
-    torch.testing.assert_close(c[:, 1], torch.tensor([min(p, q)], dtype=DT),
-                               rtol=1e-13, atol=0)
+    torch.testing.assert_close(c[:, 1], torch.tensor([min(p, q)], dtype=DT), rtol=1e-13, atol=0)
     assert float(c[:, 0].min()) >= 0.0 and float(c[:, 2].min()) >= 0.0
 
 
@@ -90,12 +90,11 @@ def test_photostationary_is_differentiable_in_the_state_and_in_j():
     y = Photostationary(0, 1, 2).apply(x, None, {"temperature": T298, "J_NO2": j})
     gx, gj = torch.autograd.grad(y[:, 1].sum(), (x, j))
     assert torch.isfinite(gx).all() and torch.isfinite(gj).all()
-    assert float(gj) < 0.0          # more photolysis, less NO2
+    assert float(gj) < 0.0  # more photolysis, less NO2
 
 
 def test_photostationary_batches_over_instances_and_nodes():
-    x = torch.stack([_state(2.0e-8, 4.0e-8, 6.0e-8, n=4),
-                     _state(1.0e-8, 2.0e-8, 9.0e-8, n=4)])
+    x = torch.stack([_state(2.0e-8, 4.0e-8, 6.0e-8, n=4), _state(1.0e-8, 2.0e-8, 9.0e-8, n=4)])
     j = torch.tensor([[5.0e-3], [1.0e-3]], dtype=DT)
     y = Photostationary(0, 1, 2).apply(x, None, {"temperature": T298, "J_NO2": j})
     assert y.shape == x.shape
@@ -106,8 +105,9 @@ def test_photostationary_names_a_missing_driver_and_a_bad_column():
     with pytest.raises(KeyError, match="J_NO2"):
         Photostationary(0, 1, 2).apply(_state(1e-8, 1e-8, 1e-8), None, {})
     with pytest.raises(ValueError, match=r"Photostationary: column 7"):
-        Photostationary(0, 1, 7).apply(_state(1e-8, 1e-8, 1e-8), None,
-                                       {"temperature": T298, "J_NO2": torch.ones(1, dtype=DT)})
+        Photostationary(0, 1, 7).apply(
+            _state(1e-8, 1e-8, 1e-8), None, {"temperature": T298, "J_NO2": torch.ones(1, dtype=DT)}
+        )
 
 
 # The near-titration case, NOx ~= Ox to ~1 part in 1e12 with J
@@ -128,10 +128,8 @@ def test_photostationary_handles_the_near_titration_kink_without_nan():
         )
         assert not bool(torch.isnan(y).any())
         c0, c1 = _molar(x), _molar(y)
-        torch.testing.assert_close(c1[:, 0] + c1[:, 1], c0[:, 0] + c0[:, 1],
-                                   rtol=1e-12, atol=0)
-        torch.testing.assert_close(c1[:, 1] + c1[:, 2], c0[:, 1] + c0[:, 2],
-                                   rtol=1e-12, atol=0)
+        torch.testing.assert_close(c1[:, 0] + c1[:, 1], c0[:, 0] + c0[:, 1], rtol=1e-12, atol=0)
+        torch.testing.assert_close(c1[:, 1] + c1[:, 2], c0[:, 1] + c0[:, 2], rtol=1e-12, atol=0)
         # NO2 sits at the min(P, Q) limit; NO holds the excess of the majority species
         # (P - Q) and O3, the limiting reagent, is driven to ~0 -- all three checked
         # against the analytic titration limit, scaled by the concentration itself since
@@ -174,6 +172,7 @@ def test_photostationary_gradients_are_finite_at_the_exactly_degenerate_point():
 
 # ------------------------------------------------------------- the rate's temperature
 
+
 def _residual_rate(y, j):
     """The k that makes `j [NO2] = k [NO][O3]` hold for the state `y`."""
     c = _molar(y)
@@ -206,8 +205,9 @@ def test_the_temperature_is_required_unless_the_rate_is_constant():
     with pytest.raises(ValueError, match=r"Photostationary: give either rate"):
         Photostationary(0, 1, 2, rate=k_no_o3_jpl2003, k_no_o3=K_NO_O3)
     renamed = Photostationary(0, 1, 2, temperature_key="T_air")
-    torch.testing.assert_close(renamed.apply(x, None, {"J_NO2": 5.0e-3, "T_air": T298}),
-                               at_298, rtol=0, atol=0)
+    torch.testing.assert_close(
+        renamed.apply(x, None, {"J_NO2": 5.0e-3, "T_air": T298}), at_298, rtol=0, atol=0
+    )
 
 
 def test_the_rate_is_differentiable_in_the_temperature():
@@ -217,19 +217,21 @@ def test_the_rate_is_differentiable_in_the_temperature():
     (g,) = torch.autograd.grad(y[0, 1], t)
     assert float(g) > 0.0
     torch.autograd.gradcheck(
-        lambda tt: Photostationary(0, 1, 2).apply(x, None, {"J_NO2": 5.0e-3,
-                                                            "temperature": tt})[:, 1],
+        lambda tt: Photostationary(0, 1, 2).apply(x, None, {"J_NO2": 5.0e-3, "temperature": tt})[
+            :, 1
+        ],
         (t,),
     )
 
 
 # ---------------------------------------------------------------------- the J/k floor
 
+
 def test_the_floor_bounds_j_over_k_and_is_inactive_above_it():
     """`K = max(J/k, floor)`: below the floor the state is that of J = k floor, above it the
     floor changes nothing; the floor is in ppb, converted with the molar volume."""
     x = _state(2.0e-8, 4.0e-8, 6.0e-8)
-    v_m = 0.0245                                       # m3/mol
+    v_m = 0.0245  # m3/mol
     k = float(k_no_o3_jpl2003(T298))
     floor_mol = 2.0e-9 / v_m
     base = {"temperature": T298, "molar_volume": v_m}
@@ -238,16 +240,24 @@ def test_the_floor_bounds_j_over_k_and_is_inactive_above_it():
     # Night: J = 0 sits under the floor, so the answer is the one at J = k floor.
     torch.testing.assert_close(
         floored.apply(x, None, dict(base, J_NO2=0.0)),
-        plain.apply(x, None, dict(base, J_NO2=k * floor_mol)), rtol=1e-14, atol=0)
+        plain.apply(x, None, dict(base, J_NO2=k * floor_mol)),
+        rtol=1e-14,
+        atol=0,
+    )
     # Day: J / k well above 2 ppb, the floor is inactive and the answers are identical.
     torch.testing.assert_close(
         floored.apply(x, None, dict(base, J_NO2=5.0e-3)),
-        plain.apply(x, None, dict(base, J_NO2=5.0e-3)), rtol=0, atol=0)
+        plain.apply(x, None, dict(base, J_NO2=5.0e-3)),
+        rtol=0,
+        atol=0,
+    )
     # Without a molar-volume driver it is R T / 101325 Pa.
     torch.testing.assert_close(
         floored.apply(x, None, {"temperature": T298, "J_NO2": 0.0}),
         floored.apply(x, None, dict(base, J_NO2=0.0, molar_volume=molar_volume(T298))),
-        rtol=0, atol=0)
+        rtol=0,
+        atol=0,
+    )
     with pytest.raises(ValueError, match="floor_ppb"):
         Photostationary(0, 1, 2, floor_ppb=-1.0)
 
@@ -255,7 +265,8 @@ def test_the_floor_bounds_j_over_k_and_is_inactive_above_it():
 def test_the_floored_equilibrium_conserves_nox_and_ox():
     x = _state(2.0e-8, 4.0e-8, 6.0e-8, n=2)
     y = Photostationary(0, 1, 2, floor_ppb=2.0).apply(
-        x, None, {"temperature": T298, "J_NO2": torch.tensor([0.0, 5.0e-3], dtype=DT)})
+        x, None, {"temperature": T298, "J_NO2": torch.tensor([0.0, 5.0e-3], dtype=DT)}
+    )
     c0, c1 = _molar(x), _molar(y)
     torch.testing.assert_close(c1[:, 0] + c1[:, 1], c0[:, 0] + c0[:, 1], rtol=1e-13, atol=0)
     torch.testing.assert_close(c1[:, 1] + c1[:, 2], c0[:, 1] + c0[:, 2], rtol=1e-13, atol=0)

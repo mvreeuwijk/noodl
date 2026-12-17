@@ -73,9 +73,13 @@ def _swmm(inp):
         engine = str(sim.engine_version)
         for _ in sim:
             links, nodes = list(pyswmm.Links(sim)), list(pyswmm.Nodes(sim))
-            rows.append(({link.linkid: link.flow for link in links},
-                         {node.nodeid: node.depth for node in nodes},
-                         {link.linkid: link.current_setting for link in links}))
+            rows.append(
+                (
+                    {link.linkid: link.flow for link in links},
+                    {node.nodeid: node.depth for node in nodes},
+                    {link.linkid: link.current_setting for link in links},
+                )
+            )
     text = rpt.read_text()
     not_converging = float(re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", text).group(1))
     return rows, conn, engine, not_converging
@@ -91,8 +95,9 @@ def _compare(tmp_path, name, key, extra_options=""):
     net, _, _ = read_swmm_inp(inp)
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     hyd = model.dynamic_wave
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=len(rows),
-                                    record=("water.phi", "water.q", "sewer.setting"))
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=len(rows), record=("water.phi", "water.q", "sewer.setting")
+    )
     nodes = list(hyd.junction_names) + list(hyd.outfall_names)
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
     names = list(model.net.nodes)
@@ -130,8 +135,8 @@ def test_pumps_match_swmm(tmp_path, key):
     ideal pump. Each system's pump must actually run and, where it has depth limits, stop."""
     result = _compare(tmp_path, "pumps_dynwave.inp", key)
     _assert_parity(result)
-    assert float(result[3]["water.q"].abs().max()) > 0.05                    # something pumped
-    if key in "AHBD":                                                         # it cycled
+    assert float(result[3]["water.q"].abs().max()) > 0.05  # something pumped
+    if key in "AHBD":  # it cycled
         setting = result[3]["sewer.setting"][:, 0]
         assert float(setting.max()) == 1.0 and float(setting.min()) == 0.0
 

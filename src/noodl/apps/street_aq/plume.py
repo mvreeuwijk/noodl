@@ -194,8 +194,14 @@ PLUME_CENTRE_K = 0.675
 """`k` of the plume-centre law (see `PLUME_CENTRE_C_M`); for large `sigma_z` the law tends
 to `d + 0.54 sigma_z`."""
 
-TAU_Y_BY_SIGMA_V = ((0.26, 1.03), (0.295, 1.28), (0.50, 1.86), (0.59, 2.03), (1.18, 2.72),
-                    (2.36, 3.26))
+TAU_Y_BY_SIGMA_V = (
+    (0.26, 1.03),
+    (0.295, 1.28),
+    (0.50, 1.86),
+    (0.59, 2.03),
+    (1.18, 2.72),
+    (2.36, 3.26),
+)
 """The default `tau_y` (s) as a piecewise-linear function of the hour's floored `sigma_v`
 at `H_R` (m/s), constant beyond the end knots (an empirical input). Each knot is the
 offset that best reproduces SIRANE's concentration grids (median plus 90th percentile of
@@ -206,8 +212,14 @@ plume-centre law at its defaults: `u*` = 0.138 and 0.14 m/s stable (`sigma_v` 0.
 (1.18: 2.72), 1.20 neutral (2.36: 3.26). The offsets grow with `sigma_v` in one monotone
 sequence across the neutral and stable runs."""
 
-TAU_Z_BY_SIGMA_W = ((0.169, -0.89), (0.192, 0.32), (0.30, 0.56), (0.38, 0.64), (0.768, 1.53),
-                    (1.535, 2.20))
+TAU_Z_BY_SIGMA_W = (
+    (0.169, -0.89),
+    (0.192, 0.32),
+    (0.30, 0.56),
+    (0.38, 0.64),
+    (0.768, 1.53),
+    (1.535, 2.20),
+)
 """The default `tau_z` (s) as a piecewise-linear function of the hour's floored `sigma_w`
 at `H_R` (m/s), constant beyond the end knots (an empirical input), from the same fits as
 `TAU_Y_BY_SIGMA_V`: `sigma_w` 0.168 and 0.170 (-1.00 and -0.78 s), 0.192 (0.32), 0.30
@@ -314,7 +326,7 @@ def turbulence(
     refuses the convective hours beyond.
     """
     z, u_star, h, lmo = (_f64(v) for v in (z, u_star, h_abl, lmo))
-    unstable, neutral, stable = _regimes(lmo, neutral_abs_lmo)
+    unstable, _neutral, stable = _regimes(lmo, neutral_abs_lmo)
     ratio = z / h
     sv_neutral = 2.0 * u_star * (1.0 - 0.8 * ratio)
     sw_neutral = 1.3 * u_star * (1.0 - 0.8 * ratio)
@@ -329,10 +341,10 @@ def turbulence(
     if theta_star is None:
         n2 = u_star**2 / (kappa**2 * safe_l) * (1.0 / z + 5.0 / safe_l)
     else:
-        n2 = (GRAVITY / _f64(temperature)) * (_f64(theta_star) / kappa) * (
-            1.0 / z + 5.0 / safe_l)
-    n_bv = torch.where(stable, torch.sqrt(torch.where(stable, n2, torch.ones_like(n2))),
-                       torch.zeros_like(n2))
+        n2 = (GRAVITY / _f64(temperature)) * (_f64(theta_star) / kappa) * (1.0 / z + 5.0 / safe_l)
+    n_bv = torch.where(
+        stable, torch.sqrt(torch.where(stable, n2, torch.ones_like(n2))), torch.zeros_like(n2)
+    )
     sigma_v = torch.where(unstable, sv_unstable, torch.where(stable, sv_stable, sv_neutral))
     sigma_w = torch.where(unstable, sw_unstable, torch.where(stable, sw_stable, sw_neutral))
     return sigma_v, sigma_w, n_bv
@@ -343,8 +355,12 @@ def _psi_m(zeta: Tensor) -> Tensor:
     unstable = zeta < 0
     safe = torch.where(unstable, zeta, torch.zeros_like(zeta))
     x = (1.0 - 16.0 * safe) ** 0.25
-    psi_u = (2.0 * torch.log((1.0 + x) / 2.0) + torch.log((1.0 + x * x) / 2.0)
-             - 2.0 * torch.atan(x) + math.pi / 2.0)
+    psi_u = (
+        2.0 * torch.log((1.0 + x) / 2.0)
+        + torch.log((1.0 + x * x) / 2.0)
+        - 2.0 * torch.atan(x)
+        + math.pi / 2.0
+    )
     return torch.where(unstable, psi_u, -5.0 * zeta)
 
 
@@ -382,8 +398,10 @@ def _piecewise_linear(x: Tensor, knots: tuple[tuple[float, float], ...]) -> Tens
 def default_tau(sigma_v: Tensor | float, sigma_w: Tensor | float) -> tuple[Tensor, Tensor]:
     """`(tau_y, tau_z)`, s: the default time offsets for floored `sigma_v`, `sigma_w` at
     `H_R`, from `TAU_Y_BY_SIGMA_V` and `TAU_Z_BY_SIGMA_W`."""
-    return (_piecewise_linear(_f64(sigma_v), TAU_Y_BY_SIGMA_V),
-            _piecewise_linear(_f64(sigma_w), TAU_Z_BY_SIGMA_W))
+    return (
+        _piecewise_linear(_f64(sigma_v), TAU_Y_BY_SIGMA_V),
+        _piecewise_linear(_f64(sigma_w), TAU_Z_BY_SIGMA_W),
+    )
 
 
 @dataclass(frozen=True)
@@ -407,17 +425,19 @@ class PlumeTable:
         """`(n_grid,)`: the grid distances, m."""
         return torch.arange(self.sigma_y.shape[-1], dtype=_DTYPE) * self.step
 
-    def lookup(self, x: Tensor, batch_index: Tensor | None = None
-               ) -> tuple[Tensor, Tensor, Tensor]:
+    def lookup(self, x: Tensor, batch_index: Tensor | None = None) -> tuple[Tensor, Tensor, Tensor]:
         """`(sigma_y, p_z, u)` at downwind distances `x` (linear between grid points;
         distances outside the grid read its end values), for the flat batch rows
         `batch_index` (default row 0)."""
-        return _lookup(dict(zip(_TABLE_KEYS, (self.sigma_y, self.p_z, self.u),
-                                strict=True)), x, batch_index, self.step)
+        return _lookup(
+            dict(zip(_TABLE_KEYS, (self.sigma_y, self.p_z, self.u), strict=True)),
+            x,
+            batch_index,
+            self.step,
+        )
 
 
-def _lookup(rows: dict, x: Tensor, b: Tensor | None, step: float
-            ) -> tuple[Tensor, Tensor, Tensor]:
+def _lookup(rows: dict, x: Tensor, b: Tensor | None, step: float) -> tuple[Tensor, Tensor, Tensor]:
     n_grid = rows["u"].shape[-1]
     pos = torch.clamp(x / step, 0.0, float(n_grid - 1))
     i0 = torch.clamp(torch.floor(pos.detach()).long(), 0, n_grid - 2)
@@ -432,8 +452,9 @@ def _lookup(rows: dict, x: Tensor, b: Tensor | None, step: float
 
 def _expected_abs(mean: Tensor, sd: Tensor) -> Tensor:
     """`E|X|` for `X ~ N(mean, sd^2)`."""
-    return (sd * _SQRT_2_OVER_PI * torch.exp(-0.5 * (mean / sd) ** 2)
-            + mean * torch.erf(mean / (sd * math.sqrt(2.0))))
+    return sd * _SQRT_2_OVER_PI * torch.exp(-0.5 * (mean / sd) ** 2) + mean * torch.erf(
+        mean / (sd * math.sqrt(2.0))
+    )
 
 
 def _table_inputs(
@@ -496,9 +517,16 @@ def _table_inputs(
     # profile alone sees L.
     stable = stable & (h_over_l > STABLE_H_OVER_L)
     turbulence_lmo = torch.where(stable, lmo, torch.full_like(lmo, math.inf))
-    sv, sw, n_bv = turbulence(h_r, u_star=u_star, h_abl=h_abl, lmo=turbulence_lmo,
-                              theta_star=theta_star, temperature=temperature, kappa=kappa,
-                              neutral_abs_lmo=neutral_abs_lmo)
+    sv, sw, n_bv = turbulence(
+        h_r,
+        u_star=u_star,
+        h_abl=h_abl,
+        lmo=turbulence_lmo,
+        theta_star=theta_star,
+        temperature=temperature,
+        kappa=kappa,
+        neutral_abs_lmo=neutral_abs_lmo,
+    )
     sv = torch.clamp(sv, min=float(sigma_v_min))
     sw = torch.clamp(sw, min=float(sigma_w_min))
     safe_l = torch.where(stable, lmo, torch.ones_like(lmo))
@@ -511,13 +539,26 @@ def _table_inputs(
             f"{name}: tau_z must be below the {TIME_STEP_S} s time step (sigma_z at "
             f"the first node would be zero); got {float(tz.max())} s"
         )
-    parts = {"u_star": u_star, "h_abl": h_abl, "lmo": lmo, "h_r": h_r, "z0": z0, "d": d,
-             "sphi": sphi, "sv": sv, "sw": sw, "n_bv": n_bv, "a": a, "ty": ty, "tz": tz,
-             "c": _f64(centre_c), "k": _f64(centre_k)}
+    parts = {
+        "u_star": u_star,
+        "h_abl": h_abl,
+        "lmo": lmo,
+        "h_r": h_r,
+        "z0": z0,
+        "d": d,
+        "sphi": sphi,
+        "sv": sv,
+        "sw": sw,
+        "n_bv": n_bv,
+        "a": a,
+        "ty": ty,
+        "tz": tz,
+        "c": _f64(centre_c),
+        "k": _f64(centre_k),
+    }
     batch = tuple(broadcast_shapes(*(v.shape for v in parts.values())))
     p = {key: v.expand(batch).reshape(-1) for key, v in parts.items()}
-    u0 = wind_speed(p["h_r"], u_star=p["u_star"], lmo=p["lmo"], z0=p["z0"], d=p["d"],
-                    kappa=kappa)
+    u0 = wind_speed(p["h_r"], u_star=p["u_star"], lmo=p["lmo"], z0=p["z0"], d=p["d"], kappa=kappa)
     if not bool((u0 > 0).all()):
         raise ValueError(f"{name}: the wind speed at h_canopy must be positive")
     return p, batch, u0
@@ -577,11 +618,26 @@ def plume_table(
     CONVECTIVE_H_OVER_L`) raises `NotImplementedError`.
     """
     p, batch, u0 = _table_inputs(
-        "plume_table", u_star=u_star, h_abl=h_abl, lmo=lmo, h_canopy=h_canopy, z0=z0, d=d,
-        sigma_theta=sigma_theta, theta_star=theta_star, temperature=temperature,
-        sigma_v_min=sigma_v_min, sigma_w_min=sigma_w_min, tau_y=tau_y, tau_z=tau_z,
-        centre_c=centre_c, centre_k=centre_k, x_max=x_max, kappa=kappa,
-        neutral_abs_lmo=neutral_abs_lmo)
+        "plume_table",
+        u_star=u_star,
+        h_abl=h_abl,
+        lmo=lmo,
+        h_canopy=h_canopy,
+        z0=z0,
+        d=d,
+        sigma_theta=sigma_theta,
+        theta_star=theta_star,
+        temperature=temperature,
+        sigma_v_min=sigma_v_min,
+        sigma_w_min=sigma_w_min,
+        tau_y=tau_y,
+        tau_z=tau_z,
+        centre_c=centre_c,
+        centre_k=centre_k,
+        x_max=x_max,
+        kappa=kappa,
+        neutral_abs_lmo=neutral_abs_lmo,
+    )
     n_grid = _grid_size(x_max)
     grid_end = (n_grid - 1) * TABLE_STEP_M
     steps = _step_bound("plume_table", u0, grid_end)
@@ -591,19 +647,21 @@ def plume_table(
     for a_, b_ in table_chunks(steps.tolist()):
         values = [p[k][a_:b_] for k in keys]
         if grad:
-            out.append(_RecomputedTrajectory.apply("plume_table", _TABLE_KEYS, keys, n_grid,
-                                                   kappa, *values))
+            out.append(
+                _RecomputedTrajectory.apply(
+                    "plume_table", _TABLE_KEYS, keys, n_grid, kappa, *values
+                )
+            )
         else:
             out.append(_trajectory(dict(zip(keys, values, strict=True)), n_grid, kappa))
     s_y, p_z, u = (torch.cat([o[i] for o in out]) for i in range(3))
-    return PlumeTable(batch=batch, sigma_y=s_y, p_z=p_z, u=u, step=TABLE_STEP_M,
-                      x_max=float(x_max))
+    return PlumeTable(batch=batch, sigma_y=s_y, p_z=p_z, u=u, step=TABLE_STEP_M, x_max=float(x_max))
 
 
 def _grid_size(x_max: float) -> int:
     """The number of `TABLE_STEP_M` grid points from 0 to the first at or beyond `x_max`
     (at least 2)."""
-    n_grid = int(math.floor(x_max / TABLE_STEP_M + 1e-9)) + 1
+    n_grid = math.floor(x_max / TABLE_STEP_M + 1e-9) + 1
     if (n_grid - 1) * TABLE_STEP_M < x_max:
         n_grid += 1
     return max(n_grid, 2)
@@ -646,19 +704,28 @@ class _RecomputedTrajectory(torch.autograd.Function):
     def backward(ctx, *grads):
         refuse_second_order("plume_table", through="through the trajectory table ")
         values = ctx.saved_tensors
-        leaves = [v.detach().requires_grad_(ctx.needs_input_grad[5 + i])
-                  for i, v in enumerate(values)]
+        leaves = [
+            v.detach().requires_grad_(ctx.needs_input_grad[5 + i]) for i, v in enumerate(values)
+        ]
         wanted = [v for v in leaves if v.requires_grad]
         with torch.enable_grad():
-            out = _trajectory(dict(zip(ctx.keys, leaves, strict=True)), ctx.n_grid,
-                              ctx.kappa, ctx.cols)
+            out = _trajectory(
+                dict(zip(ctx.keys, leaves, strict=True)), ctx.n_grid, ctx.kappa, ctx.cols
+            )
             found = iter(torch.autograd.grad(out, wanted, grads, allow_unused=True))
-        return (None, None, None, None, None,
-                *(next(found) if v.requires_grad else None for v in leaves))
+        return (
+            None,
+            None,
+            None,
+            None,
+            None,
+            *(next(found) if v.requires_grad else None for v in leaves),
+        )
 
 
-def _trajectory_nodes(p: dict, n_nodes_max: int | None, kappa: float, *, x_end: float
-                      ) -> dict[str, Tensor]:
+def _trajectory_nodes(
+    p: dict, n_nodes_max: int | None, kappa: float, *, x_end: float
+) -> dict[str, Tensor]:
     """The 10 s scan of the trajectory for the `m` hours in `p`: the nodes `t`, `x`, `u`,
     `sigma_y`, `sigma_z`, `z_c`, `p_z`, each `(m, n_nodes)`.
 
@@ -671,8 +738,7 @@ def _trajectory_nodes(p: dict, n_nodes_max: int | None, kappa: float, *, x_end: 
     m = p["u_star"].shape[0]
 
     def speed(z: Tensor, q: dict) -> Tensor:
-        return wind_speed(z, u_star=q["u_star"], lmo=q["lmo"], z0=q["z0"], d=q["d"],
-                          kappa=kappa)
+        return wind_speed(z, u_star=q["u_star"], lmo=q["lmo"], z0=q["z0"], d=q["d"], kappa=kappa)
 
     rows = torch.arange(m)
     q = dict(p)
@@ -696,14 +762,17 @@ def _trajectory_nodes(p: dict, n_nodes_max: int | None, kappa: float, *, x_end: 
         z_c = torch.maximum(q["h_r"], q["d"] + _expected_abs(q["c"] - q["d"], spread))
         u_j = speed(torch.maximum(torch.floor(z_c), q["h_r"]), q)
         x_j = x + u_j * TIME_STEP_S
-        s_yj = torch.sqrt((q["sv"] * t_y) ** 2 / (1.0 + q["a"] * t_y)
-                          + (q["sphi"] * (x_j - q["u0"] * q["ty"])) ** 2)
-        p_zj = (2.0 * torch.exp(-0.5 * ((z_c - q["h_r"]) / s_z) ** 2)
-                + torch.exp(-0.5 * ((2.0 * q["h_abl"] - z_c - q["h_r"]) / s_z) ** 2)
-                ) / (_SQRT_2PI * s_z)
+        s_yj = torch.sqrt(
+            (q["sv"] * t_y) ** 2 / (1.0 + q["a"] * t_y)
+            + (q["sphi"] * (x_j - q["u0"] * q["ty"])) ** 2
+        )
+        p_zj = (
+            2.0 * torch.exp(-0.5 * ((z_c - q["h_r"]) / s_z) ** 2)
+            + torch.exp(-0.5 * ((2.0 * q["h_abl"] - z_c - q["h_r"]) / s_z) ** 2)
+        ) / (_SQRT_2PI * s_z)
         t_col = torch.full_like(x_j, t)
         for key, v in zip(full, (t_col, x_j, u_j, s_yj, s_z), strict=True):
-            full[key] = full[key].index_put((rows,), v)      # finished rows repeat
+            full[key] = full[key].index_put((rows,), v)  # finished rows repeat
             nodes[key].append(full[key])
         z_c_all.append((rows, z_c))
         p_z_all.append((rows, p_zj))
@@ -718,12 +787,13 @@ def _trajectory_nodes(p: dict, n_nodes_max: int | None, kappa: float, *, x_end: 
         for r, v in parts:
             last = last.index_put((r,), v)
             cols.append(last)
-        out[key] = torch.stack([cols[0], *cols], dim=1)       # node 0 = node 1
+        out[key] = torch.stack([cols[0], *cols], dim=1)  # node 0 = node 1
     return out
 
 
-def _trajectory(p: dict, n_grid: int, kappa: float, cols: tuple[str, ...] = _TABLE_KEYS
-                ) -> tuple[Tensor, ...]:
+def _trajectory(
+    p: dict, n_grid: int, kappa: float, cols: tuple[str, ...] = _TABLE_KEYS
+) -> tuple[Tensor, ...]:
     """The node columns `cols` (default `(sigma_y, p_z, u)`), each `(m, n_grid)`, for the
     `m` hours in `p`: the nodes of `_trajectory_nodes` out to the grid's end, resampled
     onto the distance grid (`_resample`). The source node's `sigma_z` (0) is taken as node
@@ -759,8 +829,10 @@ def _resample(xs: Tensor, cols: tuple[Tensor, ...], n_grid: int) -> tuple[Tensor
                 lo, hi = col[:, j - 1], col[:, j]
                 out.append(lo[r] + (hi[r] - lo[r]) * w)
     flat = torch.cat(index)
-    return tuple(torch.zeros(m * n_grid, dtype=_DTYPE).index_put((flat,), torch.cat(v))
-                 .reshape(m, n_grid) for v in values)
+    return tuple(
+        torch.zeros(m * n_grid, dtype=_DTYPE).index_put((flat,), torch.cat(v)).reshape(m, n_grid)
+        for v in values
+    )
 
 
 def crosswind_profile(y: Tensor, sigma_y: Tensor, width: Tensor) -> Tensor:
@@ -774,18 +846,21 @@ def crosswind_profile(y: Tensor, sigma_y: Tensor, width: Tensor) -> Tensor:
     return torch.where(off <= 0, torch.ones_like(tail), tail) / (2.0 * y_c + _SQRT_2PI * sigma_y)
 
 
-def vertical_profile(z: Tensor, z_c: Tensor, sigma_z: Tensor, h_canopy: Tensor,
-                     h_abl: Tensor) -> Tensor:
+def vertical_profile(
+    z: Tensor, z_c: Tensor, sigma_z: Tensor, h_canopy: Tensor, h_abl: Tensor
+) -> Tensor:
     """The vertical profile (1/m) at height `z` of a Gaussian centred at `z_c` with
     standard deviation `sigma_z`, reflected in the canopy top `h_canopy` (`H_R`) and in the
     boundary-layer top `h_abl`: `[g(z - z_c) + g(z + z_c - 2 H_R) + g(2 h - z - z_c)] /
     (sqrt(2 pi) sigma_z)` with `g(s) = exp(-s^2 / (2 sigma_z^2))`. At `z = H_R` this is the
     table's `p_z`. Valid for nodes >= 1 (`sigma_z` is 0 at node 0). The arguments broadcast."""
+
     def g(s: Tensor) -> Tensor:
         return torch.exp(-0.5 * (s / sigma_z) ** 2)
 
-    return (g(z - z_c) + g(z + z_c - 2.0 * h_canopy) + g(2.0 * h_abl - z - z_c)
-            ) / (_SQRT_2PI * sigma_z)
+    return (g(z - z_c) + g(z + z_c - 2.0 * h_canopy) + g(2.0 * h_abl - z - z_c)) / (
+        _SQRT_2PI * sigma_z
+    )
 
 
 class StreetSources(NamedTuple):
@@ -819,30 +894,34 @@ def source_points(net: StreetNetwork, *, theta_w: Tensor | float) -> StreetSourc
         length = math.hypot(x1 - x0, y1 - y0)
         if not length > 0:
             raise ValueError(f"source_points: street {s.name!r} has zero coordinate length")
-        n = int(math.floor(length / SUBSOURCE_LENGTH_M + 1e-9)) + 1
+        n = math.floor(length / SUBSOURCE_LENGTH_M + 1e-9) + 1
         f = (torch.arange(n, dtype=_DTYPE) + 0.5) / n
         xy.append(torch.stack([x0 + f * (x1 - x0), y0 + f * (y1 - y0)], dim=-1))
         owner.append(torch.full((n,), i, dtype=torch.long))
         weight.append(torch.full((n,), 1.0 / n, dtype=_DTYPE))
-        for values, value in ((sin_part, (y1 - y0) / length), (cos_part, (x1 - x0) / length),
-                              (seg, length / n), (inv_w, CLAMP_LENGTH_M / s.width),
-                              (height, s.height)):
+        for values, value in (
+            (sin_part, (y1 - y0) / length),
+            (cos_part, (x1 - x0) / length),
+            (seg, length / n),
+            (inv_w, CLAMP_LENGTH_M / s.width),
+            (height, s.height),
+        ):
             values.append(torch.full((n,), value, dtype=_DTYPE))
-    sin_a, cos_a, seg_l, cap_w, h = (torch.cat(v) for v in (sin_part, cos_part, seg, inv_w,
-                                                            height))
+    sin_a, cos_a, seg_l, cap_w, h = (torch.cat(v) for v in (sin_part, cos_part, seg, inv_w, height))
     th = theta.unsqueeze(-1)
     sin_phi = (sin_a * torch.cos(th) - cos_a * torch.sin(th)).abs()
     width = seg_l * sin_phi
-    clamp = torch.minimum(cap_w.expand_as(sin_phi),
-                          1.0 / (h * torch.clamp(1.0 - sin_phi, min=1e-12)))
+    clamp = torch.minimum(
+        cap_w.expand_as(sin_phi), 1.0 / (h * torch.clamp(1.0 - sin_phi, min=1e-12))
+    )
     return StreetSources(torch.cat(xy), torch.cat(owner), torch.cat(weight), width, clamp)
 
 
 def street_midpoints(net: StreetNetwork) -> Tensor:
     """`(n_streets, 2)`: the receptor of each street's `C_ext`, the segment midpoint."""
     return torch.tensor(
-        [[(net.x[s.u] + net.x[s.v]) / 2.0, (net.y[s.u] + net.y[s.v]) / 2.0]
-         for s in net.streets], dtype=_DTYPE,
+        [[(net.x[s.u] + net.x[s.v]) / 2.0, (net.y[s.u] + net.y[s.v]) / 2.0] for s in net.streets],
+        dtype=_DTYPE,
     )
 
 
@@ -871,9 +950,18 @@ def junction_sources(net: StreetNetwork) -> tuple[Tensor, Tensor, Tensor]:
     return junction_points(net), width, 1.0 / height
 
 
-def _pair_values(receptor_xy: Tensor, source_xy: Tensor, rows: dict, cos: Tensor,
-                 sin: Tensor, width: Tensor, clamp: Tensor, cutoff_sigma: float,
-                 step: float, x_cut: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+def _pair_values(
+    receptor_xy: Tensor,
+    source_xy: Tensor,
+    rows: dict,
+    cos: Tensor,
+    sin: Tensor,
+    width: Tensor,
+    clamp: Tensor,
+    cutoff_sigma: float,
+    step: float,
+    x_cut: Tensor,
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     """The kernel for receptors `(r, 2)` x sources `(p, 2)`, evaluated ONLY on the pairs
     that survive the cut-offs: returns `(b, i, p, c)`, the flat batch, receptor and source
     index of each kept pair and its value. Every other pair is exactly zero. `rows` holds
@@ -905,8 +993,13 @@ def rows_per_chunk(n_sources: int, batch_numel: int, *, backward: bool = False) 
     return max(1, KERNEL_BYTES_CAP // per_row)
 
 
-def _chunked(n_receptors: int, n_sources: int, batch_numel: int,
-             evaluate: Callable[[int, int], object], backward: bool = False) -> list:
+def _chunked(
+    n_receptors: int,
+    n_sources: int,
+    batch_numel: int,
+    evaluate: Callable[[int, int], object],
+    backward: bool = False,
+) -> list:
     rows = rows_per_chunk(n_sources, batch_numel, backward=backward)
     return [evaluate(a, min(n_receptors, a + rows)) for a in range(0, n_receptors, rows)]
 
@@ -920,15 +1013,20 @@ def downwind_cutoff(theta_w: Tensor | float, meteo_cell_dx: float) -> Tensor:
     (about 168 m for 350 m cells) and continues with a cell-based far field, which this
     kernel does not model."""
     if not meteo_cell_dx > 0:
-        raise ValueError(f"downwind_cutoff: meteo_cell_dx must be positive, got "
-                         f"{meteo_cell_dx!r}")
+        raise ValueError(f"downwind_cutoff: meteo_cell_dx must be positive, got {meteo_cell_dx!r}")
     theta = _f64(theta_w).detach()
     return meteo_cell_dx / torch.clamp(torch.cos(theta).abs(), min=1e-6)
 
 
-def _setup(table: PlumeTable, theta_w: Tensor | float, width: Tensor | float,
-           clamp: Tensor | float, n_src: int, meteo_cell_dx: float | None,
-           where: str) -> tuple[tuple[int, ...], dict]:
+def _setup(
+    table: PlumeTable,
+    theta_w: Tensor | float,
+    width: Tensor | float,
+    clamp: Tensor | float,
+    n_src: int,
+    meteo_cell_dx: float | None,
+    where: str,
+) -> tuple[tuple[int, ...], dict]:
     """The common batch of the table, the wind direction and the per-source width and
     clamp, and the flat `(n_b, ...)` tensors `_pair_values` takes. The cut-off is
     `downwind_cutoff` when `meteo_cell_dx` is given (refused beyond the table's extent),
@@ -939,8 +1037,13 @@ def _setup(table: PlumeTable, theta_w: Tensor | float, width: Tensor | float,
     batch = tuple(broadcast_shapes(table.batch, theta.shape, *src_shapes))
     n_b = max(1, math.prod(batch))
     n_grid = table.u.shape[-1]
-    flat = {key: getattr(table, key).reshape(*table.batch, n_grid).expand(*batch, n_grid)
-            .reshape(n_b, n_grid) for key in _TABLE_KEYS}
+    flat = {
+        key: getattr(table, key)
+        .reshape(*table.batch, n_grid)
+        .expand(*batch, n_grid)
+        .reshape(n_b, n_grid)
+        for key in _TABLE_KEYS
+    }
     flat["cos"] = torch.cos(theta).expand(batch).reshape(n_b)
     flat["sin"] = torch.sin(theta).expand(batch).reshape(n_b)
     flat["width"] = width.expand(*batch, n_src).reshape(n_b, n_src)
@@ -960,11 +1063,21 @@ def _setup(table: PlumeTable, theta_w: Tensor | float, width: Tensor | float,
     return batch, flat
 
 
-def _evaluate(receptor_xy: Tensor, source_xy: Tensor, flat: dict, table: PlumeTable,
-              cutoff_sigma: float) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-    return _pair_values(receptor_xy, source_xy, {k: flat[k] for k in _TABLE_KEYS},
-                        flat["cos"], flat["sin"], flat["width"], flat["clamp"],
-                        cutoff_sigma, table.step, flat["x_cut"])
+def _evaluate(
+    receptor_xy: Tensor, source_xy: Tensor, flat: dict, table: PlumeTable, cutoff_sigma: float
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    return _pair_values(
+        receptor_xy,
+        source_xy,
+        {k: flat[k] for k in _TABLE_KEYS},
+        flat["cos"],
+        flat["sin"],
+        flat["width"],
+        flat["clamp"],
+        cutoff_sigma,
+        table.step,
+        flat["x_cut"],
+    )
 
 
 def plume_kernel(
@@ -1013,8 +1126,9 @@ def plume_kernel(
     grad = torch.is_grad_enabled() and any(v.requires_grad for v in flat.values())
 
     def block(rec: Tensor, *values: Tensor) -> Tensor:
-        b, i, p, c = _evaluate(rec, source_xy, dict(zip(keys, values, strict=True)), table,
-                               cutoff_sigma)
+        b, i, p, c = _evaluate(
+            rec, source_xy, dict(zip(keys, values, strict=True)), table, cutoff_sigma
+        )
         return torch.zeros(n_b, rec.shape[0], n_src, dtype=_DTYPE).index_put((b, i, p), c)
 
     def evaluate(a: int, b_: int) -> Tensor:
@@ -1052,15 +1166,17 @@ def street_kernel(
     src = source_points(net, theta_w=theta_w)
     receptors = street_midpoints(net)
     n = len(net.streets)
-    batch, flat = _setup(table, theta_w, src.width, src.clamp, src.xy.shape[0],
-                         meteo_cell_dx, "street_kernel")
+    batch, flat = _setup(
+        table, theta_w, src.width, src.clamp, src.xy.shape[0], meteo_cell_dx, "street_kernel"
+    )
     n_b = max(1, math.prod(batch))
     keys = list(flat)
     grad = torch.is_grad_enabled() and any(v.requires_grad for v in flat.values())
 
     def reduce(rec: Tensor, first: int, *values: Tensor) -> Tensor:
-        b, i, p, c = _evaluate(rec, src.xy, dict(zip(keys, values, strict=True)), table,
-                               cutoff_sigma)
+        b, i, p, c = _evaluate(
+            rec, src.xy, dict(zip(keys, values, strict=True)), table, cutoff_sigma
+        )
         if not self_contribution:
             other = src.owner[p] != i + first
             b, i, p, c = b[other], i[other], p[other], c[other]
@@ -1099,6 +1215,13 @@ def junction_kernel(
     2 MB per hour).
     """
     xy, width, clamp = junction_sources(net)
-    return plume_kernel(street_midpoints(net), xy, table, theta_w=theta_w, width=width,
-                        clamp=clamp, cutoff_sigma=cutoff_sigma,
-                        meteo_cell_dx=meteo_cell_dx)
+    return plume_kernel(
+        street_midpoints(net),
+        xy,
+        table,
+        theta_w=theta_w,
+        width=width,
+        clamp=clamp,
+        cutoff_sigma=cutoff_sigma,
+        meteo_cell_dx=meteo_cell_dx,
+    )

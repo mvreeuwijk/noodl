@@ -136,12 +136,45 @@ class SewerHydraulics:
         self.slope = torch.tensor([p.slope for p in pipes], dtype=F64)
 
         node_index = {n: i for i, n in enumerate(net.nodes)}
-        self.manhole_idx = torch.tensor(
-            [node_index[m.name] for m in manholes], dtype=torch.long
-        )
-        self.ambient_idx = (
-            node_index["ambient"] if "ambient" in node_index else None
-        )
+        self.manhole_idx = torch.tensor([node_index[m.name] for m in manholes], dtype=torch.long)
+        self.ambient_idx = node_index["ambient"] if "ambient" in node_index else None
+        outputs = [
+            "sewer.q",
+            "sewer.h",
+            "sewer.v",
+            "sewer.A_air",
+            "sewer.D_h",
+            "sewer.T",
+            "sewer.d_m",
+            "sewer.R_h",
+            "sewer.V_wet",
+            "sewer.V_air",
+            f"{self.quality_layer}.q",
+            f"{self.quality_layer}.capacity",
+            f"{self.air_quality_layer}.capacity",
+        ]
+        output_units = {
+            "sewer.q": "m3/s",
+            "sewer.h": "m",
+            "sewer.v": "m/s",
+            "sewer.A_air": "m2",
+            "sewer.D_h": "m",
+            "sewer.T": "m",
+            "sewer.d_m": "m",
+            "sewer.R_h": "m",
+            "sewer.V_wet": "m3",
+            "sewer.V_air": "m3",
+            f"{self.quality_layer}.q": "m3/s",
+            f"{self.quality_layer}.capacity": "m3",
+            f"{self.air_quality_layer}.capacity": "m3",
+        }
+        if self.ambient_idx is not None:
+            outputs.append("rho_air_nodes")
+            output_units["rho_air_nodes"] = "kg/m3"
+        if self.storage:
+            output_units["sewer.H"] = "m"
+        self.outputs = tuple(outputs)
+        self.output_units = output_units
         # Each manhole's OUTGOING pipe: a tree guarantees exactly one, and `SewerNetwork`
         # has already refused anything else by name. The map is a position into the per-pipe
         # order, so every per-manhole quantity is a single gather.
@@ -152,9 +185,7 @@ class SewerHydraulics:
                 f"SewerHydraulics {name!r}: manhole(s) {missing} have no outgoing pipe; "
                 f"every manhole of a dendritic sewer drains through exactly one"
             )
-        self.out_pipe = torch.tensor(
-            [outgoing[m.name] for m in manholes], dtype=torch.long
-        )
+        self.out_pipe = torch.tensor([outgoing[m.name] for m in manholes], dtype=torch.long)
         # Multi-outfall forests. `_tree_flow` must subtract each COMPONENT's own
         # lateral total at its OWN outfall, not the whole network's total at every outfall
         # (otherwise the per-component balance is wrong for a forest). Each
@@ -366,8 +397,7 @@ class SewerHydraulics:
         """
         if bool(torch.any(~torch.isfinite(q))) or bool(torch.any(q < 0)):
             raise ValueError(
-                f"SewerHydraulics {self.name!r}: pipe discharges must be finite and "
-                f"non-negative"
+                f"SewerHydraulics {self.name!r}: pipe discharges must be finite and non-negative"
             )
         q_full = xsect_tables.full_flow(self.diameter, self.roughness, self.slope)
         over = q > q_full
@@ -397,16 +427,12 @@ class SewerHydraulics:
         sources = torch.zeros_like(inflow)
         sources = sources.index_add(-1, self.manhole_idx, lateral)
         n_outfalls = self.outfall_node_idx.numel()
-        comp_totals = torch.zeros(
-            lateral.shape[:-1] + (n_outfalls,), dtype=lateral.dtype
-        )
+        comp_totals = torch.zeros(lateral.shape[:-1] + (n_outfalls,), dtype=lateral.dtype)
         comp_totals = comp_totals.index_add(-1, self.manhole_outfall_slot, lateral)
         sources = sources.index_add(-1, self.outfall_node_idx, -comp_totals)
         return particular_flow(self.net, sources, kind="pipe")
 
-    def _storage_sweep(
-        self, state: Mapping, lateral: Tensor, dt: float
-    ) -> tuple[Tensor, Tensor]:
+    def _storage_sweep(self, state: Mapping, lateral: Tensor, dt: float) -> tuple[Tensor, Tensor]:
         """Implicit Euler on each manhole's level, level-synchronous from leaves to outfall,
         over the interval `dt` (the model's own step interval, not a fixed one read off
         this closure's own constructor).
@@ -437,9 +463,7 @@ class SewerHydraulics:
         s_out = self.slope.index_select(-1, self.out_pipe)
         levels = old
         q_out = torch.zeros_like(old)
-        for idx, src, tgt in zip(
-            self.level_idx, self.level_src, self.level_tgt, strict=True
-        ):
+        for idx, src, tgt in zip(self.level_idx, self.level_src, self.level_tgt, strict=True):
             # ONE gather plus one scatter assembles this level's upstream inflow; no Python
             # loop over this level's manholes (see the module docstring and
             # construction's `level_src`/`level_tgt`).
@@ -488,22 +512,25 @@ class SewerHydraulics:
                 )
 
             def residual(h, target_t, area_t, old_t, d_t, n_t, s_t):
-                return (
-                    area_t * (h - old_t) / dt
-                    + geom.manning_flow(h, d_t, n_t, s_t)
-                    - target_t
-                )
+                return area_t * (h - old_t) / dt + geom.manning_flow(h, d_t, n_t, s_t) - target_t
 
             lo = torch.zeros_like(target)
             hi = geom.H_MAX_RATIO * d_j * torch.ones_like(target)
             h_new = solve_monotone(
-                residual, lo, hi, target, area_s, h_old, d_j, n_j, s_j,
-                tol=1e-15, max_iter=200,
+                residual,
+                lo,
+                hi,
+                target,
+                area_s,
+                h_old,
+                d_j,
+                n_j,
+                s_j,
+                tol=1e-15,
+                max_iter=200,
             )
             levels = levels.index_copy(-1, idx, h_new)
-            q_out = q_out.index_copy(
-                -1, idx, geom.manning_flow(h_new, d_j, n_j, s_j)
-            )
+            q_out = q_out.index_copy(-1, idx, geom.manning_flow(h_new, d_j, n_j, s_j))
         return self._scatter_out(q_out), levels
 
     def _at_levels(self, state: Mapping) -> tuple[Tensor, Tensor]:
@@ -546,8 +573,7 @@ class SewerHydraulics:
         return air_density_nodes(drivers, self.manhole_idx, self.net.n, name=self.name)
 
 
-def air_density_nodes(drivers: Mapping, manhole_idx: Tensor, n_nodes: int, *,
-                      name: str) -> Tensor:
+def air_density_nodes(drivers: Mapping, manhole_idx: Tensor, n_nodes: int, *, name: str) -> Tensor:
     """Full-node ideal-gas air density (kg/m3) from `T_head` at the manholes `manhole_idx`
     and `T_amb` everywhere else (`ambient`, the outfalls) -- the driver the existing `Stack`
     head term reads (the building app's `_DensityClosure` pattern). `name` labels refusals.
@@ -564,10 +590,12 @@ def air_density_nodes(drivers: Mapping, manhole_idx: Tensor, n_nodes: int, *,
     # no headspace edge and is inactive for the air layer) still holds a physical value
     # rather than a zero that would silently give a `Stack` head an infinite buoyancy
     # if the topology ever changed.
-    rho = air_density(resolve_nodal_driver(
-        t_amb, torch.arange(n_nodes, dtype=torch.long), n_nodes, key="T_amb", name=name))
-    head = air_density(resolve_nodal_driver(
-        t_head, manhole_idx, n_nodes, key="T_head", name=name))
+    rho = air_density(
+        resolve_nodal_driver(
+            t_amb, torch.arange(n_nodes, dtype=torch.long), n_nodes, key="T_amb", name=name
+        )
+    )
+    head = air_density(resolve_nodal_driver(t_head, manhole_idx, n_nodes, key="T_head", name=name))
     batch = broadcast_shapes(rho.shape[:-1], head.shape[:-1])
     rho = rho.expand(batch + (n_nodes,)).clone()
     head = head.expand(batch + (manhole_idx.numel(),))

@@ -51,6 +51,7 @@ _TESTING = _WNTR / "tests" / "networks_for_testing"
 def _library(name):
     def path(tmp_path):
         return _LIBRARY / f"{name}.inp"
+
     return path
 
 
@@ -129,8 +130,9 @@ def _epanet(path, warnings=(), trials=None, damplimit=None):
     """EPANET at ACCURACY 1e-7, TRIALS 400 or `trials`, DAMPLIMIT 0 or `damplimit`
     (`epanet_results`, permitting `warnings`): `(results, energy section, demand charge)`."""
     reader = _EnergyBin()
-    results = epanet_results(path, reader=reader, warnings=warnings, trials=trials,
-                             damplimit=damplimit)
+    results = epanet_results(
+        path, reader=reader, warnings=warnings, trials=trials, damplimit=damplimit
+    )
     return results, reader.energy, float(reader.peak_energy[0])
 
 
@@ -141,16 +143,20 @@ def _worst_energy(net, energy, theirs, demand):
     assert set(theirs) == set(energy.pump_names)
     worst = 0.0
     for k, name in enumerate(energy.pump_names):
-        ours = [float(energy.utilisation[k]), float(energy.efficiency[k]),
-                float(energy.energy_per_volume[k]) * volume, float(energy.average_power[k]),
-                float(energy.peak_power[k]), float(energy.cost[k])]
+        ours = [
+            float(energy.utilisation[k]),
+            float(energy.efficiency[k]),
+            float(energy.energy_per_volume[k]) * volume,
+            float(energy.average_power[k]),
+            float(energy.peak_power[k]),
+            float(energy.cost[k]),
+        ]
         for a, b in zip(ours, theirs[name], strict=True):
             worst = max(worst, abs(a - b) / (abs(b) or 1.0))
     return max(worst, abs(float(energy.demand_charge) - demand) / (abs(demand) or 1.0))
 
 
-def _hydraulic_differences(path, results, *, duration=None, skip_nodes=(),
-                           diagnostics=None):
+def _hydraulic_differences(path, results, *, duration=None, skip_nodes=(), diagnostics=None):
     """noodl (`water_run(quality=False)` on `path`, for `duration` s or the file's) against
     EPANET's `results` at every report time noodl gives: `(model, run, differences)`,
     `differences` the worst head (relative to `max(|H|, 1 m)`, the nodes `skip_nodes` left
@@ -173,17 +179,16 @@ def _hydraulic_differences(path, results, *, duration=None, skip_nodes=(),
     relative[:, [names.index(n) for n in skip_nodes]] = 0.0
     differences = {"heads": worst(relative, names)}
     if net.tanks:
-        level = torch.stack([heads[:, names.index(t.name)] - t.elevation for t in net.tanks],
-                            dim=1)
-        differences["levels"] = worst((run.tank_level - level).abs(),
-                                      [t.name for t in net.tanks])
+        level = torch.stack([heads[:, names.index(t.name)] - t.elevation for t in net.tanks], dim=1)
+        differences["levels"] = worst((run.tank_level - level).abs(), [t.name for t in net.tanks])
     else:
         differences["levels"] = (0.0, 0.0, None)
     flows = torch.tensor(results.link["flowrate"][links].to_numpy()[:rows], dtype=F64)
     differences["flows"] = worst((run.flow - flows).abs(), links)
     status = torch.tensor(results.link["status"][links].to_numpy()[:rows]).to(run.status.dtype)
-    differences["states"] = [(float(run.time[t]), links[j])
-                             for t, j in (run.status != status).nonzero()]
+    differences["states"] = [
+        (float(run.time[t]), links[j]) for t, j in (run.status != status).nonzero()
+    ]
     assert not math.isnan(sum(differences[q][0] for q in ("heads", "levels", "flows")))
     return model, run, differences
 
@@ -195,8 +200,9 @@ def test_network_matches_epanet(tmp_path, name):
     bounds of `_NETWORKS`."""
     case = _NETWORKS[name]
     path = case["path"](tmp_path)
-    results, theirs, demand = _epanet(path, case.get("warnings", ()),
-                                      damplimit=case.get("damplimit"))
+    results, theirs, demand = _epanet(
+        path, case.get("warnings", ()), damplimit=case.get("damplimit")
+    )
     model, run, differences = _hydraulic_differences(path, results)
     worst_e = _worst_energy(model.water_network, run.energy, theirs, demand)
     assert not math.isnan(worst_e)
@@ -244,13 +250,21 @@ _KY10_EXTENDED = (
     "noodl's pump runs at 5.4e-4 m3/s and 1396 m (ConstantPowerPump's tangent "
     "below EPANET's CBIG slope); MEASURED heads 4.89 relative (O-Pump-10, 7 h), "
     "levels 0.422 m (T-9, 12 h), flows 2.33e-2 m3/s (P-948, 12 h), states at 7-10 h and "
-    "15 h; 0-6 h within the bounds")
+    "15 h; 0-6 h within the bounds"
+)
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", [
-    "ky4", pytest.param("ky10", marks=pytest.mark.xfail(
-        strict=True, raises=AssertionError, reason=_KY10_EXTENDED))])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ky4",
+        pytest.param(
+            "ky10",
+            marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=_KY10_EXTENDED),
+        ),
+    ],
+)
 def test_ky_extended_period_hydraulics_match_epanet(tmp_path, name):
     """ky4 (TRACE) and ky10 (AGE) ship with DURATION 0; their quality runs a 24 h period,
     whose hydraulics this compares with EPANET's at every report time (`_ky_24h`, EPANET as
@@ -338,23 +352,26 @@ def test_ky10_divergence_is_epanets_dead_headed_constant_power_pump(tmp_path):
         assert float(run.flow[hour, pump]) > 5e-4 and float(gain[hour]) > 300.0
         island = [float(results.node["head"][node].iloc[hour]) for node in _KY10_ISLAND]
         assert max(island) - min(island) < 1e-4, (hour, island)
-        assert (float(results.node["head"]["I-Pump-10"].iloc[hour]) < min(island)
-                and max(island) < float(results.node["head"]["J-11"].iloc[hour])), hour
+        assert float(results.node["head"]["I-Pump-10"].iloc[hour]) < min(island) and max(
+            island
+        ) < float(results.node["head"]["J-11"].iloc[hour]), hour
         if hour == 7:  # 281.805 m (Windows), 282.138 m (Linux): one value, either build
             assert abs(island[0] - 282.0) < 0.5, island
     text = path.read_text()
     assert text.count("[CONTROLS]\n") == 1
     forced = tmp_path / "ky10-24h-pump-10-closed.inp"
-    forced.write_text(text.replace(
-        "[CONTROLS]\n", "[CONTROLS]\nLINK ~@Pump-10 CLOSED AT TIME 6:54:59\n"))
+    forced.write_text(
+        text.replace("[CONTROLS]\n", "[CONTROLS]\nLINK ~@Pump-10 CLOSED AT TIME 6:54:59\n")
+    )
     diagnostics: dict = {}
-    _, run, differences = _hydraulic_differences(forced, results, duration=10 * 3600.0,
-                                                 skip_nodes=_KY10_ISLAND,
-                                                 diagnostics=diagnostics)
+    _, run, differences = _hydraulic_differences(
+        forced, results, duration=10 * 3600.0, skip_nodes=_KY10_ISLAND, diagnostics=diagnostics
+    )
     steps = [int(t) for t in diagnostics["times"] if 24899 <= t <= 36000]
     assert steps == _KY10_EPANET_STEPS, steps
-    assert differences["states"] == [(3600.0 * h, link) for h in range(7, 11)
-                                     for link in ("~@Pump-10", "~@RV-5")]
+    assert differences["states"] == [
+        (3600.0 * h, link) for h in range(7, 11) for link in ("~@Pump-10", "~@RV-5")
+    ]
     assert differences["heads"][0] < 1e-5, differences
     assert differences["levels"][0] < 2e-4, differences
     assert differences["flows"][0] < 1e-6, differences
@@ -388,8 +405,7 @@ def test_anytown_heads_with_epanets_tank_leaks_as_demands(tmp_path):
 
     def worst(run, names):
         cols = [names.index(n) for n in nodes]
-        return float(((run.head[:24, cols] - theirs).abs()
-                      / theirs.abs().clamp(min=1.0)).max())
+        return float(((run.head[:24, cols] - theirs).abs() / theirs.abs().clamp(min=1.0)).max())
 
     assert worst(run, nodes) > 1e-5
     text = path.read_text()
@@ -399,14 +415,17 @@ def test_anytown_heads_with_epanets_tank_leaks_as_demands(tmp_path):
         for k in range(24):
             closed = int(run.status[k, links.index(pipe)]) == 0
             dh = float(run.head[k, nodes.index(tank)] - run.head[k, nodes.index(junction)])
-            leak = dh / 0.3048 / 1e8 * _CFS_M3 if closed else 0.0      # m3/s into junction
+            leak = dh / 0.3048 / 1e8 * _CFS_M3 if closed else 0.0  # m3/s into junction
             leaks.append(leak * _GPM_PER_M3S)
         assert any(leaks)
         junctions += f" L{junction}\t0\t-1\tLK{junction}\n"
         pipes += f" PL{junction}\t{junction}\tL{junction}\t1\t12\t120\t0\tOpen\n"
         patterns += f" LK{junction}\t" + "\t".join(f"{v:.10g}" for v in leaks) + "\n"
-    for section, lines in (("[RESERVOIRS]", junctions), ("[PIPES]", pipes),
-                           ("[PATTERNS]", patterns)):
+    for section, lines in (
+        ("[RESERVOIRS]", junctions),
+        ("[PIPES]", pipes),
+        ("[PATTERNS]", patterns),
+    ):
         assert text.count(section) == 1
         if section == "[RESERVOIRS]":
             text = text.replace(section, lines + "\n" + section)
@@ -472,9 +491,12 @@ _MALFORMED = {"bad_syntax.inp", "bad_values.inp"}
 def test_every_wntr_network_is_listed():
     """`_LOAD_COVERAGE` lists every `.inp` under `wntr`'s `library/networks` and
     `tests/networks_for_testing` but the two malformed ones."""
-    found = {p.relative_to(_WNTR).as_posix()
-             for d in (_LIBRARY, _TESTING) for p in d.rglob("*.inp")
-             if p.name not in _MALFORMED}
+    found = {
+        p.relative_to(_WNTR).as_posix()
+        for d in (_LIBRARY, _TESTING)
+        for p in d.rglob("*.inp")
+        if p.name not in _MALFORMED
+    }
     assert found == set(_LOAD_COVERAGE)
 
 

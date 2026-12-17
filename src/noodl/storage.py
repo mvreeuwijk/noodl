@@ -96,14 +96,16 @@ class NodeStorage(torch.nn.Module):
         """The amount stored at each node, `S(phi)`."""
         raise NotImplementedError(f"{type(self).__name__} does not define amount()")
 
-    def change(self, phi_nodes: Tensor, phi_start: Tensor,
-               drivers: Mapping | None = None) -> Tensor:
+    def change(
+        self, phi_nodes: Tensor, phi_start: Tensor, drivers: Mapping | None = None
+    ) -> Tensor:
         """The change of the stored amount over the step: by default
         `amount(phi) - amount(phi_start)`, both at the current drivers."""
         return self.amount(phi_nodes, drivers) - self.amount(phi_start, drivers)
 
-    def capacity(self, phi_nodes: Tensor, phi_start: Tensor,
-                 drivers: Mapping | None = None) -> Tensor:
+    def capacity(
+        self, phi_nodes: Tensor, phi_start: Tensor, drivers: Mapping | None = None
+    ) -> Tensor:
         """d change / d phi at each node (autograd on `change` by default)."""
         leaf = phi_nodes.detach().clone().requires_grad_(True)
         with torch.enable_grad():
@@ -134,15 +136,27 @@ class NodeStorage(torch.nn.Module):
         registered parameters: the differentiable solve threads both."""
         return None
 
-    def rate(self, phi_nodes: Tensor, phi_start: Tensor, previous: Tensor | None,
-             ctx: LawContext, drivers: Mapping | None = None) -> Tensor:
+    def rate(
+        self,
+        phi_nodes: Tensor,
+        phi_start: Tensor,
+        previous: Tensor | None,
+        ctx: LawContext,
+        drivers: Mapping | None = None,
+    ) -> Tensor:
         """The withdrawal into storage over the step that `ctx` describes:
         `step_rate(change(...), ctx, previous)`, with `previous` the flow into these entries
         at the step start (needed by the trapezoidal scheme only)."""
         return step_rate(self.change(phi_nodes, phi_start, drivers), ctx, previous)
 
-    def rate_slope(self, phi_nodes: Tensor, phi_start: Tensor, previous: Tensor | None,
-                   ctx: LawContext, drivers: Mapping | None = None) -> Tensor:
+    def rate_slope(
+        self,
+        phi_nodes: Tensor,
+        phi_start: Tensor,
+        previous: Tensor | None,
+        ctx: LawContext,
+        drivers: Mapping | None = None,
+    ) -> Tensor:
         """d rate / d phi at each node: `step_rate_factor(ctx) * capacity(...)`.
 
         Both the non-differentiable and the differentiable solve use it, with or without
@@ -180,8 +194,7 @@ class LinearStorage(NodeStorage):
         if initial is None:
             self._initial = None
         else:
-            self.register_buffer(
-                "_initial", torch.as_tensor(initial, dtype=self.C.dtype).clone())
+            self.register_buffer("_initial", torch.as_tensor(initial, dtype=self.C.dtype).clone())
 
     def amount(self, phi_nodes, drivers=None):
         return self.C * phi_nodes

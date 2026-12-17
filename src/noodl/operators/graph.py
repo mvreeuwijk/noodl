@@ -165,9 +165,7 @@ class GraphLaplacianOperator:
                     f"dimension (shape {tuple(slopes.shape)}) but src/tgt have "
                     f"{src.shape[-1]} (shape {tuple(src.shape)})"
                 )
-            _topology = _LaplacianTopology(
-                src, tgt, n_interior, interior_of_node, boundary_mask
-            )
+            _topology = _LaplacianTopology(src, tgt, n_interior, interior_of_node, boundary_mask)
         elif slopes.shape[-1] != _topology.src.shape[-1]:
             raise ValueError(
                 f"GraphLaplacianOperator: slopes has {slopes.shape[-1]} edges in its last "
@@ -306,7 +304,11 @@ class GraphLaplacianOperator:
 
     def spd_certificate(self) -> Tensor:
         return _spd_certificate(
-            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask,
+            self.src,
+            self.tgt,
+            self.slopes,
+            self.interior_of_node,
+            self.boundary_mask,
             structurally_grounded=self._topology.structurally_grounded,
         )
 
@@ -314,8 +316,9 @@ class GraphLaplacianOperator:
         idx = self.interior_of_node
         interior = idx >= 0
         positive = shift > 0
-        extra = torch.zeros(positive.shape[:-1] + idx.shape, dtype=torch.bool,
-                            device=positive.device)
+        extra = torch.zeros(
+            positive.shape[:-1] + idx.shape, dtype=torch.bool, device=positive.device
+        )
         extra[..., interior] = positive[..., idx[interior]]
         return extra
 
@@ -328,7 +331,11 @@ class GraphLaplacianOperator:
         only by its withdrawals (a closed building of compressible volumes) is SPD.
         """
         return _spd_certificate(
-            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask,
+            self.src,
+            self.tgt,
+            self.slopes,
+            self.interior_of_node,
+            self.boundary_mask,
             extra_grounded=self._extra_grounded(shift),
             structurally_grounded=self._topology.structurally_grounded,
         )
@@ -337,7 +344,11 @@ class GraphLaplacianOperator:
         """Delegate to solvers.grounding.spd_diagnosis, crediting positive `shift` entries
         with grounding their node to match `spd_certificate_with_shift`."""
         return _spd_diagnosis(
-            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask,
+            self.src,
+            self.tgt,
+            self.slopes,
+            self.interior_of_node,
+            self.boundary_mask,
             extra_grounded=self._extra_grounded(shift),
         )
 

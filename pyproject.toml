@@ -57,8 +57,11 @@ sparse = ["scipy>=1.11"]
 # restates `sparse`'s requirement (scipy) rather than referencing the extra recursively, because
 # the suite exercises the sparse-direct backend directly and a plain pin is one fewer resolver
 # feature to depend on. Keep the two in step.
+# `ruff` is pinned to one minor release (`~=0.16.9`) because CI gates on `ruff format --check .`
+# and `RUF` lint rules, whose formatting style and rule set can change across minor releases;
+# bump it deliberately alongside a re-format / lint pass.
 test = [
-    "pytest>=8", "pytest-xdist>=3", "ruff>=0.5", "hypothesis>=6", "pytest-cov", "scipy>=1.11",
+    "pytest>=8", "pytest-xdist>=3", "ruff~=0.16.9", "hypothesis>=6", "pytest-cov", "scipy>=1.11",
     "pyyaml>=6",
 ]
 # `reference` holds the third-party engines the comparison tests run against. It is separate
@@ -83,7 +86,7 @@ reference = ["pyswmm>=2.1", "wntr>=1.5", "six", "wsimod==0.8.1"]
 # `dev` = `test` + `reference` (restated for the same reason as above): everything the full
 # suite needs, and what `pip install -e ".[dev]"` installs.
 dev = [
-    "pytest>=8", "pytest-xdist>=3", "ruff>=0.5", "hypothesis>=6", "pytest-cov", "scipy>=1.11",
+    "pytest>=8", "pytest-xdist>=3", "ruff~=0.16.9", "hypothesis>=6", "pytest-cov", "scipy>=1.11",
     "pyswmm>=2.1", "wntr>=1.5", "six", "wsimod==0.8.1", "pyyaml>=6",
 ]
 # ContamX parity: NIST's `contamxpy` ships a Windows x86-64 wheel that
@@ -108,6 +111,9 @@ docs = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+noodl = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
@@ -129,4 +135,25 @@ target-version = "py311"
 extend-exclude = [".claude"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "W", "C4", "RUF"]
+ignore = [
+    # Legitimate physics/math Unicode notation (×, −, –, σ, Greek letters) in strings,
+    # docstrings, and comments.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # `dict(key=val, ...)` keyword syntax is used intentionally for structured mappings.
+    "C408",
+    # PyTorch `tensor.shape + (n,)` concatenation is idiomatic and preserves `torch.Size`.
+    "RUF005",
+    # `zip(xs, xs[1:])` over sequences is clear alongside existing indexed loops.
+    "RUF007",
+    # Existing tests pass regex patterns to `pytest.raises(match=...)` without raw prefixes.
+    "RUF043",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests and benchmarks unpack named return tuples (`phi, q = solve(...)`) for readability
+# even when only one element is asserted on.
+"tests/**" = ["RUF059"]
+"benchmarks/**" = ["RUF059"]

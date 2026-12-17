@@ -44,54 +44,76 @@ def validate_storage_curve(owner: str, curve) -> None:
     docstring; SWMM's own checks, node.c:724-738 and table.c:285-329)."""
     if not isinstance(curve, tuple) or not curve or not isinstance(curve[0], str):
         raise ValueError(
-            f"storage unit {owner!r}: the curve must be a tuple (shape, ...), got {curve!r}")
+            f"storage unit {owner!r}: the curve must be a tuple (shape, ...), got {curve!r}"
+        )
     shape, args = curve[0], curve[1:]
-    arity = {"functional": 3, "tabular": 2, "cylindrical": 2, "conical": 3,
-             "paraboloid": 3, "pyramidal": 3}
+    arity = {
+        "functional": 3,
+        "tabular": 2,
+        "cylindrical": 2,
+        "conical": 3,
+        "paraboloid": 3,
+        "pyramidal": 3,
+    }
     if shape not in arity:
         raise ValueError(
             f"storage unit {owner!r}: the curve shape must be one of {STORAGE_SHAPES}, got "
-            f"{shape!r}")
+            f"{shape!r}"
+        )
     if len(args) != arity[shape]:
         raise ValueError(
-            f"storage unit {owner!r}: a {shape} curve takes {arity[shape]} values, got "
-            f"{len(args)}")
+            f"storage unit {owner!r}: a {shape} curve takes {arity[shape]} values, got {len(args)}"
+        )
     if shape == "tabular":
         depths, areas = (tuple(float(v) for v in a) for a in args)
         if not depths:
-            raise ValueError(f"storage unit {owner!r}: a tabular curve needs at least one "
-                             f"(depth, area) point")
+            raise ValueError(
+                f"storage unit {owner!r}: a tabular curve needs at least one (depth, area) point"
+            )
         if len(depths) != len(areas):
-            raise ValueError(f"storage unit {owner!r}: a tabular curve needs as many areas "
-                             f"as depths, got {len(depths)} and {len(areas)}")
+            raise ValueError(
+                f"storage unit {owner!r}: a tabular curve needs as many areas "
+                f"as depths, got {len(depths)} and {len(areas)}"
+            )
         if not all(math.isfinite(v) for v in depths + areas):
             raise ValueError(f"storage unit {owner!r}: a tabular curve must be finite")
         if any(b <= a for a, b in zip(depths, depths[1:], strict=False)):
-            raise ValueError(f"storage unit {owner!r}: tabular curve depths must be strictly "
-                             f"increasing (SWMM's ERR_CURVE_SEQUENCE), got {depths}")
+            raise ValueError(
+                f"storage unit {owner!r}: tabular curve depths must be strictly "
+                f"increasing (SWMM's ERR_CURVE_SEQUENCE), got {depths}"
+            )
         return
     values = [float(v) for v in args]
     if not all(math.isfinite(v) for v in values):
-        raise ValueError(f"storage unit {owner!r}: {shape} curve values must be finite, got "
-                         f"{values}")
+        raise ValueError(
+            f"storage unit {owner!r}: {shape} curve values must be finite, got {values}"
+        )
     if shape == "functional":
-        if values[2] < 0.0:                                                   # node.c:724
-            raise ValueError(f"storage unit {owner!r}: functional c (area at zero depth, "
-                             f"m2) must be >= 0, got {values[2]}")
+        if values[2] < 0.0:  # node.c:724
+            raise ValueError(
+                f"storage unit {owner!r}: functional c (area at zero depth, "
+                f"m2) must be >= 0, got {values[2]}"
+            )
         if values[1] < 0.0:
-            raise ValueError(f"storage unit {owner!r}: functional exponent b must be >= 0 "
-                             f"(a negative one gives an infinite area at zero depth), got "
-                             f"{values[1]}")
+            raise ValueError(
+                f"storage unit {owner!r}: functional exponent b must be >= 0 "
+                f"(a negative one gives an infinite area at zero depth), got "
+                f"{values[1]}"
+            )
         return
-    if values[0] <= 0.0 or values[1] <= 0.0:                                  # node.c:732-733
-        raise ValueError(f"storage unit {owner!r}: {shape} length and width must be > 0 m, "
-                         f"got {values[0]}, {values[1]}")
-    if shape in ("conical", "pyramidal") and values[2] < 0.0:                 # node.c:734
-        raise ValueError(f"storage unit {owner!r}: {shape} side slope must be >= 0, got "
-                         f"{values[2]}")
-    if shape == "paraboloid" and values[2] <= 0.0:                            # node.c:738
-        raise ValueError(f"storage unit {owner!r}: paraboloid height must be > 0 m, got "
-                         f"{values[2]}")
+    if values[0] <= 0.0 or values[1] <= 0.0:  # node.c:732-733
+        raise ValueError(
+            f"storage unit {owner!r}: {shape} length and width must be > 0 m, "
+            f"got {values[0]}, {values[1]}"
+        )
+    if shape in ("conical", "pyramidal") and values[2] < 0.0:  # node.c:734
+        raise ValueError(
+            f"storage unit {owner!r}: {shape} side slope must be >= 0, got {values[2]}"
+        )
+    if shape == "paraboloid" and values[2] <= 0.0:  # node.c:738
+        raise ValueError(
+            f"storage unit {owner!r}: paraboloid height must be > 0 m, got {values[2]}"
+        )
 
 
 def _coefficients(curve) -> tuple[int, float, float, float]:
@@ -100,18 +122,22 @@ def _coefficients(curve) -> tuple[int, float, float, float]:
     shape, v = curve[0], [float(x) for x in curve[1:]]
     if shape == "functional":
         a, b, c = v
-        return _FUNCTIONAL, c, a, b                                           # node.c:745-747
+        return _FUNCTIONAL, c, a, b  # node.c:745-747
     if shape == "cylindrical":
         semi_l, semi_w = v[0] / 2.0, v[1] / 2.0
-        return _QUADRATIC, math.pi * semi_l * semi_w, 0.0, 0.0                # node.c:750-756
+        return _QUADRATIC, math.pi * semi_l * semi_w, 0.0, 0.0  # node.c:750-756
     if shape == "conical":
         semi_l, semi_w, z = v[0] / 2.0, v[1] / 2.0, v[2]
-        return (_QUADRATIC, math.pi * semi_l * semi_w, 2.0 * math.pi * semi_w * z,
-                math.pi * semi_w / semi_l * z * z)                            # node.c:758-765
+        return (
+            _QUADRATIC,
+            math.pi * semi_l * semi_w,
+            2.0 * math.pi * semi_w * z,
+            math.pi * semi_w / semi_l * z * z,
+        )  # node.c:758-765
     if shape == "paraboloid":
         semi_l, semi_w, z = v[0] / 2.0, v[1] / 2.0, v[2]
-        return _QUADRATIC, 0.0, math.pi * semi_l * semi_w / z, 0.0            # node.c:767-774
-    length, width, z = v                                                      # pyramidal
+        return _QUADRATIC, 0.0, math.pi * semi_l * semi_w / z, 0.0  # node.c:767-774
+    length, width, z = v  # pyramidal
     return _QUADRATIC, length * width, 2.0 * (length + width) * z, 4.0 * z * z  # :776-782
 
 
@@ -122,8 +148,9 @@ class StorageCurves:
     (node.c:943-945); a curve whose full volume is negative is refused by name with
     `names` (node.c:219-222)."""
 
-    def __init__(self, curves: Sequence[tuple | None], full_depth: Tensor,
-                 names: Sequence[str] | None = None) -> None:
+    def __init__(
+        self, curves: Sequence[tuple | None], full_depth: Tensor, names: Sequence[str] | None = None
+    ) -> None:
         names = list(names) if names is not None else [f"#{i}" for i in range(len(curves))]
         for name, curve in zip(names, curves, strict=True):
             if curve is not None:
@@ -136,8 +163,7 @@ class StorageCurves:
                 continue
             if curve[0] == "tabular":
                 kind[i] = _TABULAR
-                tables[i] = (tuple(float(v) for v in curve[1]),
-                             tuple(float(v) for v in curve[2]))
+                tables[i] = (tuple(float(v) for v in curve[1]), tuple(float(v) for v in curve[2]))
             else:
                 kind[i], a0[i], a1[i], a2[i] = _coefficients(curve)
         self.kind = torch.tensor(kind, dtype=torch.long)
@@ -156,38 +182,46 @@ class StorageCurves:
             which = [names[i] for i in bad.nonzero().flatten().tolist()]
             raise ValueError(
                 f"storage unit(s) {which}: the curve gives a negative volume at the full depth "
-                f"(SWMM's ERR_STORAGE_VOLUME)")
+                f"(SWMM's ERR_STORAGE_VOLUME)"
+            )
 
     def _tables(self, n: int, tables: dict) -> None:
         """Pad the tabular curves into (n, M) tensors: depths padded with +inf (never below
         a depth), areas with the last area; the cumulative end-area volume at each depth;
         and each table's last-point extrapolation slopes."""
-        m = max([2] + [len(x) for x, _ in tables.values()])    # >= 2: a segment to gather
+        m = max([2] + [len(x) for x, _ in tables.values()])  # >= 2: a segment to gather
         xs = torch.full((n, m), torch.inf, dtype=F64)
         ys = torch.zeros((n, m), dtype=F64)
-        xs[:, 0] = 1.0                       # a harmless first depth for non-tabular rows
+        xs[:, 0] = 1.0  # a harmless first depth for non-tabular rows
         count = torch.ones(n, dtype=torch.long)
         for i, (x, y) in tables.items():
-            xs[i, :len(x)] = torch.tensor(x, dtype=F64)
-            ys[i, :len(y)] = torch.tensor(y, dtype=F64)
-            ys[i, len(y):] = y[-1]
+            xs[i, : len(x)] = torch.tensor(x, dtype=F64)
+            ys[i, : len(y)] = torch.tensor(y, dtype=F64)
+            ys[i, len(y) :] = y[-1]
             count[i] = len(x)
         self.tx, self.ty, self.count = xs, ys, count
-        dx = torch.where(torch.isfinite(xs[:, 1:]), xs[:, 1:] - xs[:, :-1],
-                         torch.zeros_like(xs[:, 1:]))
-        seg = (ys[:, :-1] + ys[:, 1:]) / 2.0 * dx                             # table.c:627
+        dx = torch.where(
+            torch.isfinite(xs[:, 1:]), xs[:, 1:] - xs[:, :-1], torch.zeros_like(xs[:, 1:])
+        )
+        seg = (ys[:, :-1] + ys[:, 1:]) / 2.0 * dx  # table.c:627
         self.tv = torch.cat([torch.zeros((n, 1), dtype=F64), seg.cumsum(-1)], -1)
         last = count - 1
         prev = torch.clamp(last - 1, min=0)
         self.x_last = xs.gather(-1, last[:, None])[:, 0]
         self.y_last = ys.gather(-1, last[:, None])[:, 0]
         self.v_last = self.tv.gather(-1, last[:, None])[:, 0]
-        dx_last = torch.where(count > 1, self.x_last - xs.gather(-1, prev[:, None])[:, 0],
-                              torch.zeros_like(self.x_last))
+        dx_last = torch.where(
+            count > 1,
+            self.x_last - xs.gather(-1, prev[:, None])[:, 0],
+            torch.zeros_like(self.x_last),
+        )
         dy_last = self.y_last - ys.gather(-1, prev[:, None])[:, 0]
         has = dx_last > 0.0
-        slope = torch.where(has, dy_last / torch.where(has, dx_last, torch.ones_like(dx_last)),
-                            torch.zeros_like(dx_last))
+        slope = torch.where(
+            has,
+            dy_last / torch.where(has, dx_last, torch.ones_like(dx_last)),
+            torch.zeros_like(dx_last),
+        )
         #: the area's slope beyond the last depth, floored at 0 (table.c:497)
         self.area_slope = torch.clamp(slope, min=0.0)
         #: the volume's: the last segment's slope where that segment exceeds _X_TINY
@@ -201,7 +235,7 @@ class StorageCurves:
         last) and the bracketing segment's end points ``x1 < d <= x2``."""
         below = d <= self.tx[:, 0]
         beyond = d > self.x_last
-        k = (self.tx < d[..., None]).sum(-1)               # first depth >= d is at index k
+        k = (self.tx < d[..., None]).sum(-1)  # first depth >= d is at index k
         hi = torch.clamp(k, min=1, max=self.tx.shape[-1] - 1)
         hi = torch.minimum(hi, torch.clamp(self.count - 1, min=1))
         lo = hi - 1
@@ -212,7 +246,7 @@ class StorageCurves:
 
         x1, x2, y1, y2 = at(self.tx, lo), at(self.tx, hi), at(self.ty, lo), at(self.ty, hi)
         v1 = at(self.tv, lo)
-        x2 = torch.where(torch.isfinite(x2), x2, x1 + 1.0)    # one-point tables: unused
+        x2 = torch.where(torch.isfinite(x2), x2, x1 + 1.0)  # one-point tables: unused
         return below, beyond, x1, x2, y1, y2, v1
 
     def _table_area(self, d: Tensor) -> Tensor:
@@ -220,10 +254,11 @@ class StorageCurves:
         below, beyond, x1, x2, y1, y2, _ = self._bracket(d)
         first_x, first_y = self.tx[:, 0], self.ty[:, 0]
         positive = first_x > 0.0
-        under = torch.where(positive, d / torch.where(positive, first_x, torch.ones_like(d))
-                            * first_y, first_y)                               # table.c:484-485
-        inside = y1 + (d - x1) * (y2 - y1) / (x2 - x1)                        # table.c:62
-        past = self.y_last + self.area_slope * (d - self.x_last)              # table.c:497-498
+        under = torch.where(
+            positive, d / torch.where(positive, first_x, torch.ones_like(d)) * first_y, first_y
+        )  # table.c:484-485
+        inside = y1 + (d - x1) * (y2 - y1) / (x2 - x1)  # table.c:62
+        past = self.y_last + self.area_slope * (d - self.x_last)  # table.c:497-498
         return torch.where(below, under, torch.where(beyond, past, inside))
 
     def _table_volume(self, d: Tensor) -> Tensor:
@@ -231,17 +266,22 @@ class StorageCurves:
         below, beyond, x1, x2, y1, y2, v1 = self._bracket(d)
         first_x, first_y = self.tx[:, 0], self.ty[:, 0]
         wide = first_x >= _X_TINY
-        under = torch.where(wide, first_y / torch.where(wide, first_x, torch.ones_like(d))
-                            * d * d / 2.0, torch.zeros_like(d))               # table.c:608-609
-        a = y1 + (d - x1) * (y2 - y1) / (x2 - x1)                             # table.c:619
-        inside = v1 + (y1 + a) / 2.0 * (d - x1)                               # table.c:620
+        under = torch.where(
+            wide,
+            first_y / torch.where(wide, first_x, torch.ones_like(d)) * d * d / 2.0,
+            torch.zeros_like(d),
+        )  # table.c:608-609
+        a = y1 + (d - x1) * (y2 - y1) / (x2 - x1)  # table.c:619
+        inside = v1 + (y1 + a) / 2.0 * (d - x1)  # table.c:620
         run = d - self.x_last
-        a_past = self.y_last + self.volume_slope * run                        # table.c:637
+        a_past = self.y_last + self.volume_slope * run  # table.c:637
         falling = self.volume_slope < 0.0
         safe_s = torch.where(falling, self.volume_slope, -torch.ones_like(self.volume_slope))
         past = torch.where(
-            a_past < 0.0, self.v_last - self.y_last * self.y_last / safe_s / 2.0,  # table.c:640-641
-            self.v_last + (self.y_last + a_past) / 2.0 * run)                 # table.c:644
+            a_past < 0.0,
+            self.v_last - self.y_last * self.y_last / safe_s / 2.0,  # table.c:640-641
+            self.v_last + (self.y_last + a_past) / 2.0 * run,
+        )  # table.c:644
         past = torch.where(self.volume_extends, past, self.v_last.expand_as(past))
         return torch.where(below, under, torch.where(beyond, past, inside))
 
@@ -253,34 +293,45 @@ class StorageCurves:
         pos = d > 0.0
         d_safe = torch.where(pos, d, torch.ones_like(d))
         b = self.exponent
-        power = torch.where(pos, d_safe ** b, (b == 0.0).to(F64))            # C pow(0, b)
-        functional = self.a0 + self.a1 * power                               # node.c:1001-1003
-        quadratic = self.a0 + d * (self.a1 + d * self.a2)                    # node.c:1012
-        tabular = self._table_area(d)                                        # node.c:997
-        return torch.where(self.kind == _FUNCTIONAL, functional,
-                           torch.where(self.kind == _QUADRATIC, quadratic,
-                                       torch.where(self.kind == _TABULAR, tabular,
-                                                   torch.zeros_like(d))))
+        power = torch.where(pos, d_safe**b, (b == 0.0).to(F64))  # C pow(0, b)
+        functional = self.a0 + self.a1 * power  # node.c:1001-1003
+        quadratic = self.a0 + d * (self.a1 + d * self.a2)  # node.c:1012
+        tabular = self._table_area(d)  # node.c:997
+        return torch.where(
+            self.kind == _FUNCTIONAL,
+            functional,
+            torch.where(
+                self.kind == _QUADRATIC,
+                quadratic,
+                torch.where(self.kind == _TABULAR, tabular, torch.zeros_like(d)),
+            ),
+        )
 
     def _raw_volume(self, d: Tensor) -> Tensor:
         """The curve's volume (m3) at `d` (m) without the full-volume cap."""
         pos = d > 0.0
         d_safe = torch.where(pos, d, torch.ones_like(d))
         n = self.exponent + 1.0
-        functional = torch.where(pos, self.a0 * d_safe + self.a1 / n * d_safe ** n,
-                                 torch.zeros_like(d))                         # node.c:959-962
+        functional = torch.where(
+            pos, self.a0 * d_safe + self.a1 / n * d_safe**n, torch.zeros_like(d)
+        )  # node.c:959-962
         quadratic = d * (self.a0 + d * (self.a1 / 2.0 + d * self.a2 / 3.0))  # node.c:970
-        tabular = self._table_volume(d)                                       # node.c:953
-        return torch.where(self.kind == _FUNCTIONAL, functional,
-                           torch.where(self.kind == _QUADRATIC, quadratic,
-                                       torch.where(self.kind == _TABULAR, tabular,
-                                                   torch.zeros_like(d))))
+        tabular = self._table_volume(d)  # node.c:953
+        return torch.where(
+            self.kind == _FUNCTIONAL,
+            functional,
+            torch.where(
+                self.kind == _QUADRATIC,
+                quadratic,
+                torch.where(self.kind == _TABULAR, tabular, torch.zeros_like(d)),
+            ),
+        )
 
     def volume(self, depth: Tensor) -> Tensor:
         """Stored volume (m3) at `depth` (m, >= 0, per junction): SWMM's `storage_getVolume`
         (node.c:930-975), 0 at zero depth and the full volume at or above the full depth
         (where that is positive); 0 at a junction with no curve."""
         raw = self._raw_volume(depth)
-        capped = (depth >= self.full_depth) & (self.full_volume > 0.0)        # node.c:944-945
+        capped = (depth >= self.full_depth) & (self.full_volume > 0.0)  # node.c:944-945
         out = torch.where(capped, self.full_volume.expand_as(raw), raw)
-        return torch.where(depth == 0.0, torch.zeros_like(out), out)          # node.c:943
+        return torch.where(depth == 0.0, torch.zeros_like(out), out)  # node.c:943

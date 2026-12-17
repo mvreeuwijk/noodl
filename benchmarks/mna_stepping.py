@@ -73,6 +73,7 @@ def _circuit(name: str) -> Callable[[int], Callable[[], object]]:
 
         run.steps = n
         return run
+
     return make
 
 
@@ -86,6 +87,7 @@ def _power_flow(case: str) -> Callable[[int], Callable[[], object]]:
 
         run.steps = 1
         return run
+
     return make
 
 
@@ -107,6 +109,7 @@ class _Counter:
     def wrap(self, part: str, fn, when=None):
         """`fn` timed and counted under `part`, on the calls for which `when(*args)` holds
         (every call without `when`)."""
+
         def timed(*args, **kwargs):
             if when is not None and not when(*args):
                 return fn(*args, **kwargs)
@@ -116,6 +119,7 @@ class _Counter:
             finally:
                 self.time[part] = self.time.get(part, 0.0) + time.perf_counter() - t0
                 self.calls[part] = self.calls.get(part, 0) + 1
+
         return timed
 
 
@@ -126,10 +130,8 @@ def _instrumented(counter: _Counter):
     def flow_unknowns(layer, *args):
         return layer._unknowns is not None
 
-    KirchhoffLayer._operator = counter.wrap("jacobian", KirchhoffLayer._operator,
-                                            flow_unknowns)
-    KirchhoffLayer._residual = counter.wrap("residual", KirchhoffLayer._residual,
-                                            flow_unknowns)
+    KirchhoffLayer._operator = counter.wrap("jacobian", KirchhoffLayer._operator, flow_unknowns)
+    KirchhoffLayer._residual = counter.wrap("residual", KirchhoffLayer._residual, flow_unknowns)
     select._sparse_direct = counter.wrap("lu", select._sparse_direct)
     try:
         yield
@@ -193,9 +195,12 @@ def machine_block() -> dict:
 def report(results: list[dict], machine: dict) -> str:
     lines = ["# Stepping with flow unknowns", ""]
     lines += [f"- {k}: {v}" for k, v in machine.items()]
-    lines += ["", "| case | steps | ms/step (median) | min-max | jacobian | lu | residual | "
-              "jacobians/step | LUs/step | residuals/step |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+    lines += [
+        "",
+        "| case | steps | ms/step (median) | min-max | jacobian | lu | residual | "
+        "jacobians/step | LUs/step | residuals/step |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
     for r in results:
         if "error" in r:
             lines.append(f"| {r['case']} | {r['error']} |")
@@ -205,10 +210,15 @@ def report(results: list[dict], machine: dict) -> str:
         lines.append(
             f"| {r['case']} | {r['steps']} | {r['ms_per_step']:.2f} | {lo:.2f}-{hi:.2f} | "
             f"{p.get('jacobian', 0):.2f} | {p.get('lu', 0):.2f} | {p.get('residual', 0):.2f} | "
-            f"{c.get('jacobian', 0):.1f} | {c.get('lu', 0):.1f} | {c.get('residual', 0):.1f} |")
-    lines += ["", "Parts are inclusive wall times per step from the instrumented run (the",
-              "Jacobian includes its law evaluations; the residual's calls inside the Jacobian",
-              "are not double counted, since the Jacobian does not call it).", ""]
+            f"{c.get('jacobian', 0):.1f} | {c.get('lu', 0):.1f} | {c.get('residual', 0):.1f} |"
+        )
+    lines += [
+        "",
+        "Parts are inclusive wall times per step from the instrumented run (the",
+        "Jacobian includes its law evaluations; the residual's calls inside the Jacobian",
+        "are not double counted, since the Jacobian does not call it).",
+        "",
+    ]
     for r in results:
         if r.get("refs_calls"):
             lines.append(f"`torch._refs` / `_prims` calls, {r['case']} ({r['steps']} steps):")
@@ -219,8 +229,9 @@ def report(results: list[dict], machine: dict) -> str:
 
 def main(argv: list[str] | None = None) -> list[dict]:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--quick", action="store_true",
-                        help="2 steps, 1 round, the two circuits only (a smoke run)")
+    parser.add_argument(
+        "--quick", action="store_true", help="2 steps, 1 round, the two circuits only (a smoke run)"
+    )
     parser.add_argument("--steps", type=int, default=DEFAULT_STEPS)
     parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
     parser.add_argument("--cases", nargs="*", default=list(CASES))

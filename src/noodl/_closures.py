@@ -34,7 +34,11 @@ class ClosureSchedule:
     """
 
     def __init__(
-        self, closures: Sequence[Callable], *, layers: Mapping, transport: Mapping,
+        self,
+        closures: Sequence[Callable],
+        *,
+        layers: Mapping,
+        transport: Mapping,
         flow_layer_of: Mapping[str, str | None],
     ) -> None:
         self.layers = layers
@@ -110,11 +114,13 @@ class ClosureSchedule:
         """The closures' and then the reactions' `species_columns` against the layers'
         species (`noodl.contracts.check_species_columns`)."""
         for spec in self.specs:
-            check_species_columns(f"Model: closure {spec.label}", spec.species_columns,
-                                  transport)
+            check_species_columns(f"Model: closure {spec.label}", spec.species_columns, transport)
         for lname, reaction in reactions:
-            check_species_columns(f"Model: reaction {reaction!r} for layer {lname!r}",
-                                  reaction_species_columns(reaction), transport)
+            check_species_columns(
+                f"Model: reaction {reaction!r} for layer {lname!r}",
+                reaction_species_columns(reaction),
+                transport,
+            )
 
     def check_coupling(self, coupling: str, iterate_flow_tol: Mapping[str, float]) -> None:
         """Refuse a closure that declares `requires_coupling = "iterate"` on a model that
@@ -174,9 +180,14 @@ class ClosureSchedule:
 
     # ------------------------------------------------------------------- apply
     def apply(
-        self, closures: Sequence[Callable], state: Mapping[str, Tensor],
-        drivers: Mapping[str, Tensor], *, written: set[str] | None = None,
-        ctx: StepContext | None = None, probe=None,
+        self,
+        closures: Sequence[Callable],
+        state: Mapping[str, Tensor],
+        drivers: Mapping[str, Tensor],
+        *,
+        written: set[str] | None = None,
+        ctx: StepContext | None = None,
+        probe=None,
     ) -> dict:
         """Run every closure of `closures`, in order, over `drivers`; return the resulting
         drivers (see `Model._apply_closures`). `probe` is `Model._probe`: when set, reads

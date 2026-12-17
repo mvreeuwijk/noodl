@@ -42,7 +42,7 @@ from noodl.apps.sewer.xsect_spec import AMAX, is_open
 Tensor = torch.Tensor
 F64 = torch.float64
 _PI = 3.141592654
-_TINY = 1.0e-6               # consts.h TINY
+_TINY = 1.0e-6  # consts.h TINY
 _G = xt.GRAVITY_FT
 _FUDGE = xt._FUDGE
 _THIRD, _TWO_THIRDS = 1.0 / 3.0, 2.0 / 3.0
@@ -53,8 +53,11 @@ _TABLES: dict[str, Tensor] = {}
 def _table(name: str) -> Tensor:
     """The `xsect_dat` table `name` as a (cached) tensor; the circle's are `xsect_tables`'."""
     if name not in _TABLES:
-        _TABLES[name] = getattr(xt, "_" + name[0]) if name.endswith("_CIRC") else \
-            torch.tensor(getattr(dat, name), dtype=F64)
+        _TABLES[name] = (
+            getattr(xt, "_" + name[0])
+            if name.endswith("_CIRC")
+            else torch.tensor(getattr(dat, name), dtype=F64)
+        )
     return _TABLES[name]
 
 
@@ -95,14 +98,17 @@ def inv_lookup_rows(y: Tensor, tab: Tensor) -> Tensor:
     g = torch.arange(tab.shape[0])
     j1 = torch.zeros(y.shape, dtype=torch.long)
     j2 = torch.full(y.shape, n - 1, dtype=torch.long)
-    for _ in range(int(math.ceil(math.log2(n))) + 1):
+    for _ in range(math.ceil(math.log2(n)) + 1):
         active = (j2 - j1) > 1
         j = (j1 + j2) >> 1
         ge = y >= tab[g, j]
         j1 = torch.where(active & ge, j, j1)
         j2 = torch.where(active & ~ge, j, j2)
-    i = torch.where(y <= tab[:, 0], torch.zeros_like(j1),
-                    torch.where(y >= tab[:, n - 1], torch.full_like(j1, n - 1), j1))
+    i = torch.where(
+        y <= tab[:, 0],
+        torch.zeros_like(j1),
+        torch.where(y >= tab[:, n - 1], torch.full_like(j1, n - 1), j1),
+    )
     top = i >= n - 1
     i = torch.clamp(i, max=n - 2)
     t0, t1 = tab[g, i], tab[g, i + 1]
@@ -115,8 +121,14 @@ def inv_lookup_rows(y: Tensor, tab: Tensor) -> Tensor:
 
 
 # ----------------------------------------------------------------------- root finders
-def newton_bracketed(func: Callable[[Tensor], tuple[Tensor, Tensor]], x1: Tensor, x2: Tensor,
-                     x0: Tensor, xacc: Tensor, max_iter: int = 60) -> Tensor:
+def newton_bracketed(
+    func: Callable[[Tensor], tuple[Tensor, Tensor]],
+    x1: Tensor,
+    x2: Tensor,
+    x0: Tensor,
+    xacc: Tensor,
+    max_iter: int = 60,
+) -> Tensor:
     """`findroot.c::findroot_Newton`: Newton-Raphson safeguarded by bisection on the bracket
     ``[x1, x2]`` from the starting guess `x0`, up to ``MAXIT`` = 60 iterations, per element
     (the element's own stopping rule: `xacc` on the step, or a step that does not move
@@ -128,8 +140,9 @@ def newton_bracketed(func: Callable[[Tensor], tuple[Tensor, Tensor]], x1: Tensor
     f, df = func(x)
     done = torch.zeros(x.shape, dtype=torch.bool)
     for _ in range(max_iter):
-        bisect = ((((x - xhi) * df - f) * ((x - xlo) * df - f) >= 0.0)
-                  | (torch.abs(2.0 * f) > torch.abs(dxold * df)))
+        bisect = (((x - xhi) * df - f) * ((x - xlo) * df - f) >= 0.0) | (
+            torch.abs(2.0 * f) > torch.abs(dxold * df)
+        )
         dx_b = 0.5 * (xhi - xlo)
         x_b = xlo + dx_b
         df_safe = torch.where(df == 0.0, torch.ones_like(df), df)
@@ -153,8 +166,15 @@ def newton_bracketed(func: Callable[[Tensor], tuple[Tensor, Tensor]], x1: Tensor
     return x
 
 
-def ridder(func: Callable[[Tensor], Tensor], x1: Tensor, x2: Tensor, xacc: float,
-           max_iter: int = 60, *, track: bool = False):
+def ridder(
+    func: Callable[[Tensor], Tensor],
+    x1: Tensor,
+    x2: Tensor,
+    xacc: float,
+    max_iter: int = 60,
+    *,
+    track: bool = False,
+):
     """`findroot.c::findroot_Ridder`: Ridder's method on ``[x1, x2]`` (`xacc` the interval
     tolerance), per element; ``-1e20`` where the interval does not bracket a root, as SWMM
     returns. With `track`, ``(root, last)`` where `last` is the abscissa of the last
@@ -186,7 +206,7 @@ def ridder(func: Callable[[Tensor], Tensor], x1: Tensor, x2: Tensor, xacc: float
         ans_new = torch.where(live, xnew, ans)
         last = torch.where(live, ans_new, last)
         fnew = func(ans_new)
-        sgn = lambda a, b: torch.where(b >= 0.0, torch.abs(a), -torch.abs(a))   # noqa: E731
+        sgn = lambda a, b: torch.where(b >= 0.0, torch.abs(a), -torch.abs(a))  # noqa: E731
         c1 = sgn(fm, fnew) != fm
         c2 = ~c1 & (sgn(flo, fnew) != flo)
         c3 = ~c1 & ~c2 & (sgn(fhi, fnew) != fhi)
@@ -231,7 +251,7 @@ class Shape:
         raise NotImplementedError
 
     @classmethod
-    def radius(cls, p, t, y):                     # xsect_getRofY default
+    def radius(cls, p, t, y):  # xsect_getRofY default
         return cls.r_of_a(p, t, cls.area(p, t, y))
 
     @staticmethod
@@ -239,29 +259,31 @@ class Shape:
         raise NotImplementedError
 
     @classmethod
-    def r_of_a(cls, p, t, a):                     # xsect_getRofA default
+    def r_of_a(cls, p, t, a):  # xsect_getRofA default
         cathy = cls.s_of_a(p, t, a)
         ok = (cathy >= _TINY) & (a >= _TINY)
-        ratio = torch.where(ok, cathy / torch.where(ok, a, torch.ones_like(a)),
-                            torch.ones_like(a))
+        ratio = torch.where(ok, cathy / torch.where(ok, a, torch.ones_like(a)), torch.ones_like(a))
         return torch.where(ok, torch.pow(ratio, 1.5), torch.zeros_like(a))
 
     @classmethod
-    def s_of_a(cls, p, t, a):                     # xsect_getSofA default
+    def s_of_a(cls, p, t, a):  # xsect_getSofA default
         r = cls.r_of_a(p, t, a)
         small = r < _TINY
-        return torch.where((a == 0.0) | small, torch.zeros_like(a),
-                           a * torch.pow(torch.where(small, torch.ones_like(r), r), _TWO_THIRDS))
+        return torch.where(
+            (a == 0.0) | small,
+            torch.zeros_like(a),
+            a * torch.pow(torch.where(small, torch.ones_like(r), r), _TWO_THIRDS),
+        )
 
     @classmethod
-    def ds_da(cls, p, t, a):                      # generic_getdSdA (central difference)
+    def ds_da(cls, p, t, a):  # generic_getdSdA (central difference)
         alpha = a / p["a_full"]
         a1 = torch.clamp(alpha - 0.001, min=0.0) * p["a_full"]
         a2 = (alpha + 0.001) * p["a_full"]
         return (cls.s_of_a(p, t, a2) - cls.s_of_a(p, t, a1)) / (a2 - a1)
 
     @classmethod
-    def a_max(cls, p):                            # xsect_getAmax
+    def a_max(cls, p):  # xsect_getAmax
         return AMAX[cls.name] * p["a_full"]
 
     @classmethod
@@ -275,8 +297,13 @@ class Shape:
         def func(a):
             return cls.s_of_a(p, t, a) - s, cls.ds_da(p, t, a)
 
-        a = newton_bracketed(func, a1.expand(s.shape), a2.expand(s.shape),
-                             (0.5 * (a1 + a2)).expand(s.shape), (1.0e-4 * a_full).expand(s.shape))
+        a = newton_bracketed(
+            func,
+            a1.expand(s.shape),
+            a2.expand(s.shape),
+            (0.5 * (a1 + a2)).expand(s.shape),
+            (1.0e-4 * a_full).expand(s.shape),
+        )
         return torch.where(s > 0.0, a, torch.zeros_like(a))
 
     # -- critical depth: the default enumeration / Ridder path unless a subclass has a form
@@ -401,7 +428,7 @@ class Tabular(Shape):
     def r_of_a(cls, p, t, a):
         if cls.tabs["S"]:
             return super().r_of_a.__func__(cls, p, t, a)
-        pos = a > 0.0                              # xsect_getRofA: RofY(YofA(a))
+        pos = a > 0.0  # xsect_getRofA: RofY(YofA(a))
         y = cls.y_of_a(p, t, torch.where(pos, a, p["a_full"]))
         return torch.where(pos, cls.radius(p, t, y), torch.zeros_like(a))
 
@@ -415,7 +442,7 @@ class Tabular(Shape):
     def ds_da(cls, p, t, a):
         if not cls.tabs["S"]:
             return super().ds_da.__func__(cls, p, t, a)
-        table = _table(cls.tabs["S"])               # tabular_getdSdA
+        table = _table(cls.tabs["S"])  # tabular_getdSdA
         n = table.shape[0]
         delta = 1.0 / (float(n) - 1.0)
         i = torch.clamp(torch.floor((a / p["a_full"]) / delta), max=n - 2).to(torch.long)
@@ -435,21 +462,28 @@ class Tabular(Shape):
 def _tabular(name: str, **tabs) -> type[Tabular]:
     full = {"A": None, "R": None, "Y": None, "S": None, "W": None}
     full.update(tabs)
-    return type(name.title(), (Tabular,), {"name": name, "tabs": full,
-                                           "generic_a_of_s": not full["S"]})
+    return type(
+        name.title(), (Tabular,), {"name": name, "tabs": full, "generic_a_of_s": not full["S"]}
+    )
 
 
 Egg = _tabular("EGG", A="A_EGG", R="R_EGG", Y="Y_EGG", S="S_EGG", W="W_EGG")
-Horseshoe = _tabular("HORSESHOE", A="A_HORSESHOE", R="R_HORSESHOE", Y="Y_HORSESHOE",
-                     S="S_HORSESHOE", W="W_HORSESHOE")
+Horseshoe = _tabular(
+    "HORSESHOE", A="A_HORSESHOE", R="R_HORSESHOE", Y="Y_HORSESHOE", S="S_HORSESHOE", W="W_HORSESHOE"
+)
 Gothic = _tabular("GOTHIC", Y="Y_GOTHIC", S="S_GOTHIC", W="W_GOTHIC")
 Catenary = _tabular("CATENARY", Y="Y_CATENARY", S="S_CATENARY", W="W_CATENARY")
 SemiElliptical = _tabular("SEMIELLIPTICAL", Y="Y_SEMIELLIP", S="S_SEMIELLIP", W="W_SEMIELLIP")
-BasketHandle = _tabular("BASKETHANDLE", A="A_BASKETHANDLE", R="R_BASKETHANDLE",
-                        Y="Y_BASKETHANDLE", S="S_BASKETHANDLE", W="W_BASKETHANDLE")
+BasketHandle = _tabular(
+    "BASKETHANDLE",
+    A="A_BASKETHANDLE",
+    R="R_BASKETHANDLE",
+    Y="Y_BASKETHANDLE",
+    S="S_BASKETHANDLE",
+    W="W_BASKETHANDLE",
+)
 SemiCircular = _tabular("SEMICIRCULAR", Y="Y_SEMICIRC", S="S_SEMICIRC", W="W_SEMICIRC")
-HorizEllipse = _tabular("HORIZ_ELLIPSE", A="A_HORIZELLIPSE", R="R_HORIZELLIPSE",
-                        W="W_HORIZELLIPSE")
+HorizEllipse = _tabular("HORIZ_ELLIPSE", A="A_HORIZELLIPSE", R="R_HORIZELLIPSE", W="W_HORIZELLIPSE")
 VertEllipse = _tabular("VERT_ELLIPSE", A="A_VERTELLIPSE", R="R_VERTELLIPSE", W="W_VERTELLIPSE")
 Arch = _tabular("ARCH", A="A_ARCH", R="R_ARCH", W="W_ARCH")
 
@@ -516,8 +550,8 @@ class RectClosed(Shape):
         return a / p["w_max"]
 
     @staticmethod
-    def r_of_a(p, t, a):                          # rect_closed_getRofA
-        pw = p["w_max"] + 2. * a / p["w_max"]
+    def r_of_a(p, t, a):  # rect_closed_getRofA
+        pw = p["w_max"] + 2.0 * a / p["w_max"]
         over = a / p["a_full"] > 0.97
         pw = torch.where(over, pw + (a / p["a_full"] - 0.97) / (1.0 - 0.97) * p["w_max"], pw)
         pos = a > 0.0
@@ -526,17 +560,21 @@ class RectClosed(Shape):
     @classmethod
     def s_of_a(cls, p, t, a):
         over = a / p["a_full"] > 0.97
-        return torch.where(over, _rect_s_limit(p, a, 0.97),
-                           a * torch.pow(cls.r_of_a(p, t, a), _TWO_THIRDS))
+        return torch.where(
+            over, _rect_s_limit(p, a, 0.97), a * torch.pow(cls.r_of_a(p, t, a), _TWO_THIRDS)
+        )
 
     @classmethod
     def ds_da(cls, p, t, a):
         alpha = a / p["a_full"]
         r = cls.r_of_a(p, t, a)
-        analytic = (5. / 3. - (2. / 3.) * (2.0 / p["w_max"]) * r) * torch.pow(r, _TWO_THIRDS)
+        analytic = (5.0 / 3.0 - (2.0 / 3.0) * (2.0 / p["w_max"]) * r) * torch.pow(r, _TWO_THIRDS)
         generic = Shape.ds_da.__func__(cls, p, t, a)
-        return torch.where(alpha > 0.97, (p["s_full"] - p["s_max"]) / ((1.0 - 0.97) * p["a_full"]),
-                           torch.where(alpha <= 1.0e-30, generic, analytic))
+        return torch.where(
+            alpha > 0.97,
+            (p["s_full"] - p["s_max"]) / ((1.0 - 0.97) * p["a_full"]),
+            torch.where(alpha <= 1.0e-30, generic, analytic),
+        )
 
 
 class RectOpen(Shape):
@@ -557,11 +595,11 @@ class RectOpen(Shape):
     @staticmethod
     def r_of_a(p, t, a):
         pos = a > 0.0
-        den = p["w_max"] + (2. - p["s_bot"]) * a / p["w_max"]
+        den = p["w_max"] + (2.0 - p["s_bot"]) * a / p["w_max"]
         return torch.where(pos, a / den, torch.zeros_like(a))
 
     @staticmethod
-    def s_of_a(p, t, a):                          # rect_open_getSofA
+    def s_of_a(p, t, a):  # rect_open_getSofA
         y = a / p["w_max"]
         r = a / ((2.0 - p["s_bot"]) * y + p["w_max"])
         return a * torch.pow(r, _TWO_THIRDS)
@@ -570,7 +608,7 @@ class RectOpen(Shape):
     def ds_da(cls, p, t, a):
         r = cls.r_of_a(p, t, a)
         dpda = (2.0 - p["s_bot"]) / p["w_max"]
-        analytic = (5. / 3. - (2. / 3.) * dpda * r) * torch.pow(r, _TWO_THIRDS)
+        analytic = (5.0 / 3.0 - (2.0 / 3.0) * dpda * r) * torch.pow(r, _TWO_THIRDS)
         return torch.where(a / p["a_full"] <= 1.0e-30, Shape.ds_da.__func__(cls, p, t, a), analytic)
 
 
@@ -579,8 +617,9 @@ class RectTriangular(Shape):
 
     @staticmethod
     def area(p, t, y):
-        return torch.where(y <= p["y_bot"], y * y * p["s_bot"],
-                           p["a_bot"] + (y - p["y_bot"]) * p["w_max"])
+        return torch.where(
+            y <= p["y_bot"], y * y * p["s_bot"], p["a_bot"] + (y - p["y_bot"]) * p["w_max"]
+        )
 
     @staticmethod
     def width(p, t, y):
@@ -589,45 +628,56 @@ class RectTriangular(Shape):
     @staticmethod
     def y_of_a(p, t, a):
         low = a <= p["a_bot"]
-        return torch.where(low, torch.sqrt(torch.where(low, a, p["a_bot"]) / p["s_bot"]),
-                           p["y_bot"] + (a - p["a_bot"]) / p["w_max"])
+        return torch.where(
+            low,
+            torch.sqrt(torch.where(low, a, p["a_bot"]) / p["s_bot"]),
+            p["y_bot"] + (a - p["a_bot"]) / p["w_max"],
+        )
 
     @classmethod
     def r_of_a(cls, p, t, a):
         y = cls.y_of_a(p, t, a)
         low = y <= p["y_bot"]
-        pw = 2. * p["y_bot"] * p["r_bot"] + 2. * (y - p["y_bot"])
+        pw = 2.0 * p["y_bot"] * p["r_bot"] + 2.0 * (y - p["y_bot"])
         alf = (a / p["a_full"]) - 0.98
         pw = torch.where(alf > 0.0, pw + alf / (1.0 - 0.98) * p["w_max"], pw)
         pos = a > 0.0
         y_safe = torch.where(low, torch.where(y > 0.0, y, torch.ones_like(y)), torch.ones_like(y))
-        val = torch.where(low, a / (2. * y_safe * p["r_bot"]), a / pw)
+        val = torch.where(low, a / (2.0 * y_safe * p["r_bot"]), a / pw)
         return torch.where(pos, val, torch.zeros_like(a))
 
     @classmethod
     def radius(cls, p, t, y):
         a = p["a_bot"] + (y - p["y_bot"]) * p["w_max"]
-        pw = 2. * p["y_bot"] * p["r_bot"] + 2. * (y - p["y_bot"])
+        pw = 2.0 * p["y_bot"] * p["r_bot"] + 2.0 * (y - p["y_bot"])
         alf = (a / p["a_full"]) - 0.98
         pw = torch.where(alf > 0.0, pw + alf / (1.0 - 0.98) * p["w_max"], pw)
-        return torch.where(y <= p["y_bot"], y * p["s_bot"] / (2. * p["r_bot"]), a / pw)
+        return torch.where(y <= p["y_bot"], y * p["s_bot"] / (2.0 * p["r_bot"]), a / pw)
 
     @classmethod
     def s_of_a(cls, p, t, a):
-        return torch.where(a / p["a_full"] > 0.98, _rect_s_limit(p, a, 0.98),
-                           a * torch.pow(cls.r_of_a(p, t, a), _TWO_THIRDS))
+        return torch.where(
+            a / p["a_full"] > 0.98,
+            _rect_s_limit(p, a, 0.98),
+            a * torch.pow(cls.r_of_a(p, t, a), _TWO_THIRDS),
+        )
 
     @classmethod
     def ds_da(cls, p, t, a):
         alpha = a / p["a_full"]
         r = cls.r_of_a(p, t, a)
-        dpda = torch.where(a > p["a_bot"], 2.0 / p["w_max"],
-                           p["r_bot"] / torch.sqrt(torch.where(a > p["a_bot"], torch.ones_like(a),
-                                                               a * p["s_bot"])))
-        analytic = (5. / 3. - (2. / 3.) * dpda * r) * torch.pow(r, _TWO_THIRDS)
-        return torch.where(alpha > 0.98, (p["s_full"] - p["s_max"]) / ((1.0 - 0.98) * p["a_full"]),
-                           torch.where(alpha <= 1.0e-30, Shape.ds_da.__func__(cls, p, t, a),
-                                       analytic))
+        dpda = torch.where(
+            a > p["a_bot"],
+            2.0 / p["w_max"],
+            p["r_bot"]
+            / torch.sqrt(torch.where(a > p["a_bot"], torch.ones_like(a), a * p["s_bot"])),
+        )
+        analytic = (5.0 / 3.0 - (2.0 / 3.0) * dpda * r) * torch.pow(r, _TWO_THIRDS)
+        return torch.where(
+            alpha > 0.98,
+            (p["s_full"] - p["s_max"]) / ((1.0 - 0.98) * p["a_full"]),
+            torch.where(alpha <= 1.0e-30, Shape.ds_da.__func__(cls, p, t, a), analytic),
+        )
 
 
 def _acos_arg(y, r):
@@ -651,8 +701,9 @@ class RectRound(Shape):
     @staticmethod
     def y_of_a(p, t, a):
         alpha = torch.clamp(a, max=p["a_bot"]) / (_PI * p["r_bot"] * p["r_bot"])
-        low = (2.0 * p["r_bot"]) * torch.where(alpha < 0.04, xt.y_circular(alpha),
-                                                xt.lookup(alpha, xt._Y))
+        low = (2.0 * p["r_bot"]) * torch.where(
+            alpha < 0.04, xt.y_circular(alpha), xt.lookup(alpha, xt._Y)
+        )
         return torch.where(a > p["a_bot"], p["y_bot"] + (a - p["a_bot"]) / p["w_max"], low)
 
     @classmethod
@@ -668,14 +719,15 @@ class RectRound(Shape):
         arg = (a / p["a_full"]) - 0.98
         pw = torch.where(arg > 0.0, pw + arg / (1.0 - 0.98) * p["w_max"], pw)
         above = a / pw
-        return torch.where(a <= 0.0, torch.zeros_like(a),
-                           torch.where(a > p["a_bot"], above, inside))
+        return torch.where(
+            a <= 0.0, torch.zeros_like(a), torch.where(a > p["a_bot"], above, inside)
+        )
 
     @classmethod
     def radius(cls, p, t, y):
         theta1 = 2.0 * torch.acos(_acos_arg(torch.minimum(y, p["y_bot"]), p["r_bot"]))
         th_safe = torch.where(theta1 > 0.0, theta1, torch.ones_like(theta1))
-        circ = 0.5 * p["r_bot"] * (1.0 - torch.sin(theta1)) / th_safe     # xsect.c:2062
+        circ = 0.5 * p["r_bot"] * (1.0 - torch.sin(theta1)) / th_safe  # xsect.c:2062
         up = cls.r_of_a(p, t, cls.area(p, t, y))
         return torch.where(y <= 0.0, torch.zeros_like(y), torch.where(y > p["y_bot"], up, circ))
 
@@ -684,17 +736,20 @@ class RectRound(Shape):
         alpha = torch.clamp(a, max=p["a_bot"]) / (_PI * p["r_bot"] * p["r_bot"])
         circ = p["s_bot"] * torch.where(alpha < 0.04, xt.s_circular(alpha), xt.lookup(alpha, xt._S))
         up = a * torch.pow(cls.r_of_a(p, t, a), _TWO_THIRDS)
-        return torch.where(a / p["a_full"] > 0.98, _rect_s_limit(p, a, 0.98),
-                           torch.where(a > p["a_bot"], up, circ))
+        return torch.where(
+            a / p["a_full"] > 0.98, _rect_s_limit(p, a, 0.98), torch.where(a > p["a_bot"], up, circ)
+        )
 
     @classmethod
     def ds_da(cls, p, t, a):
         r = cls.r_of_a(p, t, a)
-        analytic = (5. / 3. - (2. / 3.) * (2.0 / p["w_max"]) * r) * torch.pow(r, _TWO_THIRDS)
+        analytic = (5.0 / 3.0 - (2.0 / 3.0) * (2.0 / p["w_max"]) * r) * torch.pow(r, _TWO_THIRDS)
         generic = Shape.ds_da.__func__(cls, p, t, a)
-        return torch.where(a / p["a_full"] > 0.98,
-                           (p["s_full"] - p["s_max"]) / ((1.0 - 0.98) * p["a_full"]),
-                           torch.where(a > p["a_bot"], analytic, generic))
+        return torch.where(
+            a / p["a_full"] > 0.98,
+            (p["s_full"] - p["s_max"]) / ((1.0 - 0.98) * p["a_full"]),
+            torch.where(a > p["a_bot"], analytic, generic),
+        )
 
 
 class ModBasketHandle(Shape):
@@ -720,8 +775,11 @@ class ModBasketHandle(Shape):
     @staticmethod
     def y_of_a(p, t, a):
         alpha = torch.clamp((p["a_full"] - a) / (_PI * p["r_bot"] * p["r_bot"]), min=0.0, max=1.0)
-        y1 = 2.0 * p["r_bot"] * torch.where(alpha < 0.04, xt.y_circular(alpha),
-                                            xt.lookup(alpha, xt._Y))
+        y1 = (
+            2.0
+            * p["r_bot"]
+            * torch.where(alpha < 0.04, xt.y_circular(alpha), xt.lookup(alpha, xt._Y))
+        )
         return torch.where(a <= p["a_full"] - p["a_bot"], a / p["w_max"], p["y_full"] - y1)
 
     @classmethod
@@ -737,7 +795,7 @@ class ModBasketHandle(Shape):
     @classmethod
     def ds_da(cls, p, t, a):
         r = a / (p["w_max"] + 2.0 * a / p["w_max"])
-        analytic = (5. / 3. - (2. / 3.) * (2.0 / p["w_max"]) * r) * torch.pow(r, _TWO_THIRDS)
+        analytic = (5.0 / 3.0 - (2.0 / 3.0) * (2.0 / p["w_max"]) * r) * torch.pow(r, _TWO_THIRDS)
         use = (a <= p["a_full"] - p["a_bot"]) & (a / p["a_full"] > 1.0e-30)
         return torch.where(use, analytic, Shape.ds_da.__func__(cls, p, t, a))
 
@@ -760,8 +818,8 @@ class Trapezoidal(Shape):
     def y_of_a(p, t, a):
         flat = p["s_bot"] == 0.0
         s_safe = torch.where(flat, torch.ones_like(p["s_bot"]), p["s_bot"])
-        disc = torch.clamp(p["y_bot"] * p["y_bot"] + 4. * p["s_bot"] * a, min=0.0)
-        return torch.where(flat, a / p["y_bot"], (torch.sqrt(disc) - p["y_bot"]) / (2. * s_safe))
+        disc = torch.clamp(p["y_bot"] * p["y_bot"] + 4.0 * p["s_bot"] * a, min=0.0)
+        return torch.where(flat, a / p["y_bot"], (torch.sqrt(disc) - p["y_bot"]) / (2.0 * s_safe))
 
     @classmethod
     def r_of_a(cls, p, t, a):
@@ -776,8 +834,8 @@ class Trapezoidal(Shape):
     @classmethod
     def ds_da(cls, p, t, a):
         r = cls.r_of_a(p, t, a)
-        dpda = p["r_bot"] / torch.sqrt(p["y_bot"] * p["y_bot"] + 4. * p["s_bot"] * a)
-        analytic = (5. / 3. - (2. / 3.) * dpda * r) * torch.pow(r, _TWO_THIRDS)
+        dpda = p["r_bot"] / torch.sqrt(p["y_bot"] * p["y_bot"] + 4.0 * p["s_bot"] * a)
+        analytic = (5.0 / 3.0 - (2.0 / 3.0) * dpda * r) * torch.pow(r, _TWO_THIRDS)
         return torch.where(a / p["a_full"] <= 1.0e-30, Shape.ds_da.__func__(cls, p, t, a), analytic)
 
 
@@ -798,11 +856,11 @@ class Triangular(Shape):
 
     @classmethod
     def r_of_a(cls, p, t, a):
-        return a / (2. * cls.y_of_a(p, t, a) * p["r_bot"])
+        return a / (2.0 * cls.y_of_a(p, t, a) * p["r_bot"])
 
     @staticmethod
     def radius(p, t, y):
-        return (y * p["s_bot"]) / (2. * p["r_bot"])
+        return (y * p["s_bot"]) / (2.0 * p["r_bot"])
 
     @classmethod
     def ds_da(cls, p, t, a):
@@ -810,7 +868,7 @@ class Triangular(Shape):
         a_s = torch.where(pos, a, p["a_full"])
         r = cls.r_of_a(p, t, a_s)
         dpda = p["r_bot"] / torch.sqrt(a_s * p["s_bot"])
-        analytic = (5. / 3. - (2. / 3.) * dpda * r) * torch.pow(r, _TWO_THIRDS)
+        analytic = (5.0 / 3.0 - (2.0 / 3.0) * dpda * r) * torch.pow(r, _TWO_THIRDS)
         return torch.where(pos, analytic, Shape.ds_da.__func__(cls, p, t, a))
 
 
@@ -821,7 +879,7 @@ class Parabolic(Shape):
 
     @staticmethod
     def area(p, t, y):
-        return 4. / 3. * p["r_bot"] * y * torch.sqrt(y)
+        return 4.0 / 3.0 * p["r_bot"] * y * torch.sqrt(y)
 
     @staticmethod
     def width(p, t, y):
@@ -829,11 +887,11 @@ class Parabolic(Shape):
 
     @staticmethod
     def y_of_a(p, t, a):
-        return torch.pow((3. / 4.) * a / p["r_bot"], _TWO_THIRDS)
+        return torch.pow((3.0 / 4.0) * a / p["r_bot"], _TWO_THIRDS)
 
     @staticmethod
     def perimeter(p, y):
-        x = 2. * torch.sqrt(y) / p["r_bot"]
+        x = 2.0 * torch.sqrt(y) / p["r_bot"]
         tt = torch.sqrt(1.0 + x * x)
         return 0.5 * p["r_bot"] * p["r_bot"] * (x * tt + torch.log(x + tt))
 
@@ -904,21 +962,47 @@ class PowerFunc(Shape):
 
 
 SHAPES: dict[str, type[Shape]] = {
-    "CIRCULAR": Circular, "FORCE_MAIN": ForceMain, "FILLED_CIRCULAR": FilledCircular,
-    "EGG": Egg, "HORSESHOE": Horseshoe, "GOTHIC": Gothic, "CATENARY": Catenary,
-    "SEMIELLIPTICAL": SemiElliptical, "BASKETHANDLE": BasketHandle,
-    "SEMICIRCULAR": SemiCircular, "HORIZ_ELLIPSE": HorizEllipse, "VERT_ELLIPSE": VertEllipse,
-    "ARCH": Arch, "IRREGULAR": Rows, "CUSTOM": Custom, "RECT_CLOSED": RectClosed,
-    "RECT_OPEN": RectOpen, "RECT_TRIANGULAR": RectTriangular, "RECT_ROUND": RectRound,
-    "MODBASKETHANDLE": ModBasketHandle, "TRAPEZOIDAL": Trapezoidal, "TRIANGULAR": Triangular,
-    "PARABOLIC": Parabolic, "POWER": PowerFunc,
+    "CIRCULAR": Circular,
+    "FORCE_MAIN": ForceMain,
+    "FILLED_CIRCULAR": FilledCircular,
+    "EGG": Egg,
+    "HORSESHOE": Horseshoe,
+    "GOTHIC": Gothic,
+    "CATENARY": Catenary,
+    "SEMIELLIPTICAL": SemiElliptical,
+    "BASKETHANDLE": BasketHandle,
+    "SEMICIRCULAR": SemiCircular,
+    "HORIZ_ELLIPSE": HorizEllipse,
+    "VERT_ELLIPSE": VertEllipse,
+    "ARCH": Arch,
+    "IRREGULAR": Rows,
+    "CUSTOM": Custom,
+    "RECT_CLOSED": RectClosed,
+    "RECT_OPEN": RectOpen,
+    "RECT_TRIANGULAR": RectTriangular,
+    "RECT_ROUND": RectRound,
+    "MODBASKETHANDLE": ModBasketHandle,
+    "TRAPEZOIDAL": Trapezoidal,
+    "TRIANGULAR": Triangular,
+    "PARABOLIC": Parabolic,
+    "POWER": PowerFunc,
 }
 #: ``sMax / sFull`` of the circle-table shapes (`xsect.c:248, 258`)
 S_MAX_RATIO = {"CIRCULAR": 1.08, "FORCE_MAIN": 1.06949}
 
 #: the per-parameter names an `XsectSet` stores per conduit
-PARAMS = ("y_full", "a_full", "r_full", "s_full", "s_max", "w_max", "y_bot", "a_bot", "s_bot",
-          "r_bot")
+PARAMS = (
+    "y_full",
+    "a_full",
+    "r_full",
+    "s_full",
+    "s_max",
+    "w_max",
+    "y_bot",
+    "a_bot",
+    "s_bot",
+    "r_bot",
+)
 
 
 # ----------------------------------------------------------------------------- the set
@@ -962,10 +1046,11 @@ def _ycrit_ridder(shape: type[Shape], p, t, q: Tensor) -> Tensor:
 _YCRIT_FORMS: dict[str, Callable] = {
     "RECT_OPEN": lambda p, q2g: torch.pow(q2g / (p["w_max"] * p["w_max"]), _THIRD),
     "RECT_CLOSED": lambda p, q2g: torch.pow(q2g / (p["w_max"] * p["w_max"]), _THIRD),
-    "TRIANGULAR": lambda p, q2g: torch.pow(2.0 * q2g / (p["s_bot"] * p["s_bot"]), 1. / 5.),
-    "PARABOLIC": lambda p, q2g: torch.pow(27. / 32. * q2g / (p["r_bot"] * p["r_bot"]), 1. / 4.),
-    "POWER": lambda p, q2g: torch.pow(q2g * (p["s_bot"] + 1.0) / (p["r_bot"] * p["r_bot"]),
-                                      1. / (2.0 * p["s_bot"] + 3.0)),
+    "TRIANGULAR": lambda p, q2g: torch.pow(2.0 * q2g / (p["s_bot"] * p["s_bot"]), 1.0 / 5.0),
+    "PARABOLIC": lambda p, q2g: torch.pow(27.0 / 32.0 * q2g / (p["r_bot"] * p["r_bot"]), 1.0 / 4.0),
+    "POWER": lambda p, q2g: torch.pow(
+        q2g * (p["s_bot"] + 1.0) / (p["r_bot"] * p["r_bot"]), 1.0 / (2.0 * p["s_bot"] + 3.0)
+    ),
 }
 
 
@@ -982,7 +1067,7 @@ class _Group:
         if self.shape in (Circular, ForceMain):
             self.stations = xt.critical_flow_stations(p["y_full"], p["a_full"])
         elif kind not in _YCRIT_FORMS:
-            ratio = p["a_full"] / (_PI / 4.0 * p["y_full"] ** 2)       # xsect.c:1306
+            ratio = p["a_full"] / (_PI / 4.0 * p["y_full"] ** 2)  # xsect.c:1306
             enum = (ratio >= 0.5) & (ratio <= 2.0)
             self.enum_loc = enum.nonzero().flatten()
             self.ridder_loc = (~enum).nonzero().flatten()
@@ -992,7 +1077,7 @@ class _Group:
     def _stations(self, p, t) -> Tensor:
         """`getYcritEnum`'s critical flow at the 26 depths ``i yFull / 25`` (cfs), (G, 26)."""
         dy = p["y_full"] / 25.0
-        y = torch.arange(26, dtype=F64).unsqueeze(-1) * dy                   # (26, G)
+        y = torch.arange(26, dtype=F64).unsqueeze(-1) * dy  # (26, G)
         return _qcrit(self.shape, p, t, y).transpose(0, 1)
 
     def critical_depth(self, q: Tensor) -> Tensor:
@@ -1003,13 +1088,14 @@ class _Group:
             q2g = q * q / _G
             y = _YCRIT_FORMS[self.kind](p, q2g)
             return torch.where(q2g == 0.0, torch.zeros_like(y), torch.minimum(y, yf))
-        if self.enum_loc is None:                       # the circle's own stations
+        if self.enum_loc is None:  # the circle's own stations
             return xt.critical_depth(q, yf, p["a_full"], self.stations)
         out = torch.zeros_like(q)
         if self.enum_loc.numel():
             e = self.enum_loc
-            out = out.index_copy(-1, e, xt.critical_depth(
-                q[..., e], yf[e], p["a_full"][e], self.stations))
+            out = out.index_copy(
+                -1, e, xt.critical_depth(q[..., e], yf[e], p["a_full"][e], self.stations)
+            )
         if self.ridder_loc.numel():
             r = self.ridder_loc
             pr, tr = _sub(p, r), _sub(t, r)
@@ -1030,8 +1116,9 @@ class XsectSet:
     rows of the IRREGULAR and CUSTOM conduits (zero rows elsewhere). All queries take
     tensors whose last dimension is N."""
 
-    def __init__(self, kinds: list[str], values: dict[str, Tensor],
-                 tables: dict[str, Tensor] | None = None) -> None:
+    def __init__(
+        self, kinds: list[str], values: dict[str, Tensor], tables: dict[str, Tensor] | None = None
+    ) -> None:
         self.kinds = list(kinds)
         self.n = len(self.kinds)
         zeros = torch.zeros(self.n, dtype=F64)
@@ -1048,17 +1135,21 @@ class XsectSet:
             idx = torch.tensor([i for i, k in enumerate(self.kinds) if k == kind])
             whole = idx.numel() == self.n
             p = {k: v[idx] for k, v in self.values.items()}
-            t = None if tables is None or kind not in ("IRREGULAR", "CUSTOM") else \
-                {k: v[idx] for k, v in tables.items()}
+            t = (
+                None
+                if tables is None or kind not in ("IRREGULAR", "CUSTOM")
+                else {k: v[idx] for k, v in tables.items()}
+            )
             self.groups.append(_Group(kind, None if whole else idx, p, t))
 
     def take(self, index: Tensor) -> XsectSet:
         """The sections of the conduits at positions `index` (long tensor, repeats allowed),
         as a new set."""
-        return XsectSet([self.kinds[int(i)] for i in index],
-                        {k: v[index] for k, v in self.values.items()},
-                        None if self.tables is None
-                        else {k: v[index] for k, v in self.tables.items()})
+        return XsectSet(
+            [self.kinds[int(i)] for i in index],
+            {k: v[index] for k, v in self.values.items()},
+            None if self.tables is None else {k: v[index] for k, v in self.tables.items()},
+        )
 
     def tiled(self, m: int) -> XsectSet:
         """The set repeated `m` times along the conduit dimension (for `m` depths evaluated
@@ -1072,8 +1163,10 @@ class XsectSet:
     def _apply(self, fn: Callable, *args: Tensor):
         """`fn(group, *args sliced to the group)` over the groups, assembled on the last
         dimension (a tuple result is assembled per element)."""
-        outs = [fn(g, *(a if g.idx is None or a.dim() == 0 else a[..., g.idx] for a in args))
-                for g in self.groups]
+        outs = [
+            fn(g, *(a if g.idx is None or a.dim() == 0 else a[..., g.idx] for a in args))
+            for g in self.groups
+        ]
         if len(self.groups) == 1 and self.groups[0].idx is None:
             return outs[0]
         shape = torch.broadcast_shapes(*(a.shape for a in args))
@@ -1093,26 +1186,32 @@ class XsectSet:
     # ---------------------------------------------------------------- geometry queries
     def area(self, y: Tensor) -> Tensor:
         """`xsect_getAofY` (ft2) at depths `y` (ft); 0 at ``y <= 0``."""
+
         def f(g, yy):
             pos = yy > 0.0
             a = g.shape.area(g.p, g.t, torch.where(pos, yy, g.safe_y))
             return torch.where(pos, a, torch.zeros_like(a))
+
         return self._apply(f, y)
 
     def width(self, y: Tensor) -> Tensor:
         """`xsect_getWofY` (ft) at depths `y` (ft); 0 at ``y <= 0``."""
+
         def f(g, yy):
             pos = yy > 0.0
             w = g.shape.width(g.p, g.t, torch.where(pos, yy, g.safe_y))
             return torch.where(pos, w, torch.zeros_like(w))
+
         return self._apply(f, y)
 
     def radius(self, y: Tensor) -> Tensor:
         """`xsect_getRofY` (ft) at depths `y` (ft); 0 at ``y <= 0``."""
+
         def f(g, yy):
             pos = yy > 0.0
             r = g.shape.radius(g.p, g.t, torch.where(pos, yy, g.safe_y))
             return torch.where(pos, r, torch.zeros_like(r))
+
         return self._apply(f, y)
 
     def area_width(self, y: Tensor) -> tuple[Tensor, Tensor]:
@@ -1136,8 +1235,9 @@ class XsectSet:
         """The depth of `link.c::conduit_getLengthFactor`'s Courant length (ft): ``yFull``,
         or ``aFull / W(yFull)`` for an open section."""
         w = self.width(self.y_full)
-        return torch.where(self.open, self.a_full / torch.where(w > 0.0, w, torch.ones_like(w)),
-                           self.y_full)
+        return torch.where(
+            self.open, self.a_full / torch.where(w > 0.0, w, torch.ones_like(w)), self.y_full
+        )
 
     # ------------------------------------------------------------- flow-derived depths
     def normal_depth(self, q: Tensor, beta: Tensor) -> Tensor:
@@ -1145,18 +1245,21 @@ class XsectSet:
         ``beta = PHI sqrt(slope) / n``: ``q`` limited to ``qMax = sMax beta``, then
         ``Y(A(S))`` with ``S = q / beta`` (`xsect_getAofS`: the shape's table inverse, the
         circle's closed forms, or `generic_getAofS`'s Newton iteration)."""
+
         def f(g, qq, bb):
             p, t, shape = g.p, g.t, g.shape
             if shape in (Circular, ForceMain):
-                return xt.normal_depth_ft(qq, p["y_full"], p["a_full"], p["s_full"], bb,
-                                          S_MAX_RATIO[g.kind])
-            qa = torch.minimum(torch.abs(qq), p["s_max"] * bb)             # link.c:797-798
+                return xt.normal_depth_ft(
+                    qq, p["y_full"], p["a_full"], p["s_full"], bb, S_MAX_RATIO[g.kind]
+                )
+            qa = torch.minimum(torch.abs(qq), p["s_max"] * bb)  # link.c:797-798
             live = qa > 0.0
             s = torch.where(live, qa / bb, p["s_full"])
-            s = torch.minimum(s, p["s_max"])                              # xsect.c:1159
+            s = torch.minimum(s, p["s_max"])  # xsect.c:1159
             a = shape.a_of_s(p, t, s)
             y = shape.y_of_a(p, t, a)
             return torch.where(live, y, torch.zeros_like(y))
+
         return self._apply(f, q, beta)
 
     def critical_depth(self, q: Tensor) -> Tensor:

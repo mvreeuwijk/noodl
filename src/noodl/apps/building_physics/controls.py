@@ -120,8 +120,9 @@ class StateReading:
 
     previous_step = False
 
-    def __init__(self, key: str, index: int | Sequence[int], *, factor: float = 1.0,
-                 default: float = 0.0) -> None:
+    def __init__(
+        self, key: str, index: int | Sequence[int], *, factor: float = 1.0, default: float = 0.0
+    ) -> None:
         self.key, self.index = str(key), _positions(index)
         self.factor, self.default = float(factor), float(default)
 
@@ -144,8 +145,9 @@ class DriverReading:
 
     def __call__(self, state: State, drivers: Drivers) -> Tensor:
         if self.key not in drivers:
-            raise KeyError(f"controls: a sensor reads driver {self.key!r}, which the model "
-                           f"does not have")
+            raise KeyError(
+                f"controls: a sensor reads driver {self.key!r}, which the model does not have"
+            )
         return self.factor * drivers[self.key][(..., *self.index)]
 
 
@@ -154,8 +156,13 @@ class FunctionReading:
     `key` names the state key it reads, when it reads one (see
     `ControlNetwork.reads_state`)."""
 
-    def __init__(self, fn: Callable[[State, Drivers], Tensor], *,
-                 previous_step: bool = False, key: str | None = None) -> None:
+    def __init__(
+        self,
+        fn: Callable[[State, Drivers], Tensor],
+        *,
+        previous_step: bool = False,
+        key: str | None = None,
+    ) -> None:
         self.fn, self.previous_step = fn, bool(previous_step)
         self.key = None if key is None else str(key)
 
@@ -181,8 +188,7 @@ class Block:
     def initial_memory(self) -> list[float]:
         return [math.nan] * self.memory_size
 
-    def step(self, u: Sequence[Tensor], memory: Tensor,
-             ev: Evaluation) -> tuple[Tensor, Tensor]:
+    def step(self, u: Sequence[Tensor], memory: Tensor, ev: Evaluation) -> tuple[Tensor, Tensor]:
         raise NotImplementedError
 
     def after(self, memory: Tensor, state: State, drivers: Drivers) -> Tensor:
@@ -193,8 +199,7 @@ class Block:
         """d(memory)/dt in a continuous network; zero for a block that does not integrate."""
         return torch.zeros_like(memory)
 
-    def switching(self, u: Sequence[Tensor], memory: Tensor,
-                  ev: Evaluation) -> Tensor | None:
+    def switching(self, u: Sequence[Tensor], memory: Tensor, ev: Evaluation) -> Tensor | None:
         """Values that change sign where the block's output has a corner (a limit)."""
         return None
 
@@ -220,8 +225,9 @@ class DriverValue(Block):
 
     def step(self, u, memory, ev):
         if self.key not in ev.drivers:
-            raise KeyError(f"controls: {self.name} reads driver {self.key!r}, which the "
-                           f"model does not have")
+            raise KeyError(
+                f"controls: {self.name} reads driver {self.key!r}, which the model does not have"
+            )
         value = _f64(ev.drivers[self.key])
         return (value if self.index is None else value[..., self.index]), memory
 
@@ -242,11 +248,17 @@ class Sensor(Block):
     evaluation. A reading with `previous_step` gives, in a sampled network, the value the
     previous evaluation's step used (`after` stores it once the actuators have written)."""
 
-    def __init__(self, reading, *, offset: float | Tensor = 0.0, scale: float | Tensor = 1.0,
-                 time_constant: float = 0.0, name: str = "") -> None:
+    def __init__(
+        self,
+        reading,
+        *,
+        offset: float | Tensor = 0.0,
+        scale: float | Tensor = 1.0,
+        time_constant: float = 0.0,
+        name: str = "",
+    ) -> None:
         if time_constant < 0.0:
-            raise ValueError(f"Sensor {name!r}: time_constant must be >= 0 s, got "
-                             f"{time_constant}")
+            raise ValueError(f"Sensor {name!r}: time_constant must be >= 0 s, got {time_constant}")
         self.reading, self.name = reading, name
         self.offset, self.scale = _parameter(offset), _parameter(scale)
         self.time_constant = float(time_constant)
@@ -266,9 +278,11 @@ class Sensor(Block):
 
     def step(self, u, memory, ev):
         if isinstance(self.reading, NamedReading) and self.reading.resolved is None:
-            raise ValueError(f"controls: {self.name} reads {self.reading!r}, which is not "
-                             f"resolved against a model; pass the network to "
-                             f"build_model(controls=...)")
+            raise ValueError(
+                f"controls: {self.name} reads {self.reading!r}, which is not "
+                f"resolved against a model; pass the network to "
+                f"build_model(controls=...)"
+            )
         raw = _f64(self.reading(ev.state, ev.drivers))
         mem = list(memory.unbind(-1))
         if self._previous and ev.dt is not None:
@@ -301,14 +315,17 @@ class Sum(_Many):
     """`sum_i w_i u_i` (`weights` default 1): CONTAM's add, subtract and sum nodes, and
     Modelica's Add, Add3, Sum, MultiSum and Feedback."""
 
-    def __init__(self, *inputs: int, weights: Sequence[float | Tensor] | None = None,
-                 name: str = "") -> None:
+    def __init__(
+        self, *inputs: int, weights: Sequence[float | Tensor] | None = None, name: str = ""
+    ) -> None:
         super().__init__(*inputs, name=name)
-        self.weights = ((1.0,) * len(self.inputs) if weights is None
-                        else tuple(_parameter(w) for w in weights))
+        self.weights = (
+            (1.0,) * len(self.inputs) if weights is None else tuple(_parameter(w) for w in weights)
+        )
         if len(self.weights) != len(self.inputs):
-            raise ValueError(f"Sum {name!r}: {len(self.weights)} weights for "
-                             f"{len(self.inputs)} inputs")
+            raise ValueError(
+                f"Sum {name!r}: {len(self.weights)} weights for {len(self.inputs)} inputs"
+            )
 
     def step(self, u, memory, ev):
         return sum(w * v for w, v in zip(self.weights, u, strict=True)), memory
@@ -385,8 +402,9 @@ class Complement(_Unary):
 class Affine(Block):
     """`(u - offset) * gain`: a unit conversion or a gain."""
 
-    def __init__(self, a: int, *, offset: float | Tensor = 0.0, gain: float | Tensor = 1.0,
-                 name: str = "") -> None:
+    def __init__(
+        self, a: int, *, offset: float | Tensor = 0.0, gain: float | Tensor = 1.0, name: str = ""
+    ) -> None:
         self.inputs, self.name = (int(a),), name
         self.offset, self.gain = _parameter(offset), _parameter(gain)
 
@@ -469,8 +487,11 @@ class LowerBandSwitch(Block):
     def step(self, u, memory, ev):
         x, lim = _f64(u[0]), _f64(u[1])
         prev = memory[..., 0]
-        y = torch.where(x > lim + self.band, torch.ones_like(prev),
-                        torch.where(x < lim, torch.zeros_like(prev), prev))
+        y = torch.where(
+            x > lim + self.band,
+            torch.ones_like(prev),
+            torch.where(x < lim, torch.zeros_like(prev), prev),
+        )
         return y, y.unsqueeze(-1)
 
 
@@ -490,8 +511,11 @@ class UpperBandSwitch(Block):
     def step(self, u, memory, ev):
         x, lim = _f64(u[0]), _f64(u[1])
         prev = memory[..., 0]
-        y = torch.where(x < lim - self.band, torch.ones_like(prev),
-                        torch.where(x > lim, torch.zeros_like(prev), prev))
+        y = torch.where(
+            x < lim - self.band,
+            torch.ones_like(prev),
+            torch.where(x > lim, torch.zeros_like(prev), prev),
+        )
         return y, y.unsqueeze(-1)
 
 
@@ -506,11 +530,21 @@ class Hysteresis(Block):
     memory_size = 1
     sampled_only = True
 
-    def __init__(self, a: int, *, slack: float | Tensor, slope: float | Tensor | None = None,
-                 initial: float | Tensor = 0.0, name: str = "") -> None:
+    def __init__(
+        self,
+        a: int,
+        *,
+        slack: float | Tensor,
+        slope: float | Tensor | None = None,
+        initial: float | Tensor = 0.0,
+        name: str = "",
+    ) -> None:
         slack = _parameter(slack)
-        if not (_all((slack >= 0.0) & (slack < 1.0)) if isinstance(slack, Tensor)
-                else 0.0 <= slack < 1.0):
+        if not (
+            _all((slack >= 0.0) & (slack < 1.0))
+            if isinstance(slack, Tensor)
+            else 0.0 <= slack < 1.0
+        ):
             raise ValueError(f"Hysteresis {name!r}: slack must be in [0, 1), got {slack}")
         self.inputs, self.name = (int(a),), name
         self.slack = slack
@@ -549,9 +583,16 @@ class IncrementalPI(Block):
     memory_size = 2
     sampled_only = True
 
-    def __init__(self, a: int, *, kp: float | Tensor, ki: float | Tensor,
-                 initial_output: float = 0.0, initial_error: float = 0.0,
-                 name: str = "") -> None:
+    def __init__(
+        self,
+        a: int,
+        *,
+        kp: float | Tensor,
+        ki: float | Tensor,
+        initial_output: float = 0.0,
+        initial_error: float = 0.0,
+        name: str = "",
+    ) -> None:
         self.inputs, self.name = (int(a),), name
         self.kp, self.ki = _parameter(kp), _parameter(ki)
         self.initial_output, self.initial_error = float(initial_output), float(initial_error)
@@ -562,8 +603,7 @@ class IncrementalPI(Block):
     def step(self, u, memory, ev):
         e = _f64(u[0])
         y_prev, e_prev = memory[..., 0], memory[..., 1]
-        y = (y_prev + self.kp * (e - e_prev)
-             + self.ki * ev.dt * 0.5 * (e + e_prev)).clamp(0.0, 1.0)
+        y = (y_prev + self.kp * (e - e_prev) + self.ki * ev.dt * 0.5 * (e + e_prev)).clamp(0.0, 1.0)
         return y, _stack([y, e])
 
 
@@ -578,11 +618,20 @@ class LimitedPID(Block):
 
     continuous_only = True
 
-    def __init__(self, setpoint: int, measurement: int, *, gain: float | Tensor,
-                 y_max: float | Tensor, y_min: float | Tensor | None = None,
-                 integral_time: float | None = None,
-                 setpoint_weight: float | Tensor = 1.0, windup_ratio: float = 0.9,
-                 initial_integral: float = 0.0, name: str = "") -> None:
+    def __init__(
+        self,
+        setpoint: int,
+        measurement: int,
+        *,
+        gain: float | Tensor,
+        y_max: float | Tensor,
+        y_min: float | Tensor | None = None,
+        integral_time: float | None = None,
+        setpoint_weight: float | Tensor = 1.0,
+        windup_ratio: float = 0.9,
+        initial_integral: float = 0.0,
+        name: str = "",
+    ) -> None:
         y_max = _parameter(y_max)
         y_min = -y_max if y_min is None else _parameter(y_min)
         gain, setpoint_weight = _parameter(gain), _parameter(setpoint_weight)
@@ -591,14 +640,15 @@ class LimitedPID(Block):
         if not _all(gain != 0.0):
             raise ValueError(f"LimitedPID {name!r}: the gain must be nonzero")
         if integral_time is not None and not integral_time > 0.0:
-            raise ValueError(f"LimitedPID {name!r}: integral_time must be > 0 s, got "
-                             f"{integral_time}")
+            raise ValueError(
+                f"LimitedPID {name!r}: integral_time must be > 0 s, got {integral_time}"
+            )
         if not windup_ratio > 0.0:
-            raise ValueError(f"LimitedPID {name!r}: windup_ratio must be > 0, got "
-                             f"{windup_ratio}")
+            raise ValueError(f"LimitedPID {name!r}: windup_ratio must be > 0, got {windup_ratio}")
         if not _all(setpoint_weight >= 0.0):
-            raise ValueError(f"LimitedPID {name!r}: setpoint_weight must be >= 0, got "
-                             f"{setpoint_weight}")
+            raise ValueError(
+                f"LimitedPID {name!r}: setpoint_weight must be >= 0, got {setpoint_weight}"
+            )
         self.inputs, self.name = (int(setpoint), int(measurement)), name
         self.gain, self.y_max, self.y_min = gain, y_max, y_min
         self.integral_time = None if integral_time is None else float(integral_time)
@@ -665,9 +715,11 @@ def _kept(written: Tensor, base: Tensor | None, evaluated: Tensor, a: Actuator) 
     if bool(done.all()):
         return written
     if base is None:
-        raise ValueError(f"controls: actuator {a.name or a.key!r} writes driver {a.key!r}, "
-                         f"which the model does not have, for a batch in which some members "
-                         f"are not evaluated yet (they have no value to keep)")
+        raise ValueError(
+            f"controls: actuator {a.name or a.key!r} writes driver {a.key!r}, "
+            f"which the model does not have, for a batch in which some members "
+            f"are not evaluated yet (they have no value to keep)"
+        )
     done = done.reshape(done.shape + (1,)) if done.ndim else done
     shape = broadcast_shapes(written.shape, base.shape, done.shape)
     return torch.where(done.expand(shape), written.expand(shape), base.to(F64).expand(shape))
@@ -681,8 +733,14 @@ class ControlNetwork:
 
     integrates = True
 
-    def __init__(self, blocks: Sequence[Block], actuators: Sequence[Actuator] = (), *,
-                 sampled: bool = True, name: str = "controls") -> None:
+    def __init__(
+        self,
+        blocks: Sequence[Block],
+        actuators: Sequence[Actuator] = (),
+        *,
+        sampled: bool = True,
+        name: str = "controls",
+    ) -> None:
         self.blocks, self.actuators = list(blocks), list(actuators)
         self.sampled, self.name = bool(sampled), str(name)
         if not self.blocks:
@@ -693,26 +751,38 @@ class ControlNetwork:
                 block.name = f"block {i}"
             bad = [j for j in block.inputs if not 0 <= j < n]
             if bad:
-                raise ValueError(f"ControlNetwork: {block.name} reads blocks {bad}, which do "
-                                 f"not exist (the network has {n})")
+                raise ValueError(
+                    f"ControlNetwork: {block.name} reads blocks {bad}, which do "
+                    f"not exist (the network has {n})"
+                )
             kind = type(block).__name__
             if self.sampled and block.continuous_only:
-                raise ValueError(f"ControlNetwork: {block.name} ({kind}) integrates in "
-                                 f"continuous time; it needs sampled=False")
+                raise ValueError(
+                    f"ControlNetwork: {block.name} ({kind}) integrates in "
+                    f"continuous time; it needs sampled=False"
+                )
             if not self.sampled and block.sampled_only:
-                raise ValueError(f"ControlNetwork: {block.name} ({kind}) keeps a previous "
-                                 f"step's value; it needs a sampled network")
+                raise ValueError(
+                    f"ControlNetwork: {block.name} ({kind}) keeps a previous "
+                    f"step's value; it needs a sampled network"
+                )
         for a in self.actuators:
             if not 0 <= a.block < n:
-                raise ValueError(f"ControlNetwork: actuator {a.name or a.key!r} writes block "
-                                 f"{a.block}, which does not exist (the network has {n})")
+                raise ValueError(
+                    f"ControlNetwork: actuator {a.name or a.key!r} writes block "
+                    f"{a.block}, which does not exist (the network has {n})"
+                )
             if a.mode not in ("set", "add") or (a.mode == "add" and a.index is None):
-                raise ValueError(f"ControlNetwork: actuator {a.name or a.key!r}: mode must be "
-                                 f"'set' or 'add', and 'add' needs positions")
+                raise ValueError(
+                    f"ControlNetwork: actuator {a.name or a.key!r}: mode must be "
+                    f"'set' or 'add', and 'add' needs positions"
+                )
             if a.mode == "set" and a.index is not None and len(set(a.index)) < len(a.index):
-                raise ValueError(f"ControlNetwork: actuator {a.name or a.key!r} sets positions "
-                                 f"{list(a.index)} of driver {a.key!r}, listing one twice; "
-                                 f"'set' needs distinct positions ('add' adds each listing)")
+                raise ValueError(
+                    f"ControlNetwork: actuator {a.name or a.key!r} sets positions "
+                    f"{list(a.index)} of driver {a.key!r}, listing one twice; "
+                    f"'set' needs distinct positions ('add' adds each listing)"
+                )
         self.outputs_key, self.memory_key = f"{self.name}.outputs", f"{self.name}.memory"
         self.evaluated_key = f"{self.name}.evaluated"
         self.input_key = f"{self.name}.input"
@@ -743,9 +813,7 @@ class ControlNetwork:
         self.inputs = tuple(sorted(read))
         self._preset_has_tensor = any(isinstance(b.preset_output, Tensor) for b in self.blocks)
         self._preset: Tensor | None = (
-            None
-            if self._preset_has_tensor
-            else _stack([b.preset_output for b in self.blocks])
+            None if self._preset_has_tensor else _stack([b.preset_output for b in self.blocks])
         )
 
     def resolve(self, net, layers: Mapping, drivers: Sequence[str] = ()) -> None:
@@ -756,10 +824,13 @@ class ControlNetwork:
         refused, as the first model would silently read the second's rows."""
         model = (net, tuple((name, id(layer)) for name, layer in layers.items()))
         if self._resolved_for is not None and not (
-                model[0] is self._resolved_for[0] and model[1] == self._resolved_for[1]):
-            raise ValueError(f"ControlNetwork {self.name!r} is already resolved for another "
-                             f"model; one network per model (build a new network for this "
-                             f"one)")
+            model[0] is self._resolved_for[0] and model[1] == self._resolved_for[1]
+        ):
+            raise ValueError(
+                f"ControlNetwork {self.name!r} is already resolved for another "
+                f"model; one network per model (build a new network for this "
+                f"one)"
+            )
         self._resolved_for = (net, model[1], dict(layers))
         for b in self.blocks:
             if isinstance(b, Sensor):
@@ -768,39 +839,53 @@ class ControlNetwork:
 
     def __repr__(self) -> str:
         mode = "sampled" if self.sampled else "continuous"
-        return (f"ControlNetwork({self.name!r}, {len(self.blocks)} blocks, "
-                f"{len(self.actuators)} actuators, {mode})")
+        return (
+            f"ControlNetwork({self.name!r}, {len(self.blocks)} blocks, "
+            f"{len(self.actuators)} actuators, {mode})"
+        )
 
     @property
     def input_specs(self) -> dict[str, dict]:
         """The values written into the network (a schedule node's schedule)."""
         if self.input_key not in self.inputs:
             return {}
-        return {self.input_key: dict(description="values written into the control network "
-                                     "each step (a schedule's value)", unit="-")}
+        return {
+            self.input_key: dict(
+                description="values written into the control network "
+                "each step (a schedule's value)",
+                unit="-",
+            )
+        }
 
     def reads_state(self, key: str) -> bool:
         """Whether a sensor reads state `key`: a `StateReading`, or a `FunctionReading`
         declaring that key, directly or resolved from a `NamedReading` (`simulate` records
         `"air.dp"` when one does)."""
-        return any(isinstance(r, (StateReading, FunctionReading)) and r.key == key
-                   for r in self._readings())
+        return any(
+            isinstance(r, (StateReading, FunctionReading)) and r.key == key
+            for r in self._readings()
+        )
 
     def initial_state(self) -> dict[str, Tensor]:
         """Not evaluated yet (`"<name>.evaluated"` 0, outputs NaN: the blocks read 0 or a
         constant's value, and the actuators write nothing until the first evaluation) and
         every block's initial memory."""
         memory = [v for b in self.blocks for v in b.initial_memory()]
-        return {self.outputs_key: torch.full((len(self.blocks),), math.nan, dtype=F64),
-                self.memory_key: _stack(memory) if memory else torch.zeros(0, dtype=F64),
-                self.evaluated_key: torch.tensor(0.0, dtype=F64)}
+        return {
+            self.outputs_key: torch.full((len(self.blocks),), math.nan, dtype=F64),
+            self.memory_key: _stack(memory) if memory else torch.zeros(0, dtype=F64),
+            self.evaluated_key: torch.tensor(0.0, dtype=F64),
+        }
 
     def initial_drivers(self) -> dict[str, Tensor]:
         """Zeros for `"<name>.input"` when a block reads it (the inputs write it each step)."""
         if self.input_key not in self.inputs:
             return {}
-        n = [b.index for b in self.blocks
-             if isinstance(b, DriverValue) and b.key == self.input_key and b.index is not None]
+        n = [
+            b.index
+            for b in self.blocks
+            if isinstance(b, DriverValue) and b.key == self.input_key and b.index is not None
+        ]
         return {self.input_key: torch.zeros(max(n, default=0) + 1, dtype=F64)}
 
     def _stored(self, state: State) -> tuple[Tensor, Tensor, Tensor]:
@@ -812,9 +897,15 @@ class ControlNetwork:
         init = self.initial_state()
         return tuple(state[k] if k in state else init[k] for k in self.state_keys)
 
-    def _run(self, state: State, drivers: Drivers, memory: Tensor, dt: float | None,
-             want: str = "", output: OutputHook | None = None,
-             ) -> tuple[Tensor, Tensor, Tensor | None]:
+    def _run(
+        self,
+        state: State,
+        drivers: Drivers,
+        memory: Tensor,
+        dt: float | None,
+        want: str = "",
+        output: OutputHook | None = None,
+    ) -> tuple[Tensor, Tensor, Tensor | None]:
         """One pass over the blocks: outputs, new memory and, for `want` "rate" or
         "switching", that quantity of every block. `output(i, block, u, memory, y)`, when
         given, returns what block `i` passes on in place of its output `y` (see
@@ -844,12 +935,17 @@ class ControlNetwork:
                 if s is not None:
                     extra.append(s)
         empty = memory[..., :0]
-        rest = _concat([*extra, empty]) if want == "rate" else (
-            _concat(extra) if extra else None)
+        rest = _concat([*extra, empty]) if want == "rate" else (_concat(extra) if extra else None)
         return _stack(out), _concat([*mem, empty]), rest
 
-    def evaluate(self, state: State, drivers: Drivers, memory: Tensor | None = None, *,
-                 output: OutputHook | None = None) -> Tensor:
+    def evaluate(
+        self,
+        state: State,
+        drivers: Drivers,
+        memory: Tensor | None = None,
+        *,
+        output: OutputHook | None = None,
+    ) -> Tensor:
         """Every block's output at `state`, advancing nothing (continuous networks).
         `output(i, block, u, memory, y)`, when given, is called after block `i` with its
         inputs `u`, its memory and its output `y`, and returns what the block passes on to
@@ -863,14 +959,16 @@ class ControlNetwork:
         memory = self._stored(state)[1] if memory is None else memory
         return self._run(state, drivers, memory, None, "rate")[2]
 
-    def switching(self, state: State, drivers: Drivers,
-                  memory: Tensor | None = None) -> Tensor | None:
+    def switching(
+        self, state: State, drivers: Drivers, memory: Tensor | None = None
+    ) -> Tensor | None:
         """Every block's switching values at `state`, or `None` when no block has any."""
         memory = self._stored(state)[1] if memory is None else memory
         return self._run(state, drivers, memory, None, "switching")[2]
 
-    def write(self, drivers: Drivers, outputs: Tensor,
-              evaluated: Tensor | None = None) -> dict[str, Tensor]:
+    def write(
+        self, drivers: Drivers, outputs: Tensor, evaluated: Tensor | None = None
+    ) -> dict[str, Tensor]:
         """Every actuator's value written into its driver (a later actuator on the same key
         sees the earlier ones' writes); the given drivers are not modified. A batch member
         whose `evaluated` flag is 0 keeps its drivers as they are."""
@@ -886,25 +984,30 @@ class ControlNetwork:
     def _write_one(a: Actuator, base: Tensor | None, value: Tensor) -> Tensor:
         """`base` with actuator `a`'s `value` written in."""
         if base is None and a.index is not None:
-            raise KeyError(f"controls: actuator {a.name or a.key!r} writes positions "
-                           f"{list(a.index)} of driver {a.key!r}, which the model does "
-                           f"not have")
+            raise KeyError(
+                f"controls: actuator {a.name or a.key!r} writes positions "
+                f"{list(a.index)} of driver {a.key!r}, which the model does "
+                f"not have"
+            )
         if a.index is not None and base is not None and base.ndim == 0:
-            raise ValueError(f"controls: actuator {a.name or a.key!r} writes positions "
-                             f"{list(a.index)} of driver {a.key!r}, which is a single "
-                             f"value (no positions)")
+            raise ValueError(
+                f"controls: actuator {a.name or a.key!r} writes positions "
+                f"{list(a.index)} of driver {a.key!r}, which is a single "
+                f"value (no positions)"
+            )
         if a.index is not None and base is not None and max(a.index) >= base.shape[-1]:
-            raise ValueError(f"controls: actuator {a.name or a.key!r} writes positions "
-                             f"{list(a.index)} of driver {a.key!r}, which has "
-                             f"{base.shape[-1]} entries")
+            raise ValueError(
+                f"controls: actuator {a.name or a.key!r} writes positions "
+                f"{list(a.index)} of driver {a.key!r}, which has "
+                f"{base.shape[-1]} entries"
+            )
         if a.index is None:
             # One value per batch member, the same for every entry of the driver (a
             # driver that does not exist yet gets one entry).
             whole = value if value.ndim == 0 else value.unsqueeze(-1)
             return scatter(base, None, whole)
         v = value.unsqueeze(-1).expand(*value.shape, len(a.index))
-        return (scatter(base, a.index, v) if a.mode == "set"
-                else _add_at(base, a.index, v))
+        return scatter(base, a.index, v) if a.mode == "set" else _add_at(base, a.index, v)
 
     @contextmanager
     def held(self) -> Iterator[None]:
@@ -930,8 +1033,11 @@ class ControlNetwork:
                 evaluated = torch.ones(outputs.shape[:-1], dtype=F64)
             elif not bool((evaluated > 0).any()):
                 # Not evaluated yet: nothing to write.
-                return {self.outputs_key: outputs, self.memory_key: memory,
-                        self.evaluated_key: evaluated}
+                return {
+                    self.outputs_key: outputs,
+                    self.memory_key: memory,
+                    self.evaluated_key: evaluated,
+                }
         else:
             if advance:
                 memory = memory + float(ctx.dt) * self.rates(state, drivers, memory)
@@ -940,11 +1046,21 @@ class ControlNetwork:
         writes = self.write(drivers, outputs, evaluated)
         if self.sampled and stepping:
             after = {**drivers, **writes}
-            memory = _concat([*(b.after(memory[..., s], state, after)
-                                for b, s in zip(self.blocks, self._slots, strict=True)),
-                              memory[..., :0]])
-        return {**writes, self.outputs_key: outputs, self.memory_key: memory,
-                self.evaluated_key: evaluated}
+            memory = _concat(
+                [
+                    *(
+                        b.after(memory[..., s], state, after)
+                        for b, s in zip(self.blocks, self._slots, strict=True)
+                    ),
+                    memory[..., :0],
+                ]
+            )
+        return {
+            **writes,
+            self.outputs_key: outputs,
+            self.memory_key: memory,
+            self.evaluated_key: evaluated,
+        }
 
 
 # ------------------------------------------------------------------------ sensors by name
@@ -971,15 +1087,18 @@ class NamedReading:
 
     def __call__(self, state: State, drivers: Drivers) -> Tensor:
         if self.resolved is None:
-            raise ValueError(f"controls: {self.label} is not resolved against a model; "
-                             f"pass the network to build_model(controls=...)")
+            raise ValueError(
+                f"controls: {self.label} is not resolved against a model; "
+                f"pass the network to build_model(controls=...)"
+            )
         return self.resolved(state, drivers)
 
 
 def _layer(layers: Mapping, name: str, label: str):
     if name not in layers:
-        raise KeyError(f"controls: {label} needs the model's {name!r} layer; its layers "
-                       f"are {list(layers)}")
+        raise KeyError(
+            f"controls: {label} needs the model's {name!r} layer; its layers are {list(layers)}"
+        )
     return layers[name]
 
 
@@ -987,8 +1106,10 @@ def _row(layer, net, node, label: str) -> int:
     """`node`'s row in transport layer `layer`'s state."""
     hit = (layer.interior_idx == net.node_index(node)).nonzero()
     if hit.numel() != 1:
-        raise KeyError(f"controls: {label}: {node!r} is not an interior node of layer "
-                       f"{layer.name!r} (a boundary value is a driver)")
+        raise KeyError(
+            f"controls: {label}: {node!r} is not an interior node of layer "
+            f"{layer.name!r} (a boundary value is a driver)"
+        )
     return int(hit[0, 0])
 
 
@@ -1004,19 +1125,24 @@ def node_mass_fraction(node, species: int | str = 0) -> NamedReading:
         k = species
         if isinstance(species, str):
             if layer.species_names is None or species not in layer.species_names:
-                raise KeyError(f"controls: {label}: the species layer has no species "
-                               f"{species!r} (its species are {layer.species_names})")
+                raise KeyError(
+                    f"controls: {label}: the species layer has no species "
+                    f"{species!r} (its species are {layer.species_names})"
+                )
             k = species_columns(layer.species_names, [species], where=f"controls: {label}")[0]
         k = int(k)
         if not 0 <= k < layer.n_species:
-            raise IndexError(f"controls: {label}: the species layer has {layer.n_species} "
-                             f"species, not position {k}")
+            raise IndexError(
+                f"controls: {label}: the species layer has {layer.n_species} "
+                f"species, not position {k}"
+            )
 
         def read(state: State, drivers: Drivers) -> Tensor:
             x = state["species.x"]
             try:
-                stacked, _ = as_stacked(x, layer.n_i, layer.n_species, name="species.x",
-                                        where="controls")
+                stacked, _ = as_stacked(
+                    x, layer.n_i, layer.n_species, name="species.x", where="controls"
+                )
             except ValueError:
                 raise ValueError(
                     f"TransportLayer '{layer.name}': species.x must have trailing shape "
@@ -1046,8 +1172,10 @@ def node_temperature(node) -> NamedReading:
                 return DriverReading("thermal.x_boundary", (int(boundary[0, 0]),))
             return StateReading("thermal.x", (_row(layer, net, node, label),))
         if "T" not in drivers:
-            raise ValueError(f"controls: {label}: the model has no thermal layer and "
-                             f"declares no prescribed temperature driver 'T'")
+            raise ValueError(
+                f"controls: {label}: the model has no thermal layer and "
+                f"declares no prescribed temperature driver 'T'"
+            )
         return DriverReading("T", (net.node_index(node),))
 
     return NamedReading(label, resolve)
@@ -1067,8 +1195,10 @@ def node_pressure(node) -> NamedReading:
 def _column(layers, kind: str, position: int, label: str) -> int:
     sl = _layer(layers, "air", label).kind_slice(kind)
     if not 0 <= position < sl.stop - sl.start:
-        raise IndexError(f"controls: {label}: kind {kind!r} has {sl.stop - sl.start} edges, "
-                         f"not position {position}")
+        raise IndexError(
+            f"controls: {label}: kind {kind!r} has {sl.stop - sl.start} edges, "
+            f"not position {position}"
+        )
     return sl.start + int(position)
 
 

@@ -90,8 +90,12 @@ def test_the_fluid_sources_fixtures_are_present_and_load() -> None:
 
 def test_every_weather_file_entry_names_the_committed_file() -> None:
     digest = hashlib.sha256(WEATHER_FILE.read_bytes()).hexdigest()
-    entries = [c["files"]["filNam"] for f in DATA.glob("*.json")
-               for c in json.loads(f.read_text()).get("components", []) if "files" in c]
+    entries = [
+        c["files"]["filNam"]
+        for f in DATA.glob("*.json")
+        for c in json.loads(f.read_text()).get("components", [])
+        if "files" in c
+    ]
     assert entries, "no fixture records a weather file"
     assert all(e == {"path": WEATHER_FILE.name, "sha256": digest} for e in entries), entries
 

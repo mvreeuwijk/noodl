@@ -89,11 +89,17 @@ def read_quality(
     link_kind = {p.name: "PIPE" for p in pipes}
     link_kind.update({p.name: "PUMP" for p in pumps})
     link_kind.update({v.name: "VALVE" for v in valves})
-    stored = [(line.number, line.fields[0]) for s in ("RESERVOIRS", "TANKS")
-              for line in sections.get(s, [])]
+    stored = [
+        (line.number, line.fields[0])
+        for s in ("RESERVOIRS", "TANKS")
+        for line in sections.get(s, [])
+    ]
     node_order = (*junction_names, *(name for _, name in sorted(stored)))
-    numbered = [(line.number, line.fields[0]) for s in ("PIPES", "PUMPS", "VALVES")
-                for line in sections.get(s, [])]
+    numbered = [
+        (line.number, line.fields[0])
+        for s in ("PIPES", "PUMPS", "VALVES")
+        for line in sections.get(s, [])
+    ]
     link_order = tuple(name for _, name in sorted(numbered))
     nodes = set(node_order)
     ignored: list[str] = []
@@ -134,9 +140,13 @@ def read_quality(
                 if n < 3:
                     raise _fail(path, line, "QUALITY TRACE needs a node (EPANET error 201)")
                 if line.fields[2] not in nodes:
-                    raise _fail(path, line, f"QUALITY TRACE names the node "
-                                f"{line.fields[2]!r}, which is not a node of this network "
-                                f"(EPANET error 212)")
+                    raise _fail(
+                        path,
+                        line,
+                        f"QUALITY TRACE names the node "
+                        f"{line.fields[2]!r}, which is not a node of this network "
+                        f"(EPANET error 212)",
+                    )
                 trace_node, units = line.fields[2], "%"
                 chemical = f"Trace {trace_node}"
         else:
@@ -171,8 +181,11 @@ def read_quality(
             raise _fail(path, line, f"negative initial quality {value} (EPANET error 209)")
         if n == 2:
             if line.fields[0] not in nodes:
-                raise _fail(path, line, f"names node {line.fields[0]!r}, which is not a "
-                            f"node of this network")
+                raise _fail(
+                    path,
+                    line,
+                    f"names node {line.fields[0]!r}, which is not a node of this network",
+                )
             initial[line.fields[0]] = value
         else:
             for name in _in_range(line.fields[0], line.fields[1], node_order):
@@ -186,8 +199,7 @@ def read_quality(
             raise _fail(path, line, "a source needs a node and a strength")
         node = line.fields[0]
         if node not in nodes:
-            raise _fail(path, line, f"names node {node!r}, which is not a node of this "
-                        f"network")
+            raise _fail(path, line, f"names node {node!r}, which is not a node of this network")
         kind = next((k for k in SOURCE_KINDS if match(line.fields[1], k)), None)
         if kind is not None:
             if n < 3:
@@ -199,18 +211,21 @@ def read_quality(
             try:
                 strength = float(line.fields[1])
             except ValueError:
-                raise _fail(path, line, f"{line.fields[1]!r} is neither a source type "
-                            f"({', '.join(SOURCE_KINDS)}) nor a strength; unknown source "
-                            f"type") from None
+                raise _fail(
+                    path,
+                    line,
+                    f"{line.fields[1]!r} is neither a source type "
+                    f"({', '.join(SOURCE_KINDS)}) nor a strength; unknown source "
+                    f"type",
+                ) from None
             kind = "CONCEN"
             pattern = line.fields[2] if n > 2 else None
         if pattern == "*":
             pattern = None
         if pattern is not None and pattern not in patterns:
-            raise _fail(path, line, f"names pattern {pattern!r}, which has no [PATTERNS] "
-                        f"entry")
+            raise _fail(path, line, f"names pattern {pattern!r}, which has no [PATTERNS] entry")
         if kind == "MASS":
-            strength /= 60.0          # the file's mass/min; EPANET works in mass/s
+            strength /= 60.0  # the file's mass/min; EPANET works in mass/s
         sources[node] = QualitySource(node, kind, strength, pattern)
 
     # ---- [REACTIONS]: `reactdata` (converted below, once every ORDER is known)
@@ -229,11 +244,11 @@ def read_quality(
             value = as_float(line, n - 1, "the reaction order", path)
             which = next((w for w in orders if match(second, w)), None)
             if which is None:
-                raise _fail(path, line, f"ORDER {second!r} is not BULK, TANK or WALL "
-                            f"(EPANET error 213)")
+                raise _fail(
+                    path, line, f"ORDER {second!r} is not BULK, TANK or WALL (EPANET error 213)"
+                )
             if which == "WALL" and value not in (0.0, 1.0):
-                raise _fail(path, line, f"ORDER WALL {value:g} must be 0 or 1 (EPANET "
-                            f"error 213)")
+                raise _fail(path, line, f"ORDER WALL {value:g} must be 0 or 1 (EPANET error 213)")
             orders[which] = value
         elif match(first, "ROUG"):
             roughness = as_float(line, n - 1, "the roughness correlation", path)
@@ -246,8 +261,12 @@ def read_quality(
             elif match(second, "WALL"):
                 global_wall = value
             else:
-                raise _fail(path, line, f"GLOBAL {second.upper()} is not a coefficient "
-                            f"EPANET reads: only GLOBAL BULK and GLOBAL WALL (error 213)")
+                raise _fail(
+                    path,
+                    line,
+                    f"GLOBAL {second.upper()} is not a coefficient "
+                    f"EPANET reads: only GLOBAL BULK and GLOBAL WALL (error 213)",
+                )
         elif match(first, "TANK"):
             value = as_float(line, n - 1, "the tank coefficient", path)
             stores = [*tank_names, *reservoir_names]
@@ -255,14 +274,16 @@ def read_quality(
                 if second in junction_names:
                     skip(line, f"{second!r} is a junction, not a tank")
                 elif second not in nodes:
-                    raise _fail(path, line, f"names node {second!r}, which is not a node "
-                                f"of this network")
+                    raise _fail(
+                        path, line, f"names node {second!r}, which is not a node of this network"
+                    )
                 elif second in tank_names:
                     tank_bulk[second] = value
                 # a reservoir has no volume and takes none: skipped as `reactdata` does
             else:
-                for name in _in_range(second, line.fields[2], [
-                        x for x in node_order if x in stores]):
+                for name in _in_range(
+                    second, line.fields[2], [x for x in node_order if x in stores]
+                ):
                     if name in tank_names:
                         tank_bulk[name] = value
         elif match(first, "BULK") or match(first, "WALL"):
@@ -270,8 +291,9 @@ def read_quality(
             target = bulk if match(first, "BULK") else wall
             if n == 3:
                 if second not in link_kind:
-                    raise _fail(path, line, f"names link {second!r}, which is not a link "
-                                f"of this network")
+                    raise _fail(
+                        path, line, f"names link {second!r}, which is not a link of this network"
+                    )
                 if link_kind[second] != "PIPE":
                     skip(line, f"{second!r} is a {link_kind[second].lower()}, not a pipe")
                 else:
@@ -281,8 +303,9 @@ def read_quality(
                     if link_kind[name] == "PIPE":
                         target[name] = value
         else:
-            raise _fail(path, line, f"unknown [REACTIONS] keyword {first.upper()!r} "
-                        f"(EPANET error 213)")
+            raise _fail(
+                path, line, f"unknown [REACTIONS] keyword {first.upper()!r} (EPANET error 213)"
+            )
 
     # ---- [MIXING]: `mixingdata`
     mixing: dict[str, tuple[str, float]] = {}
@@ -293,15 +316,18 @@ def read_quality(
             continue
         node = line.fields[0]
         if node not in nodes:
-            raise _fail(path, line, f"names node {node!r}, which is not a node of this "
-                        f"network")
-        if node in junction_names:      # `mixingdata` returns before it reads the model
+            raise _fail(path, line, f"names node {node!r}, which is not a node of this network")
+        if node in junction_names:  # `mixingdata` returns before it reads the model
             skip(line, f"{node!r} is a junction, not a tank")
             continue
         model = next((m for m in MIXING_MODELS if match(line.fields[1], m)), None)
         if model is None:
-            raise _fail(path, line, f"unknown mixing model {line.fields[1]!r}; use "
-                        f"{', '.join(MIXING_MODELS)} (EPANET error 213)")
+            raise _fail(
+                path,
+                line,
+                f"unknown mixing model {line.fields[1]!r}; use "
+                f"{', '.join(MIXING_MODELS)} (EPANET error 213)",
+            )
         fraction = 1.0
         if model == "2COMP" and n == 3:
             fraction = as_float(line, 2, "the mixing zone fraction", path)
@@ -327,16 +353,27 @@ def read_quality(
         diffusivity = diffusivity_file * (length**2)
 
     quality = WaterQuality(
-        mode=mode, chemical=chemical, units=units,
+        mode=mode,
+        chemical=chemical,
+        units=units,
         trace_node=trace_node if mode == "TRACE" else None,
-        quality_timestep=quality_timestep, tolerance=tolerance, diffusivity=diffusivity,
-        bulk_order=orders["BULK"], wall_order=orders["WALL"], tank_order=orders["TANK"],
-        global_bulk=global_bulk / _SECONDS_PER_DAY, global_wall=global_wall * wall_factor,
+        quality_timestep=quality_timestep,
+        tolerance=tolerance,
+        diffusivity=diffusivity,
+        bulk_order=orders["BULK"],
+        wall_order=orders["WALL"],
+        tank_order=orders["TANK"],
+        global_bulk=global_bulk / _SECONDS_PER_DAY,
+        global_wall=global_wall * wall_factor,
         pipe_bulk={k: v / _SECONDS_PER_DAY for k, v in bulk.items()},
         pipe_wall={k: v * wall_factor for k, v in wall.items()},
         tank_bulk={k: v / _SECONDS_PER_DAY for k, v in tank_bulk.items()},
-        limiting_potential=limiting, roughness_correlation=roughness * wall_factor,
-        initial=initial, sources=tuple(sources.values()), mixing=mixing,
-        node_order=tuple(node_order), link_order=link_order,
+        limiting_potential=limiting,
+        roughness_correlation=roughness * wall_factor,
+        initial=initial,
+        sources=tuple(sources.values()),
+        mixing=mixing,
+        node_order=tuple(node_order),
+        link_order=link_order,
     )
     return quality, ignored

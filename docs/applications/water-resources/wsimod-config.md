@@ -21,18 +21,27 @@ from noodl.apps.wsimod.config import read_wsimod_config
 
 net = read_wsimod_config(
     {
-        "pollutants": [], "additive_pollutants": [], "non_additive_pollutants": [],
+        "pollutants": [],
+        "additive_pollutants": [],
+        "non_additive_pollutants": [],
         "dates": ["2000-01-01", "2000-01-02"],
         "nodes": [
-            {"name": "inflow", "type_": "Catchment",
-             "data_input_dict": {("flow", "2000-01-01"): 120.0, ("flow", "2000-01-02"): 110.0}},
+            {
+                "name": "inflow",
+                "type_": "Catchment",
+                "data_input_dict": {("flow", "2000-01-01"): 120.0, ("flow", "2000-01-02"): 110.0},
+            },
             {"name": "river", "type_": "River", "length": 200, "width": 20},
             {"name": "foul_outlet", "type_": "Waste"},
         ],
         "arcs": [
             {"name": "inflow_to_river", "type_": "Arc", "in_port": "inflow", "out_port": "river"},
-            {"name": "river_to_outlet", "type_": "Arc", "in_port": "river",
-             "out_port": "foul_outlet"},
+            {
+                "name": "river_to_outlet",
+                "type_": "Arc",
+                "in_port": "river",
+                "out_port": "foul_outlet",
+            },
         ],
         "overrides": {"nodes": {"river": {"type_": "River", "name": "river", "length": 300}}},
     }

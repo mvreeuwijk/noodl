@@ -19,23 +19,27 @@ net = read_epanet_inp("Net1.inp")
 model, state, _ = build_model(net)
 water = model.refs.water
 
+
 def heads(demand):
     """Steady head (m) at every node for `demand`, a {junction: m3/s withdrawn} mapping."""
     drivers = initial_drivers(model, demand=demand)
     return water.head.named(water_steady(model, state, drivers)[water.head])
 
-unknown = ["12", "21", "31"]                       # junctions with unmetered demand
-sensors = ["11", "12", "13", "22", "23", "32"]     # junctions with a pressure logger
 
-truth = {"12": 0.012, "21": 0.020, "31": 0.016}    # m3/s, used only to make the data
+unknown = ["12", "21", "31"]  # junctions with unmetered demand
+sensors = ["11", "12", "13", "22", "23", "32"]  # junctions with a pressure logger
+
+truth = {"12": 0.012, "21": 0.020, "31": 0.016}  # m3/s, used only to make the data
 measured = heads(truth)
 target = torch.stack([measured[s] for s in sensors])
 
 guess = torch.full((3,), 0.008, dtype=torch.float64, requires_grad=True)
 
+
 def misfit(demands):
     h = heads(dict(zip(unknown, demands)))
     return (((torch.stack([h[s] for s in sensors]) - target) * 1000.0) ** 2).sum()  # mm^2
+
 
 # One backward pass gives the sensitivity of the misfit to every demand.
 first = misfit(guess)
@@ -44,15 +48,20 @@ print("misfit at the first guess (mm^2):", round(first.item(), 1))
 print("gradient (mm^2 per m3/s):", [f"{g:.3e}" for g in guess.grad.tolist()])
 
 optimiser = torch.optim.LBFGS(
-    [guess], max_iter=50, tolerance_grad=1e-14, tolerance_change=1e-16,
+    [guess],
+    max_iter=50,
+    tolerance_grad=1e-14,
+    tolerance_change=1e-16,
     line_search_fn="strong_wolfe",
 )
+
 
 def closure():
     optimiser.zero_grad()
     loss = misfit(guess)
     loss.backward()
     return loss
+
 
 for _ in range(2):
     optimiser.step(closure)

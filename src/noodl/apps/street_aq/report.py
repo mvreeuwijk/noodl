@@ -97,12 +97,23 @@ def write_network_concentration(
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     os.close(fd)
     try:
-        _write_netcdf(netcdf_file, tmp_name, dict(
-            n_time=n_time, n_edge=n_edge, year=year, solver_background=solver_background,
-            time_np=time_np, feature_np=feature_np, osmid_np=osmid_np,
-            background_np=background_np, canyon_np=canyon_np,
-            concentration_np=concentration_np))
-        os.chmod(tmp_name, 0o666 & ~_umask())   # mkstemp's 0600 is not an export's mode
+        _write_netcdf(
+            netcdf_file,
+            tmp_name,
+            dict(
+                n_time=n_time,
+                n_edge=n_edge,
+                year=year,
+                solver_background=solver_background,
+                time_np=time_np,
+                feature_np=feature_np,
+                osmid_np=osmid_np,
+                background_np=background_np,
+                canyon_np=canyon_np,
+                concentration_np=concentration_np,
+            ),
+        )
+        os.chmod(tmp_name, 0o666 & ~_umask())  # mkstemp's 0600 is not an export's mode
         os.replace(tmp_name, path)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
@@ -141,15 +152,12 @@ def _write_netcdf(netcdf_file, target, v) -> None:
         # OSM ids exceed 2**31, and classic CDF has no 64-bit integer; float64 holds them
         # exactly up to 2**53, which is four orders of magnitude above the largest in use.
         variable[:] = v["osmid_np"]
-        variable = handle.createVariable(
-            "forcing_background_concentration", "d", ("time",)
-        )
+        variable = handle.createVariable("forcing_background_concentration", "d", ("time",))
         variable[:] = v["background_np"]
         variable.units = "kg m-3"
         variable = handle.createVariable("canyon_velocity_mps", "d", ("time", "edge"))
         variable[:] = v["canyon_np"]
         variable.units = "m s-1"
-        variable = handle.createVariable("concentration_increment", "d",
-                                         ("time", "edge"))
+        variable = handle.createVariable("concentration_increment", "d", ("time", "edge"))
         variable[:] = v["concentration_np"]
         variable.units = "kg m-3"

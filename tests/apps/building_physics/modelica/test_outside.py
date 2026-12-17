@@ -32,9 +32,15 @@ def test_reg_step_joins_its_two_values_with_a_flat_cubic():
 # ---------------------------------------------------------------- low-rise coefficient
 def _swami_chandra(a, G):  # windPressureLowRise.mo:65-66
     s2, c2 = math.sin(a / 2), math.cos(a / 2)
-    return math.log(1.248 - 0.703 * s2 - 1.175 * math.sin(a) ** 2
-                    + 0.131 * math.sin(2 * a * G) ** 3 + 0.769 * c2
-                    + 0.071 * G ** 2 * s2 ** 2 + 0.717 * c2 ** 2)
+    return math.log(
+        1.248
+        - 0.703 * s2
+        - 1.175 * math.sin(a) ** 2
+        + 0.131 * math.sin(2 * a * G) ** 3
+        + 0.769 * c2
+        + 0.071 * G**2 * s2**2
+        + 0.717 * c2**2
+    )
 
 
 def test_low_rise_coefficient_between_the_transitions_is_swami_and_chandra():
@@ -47,26 +53,30 @@ def test_low_rise_coefficient_between_the_transitions_is_swami_and_chandra():
 
 def test_low_rise_coefficient_is_cp0_normal_to_the_wall_and_a180_behind_it():
     G = math.log(0.2)
-    a180 = math.log(1.248 - 0.703 + 0.131 * math.sin(2 * PI * G) ** 3 + 0.071 * G ** 2)
+    a180 = math.log(1.248 - 0.703 + 0.131 * math.sin(2 * PI * G) ** 3 + 0.071 * G**2)
     assert float(outside.low_rise_pressure_coefficient(_t(0.0), 0.6, 0.2)) == pytest.approx(
-        0.6, rel=1e-15, abs=0.0)
+        0.6, rel=1e-15, abs=0.0
+    )
     assert float(outside.low_rise_pressure_coefficient(_t(PI), 0.6, 0.2)) == pytest.approx(
-        0.6 * a180, rel=1e-14, abs=0.0)
+        0.6 * a180, rel=1e-14, abs=0.0
+    )
 
 
 def test_low_rise_coefficient_is_even_and_periodic_in_the_incidence():
     a = _t(0.3, 1.0, 2.5, 3.0, 6.0)
     cp = outside.low_rise_pressure_coefficient(a, 0.6, 5.0)
     for other in (-a, a + 4 * PI, 2 * PI - a):
-        torch.testing.assert_close(outside.low_rise_pressure_coefficient(other, 0.6, 5.0), cp,
-                                   rtol=1e-12, atol=1e-12)
+        torch.testing.assert_close(
+            outside.low_rise_pressure_coefficient(other, 0.6, 5.0), cp, rtol=1e-12, atol=1e-12
+        )
 
 
 def test_low_rise_coefficient_is_continuous_at_its_transitions():
     for edge in (5.0, 175.0):
         a = math.radians(edge)
-        lo, hi = (float(outside.low_rise_pressure_coefficient(_t(a + s), 0.6, 5.0))
-                  for s in (-1e-9, 1e-9))
+        lo, hi = (
+            float(outside.low_rise_pressure_coefficient(_t(a + s), 0.6, 5.0)) for s in (-1e-9, 1e-9)
+        )
         assert abs(hi - lo) < 1e-8
 
 
@@ -88,8 +98,9 @@ CP = [0.4, 0.1, -0.3, -0.35, -0.2, -0.6, -0.9, -0.1]  # Outside_CpData_Angles.mo
 
 def test_profile_passes_through_its_table():
     prof = outside.PressureCoefficientProfile(INC, CP)
-    torch.testing.assert_close(prof(torch.tensor(INC, dtype=F64)),
-                               torch.tensor(CP, dtype=F64), rtol=0, atol=1e-15)
+    torch.testing.assert_close(
+        prof(torch.tensor(INC, dtype=F64)), torch.tensor(CP, dtype=F64), rtol=0, atol=1e-15
+    )
 
 
 def test_profile_is_periodic():
@@ -111,13 +122,16 @@ def test_profile_slope_at_zero_uses_the_second_to_last_point_as_mbl_does():
     assert slope == pytest.approx((left + right) / 2, rel=1e-5)
 
 
-@pytest.mark.parametrize(("inc", "cp", "match"), [
-    ([0.0, 1.0], [0.1], "length"),
-    ([0.0], [0.1], "two"),
-    ([0.1, 1.0], [0.1, 0.2], "first"),
-    ([0.0, 2 * PI - 1e-5], [0.1, 0.2], "below 2 pi"),
-    ([0.0, 2.0, 1.0], [0.1, 0.2, 0.3], "increasing"),
-])
+@pytest.mark.parametrize(
+    ("inc", "cp", "match"),
+    [
+        ([0.0, 1.0], [0.1], "length"),
+        ([0.0], [0.1], "two"),
+        ([0.1, 1.0], [0.1, 0.2], "first"),
+        ([0.0, 2 * PI - 1e-5], [0.1, 0.2], "below 2 pi"),
+        ([0.0, 2.0, 1.0], [0.1, 0.2, 0.3], "increasing"),
+    ],
+)
 def test_profile_refuses_what_mbl_asserts(inc, cp, match):
     with pytest.raises(ValueError, match=match):
         outside.PressureCoefficientProfile(inc, cp)
@@ -130,15 +144,19 @@ def _liquid(T):  # saturationPressureLiquid.mo:10
 
 def _ice(T):  # sublimationPressureIce.mo:12-16
     r = T / 273.16
-    return math.exp(-13.9281690 - (-13.9281690) * r ** -1.5
-                    + 34.7078238 - 34.7078238 * r ** -1.25) * 611.657
+    return (
+        math.exp(-13.9281690 - (-13.9281690) * r**-1.5 + 34.7078238 - 34.7078238 * r**-1.25)
+        * 611.657
+    )
 
 
 def test_saturation_pressure_is_over_liquid_above_and_ice_below_the_triple_point():
-    assert float(outside.saturation_pressure(_t(293.15))) == pytest.approx(_liquid(293.15),
-                                                                           rel=1e-14, abs=0.0)
-    assert float(outside.saturation_pressure(_t(250.0))) == pytest.approx(_ice(250.0),
-                                                                          rel=1e-14, abs=0.0)
+    assert float(outside.saturation_pressure(_t(293.15))) == pytest.approx(
+        _liquid(293.15), rel=1e-14, abs=0.0
+    )
+    assert float(outside.saturation_pressure(_t(250.0))) == pytest.approx(
+        _ice(250.0), rel=1e-14, abs=0.0
+    )
     mid = (_liquid(273.16) + _ice(273.16)) / 2  # regStep at x = 0
     assert float(outside.saturation_pressure(_t(273.16))) == pytest.approx(mid, rel=1e-14, abs=0.0)
 
@@ -148,7 +166,8 @@ def test_water_mass_fraction_from_relative_humidity():
     ps = _liquid(T)
     expected = phi * K_WATER_AIR / (K_WATER_AIR * phi + p / ps - phi)  # X_pSatpphi.mo:15
     assert float(outside.water_mass_fraction(_t(p), _t(T), _t(phi))) == pytest.approx(
-        expected, rel=1e-14, abs=0.0)
+        expected, rel=1e-14, abs=0.0
+    )
 
 
 # ------------------------------------------------------------------- outside air
@@ -160,8 +179,9 @@ def test_still_outside_air_sits_at_the_atmospheric_pressure():
 
 
 def test_dry_air_needs_no_humidity():
-    air = outside.outside_air(_t(101000.0), _t(283.15), None,
-                              medium("Modelica.Media.Air.SimpleAir"))
+    air = outside.outside_air(
+        _t(101000.0), _t(283.15), None, medium("Modelica.Media.Air.SimpleAir")
+    )
     assert float(air.X_w) == 0.0
 
 
@@ -174,13 +194,15 @@ def test_wind_pressure_at_the_default_composition_and_atmospheric_pressure():
     """Outside_Cp.mo:32-37: pWin = 0.5 Cp v^2 d(pWea, T, X_default); Buildings.Media.Air's
     d = p dStp/pStp (Air.mo:215)."""
     p, T, phi, v = _t(101000.0), _t(283.15), _t(0.5), _t(6.0)
-    air = outside.wind_exposed_air(p, T, phi, AIR, pressure_coefficient=_t(0.6), wind_speed=v,
-                                   density_at_boundary=False)
+    air = outside.wind_exposed_air(
+        p, T, phi, AIR, pressure_coefficient=_t(0.6), wind_speed=v, density_at_boundary=False
+    )
     expected = 0.5 * 0.6 * 6.0 * 6.0 * (101000.0 * 1.2 / 101325.0)
     assert float(air.wind_pressure) == pytest.approx(expected, rel=1e-15, abs=0.0)
     assert float(air.p) == pytest.approx(101000.0 + expected, rel=1e-15, abs=0.0)
-    assert float(air.X_w) == pytest.approx(float(outside.water_mass_fraction(air.p, T, phi)),
-                                           rel=1e-15, abs=0.0)
+    assert float(air.X_w) == pytest.approx(
+        float(outside.water_mass_fraction(air.p, T, phi)), rel=1e-15, abs=0.0
+    )
 
 
 def test_wind_pressure_at_the_boundary_pressure_solves_its_implicit_density():
@@ -188,9 +210,16 @@ def test_wind_pressure_at_the_boundary_pressure_solves_its_implicit_density():
     pressure p = pAtm + Cs 0.5 Cp d(p) v^2; with d = p dStp/pStp,
     p = pAtm / (1 - Cs 0.5 Cp v^2 dStp/pStp)."""
     p, T, phi, v, cp, cs = 101000.0, 283.15, 0.5, 12.0, -0.45, 0.8
-    air = outside.wind_exposed_air(_t(p), _t(T), _t(phi), AIR, pressure_coefficient=_t(cp),
-                                   wind_speed=_t(v), density_at_boundary=True,
-                                   speed_modifier=cs)
+    air = outside.wind_exposed_air(
+        _t(p),
+        _t(T),
+        _t(phi),
+        AIR,
+        pressure_coefficient=_t(cp),
+        wind_speed=_t(v),
+        density_at_boundary=True,
+        speed_modifier=cs,
+    )
     closed = p / (1 - cs * 0.5 * cp * v * v * 1.2 / 101325.0)
     assert float(air.p) == pytest.approx(closed, rel=1e-14, abs=0.0)
     assert float(air.wind_pressure) == pytest.approx(closed - p, rel=1e-9)
@@ -199,14 +228,27 @@ def test_wind_pressure_at_the_boundary_pressure_solves_its_implicit_density():
 def test_wind_pressure_iteration_for_a_temperature_dependent_density():
     gas = medium("Buildings.Media.Specialized.Air.PerfectGas")
     p, T, phi, v, cp = 101000.0, 283.15, 0.5, 15.0, 0.6
-    air = outside.wind_exposed_air(_t(p), _t(T), _t(phi), gas, pressure_coefficient=_t(cp),
-                                   wind_speed=_t(v), density_at_boundary=True)
+    air = outside.wind_exposed_air(
+        _t(p),
+        _t(T),
+        _t(phi),
+        gas,
+        pressure_coefficient=_t(cp),
+        wind_speed=_t(v),
+        density_at_boundary=True,
+    )
     d = float(gas.density(air.p, T, air.X_w))
     assert float(air.p) == pytest.approx(p + 0.5 * cp * d * v * v, rel=1e-14, abs=0.0)
 
 
 def test_calm_air_has_no_wind_pressure():
-    air = outside.wind_exposed_air(_t(101000.0), _t(283.15), _t(0.5), AIR,
-                                   pressure_coefficient=_t(0.6), wind_speed=_t(0.0),
-                                   density_at_boundary=True)
+    air = outside.wind_exposed_air(
+        _t(101000.0),
+        _t(283.15),
+        _t(0.5),
+        AIR,
+        pressure_coefficient=_t(0.6),
+        wind_speed=_t(0.0),
+        density_at_boundary=True,
+    )
     assert float(air.wind_pressure) == 0.0 and float(air.p) == 101000.0

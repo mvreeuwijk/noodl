@@ -66,6 +66,7 @@ def rounded_cfs_per_m3s(flow_units: str | None) -> float | None:
         return None
     return 1.0 / (FLOW_UNITS[flow_units] * EPANET_QCF[flow_units])
 
+
 #: EPANET's default molecular diffusivity of a chemical in water, ft2/s (`input1.c`,
 #: `setdefaults`: ``DIFFUS = 1.3e-8``), and the same in m2/s. `[OPTIONS] DIFFUSIVITY` is a
 #: multiplier of it when above 1e-4 and the actual value otherwise (`adjustdata`).

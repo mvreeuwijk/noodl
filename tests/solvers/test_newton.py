@@ -174,7 +174,9 @@ def test_newton_tolerances_default_each_missing_value_to_half_the_digits():
     assert newton_tolerances(torch.float64, None, None) == (half, half)
     assert newton_tolerances(torch.float64, 1e-6, None) == (1e-6, half)
     assert newton_tolerances(torch.float32, None, 1e-3) == (
-        torch.finfo(torch.float32).eps ** 0.5, 1e-3)
+        torch.finfo(torch.float32).eps ** 0.5,
+        1e-3,
+    )
 
 
 # ------------------------------------------------- line_search="convex" and step_floor
@@ -213,8 +215,7 @@ def _s_shaped_link():
     (slope 256), then a shallow momentum line (slope 0.5) -- the shape of the sewer
     dynamic wave's normal-flow switch -- with the second node also draining to a fixed
     head. Every law is non-decreasing, so the residual is the gradient of a convex function."""
-    a1, a2, wall_slope, line_slope, q_n, s1, s2, k2 = (
-        9.35, 15.46, 256.0, 0.5, 0.7, 1.7, 1.0, 1.03)
+    a1, a2, wall_slope, line_slope, q_n, s1, s2, k2 = (9.35, 15.46, 256.0, 0.5, 0.7, 1.7, 1.0, 1.03)
 
     def flow(d):
         wall = q_n + wall_slope * d
@@ -248,11 +249,11 @@ def test_convex_line_search_breaks_a_cycle_on_an_s_shaped_link():
     with the line search every step lowers the convex energy and it converges."""
     residual, jacobian = _s_shaped_link()
     x0 = torch.tensor([-0.001044, -0.035924], dtype=torch.float64)
-    plain = newton(residual, jacobian, x0, max_iter=50, atol=1e-10, rtol=0.0,
-                   on_failure="return")
+    plain = newton(residual, jacobian, x0, max_iter=50, atol=1e-10, rtol=0.0, on_failure="return")
     assert not bool(plain.converged)
-    searched = newton(residual, jacobian, x0, max_iter=50, atol=1e-10, rtol=0.0,
-                      line_search="convex")
+    searched = newton(
+        residual, jacobian, x0, max_iter=50, atol=1e-10, rtol=0.0, line_search="convex"
+    )
     assert bool(searched.converged)
     assert float(residual(searched.x).abs().max()) < 1e-10
 
@@ -309,8 +310,14 @@ def test_step_floor_does_not_mark_singular_jacobian_converged():
         return torch.zeros(x.shape[:-1] + (1, 1), dtype=x.dtype)
 
     result = newton(
-        residual, jacobian, x0, max_iter=5, atol=1e-12, rtol=0.0,
-        step_floor=16.0, on_failure="return",
+        residual,
+        jacobian,
+        x0,
+        max_iter=5,
+        atol=1e-12,
+        rtol=0.0,
+        step_floor=16.0,
+        on_failure="return",
     )
     assert not bool(result.converged)
     assert result.iterations == 5
@@ -341,8 +348,14 @@ def test_step_floor_convergence_is_monotone_across_batch_siblings():
     # After 2 iterations instance 1 is still far from converged; instance 0 hit the floor on
     # iteration 1 and must remain converged on iteration 2 (not flip back to False).
     mid = newton(
-        residual, jacobian, x0, max_iter=2, atol=1e-12, rtol=0.0,
-        step_floor=16.0, on_failure="return",
+        residual,
+        jacobian,
+        x0,
+        max_iter=2,
+        atol=1e-12,
+        rtol=0.0,
+        step_floor=16.0,
+        on_failure="return",
     )
     assert bool(mid.converged[0])
     assert not bool(mid.converged[1])
@@ -352,10 +365,12 @@ def test_step_floor_convergence_is_monotone_across_batch_siblings():
     assert full.iterations > 2
     # Instance 0 stayed frozen once it hit the floor.
     assert torch.equal(full.x[0], mid.x[0])
-    torch.testing.assert_close(full.x[0], torch.tensor([c0], dtype=torch.float64),
-                               atol=1e-13, rtol=0.0)
-    torch.testing.assert_close(full.x[1], torch.tensor([10.0], dtype=torch.float64),
-                               atol=1e-10, rtol=0.0)
+    torch.testing.assert_close(
+        full.x[0], torch.tensor([c0], dtype=torch.float64), atol=1e-13, rtol=0.0
+    )
+    torch.testing.assert_close(
+        full.x[1], torch.tensor([10.0], dtype=torch.float64), atol=1e-10, rtol=0.0
+    )
 
 
 @pytest.mark.parametrize("line_search", [None, "convex"])
@@ -375,8 +390,15 @@ def test_non_finite_inner_step_does_not_overwrite_x_or_break_siblings(line_searc
         return torch.stack([j0, j1], dim=0)
 
     result = newton(
-        residual, jacobian, x0, max_iter=5, atol=1e-12, rtol=0.0,
-        line_search=line_search, step_floor=16.0, on_failure="return",
+        residual,
+        jacobian,
+        x0,
+        max_iter=5,
+        atol=1e-12,
+        rtol=0.0,
+        line_search=line_search,
+        step_floor=16.0,
+        on_failure="return",
     )
     assert not bool(result.converged[0])
     assert bool(result.converged[1])

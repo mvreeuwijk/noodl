@@ -64,8 +64,8 @@ def test_add_edge_returns_its_name_and_auto_names_skip_taken_ones():
     c.add_node("a")
     c.add_node("b")
     assert c.add_edge("a", "b", kind="k", name="e1") == "e1"
-    assert c.add_edge("a", "b", kind="k") == "e0"   # the smallest free e<k>
-    assert c.add_edge("a", "b", kind="k") == "e2"   # e1 is taken
+    assert c.add_edge("a", "b", kind="k") == "e0"  # the smallest free e<k>
+    assert c.add_edge("a", "b", kind="k") == "e2"  # e1 is taken
     assert c.edges == ["e1", "e0", "e2"]
 
 
@@ -147,7 +147,7 @@ def test_ports_namespace_attribute_item_iter_len_contains():
         c.add_terminal(name)
         c.expose(name)
     assert isinstance(c.ports["levels[0]"], PortRef)
-    assert c.ports.add.name == "add"          # no clash with Component.add
+    assert c.ports.add.name == "add"  # no clash with Component.add
     assert callable(c.add)
     assert len(c.ports) == 3 and "levels[1]" in c.ports and "x" not in c.ports
     assert list(c.ports) == ["levels[0]", "levels[1]", "add"]
@@ -176,10 +176,19 @@ def test_add_returns_the_child_and_lists_it():
     assert f._children["r"][1] == (1.0, 2.0, 3.0)
 
 
-@pytest.mark.parametrize("at", [
-    (1.0, 2.0), (1, 2, 3, 4), "abc", ("1", "2", "3"), (float("nan"), 0, 0),
-    (0, float("inf"), 0), (True, 0, 0), 5,
-])
+@pytest.mark.parametrize(
+    "at",
+    [
+        (1.0, 2.0),
+        (1, 2, 3, 4),
+        "abc",
+        ("1", "2", "3"),
+        (float("nan"), 0, 0),
+        (0, float("inf"), 0),
+        (True, 0, 0),
+        5,
+    ],
+)
 def test_at_must_be_three_numbers(at):
     with pytest.raises(ComponentError, match=r"\(x, y, z\)"):
         Component("f").add(zone("r"), at=at)
@@ -313,8 +322,12 @@ def test_at_accepts_zero_d_real_tensors_and_rejects_the_rest():
     r = f.add(zone("r"), at=(torch.tensor(3.0), torch.tensor(1), 0.0))
     assert f._children["r"][1] == (3.0, 1.0, 0.0)
     assert all(type(v) is float for v in f._children["r"][1])
-    for bad in (torch.tensor(float("nan")), torch.tensor(True), torch.tensor(1 + 1j),
-                torch.tensor([1.0])):
+    for bad in (
+        torch.tensor(float("nan")),
+        torch.tensor(True),
+        torch.tensor(1 + 1j),
+        torch.tensor([1.0]),
+    ):
         with pytest.raises(ComponentError, match=r"\(x, y, z\)"):
             Component("g").add(zone("s"), at=(bad, 0, 0))
     assert r.name == "r"

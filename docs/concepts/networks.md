@@ -22,8 +22,8 @@ a kind, and `thermal_layer` reads `volume` off every node. Attributes are retrie
 as tensors, never one at a time:
 
 ```py
-volumes = net.node_attr("volume", default=0.0)     # (n,) tensor, full node order
-areas = net.edge_attr("area", kind="airpath")      # (b_kind,) tensor, kind order
+volumes = net.node_attr("volume", default=0.0)  # (n,) tensor, full node order
+areas = net.edge_attr("area", kind="airpath")  # (b_kind,) tensor, kind order
 ```
 
 ![Two rooms and a wall node on one network, with airpath edges carrying air and wall edges conducting heat only](../assets/network-anatomy.svg)
@@ -34,8 +34,8 @@ Every edge has a `kind`, and every operator takes an optional `kind` argument th
 to those edges. This is the mechanism that lets one network hold several physical systems:
 
 ```py
-net.add_edge("room", "ambient", kind="airpath")   # air can flow
-net.add_edge("room", "wall", kind="wall")          # heat conducts, air does not
+net.add_edge("room", "ambient", kind="airpath")  # air can flow
+net.add_edge("room", "wall", kind="wall")  # heat conducts, air does not
 ```
 
 A Kirchhoff layer solving on `"airpath"` never sees the wall edges. A thermal layer
@@ -44,8 +44,8 @@ application uses this to put water, headspace air and two quality layers on one 
 street application uses it to separate `route`, `vent` and `exchange` edges.
 
 ```py
-net.edge_kinds()            # ['airpath', 'wall']
-net.edge_index("airpath")   # positions of that kind's edges in full edge order
+net.edge_kinds()  # ['airpath', 'wall']
+net.edge_index("airpath")  # positions of that kind's edges in full edge order
 ```
 
 ## The operators
@@ -77,8 +77,8 @@ else is interior. You name the boundary when you build a layer, and the network 
 index tensors:
 
 ```py
-interior = net.interior_index(["ambient"])   # solved nodes
-boundary = net.boundary_index(["ambient"])   # prescribed nodes
+interior = net.interior_index(["ambient"])  # solved nodes
+boundary = net.boundary_index(["ambient"])  # prescribed nodes
 ```
 
 Boundary names may be aliases of nodes merged by [components](../guide/components.md#names);
@@ -117,7 +117,7 @@ two are orthogonal complements. The branch power sum is therefore zero regardles
 elements are — it is a property of the graph, not of the physics.
 
 ```py
-residual = net.power_residual(p, q)   # zero to machine precision for a conservative q
+residual = net.power_residual(p, q)  # zero to machine precision for a conservative q
 ```
 
 This is not decoration. It is a free, physics-independent check on any solve, and the

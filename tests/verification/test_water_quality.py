@@ -46,8 +46,11 @@ BASE = DATA / "quality_base.inp"
 
 #: The file's quality unit in wntr's SI (`BinFile` converts a concentration in mg/L to kg/m3
 #: and leaves a TRACE percentage as it is).
-_NETWORKS = {"Net1": (DATA / "Net1.inp", 1e-3), "Net2": (LIBRARY / "Net2.inp", 1e-3),
-             "Net3": (LIBRARY / "Net3.inp", 1.0)}
+_NETWORKS = {
+    "Net1": (DATA / "Net1.inp", 1e-3),
+    "Net2": (LIBRARY / "Net2.inp", 1e-3),
+    "Net3": (LIBRARY / "Net3.inp", 1.0),
+}
 
 
 @pytest.mark.parametrize("name", list(_NETWORKS))
@@ -60,8 +63,9 @@ def test_the_step_harness_reproduces_epanets_binary_output(name):
     reference = epanet_quality(path)
     results = epanet_results(path)
     for theirs, ours, names in (
-            (results.node["quality"], reference.node, reference.node_names),
-            (results.link["quality"], reference.link, reference.link_names)):
+        (results.node["quality"], reference.node, reference.node_names),
+        (results.link["quality"], reference.link, reference.link_names),
+    ):
         rows = [reference.times.index(int(t)) for t in theirs.index]
         binary = torch.tensor(theirs[names].to_numpy(), dtype=F64) / si
         assert len(rows) == len(theirs.index) > 1
@@ -76,7 +80,7 @@ def test_the_mass_balance_is_read_in_full_and_from_the_report():
     assert set(reference.terms) == {"initial", "inflow", "outflow", "reacted", "final", "ratio"}
     assert abs(reference.terms["ratio"] - reference.ratio) <= 5e-6
     assert reference.terms["initial"] > 0
-    assert reference.terms["reacted"] != 0      # Net1's chlorine decays
+    assert reference.terms["reacted"] != 0  # Net1's chlorine decays
     assert 0.9 < reference.ratio < 1.1
 
 
@@ -85,10 +89,12 @@ def _net1_with_ones(tmp_path, name, replace=()):
     EPANET's quality on it, and the volume (m3) that quality fills: every pipe's and the
     tank's (pumps and valves start empty, a reservoir holds none)."""
     import math
+
     net = read_epanet_inp(DATA / "Net1.inp")
     lines = [f" {n.name}  1.0" for n in (*net.junctions, *net.tanks)]
-    reference = epanet_quality(edited(DATA / "Net1.inp", tmp_path, name, replace=replace,
-                                      add={"QUALITY": lines}))
+    reference = epanet_quality(
+        edited(DATA / "Net1.inp", tmp_path, name, replace=replace, add={"QUALITY": lines})
+    )
     volume = sum(math.pi / 4 * p.diameter**2 * p.length for p in net.pipes)
     volume += sum(math.pi / 4 * t.diameter**2 * t.init_level for t in net.tanks)
     return reference, volume
@@ -111,13 +117,16 @@ def test_the_mass_balance_of_age_converts_to_hours_times_cubic_metres(tmp_path):
     network's water volume in h x m3, to the report's 6 digits; read as a CHEMICAL it would
     be 28.317 times too small."""
     reference, volume = _net1_with_ones(
-        tmp_path, "age.inp", replace=[(" Quality            \tChlorine mg/L",
-                                       " Quality            \tAge")])
+        tmp_path,
+        "age.inp",
+        replace=[(" Quality            \tChlorine mg/L", " Quality            \tAge")],
+    )
     assert bool((reference.node[0] == 1.0).all()) and float(reference.node.max()) > 1.0
     converted = mass_balance_si(reference.terms, "AGE")
     assert converted["initial"] == pytest.approx(volume, rel=1e-5)
     assert mass_balance_si(reference.terms, "CHEMICAL")["initial"] == pytest.approx(
-        volume / 28.317, rel=1e-5)
+        volume / 28.317, rel=1e-5
+    )
     assert converted["ratio"] == reference.terms["ratio"]
 
 
@@ -126,13 +135,24 @@ def _synthetic(delta, at=7200, node="J3"):
     node_names, link_names = ["J1", "J2", "J3"], ["P1", "P2"]
     theirs = torch.linspace(0.2, 1.0, 12, dtype=F64).reshape(4, 3)
     link = torch.linspace(0.1, 0.9, 8, dtype=F64).reshape(4, 2)
-    reference = QualityReference(times=times, node_names=node_names, link_names=link_names,
-                                 node=theirs, link=link, ratio=1.0, terms={})
+    reference = QualityReference(
+        times=times,
+        node_names=node_names,
+        link_names=link_names,
+        node=theirs,
+        link=link,
+        ratio=1.0,
+        terms={},
+    )
     ours = theirs.clone()
     ours[times.index(at), node_names.index(node)] += delta
-    diagnostics = {"node_names": node_names, "link_names": link_names,
-                   "quality": [{"times": [float(t) for t in times], "node_quality": ours,
-                                "link_quality": link.clone()}]}
+    diagnostics = {
+        "node_names": node_names,
+        "link_names": link_names,
+        "quality": [
+            {"times": [float(t) for t in times], "node_quality": ours, "link_quality": link.clone()}
+        ],
+    }
     return diagnostics, reference
 
 
@@ -159,9 +179,9 @@ def test_first_divergence_is_the_earliest_step_and_its_worst_name():
     times = [0, 10, 20]
     theirs = torch.zeros(3, 3, dtype=F64)
     ours = theirs.clone()
-    ours[2, 0] = 5.0          # later and larger
+    ours[2, 0] = 5.0  # later and larger
     ours[1, 1] = 1e-3
-    ours[1, 2] = 2e-3         # the worst at the first diverging step
+    ours[1, 2] = 2e-3  # the worst at the first diverging step
     assert first_divergence(times, ours, theirs, ["a", "b", "c"], limit=1e-4) == (10, "c", 2e-3)
     assert first_divergence(times, ours, theirs, ["a", "b", "c"], limit=10.0) is None
 
@@ -171,12 +191,16 @@ def test_the_step_reader_names_the_first_diverging_step_of_a_perturbed_copy(tmp_
     2-hour period): the step-level comparison against the unperturbed run names the first
     step after 4 h, at junction 10."""
     base = epanet_quality(DATA / "Net1.inp")
-    perturbed = epanet_quality(edited(
-        DATA / "Net1.inp", tmp_path, "perturbed.inp",
-        add={"SOURCES": [" 10  MASS  1000  ON4"], "PATTERNS": [" ON4  0 0 1"]}))
+    perturbed = epanet_quality(
+        edited(
+            DATA / "Net1.inp",
+            tmp_path,
+            "perturbed.inp",
+            add={"SOURCES": [" 10  MASS  1000  ON4"], "PATTERNS": [" ON4  0 0 1"]},
+        )
+    )
     assert perturbed.times == base.times
-    found = first_divergence(base.times, perturbed.node, base.node, base.node_names,
-                             limit=1e-9)
+    found = first_divergence(base.times, perturbed.node, base.node, base.node_names, limit=1e-9)
     assert found is not None
     time, name, _ = found
     assert time == min(t for t in base.times if t > 4 * 3600)
@@ -186,11 +210,16 @@ def test_the_step_reader_names_the_first_diverging_step_of_a_perturbed_copy(tmp_
 def test_edited_replaces_literally_and_appends_to_sections(tmp_path):
     source = tmp_path / "src.inp"
     source.write_text("[JUNCTIONS]\n J1 0 1\n[TIMES]\n Duration 1\n[END]\n")
-    out = edited(source, tmp_path, "out.inp", add={"JUNCTIONS": [" J2 0 2"],
-                                                   "QUALITY": [" J1 0.5"]},
-                 replace=[("Duration 1", "Duration 2")])
-    assert out.read_text() == ("[JUNCTIONS]\n J1 0 1\n J2 0 2\n[TIMES]\n Duration 2\n"
-                               "[QUALITY]\n J1 0.5\n[END]\n")
+    out = edited(
+        source,
+        tmp_path,
+        "out.inp",
+        add={"JUNCTIONS": [" J2 0 2"], "QUALITY": [" J1 0.5"]},
+        replace=[("Duration 1", "Duration 2")],
+    )
+    assert out.read_text() == (
+        "[JUNCTIONS]\n J1 0 1\n J2 0 2\n[TIMES]\n Duration 2\n[QUALITY]\n J1 0.5\n[END]\n"
+    )
     with pytest.raises(AssertionError, match="Duration 9"):
         edited(source, tmp_path, "bad.inp", replace=[("Duration 9", "x")])
 
@@ -200,6 +229,7 @@ def test_epanets_copy_adds_only_the_accuracy_trials_and_status(tmp_path):
     and ACCURACY 1e-5: `optionvalue` (`input3.c`) clamps a file's ACCURACY to [1e-5, 1e-1],
     so the harness's `_open` sets 1e-7 through `EN_setoption` (Rulings Q11, Q14)."""
     from tests.verification._epanet_quality import EN_ACCURACY, EN_TRIALS
+
     copy = epanet_copy(BASE, tmp_path)
     en = _toolkit()
     en.ENopen(str(copy), str(tmp_path / "o.rpt"), str(tmp_path / "o.bin"))
@@ -216,9 +246,12 @@ def test_epanets_copy_adds_only_the_accuracy_trials_and_status(tmp_path):
     original, text = BASE.read_text(), copy.read_text()
     head, _, tail = original.rpartition("[END]")
     assert text.startswith(head)
-    added = text[len(head):]
-    assert added.split() == ["[OPTIONS]", "ACCURACY", "1e-8", "TRIALS", "400", "[REPORT]",
-                             "STATUS", "YES", "[END]"] + tail.split()
+    added = text[len(head) :]
+    assert (
+        added.split()
+        == ["[OPTIONS]", "ACCURACY", "1e-8", "TRIALS", "400", "[REPORT]", "STATUS", "YES", "[END]"]
+        + tail.split()
+    )
     assert copy.parent == tmp_path
 
 
@@ -242,7 +275,7 @@ def test_the_quality_base_network_has_its_properties():
     level = hydraulics["head"][:, hydraulics["node_names"].index("T1")] - tank.elevation
     assert tank.min_level < float(level.min()) < float(level.max()) < tank.max_level
     assert float(level.max()) > float(level[0]) + 1.0
-    assert float((torch.cummax(level, 0).values - level).max()) > 1.0     # and falls
+    assert float((torch.cummax(level, 0).values - level).max()) > 1.0  # and falls
     assert float(flow[:, links.index("P7")].abs().max()) < 1e-8
     others = [k for k, n in enumerate(links) if n != "P7"]
     assert float(flow[:, others].abs().min()) > stagnant
@@ -279,21 +312,31 @@ def test_the_quality_base_hydraulics_match_epanet():
 
 # ---- the router against EPANET (Task 3): non-reactive transport, sort and reversal ----------
 
+
 def _base(tmp_path: Path) -> Path:
     return BASE
 
 
 def _trace(node: str) -> Callable[[Path], Path]:
     def case(tmp_path: Path) -> Path:
-        return edited(BASE, tmp_path, f"trace_{node}.inp",
-                      replace=[(" Quality    CHEMICAL mg/L", f" Quality    TRACE {node}")])
+        return edited(
+            BASE,
+            tmp_path,
+            f"trace_{node}.inp",
+            replace=[(" Quality    CHEMICAL mg/L", f" Quality    TRACE {node}")],
+        )
+
     return case
 
 
 def _chemical(tmp_path: Path) -> Path:
     """The base with initial qualities at junctions, the dead end and the tank."""
-    return edited(BASE, tmp_path, "chemical.inp",
-                  add={"QUALITY": [" J3 0.5", " J6 0.8", " J5 0.4", " T1 0.25"]})
+    return edited(
+        BASE,
+        tmp_path,
+        "chemical.inp",
+        add={"QUALITY": [" J3 0.5", " J6 0.8", " J5 0.4", " T1 0.25"]},
+    )
 
 
 def _dead_end(tmp_path: Path) -> Path:
@@ -301,60 +344,96 @@ def _dead_end(tmp_path: Path) -> Path:
     2 m and 25 mm (0.98 L, emptied in 82 min): `P7` is stagnant (direction 0, out of the
     sort) but moves its actual flow from `J2` to `J5`, whose quality (0.4 at the start)
     turns to `J2`'s."""
-    return edited(BASE, tmp_path, "dead_end.inp",
-                  replace=[(" J5   20    0", " J5   20    0.0002"),
-                           (" P7   J2     J5     300     100 ",
-                            " P7   J2     J5     2       25  ")],
-                  add={"QUALITY": [" J5 0.4"]})
+    return edited(
+        BASE,
+        tmp_path,
+        "dead_end.inp",
+        replace=[
+            (" J5   20    0", " J5   20    0.0002"),
+            (" P7   J2     J5     300     100 ", " P7   J2     J5     2       25  "),
+        ],
+        add={"QUALITY": [" J5 0.4"]},
+    )
 
 
 def _tank_limit(tmp_path: Path) -> Path:
     """`T1`'s maximum lowered to 7.5 m: it fills inside an hour, ending a step there."""
-    return edited(BASE, tmp_path, "tank_limit.inp",
-                  replace=[(" T1   80    5          0.5       10 ",
-                            " T1   80    5          0.5       7.5")])
+    return edited(
+        BASE,
+        tmp_path,
+        "tank_limit.inp",
+        replace=[(" T1   80    5          0.5       10 ", " T1   80    5          0.5       7.5")],
+    )
 
 
 def _check_valve(tmp_path: Path) -> Path:
-    return edited(BASE, tmp_path, "check_valve.inp",
-                  replace=[(" P5   J3     J4     1500    150       120        0          Open",
-                            " P5   J3     J4     1500    150       120        0          CV")])
+    return edited(
+        BASE,
+        tmp_path,
+        "check_valve.inp",
+        replace=[
+            (
+                " P5   J3     J4     1500    150       120        0          Open",
+                " P5   J3     J4     1500    150       120        0          CV",
+            )
+        ],
+    )
 
 
 def _closed_turn(tmp_path: Path) -> Path:
     """`P6` closed by time controls for the hour (8 h to 9 h) in which `T1` turns from
     filling to draining: positive, closed (direction 0), then negative."""
-    return edited(BASE, tmp_path, "closed_turn.inp",
-                  add={"CONTROLS": [" LINK P6 CLOSED AT TIME 8", " LINK P6 OPEN AT TIME 9"]})
+    return edited(
+        BASE,
+        tmp_path,
+        "closed_turn.inp",
+        add={"CONTROLS": [" LINK P6 CLOSED AT TIME 8", " LINK P6 OPEN AT TIME 9"]},
+    )
 
 
 def _flow_cycle(tmp_path: Path) -> Path:
     """A pump `PU2` from `J3` to `J1` drives water round `J1 -> J2 -> J3 -> J1` (and back
     through `P4`, `J1 -> J3`): a directed cycle the sort must break."""
-    return edited(BASE, tmp_path, "flow_cycle.inp",
-                  add={"PUMPS": [" PU2  J3     J1     HEAD C2"], "CURVES": [" C2   20    15"]})
+    return edited(
+        BASE,
+        tmp_path,
+        "flow_cycle.inp",
+        add={"PUMPS": [" PU2  J3     J1     HEAD C2"], "CURVES": [" C2   20    15"]},
+    )
 
 
 def _past_last_whole_step(tmp_path: Path) -> Path:
     """The base with initial qualities, run for 5:30: the step from 5:00 is EPANET's whole
     hour, which ends at 6:00, past the duration."""
-    return edited(BASE, tmp_path, "last_step.inp",
-                  replace=[(" Duration            24:00", " Duration            5:30")],
-                  add={"QUALITY": [" J3 0.5", " J6 0.8", " J5 0.4", " T1 0.25"]})
+    return edited(
+        BASE,
+        tmp_path,
+        "last_step.inp",
+        replace=[(" Duration            24:00", " Duration            5:30")],
+        add={"QUALITY": [" J3 0.5", " J6 0.8", " J5 0.4", " T1 0.25"]},
+    )
 
 
 #: Every quality case by name: the `.inp` it runs, made in a temporary directory (Task 7's
 #: mass balance runs them all).
 QUALITY_CASES: dict[str, Callable[[Path], Path]] = {
-    "base": _base, "chemical": _chemical, "trace_junction": _trace("J1"),
-    "trace_reservoir": _trace("R1"), "trace_tank": _trace("T1"), "dead_end": _dead_end,
-    "tank_limit": _tank_limit, "check_valve": _check_valve, "closed_turn": _closed_turn,
-    "flow_cycle": _flow_cycle, "last_step": _past_last_whole_step,
+    "base": _base,
+    "chemical": _chemical,
+    "trace_junction": _trace("J1"),
+    "trace_reservoir": _trace("R1"),
+    "trace_tank": _trace("T1"),
+    "dead_end": _dead_end,
+    "tank_limit": _tank_limit,
+    "check_valve": _check_valve,
+    "closed_turn": _closed_turn,
+    "flow_cycle": _flow_cycle,
+    "last_step": _past_last_whole_step,
 }
 
 
-def _residual_admitted(path: Path, diagnostics: dict, reference, *,
-                       setup=None) -> list[tuple[int, str]]:
+def _residual_admitted(
+    path: Path, diagnostics: dict, reference, *, setup=None
+) -> list[tuple[int, str]]:
     """The points of the dead end `P7` admitted beyond 1e-5 of the scale, each with its
     cause checked. MEASURED CAUSE: EPANET's `P7` carries its solver's residual (up to
     3.7e-9 m3/s at ACCURACY 1e-7, `test_the_quality_base_network_has_its_properties`) as a
@@ -371,8 +450,7 @@ def _residual_admitted(path: Path, diagnostics: dict, reference, *,
     if float(flow.max()) >= 1e-8:
         return []
     times = hydraulics["times"]
-    steps = torch.tensor([b - a for a, b in zip(times[:-1], times[1:], strict=True)],
-                         dtype=F64)
+    steps = torch.tensor([b - a for a, b in zip(times[:-1], times[1:], strict=True)], dtype=F64)
     moved = torch.cat([torch.zeros(1, dtype=F64), torch.cumsum(flow[:-1] * steps, 0)])
     pipe = next(p for p in read_epanet_inp(path).pipes if p.name == "P7")
     volume = 0.785398 * pipe.length * pipe.diameter**2
@@ -399,8 +477,9 @@ def _compare(tmp_path: Path, case: str):
     results, diagnostics = run_quality(path)
     reference = epanet_quality(path)
     ctol = read_epanet_inp(path).quality.tolerance
-    found = assert_matches_epanet(diagnostics, reference, ctol=ctol,
-                                  admitted=_residual_admitted(path, diagnostics, reference))
+    found = assert_matches_epanet(
+        diagnostics, reference, ctol=ctol, admitted=_residual_admitted(path, diagnostics, reference)
+    )
     return results, diagnostics, reference, found
 
 
@@ -408,9 +487,11 @@ def _link_flow(results, name: str) -> torch.Tensor:
     return results.flow[:, results.link_names.index(name)]
 
 
-@pytest.mark.parametrize("case, node", [("trace_junction", "J1"), ("trace_reservoir", "R1"),
-                                        ("trace_tank", "T1")],
-                         ids=["junction", "reservoir", "tank"])
+@pytest.mark.parametrize(
+    "case, node",
+    [("trace_junction", "J1"), ("trace_reservoir", "R1"), ("trace_tank", "T1")],
+    ids=["junction", "reservoir", "tank"],
+)
 def test_trace_matches_epanet(tmp_path, case, node):
     """TRACE at a junction, the reservoir and the tank: every node starts at 0, the trace
     node at 100 (`initqual`; a tank's segment at the file's quality, 0 here), and the trace
@@ -441,8 +522,11 @@ def test_a_reversing_pipe_matches_epanet(tmp_path):
     `reversesegs`), and it matches EPANET."""
     results, diagnostics, *_ = _compare(tmp_path, "base")
     sign = torch.sign(_link_flow(results, "P6"))
-    flips = [round(t) for t, a, b in zip(results.time[1:].tolist(), sign[:-1], sign[1:],
-                                         strict=True) if a * b < 0]
+    flips = [
+        round(t)
+        for t, a, b in zip(results.time[1:].tolist(), sign[:-1], sign[1:], strict=True)
+        if a * b < 0
+    ]
     assert len(flips) == 2
     assert diagnostics["quality"][0]["reversals"] == [(t, "P6") for t in flips]
 
@@ -459,7 +543,7 @@ def test_a_pump_and_a_valve_in_the_path_match_epanet(tmp_path):
         chain = diagnostics["link_names"].index(name)
         assert all(counts[chain] == 0 for counts in segments)
         link = reference.link[:, reference.link_names.index(name)]
-        assert float(link[0]) == 0.0 and float(link.max()) > 0.99     # the front passed
+        assert float(link[0]) == 0.0 and float(link.max()) > 0.99  # the front passed
 
 
 def test_a_dead_end_below_q_stagnant_matches_epanet(tmp_path):
@@ -508,7 +592,7 @@ def test_a_pipe_through_stagnant_to_reversed_matches_epanet(tmp_path):
     assert abs(float(p6[hours.index(8 * 3600.0)])) < 1e-15
     assert float(p6[hours.index(9 * 3600.0)]) < 0
     reversals = diagnostics["quality"][0]["reversals"]
-    assert [link for _, link in reversals] == ["P6"]      # only at the refill
+    assert [link for _, link in reversals] == ["P6"]  # only at the refill
     assert reversals[0][0] > 9 * 3600
 
 
@@ -536,17 +620,22 @@ def test_a_tank_started_below_its_file_level_matches_epanet(tmp_path):
     state = initial_state(model, values={"water.tank_level": {"T1": 3.0}})
     diagnostics: dict = {}
     results = water_run(model, state, quality=True, diagnostics=diagnostics)
-    diagnostics["node_names"], diagnostics["link_names"] = (list(model.node_names),
-                                                            list(model.link_names))
+    diagnostics["node_names"], diagnostics["link_names"] = (
+        list(model.node_names),
+        list(model.link_names),
+    )
 
     def start_at_3(en):
         en.ENsetnodevalue(en.ENgetnodeindex("T1"), EN_TANKLEVEL, 3.0)
 
     reference = epanet_quality(path, setup=start_at_3)
     assert float(results.tank_level[0, 0]) == pytest.approx(3.0, abs=1e-12)
-    assert_matches_epanet(diagnostics, reference, ctol=0.01,
-                          admitted=_residual_admitted(path, diagnostics, reference,
-                                                      setup=start_at_3))
+    assert_matches_epanet(
+        diagnostics,
+        reference,
+        ctol=0.01,
+        admitted=_residual_admitted(path, diagnostics, reference, setup=start_at_3),
+    )
     # the file's 5 m would mix the tank otherwise
     file_level = epanet_quality(path)
     t1 = reference.node_names.index("T1")
@@ -572,8 +661,10 @@ def test_the_quality_has_the_gradient_of_the_initial_tank_level(tmp_path):
     (grad,) = torch.autograd.grad(quality_at(level), level)
     h = 1e-3
     with torch.no_grad():
-        central = (quality_at(torch.tensor(4.0 + h, dtype=F64))
-                   - quality_at(torch.tensor(4.0 - h, dtype=F64))) / (2 * h)
+        central = (
+            quality_at(torch.tensor(4.0 + h, dtype=F64))
+            - quality_at(torch.tensor(4.0 - h, dtype=F64))
+        ) / (2 * h)
     assert float(grad) != 0.0
     assert float(grad) == pytest.approx(float(central), rel=1e-5)
 
@@ -581,67 +672,119 @@ def test_the_quality_has_the_gradient_of_the_initial_tank_level(tmp_path):
 # ---- reactions and water age (Task 4) ---------------------------------------------------------
 
 
-def _reacting(name: str, *, bulk: float = 0.0, wall: float = 0.0, lines=(), options=(),
-              replace=(), quality=(" J3 0.5", " J6 0.8", " T1 0.6")) -> Callable[[Path], Path]:
+def _reacting(
+    name: str,
+    *,
+    bulk: float = 0.0,
+    wall: float = 0.0,
+    lines=(),
+    options=(),
+    replace=(),
+    quality=(" J3 0.5", " J6 0.8", " T1 0.6"),
+) -> Callable[[Path], Path]:
     """The base with global coefficients `bulk` (per day) and `wall`, the `[REACTIONS]`
     `lines`, the `[OPTIONS]` `options` and initial qualities at junctions and the tank."""
+
     def case(tmp_path: Path) -> Path:
-        return edited(BASE, tmp_path, f"{name}.inp",
-                      replace=[(" Global Bulk  0", f" Global Bulk  {bulk}"),
-                               (" Global Wall  0", f" Global Wall  {wall}"), *replace],
-                      add={"REACTIONS": list(lines), "OPTIONS": list(options),
-                           "QUALITY": list(quality)})
+        return edited(
+            BASE,
+            tmp_path,
+            f"{name}.inp",
+            replace=[
+                (" Global Bulk  0", f" Global Bulk  {bulk}"),
+                (" Global Wall  0", f" Global Wall  {wall}"),
+                *replace,
+            ],
+            add={"REACTIONS": list(lines), "OPTIONS": list(options), "QUALITY": list(quality)},
+        )
+
     return case
 
 
 def _net1(name: str, *, replace=(), lines=()) -> Callable[[Path], Path]:
     """The committed Net1 (GPM, chlorine, bulk -0.5, wall -1) edited by `replace` and
     `[REACTIONS]` `lines`."""
+
     def case(tmp_path: Path) -> Path:
-        return edited(DATA / "Net1.inp", tmp_path, f"{name}.inp", replace=list(replace),
-                      add={"REACTIONS": list(lines)})
+        return edited(
+            DATA / "Net1.inp",
+            tmp_path,
+            f"{name}.inp",
+            replace=list(replace),
+            add={"REACTIONS": list(lines)},
+        )
+
     return case
 
 
 _NET1_6H = (" Duration           \t24:00 ", " Duration           \t6:00 ")
-_NET1_WALL0 = [(" Order Wall            \t1", " Order Wall            \t0"),
-               (" Global Wall           \t-1", " Global Wall           \t-0.05"), _NET1_6H]
+_NET1_WALL0 = [
+    (" Order Wall            \t1", " Order Wall            \t0"),
+    (" Global Wall           \t-1", " Global Wall           \t-0.05"),
+    _NET1_6H,
+]
 #: `test_water_parity._DW_NET1`: Net1 under Darcy-Weisbach, every pipe 0.5 millifeet.
-_DW_NET1 = [(" Headloss           \tH-W", " Headloss           \tD-W"),
-            ("100         \t0           \tOpen", "0.5         \t0           \tOpen")]
+_DW_NET1 = [
+    (" Headloss           \tH-W", " Headloss           \tD-W"),
+    ("100         \t0           \tOpen", "0.5         \t0           \tOpen"),
+]
 
 _REACTION_CASES: dict[str, Callable[[Path], Path]] = {
     "bulk_order0": _reacting("bulk_order0", bulk=-1, lines=[" Order Bulk 0"]),
     "bulk_order1": _reacting("bulk_order1", bulk=-1),
     "bulk_order2": _reacting("bulk_order2", bulk=-1, lines=[" Order Bulk 2"]),
-    "bulk_michaelis_menten": _reacting("bulk_mm", bulk=-1,
-                                       lines=[" Order Bulk -1", " Limiting Potential 2"]),
+    "bulk_michaelis_menten": _reacting(
+        "bulk_mm", bulk=-1, lines=[" Order Bulk -1", " Limiting Potential 2"]
+    ),
     "bulk_limit_growth": _reacting("bulk_growth", bulk=1, lines=[" Limiting Potential 2"]),
     "bulk_limit_decay": _reacting("bulk_decay", bulk=-1, lines=[" Limiting Potential 0.3"]),
     "wall_order0_si": _reacting("wall_order0", wall=-200, lines=[" Order Wall 0"]),
     "wall_order1": _reacting("wall_order1", wall=-0.05),
     "wall_order1_mass_transfer": _reacting("wall_mass_transfer", wall=-5),
-    "wall_diffusivity_zero": _reacting("wall_diffusivity_zero", wall=-0.05,
-                                       options=[" Diffusivity 0"]),
-    "wall_order0_diffusivity_zero": _reacting("wall_order0_diffusivity_zero", wall=-200,
-                                              lines=[" Order Wall 0"],
-                                              options=[" Diffusivity 0"]),
+    "wall_diffusivity_zero": _reacting(
+        "wall_diffusivity_zero", wall=-0.05, options=[" Diffusivity 0"]
+    ),
+    "wall_order0_diffusivity_zero": _reacting(
+        "wall_order0_diffusivity_zero",
+        wall=-200,
+        lines=[" Order Wall 0"],
+        options=[" Diffusivity 0"],
+    ),
     "wall_order0_us": _net1("wall_order0_us", replace=_NET1_WALL0),
     "roughness_hazen_williams": _reacting(
-        "roughness_hw", wall=-0.2, lines=[" Roughness Correlation -12", " Wall P1 -0.02"]),
-    "roughness_darcy_weisbach_us": _net1("roughness_dw_us", replace=_DW_NET1,
-                                         lines=[" Roughness Correlation -1"]),
+        "roughness_hw", wall=-0.2, lines=[" Roughness Correlation -12", " Wall P1 -0.02"]
+    ),
+    "roughness_darcy_weisbach_us": _net1(
+        "roughness_dw_us", replace=_DW_NET1, lines=[" Roughness Correlation -1"]
+    ),
     "tank_reaction": _reacting("tank_reaction", lines=[" Tank T1 -2", " Order Tank 2"]),
-    "age": _reacting("age", quality=(" J3 2", " T1 5"),
-                     replace=[(" Quality    CHEMICAL mg/L", " Quality    AGE")]),
+    "age": _reacting(
+        "age",
+        quality=(" J3 2", " T1 5"),
+        replace=[(" Quality    CHEMICAL mg/L", " Quality    AGE")],
+    ),
     "reactive_dead_end": _reacting(
-        "reactive_dead_end", bulk=-1, quality=(" J5 0.4", " T1 0.6"),
-        replace=[(" P7   J2     J5     300     100       120        0          Open",
-                  " P7   J2     J5     300     100       120        0          Closed")]),
+        "reactive_dead_end",
+        bulk=-1,
+        quality=(" J5 0.4", " T1 0.6"),
+        replace=[
+            (
+                " P7   J2     J5     300     100       120        0          Open",
+                " P7   J2     J5     300     100       120        0          Closed",
+            )
+        ],
+    ),
     "reactive_check_valve": _reacting(
-        "reactive_check_valve", bulk=-1, wall=-0.3,
-        replace=[(" P5   J3     J4     1500    150       120        0          Open",
-                  " P5   J3     J4     1500    150       120        0          CV")]),
+        "reactive_check_valve",
+        bulk=-1,
+        wall=-0.3,
+        replace=[
+            (
+                " P5   J3     J4     1500    150       120        0          Open",
+                " P5   J3     J4     1500    150       120        0          CV",
+            )
+        ],
+    ),
 }
 QUALITY_CASES.update(_REACTION_CASES)
 
@@ -657,8 +800,9 @@ def _quality(results, name: str) -> torch.Tensor:
     return results.node_quality[:, results.node_names.index(name)]
 
 
-@pytest.mark.parametrize("case", ["order0", "order1", "order2", "michaelis_menten",
-                                  "limit_growth", "limit_decay"])
+@pytest.mark.parametrize(
+    "case", ["order0", "order1", "order2", "michaelis_menten", "limit_growth", "limit_decay"]
+)
 def test_bulk_reaction_matches_epanet(tmp_path, case):
     """`bulkrate` in every pipe and the tank (the tank at the global BULK, `adjustdata`):
     orders 0, 1, 2, Michaelis-Menten (order -1 with `Climit` 2) and a limiting potential
@@ -667,15 +811,24 @@ def test_bulk_reaction_matches_epanet(tmp_path, case):
     results, _, reference, _ = _matches(tmp_path, f"bulk_{case}")
     t1 = _quality(results, "T1")
     if case == "limit_growth":
-        assert float(t1[-1]) > 1.0          # grown past the source's 1 mg/L
+        assert float(t1[-1]) > 1.0  # grown past the source's 1 mg/L
     elif case == "limit_decay":
         assert 0.3 < float(t1[-1]) < 0.6
     else:
-        assert float(t1[-1]) < 1.0          # below the source's 1 mg/L
+        assert float(t1[-1]) < 1.0  # below the source's 1 mg/L
 
 
-@pytest.mark.parametrize("case", ["order0_si", "order1", "order1_mass_transfer",
-                                  "diffusivity_zero", "order0_diffusivity_zero", "order0_us"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "order0_si",
+        "order1",
+        "order1_mass_transfer",
+        "diffusivity_zero",
+        "order0_diffusivity_zero",
+        "order0_us",
+    ],
+)
 def test_wall_reaction_matches_epanet(tmp_path, case):
     """`wallrate` with `piperate`'s mass transfer (the Reynolds number from each hydraulic
     step's flow, `ratecoeffs`; DIFFUSIVITY 1, chlorine's, by default): order 0 (-200
@@ -687,9 +840,11 @@ def test_wall_reaction_matches_epanet(tmp_path, case):
     assert float(results.node_quality[-1].min()) >= 0.0
 
 
-@pytest.mark.parametrize("limited, free", [("wall_order1", "wall_diffusivity_zero"),
-                                           ("wall_order0_si", "wall_order0_diffusivity_zero")],
-                         ids=["order1", "order0"])
+@pytest.mark.parametrize(
+    "limited, free",
+    [("wall_order1", "wall_diffusivity_zero"), ("wall_order0_si", "wall_order0_diffusivity_zero")],
+    ids=["order1", "order0"],
+)
 def test_the_mass_transfer_limits_the_wall_reaction(tmp_path, limited, free):
     """The same wall coefficient with and without DIFFUSIVITY: in EPANET the mass transfer
     slows it by more than the parity's bound (1e-5), so the cases matched in
@@ -751,41 +906,62 @@ def test_a_check_valve_pipe_does_not_react_like_epanet(tmp_path):
 _SRC_PATTERN = [" SRC 1 2 2 0 0 2 1 1"] * 3
 
 
-def _source(name: str, line: str, *, patterned: bool = False, quality=(),
-            replace=()) -> Callable[[Path], Path]:
+def _source(
+    name: str, line: str, *, patterned: bool = False, quality=(), replace=()
+) -> Callable[[Path], Path]:
     """The base with the `[SOURCES]` `line` (the pattern `SRC` appended to it when
     `patterned`), the `[QUALITY]` lines `quality` and the `replace` edits."""
+
     def case(tmp_path: Path) -> Path:
-        return edited(BASE, tmp_path, f"source_{name}.inp", replace=list(replace),
-                      add={"SOURCES": [line + (" SRC" if patterned else "")],
-                           "PATTERNS": _SRC_PATTERN if patterned else [],
-                           "QUALITY": list(quality)})
+        return edited(
+            BASE,
+            tmp_path,
+            f"source_{name}.inp",
+            replace=list(replace),
+            add={
+                "SOURCES": [line + (" SRC" if patterned else "")],
+                "PATTERNS": _SRC_PATTERN if patterned else [],
+                "QUALITY": list(quality),
+            },
+        )
+
     return case
 
 
-_SOURCE_LINES = {"concen_reservoir": " R1 CONCEN 2.0", "mass": " J1 MASS 1200",
-                 "setpoint": " J1 SETPOINT 1.5", "flowpaced": " J1 FLOWPACED 0.5"}
+_SOURCE_LINES = {
+    "concen_reservoir": " R1 CONCEN 2.0",
+    "mass": " J1 MASS 1200",
+    "setpoint": " J1 SETPOINT 1.5",
+    "flowpaced": " J1 FLOWPACED 0.5",
+}
 _ALL_ONE = tuple(f" {n} 1.0" for n in ("J1", "J2", "J3", "J4", "J5", "J6", "J7", "T1"))
 for _kind, _line in _SOURCE_LINES.items():
     for _pattern in ("constant", "pattern"):
         QUALITY_CASES[f"source_{_kind}_{_pattern}"] = _source(
-            f"{_kind}_{_pattern}", _line, patterned=_pattern == "pattern")
+            f"{_kind}_{_pattern}", _line, patterned=_pattern == "pattern"
+        )
 QUALITY_CASES["source_setpoint_below"] = _source(
-    "setpoint_below", " J1 SETPOINT 0.5", quality=_ALL_ONE)
+    "setpoint_below", " J1 SETPOINT 0.5", quality=_ALL_ONE
+)
 QUALITY_CASES["source_concen_junction_positive"] = _source(
-    "concen_junction_positive", " J6 CONCEN 0.8")
+    "concen_junction_positive", " J6 CONCEN 0.8"
+)
 QUALITY_CASES["source_concen_junction_negative"] = _source(
-    "concen_junction_negative", " J6 CONCEN 0.8",
-    replace=[(" J6   15    3", " J6   15    -3")])
+    "concen_junction_negative", " J6 CONCEN 0.8", replace=[(" J6   15    3", " J6   15    -3")]
+)
 QUALITY_CASES["inflow_junction_without_source"] = _source(
-    "inflow_junction_without_source", " J6 CONCEN 0",
-    replace=[(" J6   15    3", " J6   15    -3")])
+    "inflow_junction_without_source", " J6 CONCEN 0", replace=[(" J6   15    3", " J6   15    -3")]
+)
 QUALITY_CASES["setpoint_baseline"] = _source(
-    "setpoint_baseline", " J1 SETPOINT 0", quality=_ALL_ONE)
+    "setpoint_baseline", " J1 SETPOINT 0", quality=_ALL_ONE
+)
 
 
-for _kind, _line in (("mass", " T1 MASS 1200"), ("flowpaced", " T1 FLOWPACED 0.5"),
-                     ("concen", " T1 CONCEN 0.8")):
+for _kind, _line in (
+    ("mass", " T1 MASS 1200"),
+    ("flowpaced", " T1 FLOWPACED 0.5"),
+    ("concen", " T1 CONCEN 0.8"),
+):
     QUALITY_CASES[f"source_tank_{_kind}"] = _source(f"tank_{_kind}", _line)
 QUALITY_CASES["source_tank_none"] = _source("tank_none", " T1 CONCEN 0")
 
@@ -808,8 +984,9 @@ def test_a_tank_source_is_added_to_its_outflow_only(tmp_path, kind):
     refill = next(i for i in range(drain[0], len(flow)) if float(flow[i]) > 0.0)
     assert refill < len(flow) - 1
     assert torch.equal(results.node_quality[: refill + 1, t1], plain.node_quality[: refill + 1, t1])
-    assert float((results.node_quality[drain, j4] - plain.node_quality[drain, j4]).abs().max()
-                 ) > 0.01
+    assert (
+        float((results.node_quality[drain, j4] - plain.node_quality[drain, j4]).abs().max()) > 0.01
+    )
     assert float((results.node_quality[-1, t1] - plain.node_quality[-1, t1]).abs()) > 1e-3
 
 
@@ -823,7 +1000,7 @@ def test_source_matches_epanet(tmp_path, kind, pattern):
     residual admitted, `_residual_admitted`)."""
     results, *_ = _matches(tmp_path, f"source_{kind}_{pattern}")
     node = "R1" if kind == "concen_reservoir" else "J1"
-    assert float(_quality(results, node).max()) > 1.4      # the source reached the network
+    assert float(_quality(results, node).max()) > 1.4  # the source reached the network
 
 
 def test_a_reservoir_source_whose_pattern_goes_to_zero_keeps_its_last_value(tmp_path):
@@ -833,7 +1010,7 @@ def test_a_reservoir_source_whose_pattern_goes_to_zero_keeps_its_last_value(tmp_
     results, *_ = _matches(tmp_path, "source_concen_reservoir_pattern")
     r1 = _quality(results, "R1")
     assert [float(r1[h]) for h in range(1, 8)] == [2.0, 4.0, 4.0, 4.0, 4.0, 4.0, 2.0]
-    assert float(r1[0]) == 1.0                            # the file's, before any transport
+    assert float(r1[0]) == 1.0  # the file's, before any transport
 
 
 def test_setpoint_below_the_node_quality_adds_nothing(tmp_path):
@@ -865,9 +1042,12 @@ def test_the_mass_balance_reader_takes_non_finite_terms():
     import math
 
     from tests.verification._epanet_quality import mass_balance_terms
-    report = ("  Initial Mass:      -1.#IND0e+000\n  Mass Inflow:        1.#INF0e+000\n"
-              "  Mass Outflow:      -inf\n  Mass Reacted:       nan\n"
-              "  Final Mass:         1.23450e+01\n  Mass Ratio:        -1.#QNAN\n")
+
+    report = (
+        "  Initial Mass:      -1.#IND0e+000\n  Mass Inflow:        1.#INF0e+000\n"
+        "  Mass Outflow:      -inf\n  Mass Reacted:       nan\n"
+        "  Final Mass:         1.23450e+01\n  Mass Ratio:        -1.#QNAN\n"
+    )
     terms = mass_balance_terms(report)
     assert math.isnan(terms["initial"]) and math.isnan(terms["reacted"])
     assert math.isnan(terms["ratio"])
@@ -877,11 +1057,15 @@ def test_the_mass_balance_reader_takes_non_finite_terms():
 
 # ---- tank mixing models (Task 6) --------------------------------------------------------------
 
+
 def _mixing(name: str, line: str, *, replace=(), add=None) -> Callable[[Path], Path]:
     """The base with `T1`'s `[MIXING]` line replaced by `line`, `replace` and `add` too."""
+
     def case(tmp_path: Path) -> Path:
-        return edited(BASE, tmp_path, f"mixing_{name}.inp",
-                      replace=[(" T1   MIXED", line), *replace], add=add)
+        return edited(
+            BASE, tmp_path, f"mixing_{name}.inp", replace=[(" T1   MIXED", line), *replace], add=add
+        )
+
     return case
 
 
@@ -890,26 +1074,39 @@ def _mixing(name: str, line: str, *, replace=(), add=None) -> Callable[[Path], P
 #: and its pattern `ALT`): the tank takes in one segment per quality step (FIFO, LIFO: the
 #: inflow differs by far more than `Ctol`) and gives back more than its initial volume from
 #: 8 h, through several of them.
-_SMALL_TANK = (" T1   80    5          0.5       10        12        0",
-               " T1   80    1          0.5       10        8         0")
-_ALTERNATING = {"SOURCES": [" R1 CONCEN 1.0 ALT"], "QUALITY": [" T1 2.0"],
-                "PATTERNS": [" ALT 0.2 1.0 0.2 1.0 0.2 1.0 0.2 1.0"] * 3}
+_SMALL_TANK = (
+    " T1   80    5          0.5       10        12        0",
+    " T1   80    1          0.5       10        8         0",
+)
+_ALTERNATING = {
+    "SOURCES": [" R1 CONCEN 1.0 ALT"],
+    "QUALITY": [" T1 2.0"],
+    "PATTERNS": [" ALT 0.2 1.0 0.2 1.0 0.2 1.0 0.2 1.0"] * 3,
+}
 
-for _model, _line in (("mixed", " T1   MIXED"), ("2comp", " T1   2COMP 0.4"),
-                      ("fifo", " T1   FIFO"), ("lifo", " T1   LIFO")):
+for _model, _line in (
+    ("mixed", " T1   MIXED"),
+    ("2comp", " T1   2COMP 0.4"),
+    ("fifo", " T1   FIFO"),
+    ("lifo", " T1   LIFO"),
+):
     QUALITY_CASES[f"mixing_{_model}"] = _mixing(_model, _line)
 #: `V1max` = 0.65 x `Vmax` is a level of 6.5 m: `T1` (5 m at the start, 8.9 m at the end,
 #: down to 6.34 m between 8 h and 16 h) crosses it upwards, downwards and upwards again.
 QUALITY_CASES["mixing_2comp_crossing"] = _mixing("2comp_crossing", " T1   2COMP 0.65")
 QUALITY_CASES["mixing_fifo_segments"] = _mixing(
-    "fifo_segments", " T1   FIFO", replace=[_SMALL_TANK], add=_ALTERNATING)
+    "fifo_segments", " T1   FIFO", replace=[_SMALL_TANK], add=_ALTERNATING
+)
 QUALITY_CASES["mixing_lifo_segments"] = _mixing(
-    "lifo_segments", " T1   LIFO", replace=[_SMALL_TANK], add=_ALTERNATING)
+    "lifo_segments", " T1   LIFO", replace=[_SMALL_TANK], add=_ALTERNATING
+)
 #: `P6` closed from 3 h to 5 h (flow 0, `vnet == 0`) while the 2COMP stagnant zone holds
 #: 1 m of water (fraction 0.4: `V1max` is 4 m, the tank is at 6 m).
 QUALITY_CASES["mixing_2comp_no_flow"] = _mixing(
-    "2comp_no_flow", " T1   2COMP 0.4",
-    add={"CONTROLS": [" LINK P6 CLOSED AT TIME 3", " LINK P6 OPEN AT TIME 5"]})
+    "2comp_no_flow",
+    " T1   2COMP 0.4",
+    add={"CONTROLS": [" LINK P6 CLOSED AT TIME 3", " LINK P6 OPEN AT TIME 5"]},
+)
 
 
 @pytest.mark.parametrize("model", ["mixed", "2comp", "fifo", "lifo"])
@@ -960,35 +1157,48 @@ def _drain_points(tmp_path: Path, model: str):
     hydraulics = epanet_hydraulics(path)
     p6 = hydraulics["link_names"].index("P6")
     qstep = read_epanet_inp(path).quality.quality_timestep
-    hours = [int(t) for t in results.time.tolist()]       # noodl's solves, EPANET's rows
+    hours = [int(t) for t in results.time.tolist()]  # noodl's solves, EPANET's rows
     theirs_q = hydraulics["flow"][[hydraulics["times"].index(h) for h in hours], p6]
     ours_q = results.flow[:, results.link_names.index("P6")]
     dq = (ours_q - theirs_q).abs() * torch.tensor(
-        [b - a for a, b in zip(hours, hours[1:] + [hours[-1]], strict=True)], dtype=F64)
+        [b - a for a, b in zip(hours, hours[1:] + [hours[-1]], strict=True)], dtype=F64
+    )
     beyond = []
     for t in reference.times:
-        mine = torch.tensor(ours["node_quality"][rows.index(t)]
-                            + ours["link_quality"][rows.index(t)], dtype=F64)
+        mine = torch.tensor(
+            ours["node_quality"][rows.index(t)] + ours["link_quality"][rows.index(t)], dtype=F64
+        )
         row = reference.times.index(t)
-        theirs = torch.cat([
-            reference.node[row][[reference.node_names.index(n)
-                                 for n in diagnostics["node_names"]]],
-            reference.link[row][[reference.link_names.index(n)
-                                 for n in diagnostics["link_names"]]]])
+        theirs = torch.cat(
+            [
+                reference.node[row][
+                    [reference.node_names.index(n) for n in diagnostics["node_names"]]
+                ],
+                reference.link[row][
+                    [reference.link_names.index(n) for n in diagnostics["link_names"]]
+                ],
+            ]
+        )
         error = (mine - theirs).abs()
         for column in error.gt(1e-5 * scale).nonzero().flatten().tolist():
             beyond.append((t, names[column]))
             assert names[column] in ("T1", "P6"), (t, names[column], float(error[column]))
-            moved = float(dq[:sum(1 for h in hours if h < t)].sum())
+            moved = float(dq[: sum(1 for h in hours if h < t)].sum())
             flow = abs(float(theirs_q[max(i for i, h in enumerate(hours) if h <= t)]))
-            ref = (reference.node[:, reference.node_names.index(names[column])]
-                   if names[column] in reference.node_names
-                   else reference.link[:, reference.link_names.index(names[column])])
-            near = ref[max(0, row - 1):row + 2]        # the jump: EPANET's range within +-1 h
+            ref = (
+                reference.node[:, reference.node_names.index(names[column])]
+                if names[column] in reference.node_names
+                else reference.link[:, reference.link_names.index(names[column])]
+            )
+            near = ref[max(0, row - 1) : row + 2]  # the jump: EPANET's range within +-1 h
             jump = float(near.max() - near.min())
             predicted = jump * moved / (flow * qstep)
             assert float(error[column]) <= predicted, (
-                t, names[column], float(error[column]), predicted)
+                t,
+                names[column],
+                float(error[column]),
+                predicted,
+            )
     assert_matches_epanet(diagnostics, reference, ctol=0.01, admitted=beyond)
     return diagnostics, beyond
 
@@ -1007,7 +1217,7 @@ def test_fifo_and_lifo_tanks_emptying_through_several_segments_match_epanet(tmp_
     chain = len(diagnostics["link_names"])
     counts = [c[chain] for c in diagnostics["quality"][0]["segments"]]
     assert max(counts) >= 3
-    drain = counts[8 * 12:16 * 12]                  # 8 h to 16 h: `P6` carries T1's water out
+    drain = counts[8 * 12 : 16 * 12]  # 8 h to 16 h: `P6` carries T1's water out
     assert drain[0] - min(drain) >= 5
 
 
@@ -1038,7 +1248,7 @@ def _mass_balance_differences(tmp_path: Path, case: str):
     each term's difference over the absolute reference term (0 when both are 0), and
     `ratio_difference` the ratio's absolute difference."""
     path = QUALITY_CASES[case](tmp_path)
-    results, _ = run_quality(path)      # the qualities' parity is the case's own test's
+    results, _ = run_quality(path)  # the qualities' parity is the case's own test's
     reference = epanet_quality(path)
     mode = read_epanet_inp(path).quality.mode
     theirs = mass_balance_si(reference.terms, mode)
@@ -1047,8 +1257,9 @@ def _mass_balance_differences(tmp_path: Path, case: str):
     relative = {}
     for key in ("initial", "inflow", "outflow", "reacted", "final"):
         mine, expected = float(getattr(ours, key)), theirs[key] * unit
-        relative[key] = (0.0 if mine == expected == 0.0 else
-                         abs(mine - expected) / max(abs(expected), 1e-300))
+        relative[key] = (
+            0.0 if mine == expected == 0.0 else abs(mine - expected) / max(abs(expected), 1e-300)
+        )
     return ours, reference, theirs, relative, abs(float(ours.ratio) - reference.ratio)
 
 
@@ -1109,8 +1320,9 @@ def test_a_batch_runs_each_instance_as_its_own_run(tmp_path):
     coefficient, _ = pipe_coefficients(net, net.quality)
     values = torch.stack([coefficient, coefficient * 2.0])
     diagnostics: dict = {}
-    batch = water_run(model, state, {**drivers, "quality.bulk_coefficient": values},
-                      diagnostics=diagnostics)
+    batch = water_run(
+        model, state, {**drivers, "quality.bulk_coefficient": values}, diagnostics=diagnostics
+    )
     assert len(diagnostics["quality"]) == 2
     assert batch.node_quality.shape[0] == 2 and batch.link_quality.shape[0] == 2
     assert batch.mass_balance.ratio.shape == (2,)
@@ -1124,13 +1336,17 @@ def test_a_batch_runs_each_instance_as_its_own_run(tmp_path):
     demands = drivers["water.sources"]
     scaled = torch.stack([demands * 0.8, demands * 1.2])
     diagnostics = {}
-    batch = water_run(model, state, {**drivers, "water.sources": scaled},
-                      duration=23 * 3600, diagnostics=diagnostics)
+    batch = water_run(
+        model,
+        state,
+        {**drivers, "water.sources": scaled},
+        duration=23 * 3600,
+        diagnostics=diagnostics,
+    )
     assert len(diagnostics["quality"]) == 2
     scale = float(batch.node_quality.abs().max())
     for i in range(2):
-        alone = water_run(model, state, {**drivers, "water.sources": scaled[i]},
-                          duration=23 * 3600)
+        alone = water_run(model, state, {**drivers, "water.sources": scaled[i]}, duration=23 * 3600)
         assert float((batch.node_quality[i] - alone.node_quality).abs().max()) < 1e-8 * scale
         assert float((batch.link_quality[i] - alone.link_quality).abs().max()) < 1e-8 * scale
     assert float((batch.node_quality[0] - batch.node_quality[1]).abs().max()) > 1e-3 * scale
@@ -1149,17 +1365,26 @@ def _gradient_case(tmp_path: Path) -> Path:
     Ruling Q5; 1e-5 flips it too, from 70 min).
     `J5`'s 1 L/s is there for the roughness case's fixed decision path: it gives `P7` a
     definite flow, and every perturbation below keeps the decisions."""
-    return edited(BASE, tmp_path, "gradients.inp",
-                  replace=[(" Global Bulk  0", " Global Bulk  -0.5"),
-                           (" Global Wall  0", " Global Wall  -0.05"),
-                           (" J5   20    0", " J5   20    1")],
-                  add={"SOURCES": [" R1 CONCEN 2.0 SRC"], "PATTERNS": _SRC_PATTERN,
-                       "QUALITY": [" J3 0.5", " J6 0.8", " T1 0.6"]})
+    return edited(
+        BASE,
+        tmp_path,
+        "gradients.inp",
+        replace=[
+            (" Global Bulk  0", " Global Bulk  -0.5"),
+            (" Global Wall  0", " Global Wall  -0.05"),
+            (" J5   20    0", " J5   20    1"),
+        ],
+        add={
+            "SOURCES": [" R1 CONCEN 2.0 SRC"],
+            "PATTERNS": _SRC_PATTERN,
+            "QUALITY": [" J3 0.5", " J6 0.8", " T1 0.6"],
+        },
+    )
 
 
 def _with(vector: torch.Tensor, index: int, value: torch.Tensor) -> torch.Tensor:
     """`vector` with entry `index` replaced by the 0-d `value` (its graph kept)."""
-    return torch.cat([vector[:index], value.reshape(1), vector[index + 1:]])
+    return torch.cat([vector[:index], value.reshape(1), vector[index + 1 :]])
 
 
 #: Each gradient case: `(parameter, the entry it perturbs, the node whose quality at the end
@@ -1218,12 +1443,19 @@ def test_quality_gradients_against_central_differences(tmp_path, case):
             given[parameter] = _with(given[parameter], index, value)
         diagnostics: dict = {}
         results = water_run(
-            model, {**state, "quality.initial": given["initial"]},
-            {**drivers, "quality.bulk_coefficient": given["bulk"],
-             "quality.wall_coefficient": given["wall"],
-             "quality.source_strength": given["source"]},
-            duration=hours * 3600, quality=True, diagnostics=diagnostics,
-            differentiable=True)
+            model,
+            {**state, "quality.initial": given["initial"]},
+            {
+                **drivers,
+                "quality.bulk_coefficient": given["bulk"],
+                "quality.wall_coefficient": given["wall"],
+                "quality.source_strength": given["source"],
+            },
+            duration=hours * 3600,
+            quality=True,
+            diagnostics=diagnostics,
+            differentiable=True,
+        )
         return results.node_quality[-1, node], diagnostics["quality"][0]
 
     h = 1e-4 * abs(p0) if p0 != 0.0 else 1e-4
@@ -1264,11 +1496,16 @@ def test_the_router_runs_detached_unless_asked(tmp_path):
     net = read_epanet_inp(path)
     model, state, drivers = build_model(net)
     bulk, _ = pipe_coefficients(net, net.quality)
-    detached = water_run(model, state, {**drivers, "quality.bulk_coefficient": bulk},
-                         duration=6 * 3600, quality=True)
-    attached = water_run(model, state,
-                         {**drivers, "quality.bulk_coefficient": bulk.clone().requires_grad_(True)},
-                         duration=6 * 3600, quality=True)
+    detached = water_run(
+        model, state, {**drivers, "quality.bulk_coefficient": bulk}, duration=6 * 3600, quality=True
+    )
+    attached = water_run(
+        model,
+        state,
+        {**drivers, "quality.bulk_coefficient": bulk.clone().requires_grad_(True)},
+        duration=6 * 3600,
+        quality=True,
+    )
     assert not detached.node_quality.requires_grad
     assert not detached.link_quality.requires_grad
     assert not detached.mass_balance.final.requires_grad

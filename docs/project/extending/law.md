@@ -146,9 +146,7 @@ def test_interior_flow_balance_and_gradcheck_through_the_new_law():
     assert new_state["air.phi"].shape == (3,)
 
     residual = model.residuals(new_state, drivers)["air"]
-    torch.testing.assert_close(
-        residual, torch.zeros_like(residual), atol=1e-10, rtol=0.0
-    )
+    torch.testing.assert_close(residual, torch.zeros_like(residual), atol=1e-10, rtol=0.0)
 
     layer = model.kirchhoff["air"]
     law, _ = layer.law_for("airpath")
@@ -253,9 +251,12 @@ for node in ("in", "mid", "out"):
 net.add_edge("in", "mid", kind="loss")
 net.add_edge("mid", "out", kind="pipe")
 layer = KirchhoffLayer(
-    net, "w",
-    [QuadraticLoss(torch.tensor(2.0, dtype=F64)),
-     Conductance(torch.tensor(1.0, dtype=F64), kind="pipe")],
+    net,
+    "w",
+    [
+        QuadraticLoss(torch.tensor(2.0, dtype=F64)),
+        Conductance(torch.tensor(1.0, dtype=F64), kind="pipe"),
+    ],
     boundary=["in", "out"],
 )
 phi, q = layer.solve(torch.tensor([10.0, 0.0], dtype=F64))
@@ -286,7 +287,7 @@ still starts from zeros, or from its warm start, and the start flow carries no g
 ```py
 class StartedLoss(QuadraticLoss):
     def start_flow(self, drivers=None, ctx=None):
-        return torch.ones(1, dtype=F64)      # one value per edge of the kind
+        return torch.ones(1, dtype=F64)  # one value per edge of the kind
 ```
 
 **One scheme vocabulary for every layer.** A dynamic law reads `ctx.scheme`, one of the names in
@@ -313,14 +314,14 @@ application, `q = C d(dp)/dt`:
 ```py
 def residual(self, dp, q, drivers, ctx):
     if ctx.mode == "dc":
-        return q                                    # no current at rest
+        return q  # no current at rest
     if ctx.mode == "initial":
-        return dp - self.v0                         # hold the initial potential difference
+        return dp - self.v0  # hold the initial potential difference
     if ctx.mode == "phasor":
         return q - 1j * ctx.omega * self.C * dp
     if ctx.scheme == "backward_euler":
         return q - self.C * (dp - ctx.dp_prev) / ctx.dt
-    return q + ctx.q_prev - 2.0 * self.C / ctx.dt * (dp - ctx.dp_prev)   # trapezoidal
+    return q + ctx.q_prev - 2.0 * self.C / ctx.dt * (dp - ctx.dp_prev)  # trapezoidal
 ```
 
 A dynamic law is implicit in every mode, so the layer's unknowns are the same whatever the mode.

@@ -134,7 +134,7 @@ from noodl.apps.street_aq.routing import (
     sirane_direction_samples,  # noqa: F401  (alias)
 )
 
-# Reference-model aliases (the imports marked `# noqa: F401  (alias)`) are importable from
+# Reference-model aliases (the imports marked `(alias)` above) are importable from
 # here but kept out of `__all__`: an alias is named in its target's docstring, not catalogued.
 __all__ = [
     "ALONG_WIND",
@@ -143,10 +143,10 @@ __all__ = [
     "EXCHANGE_SIGMA_W_RATIO",
     "GAUSS_CUTOFF_SIGMAS",
     "JUNCTION_SOURCES",
-    "K_NO_O3",
-    "K_NO_O3_298",
     "KAPPA_040",
     "KAPPA_041",
+    "K_NO_O3",
+    "K_NO_O3_298",
     "MOLAR_MASS",
     "OPTIONS",
     "PRESETS",
@@ -166,10 +166,10 @@ __all__ = [
     "Street",
     "StreetCase",
     "StreetFlows",
-    "StreetResults",
-    "StreetSources",
     "StreetGeometry",
     "StreetNetwork",
+    "StreetResults",
+    "StreetSources",
     "advance",
     "bessel_shape_parameter",
     "boundary_layer",
@@ -183,11 +183,11 @@ __all__ = [
     "emit",
     "exact_gaussian_direction_samples",
     "exchange_velocity",
-    "grid_shape_parameter",
     "exposure_reduction_adjoint",
     "exposure_reduction_forward",
     "from_test_network",
     "from_ug_m3",
+    "grid_shape_parameter",
     "housekeep",
     "initial_drivers",
     "initial_state",

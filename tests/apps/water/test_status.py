@@ -77,8 +77,11 @@ def _check_valve_line(low_to_high):
     return WaterNetwork(
         junctions=(Junction("J1", 0.0), Junction("J2", 0.0)),
         reservoirs=(Reservoir("R_lo", 40.0), Reservoir("R_hi", 50.0)),
-        pipes=(_pipe("P1", "R_lo", "J1"), _pipe("P2", *ends, status="CV"),
-               _pipe("P3", "J2", "R_hi")),
+        pipes=(
+            _pipe("P1", "R_lo", "J1"),
+            _pipe("P2", *ends, status="CV"),
+            _pipe("P3", "J2", "R_hi"),
+        ),
     )
 
 
@@ -101,8 +104,11 @@ def test_a_check_valve_opens_forward():
     model, state, drivers = build_model(_check_valve_line(low_to_high=False))
     out = water_steady(model, state, drivers)
     net = _check_valve_line(low_to_high=False)
-    plain = WaterNetwork(junctions=net.junctions, reservoirs=net.reservoirs,
-                         pipes=tuple(_pipe(p.name, p.u, p.v) for p in net.pipes))
+    plain = WaterNetwork(
+        junctions=net.junctions,
+        reservoirs=net.reservoirs,
+        pipes=tuple(_pipe(p.name, p.u, p.v) for p in net.pipes),
+    )
     ref_model, ref_state, ref_drivers = build_model(plain)
     ref = water_steady(ref_model, ref_state, ref_drivers)
     assert _flows(model, out)["P2"] > 0.01
@@ -125,8 +131,10 @@ def test_a_reverse_only_link_closes_against_forward_head():
 
 
 def test_check_valves_and_closed_pipes_need_the_flow_form():
-    for net in (_check_valve_line(low_to_high=True),
-                _closed_pipe_network(initial_status={"P2": "CLOSED"})):
+    for net in (
+        _check_valve_line(low_to_high=True),
+        _closed_pipe_network(initial_status={"P2": "CLOSED"}),
+    ):
         with pytest.raises(ValueError, match=r"\['P2'\].*pipe_form='flow'"):
             build_model(net, pipe_form="potential")
 
@@ -140,8 +148,11 @@ def test_closing_a_link_that_cuts_off_a_junction_is_refused():
         initial_status={"P2": "CLOSED"},
     )
     model, state, drivers = build_model(net)
-    with pytest.raises(ValueError, match=r"water_steady: junction\(s\) \['J2'\] are cut off "
-                                         r"from every reservoir and tank by closed links"):
+    with pytest.raises(
+        ValueError,
+        match=r"water_steady: junction\(s\) \['J2'\] are cut off "
+        r"from every reservoir and tank by closed links",
+    ):
         water_steady(model, state, drivers)
     # and the same closure given at solve time, as a driver
     model, state, drivers = build_model(_closed_pipe_network())
@@ -164,15 +175,19 @@ def test_a_demand_only_check_valves_pointing_away_reach_is_refused_before_the_so
     )
     model, state, drivers = build_model(net)
     away = torch.tensor([-1.0, 0.0], dtype=F64)
-    with pytest.raises(ValueError, match=r"water_steady: junction\(s\) \['J1', 'J2'\] have "
-                                         r"a demand that no reservoir, tank or inflow"):
+    with pytest.raises(
+        ValueError,
+        match=r"water_steady: junction\(s\) \['J1', 'J2'\] have "
+        r"a demand that no reservoir, tank or inflow",
+    ):
         water_steady(model, state, {**drivers, "water.one_way": away})
     both = torch.stack([torch.zeros(2, dtype=F64), away])
     with pytest.raises(ValueError, match=r"\['J1', 'J2'\] have a demand"):
         water_steady(model, state, {**drivers, "water.one_way": both})
     toward = torch.tensor([1.0, 0.0], dtype=F64)
     assert _flows(model, water_steady(model, state, {**drivers, "water.one_way": toward}))[
-        "P1"] == pytest.approx(0.005)
+        "P1"
+    ] == pytest.approx(0.005)
     inflow = initial_drivers(model, demand={"J1": -0.01, "J2": 0.003})
     out = water_steady(model, state, {**inflow, "water.one_way": away})
     assert _flows(model, out)["P1"] == pytest.approx(-0.007)
@@ -184,22 +199,42 @@ def test_the_link_drivers_are_per_link():
     `[STATUS]`, settings from the valves (a numeric `[STATUS]` overriding one), valves
     ACTIVE, check valves forward-only."""
     net = WaterNetwork(
-        junctions=(Junction("A", 0.0, 0.001), Junction("B", 0.0, 0.001),
-                   Junction("C", 0.0, 0.001), Junction("D", 0.0, 0.001)),
+        junctions=(
+            Junction("A", 0.0, 0.001),
+            Junction("B", 0.0, 0.001),
+            Junction("C", 0.0, 0.001),
+            Junction("D", 0.0, 0.001),
+        ),
         reservoirs=(Reservoir("R", 60.0),),
-        pipes=(_pipe("P1", "R", "A", status="CV"), _pipe("P2", "A", "B"),
-               _pipe("P3", "B", "C"), _pipe("P4", "C", "D"), _pipe("P5", "R", "D")),
+        pipes=(
+            _pipe("P1", "R", "A", status="CV"),
+            _pipe("P2", "A", "B"),
+            _pipe("P3", "B", "C"),
+            _pipe("P4", "C", "D"),
+            _pipe("P5", "R", "D"),
+        ),
         pumps=(Pump("PU", "R", "A", "C1", speed=0.9),),
-        valves=(Valve("V1", "A", "B", 0.2, "TCV", 5.0),
-                Valve("V2", "B", "C", 0.2, "FCV", 0.002),
-                Valve("V3", "C", "D", 0.2, "PBV", 3.0)),
+        valves=(
+            Valve("V1", "A", "B", 0.2, "TCV", 5.0),
+            Valve("V2", "B", "C", 0.2, "FCV", 0.002),
+            Valve("V3", "C", "D", 0.2, "PBV", 3.0),
+        ),
         curves={"C1": ((0.004, 10.0),)},
         initial_status={"P3": "CLOSED", "PU": "CLOSED", "V1": 7.5, "V3": "OPEN"},
     )
     model, _, drivers = build_model(net)
     assert model.link_names == ["P1", "P2", "P3", "P4", "P5", "PU", "V1", "V2", "V3"]
     assert drivers["water.status"].tolist() == [
-        OPEN, OPEN, CLOSED, OPEN, OPEN, CLOSED, ACTIVE, ACTIVE, OPEN]
+        OPEN,
+        OPEN,
+        CLOSED,
+        OPEN,
+        OPEN,
+        CLOSED,
+        ACTIVE,
+        ACTIVE,
+        OPEN,
+    ]
     assert drivers["water.one_way"].tolist() == [1, 0, 0, 0, 0, 0, 0, 0, 0]
     assert drivers["water.setting"].tolist() == [0, 0, 0, 0, 0, 0.9, 7.5, 0.002, 3.0]
     assert set(model.refs.inputs) >= {"water.status", "water.setting", "water.one_way"}
@@ -245,8 +280,7 @@ def test_an_open_valve_is_its_minor_loss(kind):
     out = water_steady(model, state, drivers)
     q = _flows(model, out)["V"]
     h = _heads(model, out)
-    m = float(epanet_minor_coefficient(torch.tensor(2.0, dtype=F64),
-                                       torch.tensor(0.2, dtype=F64)))
+    m = float(epanet_minor_coefficient(torch.tensor(2.0, dtype=F64), torch.tensor(0.2, dtype=F64)))
     assert abs(q) > 1e-3
     assert h["A"] - h["B"] == pytest.approx(m * q * abs(q), rel=1e-9)
     assert link_states(model, out, drivers).tolist()[-1] == OPEN
@@ -263,8 +297,11 @@ def test_an_active_valve_reads_its_setting_from_the_driver():
 
 
 def test_a_closed_pump_carries_no_flow():
-    net = _device_line(pump=Pump("PU", "A", "B", "C1"), curves={"C1": ((0.004, 10.0),)},
-                       initial_status={"PU": "CLOSED"})
+    net = _device_line(
+        pump=Pump("PU", "A", "B", "C1"),
+        curves={"C1": ((0.004, 10.0),)},
+        initial_status={"PU": "CLOSED"},
+    )
     model, state, drivers = build_model(net)
     out = water_steady(model, state, drivers)
     assert abs(_flows(model, out)["PU"]) <= ZERO_FLOW
@@ -285,11 +322,20 @@ def test_a_cut_off_group_of_two_junctions_is_held_at_the_average_of_its_far_ends
     """C1 - P4 - C2, no demand, joined to the rest only by the closed P5 (A - C1) and P6
     (C2 - B): both sit at EPANET's limit, the average of A and B, every flow into them
     zero to round-off; the rest of the network is the network without them."""
-    junctions = (Junction("A", 0.0, 0.005), Junction("B", 0.0, 0.003),
-                 Junction("C1", 0.0), Junction("C2", 0.0))
-    pipes = (_pipe("P1", "R1", "A"), _pipe("P2", "A", "B"), _pipe("P3", "B", "R2"),
-             _pipe("P4", "C1", "C2"), _pipe("P5", "A", "C1", status="CLOSED"),
-             _pipe("P6", "C2", "B", status="CLOSED"))
+    junctions = (
+        Junction("A", 0.0, 0.005),
+        Junction("B", 0.0, 0.003),
+        Junction("C1", 0.0),
+        Junction("C2", 0.0),
+    )
+    pipes = (
+        _pipe("P1", "R1", "A"),
+        _pipe("P2", "A", "B"),
+        _pipe("P3", "B", "R2"),
+        _pipe("P4", "C1", "C2"),
+        _pipe("P5", "A", "C1", status="CLOSED"),
+        _pipe("P6", "C2", "B", status="CLOSED"),
+    )
     reservoirs = (Reservoir("R1", 50.0), Reservoir("R2", 45.0))
     net = WaterNetwork(junctions=junctions, reservoirs=reservoirs, pipes=pipes)
     model, state, drivers = build_model(net)
@@ -303,8 +349,7 @@ def test_a_cut_off_group_of_two_junctions_is_held_at_the_average_of_its_far_ends
     ref = _heads(ref_model, water_steady(ref_model, ref_state, ref_drivers))
     assert h["A"] == pytest.approx(ref["A"], abs=1e-12)
     assert h["B"] == pytest.approx(ref["B"], abs=1e-12)
-    assert link_states(model, out, drivers).tolist() == [OPEN, OPEN, OPEN, OPEN, CLOSED,
-                                                         CLOSED]
+    assert link_states(model, out, drivers).tolist() == [OPEN, OPEN, OPEN, OPEN, CLOSED, CLOSED]
 
 
 def test_water_step_names_itself_when_it_refuses():
@@ -314,8 +359,11 @@ def test_water_step_names_itself_when_it_refuses():
         junctions=(Junction("J1", 0.0, 0.002), Junction("J2", 0.0, 0.003)),
         reservoirs=(Reservoir("R1", 50.0),),
         tanks=(Tank("T", 40.0, 5.0, 0.0, 10.0, 5.0),),
-        pipes=(_pipe("P1", "R1", "J1"), _pipe("P2", "J1", "T"),
-               _pipe("P3", "J1", "J2", status="CLOSED")),
+        pipes=(
+            _pipe("P1", "R1", "J1"),
+            _pipe("P2", "J1", "T"),
+            _pipe("P3", "J1", "J2", status="CLOSED"),
+        ),
     )
     model, state, drivers = build_model(net, tank_scheme="backward_euler")
     from noodl.apps.water.network import initial_state
@@ -330,13 +378,23 @@ def _reshut_network():
     the solve has flow somewhere."""
     return WaterNetwork(
         junctions=(Junction("J1", 0.0), Junction("J2", 0.0), Junction("K", 0.0, 0.004)),
-        reservoirs=(Reservoir("R1", 100.0), Reservoir("R2", 50.0), Reservoir("Ra", 90.0),
-                    Reservoir("Rb", 60.0), Reservoir("Rc", 65.0),
-                    *(Reservoir(f"Z{i}", 0.0) for i in range(10))),
-        pipes=(_pipe("Pa", "Ra", "J1", "CV"), _pipe("P7", "J1", "J2", "CV"),
-               _pipe("Pb", "Rb", "J2", "CV"), _pipe("Pc", "J1", "Rc", "CLOSED"),
-               *(_pipe(f"PZ{i}", "J2", f"Z{i}", "CLOSED") for i in range(10)),
-               _pipe("P3", "R1", "K"), _pipe("P4", "K", "R2")),
+        reservoirs=(
+            Reservoir("R1", 100.0),
+            Reservoir("R2", 50.0),
+            Reservoir("Ra", 90.0),
+            Reservoir("Rb", 60.0),
+            Reservoir("Rc", 65.0),
+            *(Reservoir(f"Z{i}", 0.0) for i in range(10)),
+        ),
+        pipes=(
+            _pipe("Pa", "Ra", "J1", "CV"),
+            _pipe("P7", "J1", "J2", "CV"),
+            _pipe("Pb", "Rb", "J2", "CV"),
+            _pipe("Pc", "J1", "Rc", "CLOSED"),
+            *(_pipe(f"PZ{i}", "J2", f"Z{i}", "CLOSED") for i in range(10)),
+            _pipe("P3", "R1", "K"),
+            _pipe("P4", "K", "R2"),
+        ),
     )
 
 
@@ -349,8 +407,7 @@ def test_a_check_valve_opened_on_the_way_is_shut_again():
     h, q = _heads(model, out), _flows(model, out)
     assert h["J1"] == 90.0 and h["J2"] == 90.0
     assert all(abs(q[name]) <= ZERO_FLOW for name in model.link_names if name not in ("P3", "P4"))
-    states = dict(zip(model.link_names, link_states(model, out, drivers).tolist(),
-                      strict=True))
+    states = dict(zip(model.link_names, link_states(model, out, drivers).tolist(), strict=True))
     assert states["Pa"] == OPEN and states["P7"] == OPEN and states["Pb"] == CLOSED
     assert states["Pc"] == CLOSED and all(states[f"PZ{i}"] == CLOSED for i in range(10))
 
@@ -362,8 +419,12 @@ def test_a_demand_junction_behind_a_closed_check_valve_fed_otherwise_is_solved()
     net = WaterNetwork(
         junctions=(Junction("D", 0.0, 0.002), Junction("K", 0.0, 0.004)),
         reservoirs=(Reservoir("R1", 100.0), Reservoir("R2", 50.0)),
-        pipes=(_pipe("P1", "D", "R1", "CV"), _pipe("P2", "R1", "D"), _pipe("P3", "R1", "K"),
-               _pipe("P4", "K", "R2")),
+        pipes=(
+            _pipe("P1", "D", "R1", "CV"),
+            _pipe("P2", "R1", "D"),
+            _pipe("P3", "R1", "K"),
+            _pipe("P4", "K", "R2"),
+        ),
     )
     model, state, drivers = build_model(net)
     out = water_steady(model, state, drivers)
@@ -379,9 +440,14 @@ def test_parallel_check_valves_open_together():
     net = WaterNetwork(
         junctions=(Junction("J", 0.0), Junction("K", 0.0, 0.004)),
         reservoirs=(Reservoir("R1", 100.0), Reservoir("R2", 50.0), Reservoir("Ra", 90.0)),
-        pipes=(_pipe("A1", "Ra", "J", "CV"), _pipe("A2", "Ra", "J", "CV"),
-               _pipe("B", "J", "R1", "CV"), _pipe("C", "R2", "J", "CV"),
-               _pipe("P3", "R1", "K"), _pipe("P4", "K", "R2")),
+        pipes=(
+            _pipe("A1", "Ra", "J", "CV"),
+            _pipe("A2", "Ra", "J", "CV"),
+            _pipe("B", "J", "R1", "CV"),
+            _pipe("C", "R2", "J", "CV"),
+            _pipe("P3", "R1", "K"),
+            _pipe("P4", "K", "R2"),
+        ),
     )
     model, state, drivers = build_model(net)
     out = water_steady(model, state, drivers)
@@ -399,5 +465,6 @@ def test_drivers_made_in_inference_mode_are_read_uncached():
     out = water_steady(model, state, cloned)
     torch.testing.assert_close(out["water.q"], reference["water.q"], rtol=0, atol=0)
     cloned["water.status"] = initial_drivers(model, values={"water.status": {"P2": CLOSED}})[
-        "water.status"]
+        "water.status"
+    ]
     assert abs(_flows(model, water_steady(model, state, cloned))["P2"]) <= ZERO_FLOW

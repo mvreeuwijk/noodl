@@ -29,20 +29,24 @@ MED = medium("Buildings.Media.Air")
 
 def _samples(dp_turbulent: float, n: int, seed: int) -> torch.Tensor:
     g = torch.Generator().manual_seed(seed)
-    parts = [torch.randn(2000, n, generator=g, dtype=F64) * s * dp_turbulent
-             for s in (0.3, 3.0, 300.0)]
+    parts = [
+        torch.randn(2000, n, generator=g, dtype=F64) * s * dp_turbulent for s in (0.3, 3.0, 300.0)
+    ]
     edges = torch.tensor([0.0, -0.0, dp_turbulent, -dp_turbulent, 1e-300], dtype=F64)
     parts.append(edges.unsqueeze(-1).expand(-1, n))
     return torch.cat(parts)
 
 
-@pytest.mark.parametrize("element", [
-    regularized_orifice(0.37, rho_default=1.2),
-    regularized_orifice(0.02, m=0.65, rho_default=1.19, dp_turbulent=0.01),
-    RegularizedPowerLaw(C=1.3e-3, m=0.66, dp_turbulent=0.1, form="mass", rho_default=1.2),
-    OpenDoor(direction="ab", src=[0], tgt=[1], medium=MED),
-    OpenDoor(direction="ba", src=[0, 1], tgt=[1, 2], medium=MED, wOpe=[0.9, 1.3]),
-])
+@pytest.mark.parametrize(
+    "element",
+    [
+        regularized_orifice(0.37, rho_default=1.2),
+        regularized_orifice(0.02, m=0.65, rho_default=1.19, dp_turbulent=0.01),
+        RegularizedPowerLaw(C=1.3e-3, m=0.66, dp_turbulent=0.1, form="mass", rho_default=1.2),
+        OpenDoor(direction="ab", src=[0], tgt=[1], medium=MED),
+        OpenDoor(direction="ba", src=[0, 1], tgt=[1, 2], medium=MED, wOpe=[0.9, 1.3]),
+    ],
+)
 def test_power_law_slopes_equal_autograd_bit_for_bit(element):
     drivers = {"T": torch.tensor([293.15, 295.0, 290.0], dtype=F64)}
     n = element.src.numel() if hasattr(element, "src") else 1
@@ -56,14 +60,16 @@ def test_power_law_slopes_equal_autograd_bit_for_bit(element):
 @pytest.mark.parametrize(("operable", "y"), [(False, 0.0), (True, 0.0), (True, 0.3)])
 def test_discretised_door_stream_slope_equals_autograd_bit_for_bit(operable, y):
     if operable:
-        comp, head = discretized_operable_door(src=0, tgt=1, medium=MED, y_key="y",
-                                                   LClo=0.01)
+        comp, head = discretized_operable_door(src=0, tgt=1, medium=MED, y_key="y", LClo=0.01)
     else:
         comp, head = discretized_door(src=0, tgt=1, medium=MED, nCom=6)
     stream = DoorPortStream(comp, head, "ab", "door")
-    drivers = {"T": torch.tensor([293.15, 296.0], dtype=F64),
-               "p_abs": torch.tensor([101325.0, 101321.0], dtype=F64),
-               "X_w": torch.full((2,), 0.01, dtype=F64), "y": torch.tensor(y, dtype=F64)}
+    drivers = {
+        "T": torch.tensor([293.15, 296.0], dtype=F64),
+        "p_abs": torch.tensor([101325.0, 101321.0], dtype=F64),
+        "X_w": torch.full((2,), 0.01, dtype=F64),
+        "y": torch.tensor(y, dtype=F64),
+    }
     for dp in (_samples(0.01, 1, 1), _samples(0.01, 1, 2)[0]):
         with torch.no_grad():
             exact = stream.dflow(dp, drivers)
@@ -98,13 +104,15 @@ def test_stream_slope_at_the_smooth_heaviside_band_edges(operable, monkeypatch):
     bit for bit with autograd off the bounds, and everywhere with autograd of the same law
     whose clamp has that convention by construction (`_heaviside_zero_slope_at_bounds`)."""
     if operable:
-        comp, _ = discretized_operable_door(src=0, tgt=1, medium=MED, y_key="y",
-                                                LClo=0.01)
+        comp, _ = discretized_operable_door(src=0, tgt=1, medium=MED, y_key="y", LClo=0.01)
     else:
         comp, _ = discretized_door(src=0, tgt=1, medium=MED)
-    drivers = {"T": torch.tensor([293.15, 297.0], dtype=F64),
-               "p_abs": torch.tensor([101325.0, 101325.0], dtype=F64),
-               "X_w": torch.full((2,), 0.01, dtype=F64), "y": torch.tensor(1.0, dtype=F64)}
+    drivers = {
+        "T": torch.tensor([293.15, 297.0], dtype=F64),
+        "p_abs": torch.tensor([101325.0, 101325.0], dtype=F64),
+        "X_w": torch.full((2,), 0.01, dtype=F64),
+        "y": torch.tensor(1.0, dtype=F64),
+    }
     VZerCom = comp._law(drivers)[2]
     VZ = float(VZerCom.reshape(-1)[0])
     n = comp.src.numel()

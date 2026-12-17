@@ -193,9 +193,7 @@ def test_transpose_operator_assemble_sparse_is_the_transpose_of_assemble():
     dense = torch.zeros(2, 2, dtype=torch.float64)
     dense[trow, tcol] = tvalues
     torch.testing.assert_close(dense, A.T, atol=1e-12, rtol=1e-12)
-    torch.testing.assert_close(
-        dense, TransposeOperator(op).assemble(), atol=1e-12, rtol=1e-12
-    )
+    torch.testing.assert_close(dense, TransposeOperator(op).assemble(), atol=1e-12, rtol=1e-12)
 
 
 def test_transpose_operator_assemble_sparse_is_none_when_the_wrapped_form_is_none():

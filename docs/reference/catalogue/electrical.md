@@ -14,6 +14,7 @@ Build the model and its starting state and inputs.
 | Name | What it does |
 |---|---|
 | [`build_model`](../api/electrical.md#noodl.apps.electrical.circuit.build_model)<br><small>`noodl.apps.electrical`</small> | Assemble the circuit model and return `(model, state, drivers)`. |
+| [`initial_drivers`](../api/electrical.md#noodl.apps.electrical.analysis.initial_drivers)<br><small>`noodl.apps.electrical`</small> | `build_model`'s driver template (copied), then `values` by name (see `noodl.refs.drivers_from`). |
 | [`initial_state`](../api/electrical.md#noodl.apps.electrical.analysis.initial_state)<br><small>`noodl.apps.electrical`</small> | The consistent initial state at time `t` (s), the start of a transient: every capacitor at its `v0`, every inductor (and transformer winding) at its `i0`, sources at their value at `t`, and the other voltages and currents consistent with those (`solve_kwargs`, such as Newton's `atol` and `rtol`, reach the layer solve). |
 | [`build_power_flow`](../api/electrical.md#noodl.apps.electrical.power.build.build_power_flow)<br><small>`noodl.apps.electrical.power`</small> | The AC power flow of `net` as `(model, state, drivers)`, by the build rules of `noodl.apps.electrical.power.build`; the network is checked first (`check_power_network`). |
 | [`dc_power_flow`](../api/electrical.md#noodl.apps.electrical.power.dc.dc_power_flow)<br><small>`noodl.apps.electrical.power`</small> | The DC power flow of `net` as `(model, state, drivers)`, by the build rules of `noodl.apps.electrical.power.dc`; solve it with `solve_power_flow`. |
@@ -98,7 +99,7 @@ Readers and writers of other tools' file formats.
 
 | Name | What it does |
 |---|---|
-| [`read_modelica_circuit`](../api/electrical.md#noodl.apps.electrical.modelica.read_modelica_circuit)<br><small>`noodl.apps.electrical.modelica`</small> | Read a `noodl-modelica-electrical/1` file into `(model, state, drivers, names)`. |
+| [`read_modelica_circuit`](../api/electrical.md#noodl.apps.electrical.modelica.read_modelica_circuit)<br><small>`noodl.apps.electrical`</small> | Read a `noodl-modelica-electrical/1` file into `(model, state, drivers, names)`. |
 | [`read_matpower`](../api/electrical.md#noodl.apps.electrical.power.matpower.read_matpower)<br><small>`noodl.apps.electrical.power`</small> | Read the documented subset of a MATPOWER version 2 case file into a `PowerNetwork`, in the file's units (MW, MVAr, degrees, p.u. impedances on `baseMVA`). |
 
 ## Other classes

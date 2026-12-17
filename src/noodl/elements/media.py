@@ -289,10 +289,9 @@ def medium(name: str) -> AirMedium:
     factory = _MEDIA.get(name) or _MEDIA_BY_MODELICA_PATH.get(name)
     if factory is None:
         supported = ", ".join([*_MEDIA, *_MEDIA_BY_MODELICA_PATH])
-        raise KeyError(
-            f"unsupported medium {name!r}; supported media are: {supported}"
-        )
+        raise KeyError(f"unsupported medium {name!r}; supported media are: {supported}")
     return factory()
+
 
 # Modelica Buildings Library (MBL) names, kept as aliases: they name the reference model
 # these laws are transcribed from.

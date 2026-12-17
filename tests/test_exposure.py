@@ -25,13 +25,15 @@ def _street():
     for k, s in enumerate(net.streets):
         sources[graph.node_index(s.name)] = 1.0e-7 * (1 + k)
     drivers = dict(drivers)
-    drivers.update({
-        "street.x_boundary": torch.tensor([2.0e-8], dtype=F64),
-        "street.sources": sources,
-        "U_ref": torch.tensor(3.0, dtype=F64),
-        "theta_w": torch.tensor(0.7, dtype=F64),
-        "h_abl": torch.tensor(1000.0, dtype=F64),
-    })
+    drivers.update(
+        {
+            "street.x_boundary": torch.tensor([2.0e-8], dtype=F64),
+            "street.sources": sources,
+            "U_ref": torch.tensor(3.0, dtype=F64),
+            "theta_w": torch.tensor(0.7, dtype=F64),
+            "h_abl": torch.tensor(1000.0, dtype=F64),
+        }
+    )
     return net, model, state, drivers
 
 
@@ -56,10 +58,10 @@ def test_adjoint_reduction_matches_forward_reduction_and_costs_one_solve():
     r_adj, cost_adj = exposure_reduction_adjoint(model, state, drivers, population=p, streets=names)
     r_fwd, cost_fwd = exposure_reduction_forward(model, state, drivers, population=p, streets=names)
     assert r_adj.shape == (len(names),)
-    assert torch.allclose(r_adj, r_fwd, rtol=1e-6, atol=0.0)   # passive scalar: linear in Q
+    assert torch.allclose(r_adj, r_fwd, rtol=1e-6, atol=0.0)  # passive scalar: linear in Q
     assert cost_adj == {"solves": 1, "backward": 1}
     assert cost_fwd == {"solves": len(names) + 1}
-    assert bool((r_adj > 0).all())   # reducing any street's emission reduces exposure
+    assert bool((r_adj > 0).all())  # reducing any street's emission reduces exposure
 
 
 def test_batched_sources_are_rejected_loudly():

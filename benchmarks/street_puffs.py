@@ -41,7 +41,7 @@ F64 = torch.float64
 DT = 5.0
 PULSE_MASS_KG = 1.0
 PULSE_DURATION_S = 30.0
-SIGMA_THETA = math.radians(6.0)   # the case carries no direction spread driver
+SIGMA_THETA = math.radians(6.0)  # the case carries no direction spread driver
 
 
 def lattice_case(n: int = 24, spacing: float = 100.0) -> StreetCase:
@@ -55,13 +55,28 @@ def lattice_case(n: int = 24, spacing: float = 100.0) -> StreetCase:
         for j in range(n):
             for di, dj in ((1, 0), (0, 1)):
                 if i + di < n and j + dj < n:
-                    streets.append(Street(f"s{i}_{j}_{di}{dj}", f"n{i}_{j}",
-                                          f"n{i + di}_{j + dj}", spacing, 15.0, 20.0))
+                    streets.append(
+                        Street(
+                            f"s{i}_{j}_{di}{dj}",
+                            f"n{i}_{j}",
+                            f"n{i + di}_{j + dj}",
+                            spacing,
+                            15.0,
+                            20.0,
+                        )
+                    )
     net = StreetNetwork(streets=streets, x=x, y=y)
-    meteo = {"wind_dir_from_deg": 270.0, "wind_speed": 3.0, "u_star": 0.4, "h_abl": 800.0,
-             "lmo": 1.0e5, "temperature": 288.0}
-    return StreetCase.synthetic(net, species=["NO2"], times=[0.0], meteo=meteo,
-                                emissions=0.0, background=0.0)
+    meteo = {
+        "wind_dir_from_deg": 270.0,
+        "wind_speed": 3.0,
+        "u_star": 0.4,
+        "h_abl": 800.0,
+        "lmo": 1.0e5,
+        "temperature": 288.0,
+    }
+    return StreetCase.synthetic(
+        net, species=["NO2"], times=[0.0], meteo=meteo, emissions=0.0, background=0.0
+    )
 
 
 def load_case(path: str | None) -> tuple[StreetCase, str]:
@@ -77,27 +92,45 @@ def first_stable_hour(case: StreetCase) -> int:
     return next(k for k in range(len(case.times)) if bool((case.meteo["lmo"][k] > 0).all()))
 
 
-def build(case: StreetCase, batch: int, capacity: int, hour: int = 0, *,
-          puff_dt: float | None = PuffOptions.puff_dt,
-          drop_below: float = PuffOptions.drop_below, shear: bool = False):
+def build(
+    case: StreetCase,
+    batch: int,
+    capacity: int,
+    hour: int = 0,
+    *,
+    puff_dt: float | None = PuffOptions.puff_dt,
+    drop_below: float = PuffOptions.drop_below,
+    shear: bool = False,
+):
     """`(model, state, drivers, source_street)` for `batch` instances of the case's `hour`,
     with a `PulseSource` on the street nearest the upwind edge."""
     species = case.species[0]
     net = case.network
     model, state, _ = build_model(
-        net, species=(species,), background="per_street",
-        puffs=PuffOptions(capacity=capacity, sigma_theta=SIGMA_THETA, puff_dt=puff_dt,
-                          drop_below=drop_below, shear=shear), **case.model_options())
+        net,
+        species=(species,),
+        background="per_street",
+        puffs=PuffOptions(
+            capacity=capacity,
+            sigma_theta=SIGMA_THETA,
+            puff_dt=puff_dt,
+            drop_below=drop_below,
+            shear=shear,
+        ),
+        **case.model_options(),
+    )
     drivers = drivers_at(case, model, hour, species=[species])
     sources = drivers.pop("street.sources")
     names = [s.name for s in net.streets]
-    pulsed = Model(model.net, model.layers,
-                   closures=[PulseSource(model.net, names), *model.closures])
+    pulsed = Model(
+        model.net, model.layers, closures=[PulseSource(model.net, names), *model.closures]
+    )
     model.closures[-1].bind(pulsed)
     theta = float(drivers["theta_w"])
     toward = np.array([math.cos(theta), math.sin(theta)])
-    mid = np.array([[(net.x[s.u] + net.x[s.v]) / 2, (net.y[s.u] + net.y[s.v]) / 2]
-                    for s in net.streets])
+    mid = np.array(
+        [[(net.x[s.u] + net.x[s.v]) / 2, (net.y[s.u] + net.y[s.v]) / 2] for s in net.streets]
+    )
     along = mid @ toward
     cross = mid @ np.array([-toward[1], toward[0]])
     # near the upwind edge, and near the middle across the wind
@@ -108,9 +141,13 @@ def build(case: StreetCase, batch: int, capacity: int, hour: int = 0, *,
     if batch > 1:
         drivers["theta_w"] = drivers["theta_w"] + torch.linspace(-0.05, 0.05, batch, dtype=F64)
     drivers["pulse.weights"] = torch.nn.functional.one_hot(
-        torch.full((batch,), street), len(names)).to(F64)
-    for key, value in (("rate", PULSE_MASS_KG / PULSE_DURATION_S), ("start", 0.0),
-                       ("duration", PULSE_DURATION_S)):
+        torch.full((batch,), street), len(names)
+    ).to(F64)
+    for key, value in (
+        ("rate", PULSE_MASS_KG / PULSE_DURATION_S),
+        ("start", 0.0),
+        ("duration", PULSE_DURATION_S),
+    ):
         drivers[f"pulse.{key}"] = torch.full((batch,), value, dtype=F64)
     drivers["street.sources"] = torch.zeros_like(sources)  # the case's own emissions off
     state = {**state, "street.x": drivers["street.x_boundary"].clone()}
@@ -139,23 +176,31 @@ def main() -> None:
     ap.add_argument("--capacity", type=int, default=8192)
     ap.add_argument("--case")
     default = PuffOptions()
-    ap.add_argument("--puff-dt", default=str(default.puff_dt).lower(),
-                    help="puff emission interval, s, or 'none' (one puff per step)")
+    ap.add_argument(
+        "--puff-dt",
+        default=str(default.puff_dt).lower(),
+        help="puff emission interval, s, or 'none' (one puff per step)",
+    )
     ap.add_argument("--drop-below", type=float, default=default.drop_below)
     ap.add_argument("--forward-only", action="store_true", help="skip forward + backward")
     ap.add_argument("--shear", action="store_true", help="wind-shear stretching on")
     ap.add_argument("--hour", type=int, help="case hour (default: the first fully stable one)")
-    ap.add_argument("--profile", action="store_true",
-                    help="cProfile of 20 forward steps at the first batch size "
-                         "(top 10 by cumulative time)")
+    ap.add_argument(
+        "--profile",
+        action="store_true",
+        help="cProfile of 20 forward steps at the first batch size (top 10 by cumulative time)",
+    )
     args = ap.parse_args()
     case, label = load_case(args.case)
     hour = first_stable_hour(case) if args.hour is None else args.hour
     puff_dt = None if args.puff_dt.lower() == "none" else float(args.puff_dt)
     opts = {"puff_dt": puff_dt, "drop_below": args.drop_below, "shear": args.shear}
-    print(f"{label}, hour {hour}: {len(case.network.streets)} streets, dt = {DT} s, "
-          f"{args.steps} steps, capacity {args.capacity}, puff_dt {puff_dt}, drop_below "
-          f"{args.drop_below}, shear {args.shear}", flush=True)
+    print(
+        f"{label}, hour {hour}: {len(case.network.streets)} streets, dt = {DT} s, "
+        f"{args.steps} steps, capacity {args.capacity}, puff_dt {puff_dt}, drop_below "
+        f"{args.drop_below}, shear {args.shear}",
+        flush=True,
+    )
     for i, batch in enumerate(args.batch):
         model, state, drivers, street = build(case, batch, args.capacity, hour, **opts)
         if args.profile and i == 0:
@@ -168,15 +213,21 @@ def main() -> None:
             model, state, drivers, street = build(case, batch, args.capacity, hour, **opts)
         with torch.no_grad():
             sec, peak, ev = run(model, state, drivers, args.steps)
-        print(f"B={batch} pulse on street {street}: forward {1e3 * sec / args.steps:.1f} "
-              f"ms/step, peak live {peak}, evicted {ev}", flush=True)
+        print(
+            f"B={batch} pulse on street {street}: forward {1e3 * sec / args.steps:.1f} "
+            f"ms/step, peak live {peak}, evicted {ev}",
+            flush=True,
+        )
         if args.forward_only:
             continue
         model, state, drivers, _ = build(case, batch, args.capacity, hour, **opts)
         drivers["pulse.rate"].requires_grad_(True)
         sec, peak, ev = run(model, state, drivers, args.steps, grad=True)
-        print(f"B={batch}: forward+backward {1e3 * sec / args.steps:.1f} ms/step, "
-              f"peak live {peak}, evicted {ev}", flush=True)
+        print(
+            f"B={batch}: forward+backward {1e3 * sec / args.steps:.1f} ms/step, "
+            f"peak live {peak}, evicted {ev}",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

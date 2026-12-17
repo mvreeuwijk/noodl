@@ -14,7 +14,7 @@ project = read_prj("valThreeZonesWthCtm-UseApi.prj")
 model, state, drivers = project_to_model(project)
 solved = steady(model, state, drivers)
 
-flows = project.path_flows(solved["air.q"])   # in CONTAM path-number order
+flows = project.path_flows(solved["air.q"])  # in CONTAM path-number order
 ```
 
 `project_to_model` returns drivers at the **steady-simulation instant** of the run control (its day, time and day type), so a `steady()` on them is CONTAM's steady simulation, schedules included. `Project.inputs` holds the schedules as `Input`s for `simulate`. It never builds a thermal layer, because a `.prj` carries no thermal data. A run control that simulates no contaminants (`none`) builds no species layer and binds no source inputs.
@@ -25,8 +25,8 @@ flows = project.path_flows(solved["air.q"])   # in CONTAM path-number order
 
 ```py
 project = read_prj("test_OneZoneWthCtmStack.prj")
-out = simulate_project(project)          # the project's run control, schedules, .wth and .ctm
-out["path_flow"]                         # (289, 2) kg/s, path-number order
+out = simulate_project(project)  # the project's run control, schedules, .wth and .ctm
+out["path_flow"]  # (289, 2) kg/s, path-number order
 ```
 
 Refused run modes: cyclic contaminant runs, integration other than the trapezoid method with weight 1 (implicit Euler), steady airflow with transient contaminants, transient airflow with steady contaminants (ContamX solves those to steady state at every step), and a run that is not a whole number of time steps.
@@ -66,7 +66,7 @@ Values are interpolated linearly between rows, and a day's `24:00:00` is the nex
 
 ```py
 outdoor = read_ctm("outdoor.ctm")
-inputs = outdoor.inputs(model)      # writes "species.x_boundary" at every step of simulate
+inputs = outdoor.inputs(model)  # writes "species.x_boundary" at every step of simulate
 ```
 
 ## What is read

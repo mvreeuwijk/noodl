@@ -52,7 +52,6 @@ Tensor = torch.Tensor
 F64 = torch.float64
 
 
-
 @dataclass
 class PumpEnergy:
     """Each pump's energy use over a run (`pump_names` in `WaterNetwork.pumps` order), as
@@ -83,7 +82,7 @@ def interpolate_curves(x: Tensor, y: Tensor, xx: Tensor, tiny: float = TINY) -> 
     point), `xx` (n_rows, B): the linear interpolation, the first value at or below the first
     `x` and the last value beyond the last."""
     top = x.shape[-1] - 1
-    k = torch.searchsorted(x, xx.detach().contiguous())     # first x[k] >= xx
+    k = torch.searchsorted(x, xx.detach().contiguous())  # first x[k] >= xx
     upper = k.clamp(1, top) if top > 0 else k.clamp(0, 0)
     lower = (upper - 1).clamp(min=0)
     x0, x1 = x.gather(1, lower), x.gather(1, upper)
@@ -103,30 +102,34 @@ class EnergyMeter:
         self.net = net
         pumps = net.pumps
         self.names = [p.name for p in pumps]
-        self.cols = torch.tensor([model.link_names.index(p.name) for p in pumps],
-                                 dtype=torch.long)
+        self.cols = torch.tensor([model.link_names.index(p.name) for p in pumps], dtype=torch.long)
         ends = torch.tensor(link_topology(model)[0], dtype=torch.long)
         self.from_node, self.to_node = ends[self.cols, 0], ends[self.cols, 1]
         self.head_scale = float(model.head_scale)
         cfs = rounded_cfs_per_m3s(net.options.flow_units)
         self.cfs_per_m3s = 1.0 / M_PER_FT**3 if cfs is None else cfs
         self.qzero = QZERO if cfs is None else 1e-6 / self.cfs_per_m3s
-        self.kw_scale = (net.options.specific_gravity / HP_HEAD_FT_CFS * KW_PER_HP
-                         * self.cfs_per_m3s / M_PER_FT)         # kW per (m head m3/s)
+        self.kw_scale = (
+            net.options.specific_gravity / HP_HEAD_FT_CFS * KW_PER_HP * self.cfs_per_m3s / M_PER_FT
+        )  # kW per (m head m3/s)
         # EPANET's `TINY` is in the file's flow units (`getenergy` interpolates `q * Ucf`)
-        self.tiny = TINY * (1.0 if net.options.flow_units is None
-                            else FLOW_UNITS[net.options.flow_units])
+        self.tiny = TINY * (
+            1.0 if net.options.flow_units is None else FLOW_UNITS[net.options.flow_units]
+        )
         self.duration = int(duration)
         energy = net.energy
         n = len(pumps)
         with_curve = [p.efficiency_curve is not None for p in pumps]
         self.has_curve = torch.tensor(with_curve, dtype=torch.bool)
-        self.constant_power = torch.tensor([p.power is not None for p in pumps],
-                                           dtype=torch.bool)
+        self.constant_power = torch.tensor([p.power is not None for p in pumps], dtype=torch.bool)
         self.any_curve = any(with_curve)
         global_eff = float(energy.global_efficiency)
-        curves = [net.curves[p.efficiency_curve] if p.efficiency_curve is not None
-                  else ((0.0, global_eff), (1.0, global_eff)) for p in pumps]
+        curves = [
+            net.curves[p.efficiency_curve]
+            if p.efficiency_curve is not None
+            else ((0.0, global_eff), (1.0, global_eff))
+            for p in pumps
+        ]
         width = max((len(c) for c in curves), default=1)
         xs = torch.zeros(n, width, dtype=F64)
         ys = torch.zeros(n, width, dtype=F64)
@@ -149,17 +152,32 @@ class EnergyMeter:
         self._pattern_length = torch.tensor([len(r) for r in rows], dtype=torch.long)
         self._pattern_table = torch.ones(len(rows), max(len(r) for r in rows), dtype=F64)
         for i, r in enumerate(rows):
-            self._pattern_table[i, :len(r)] = torch.tensor(r, dtype=F64)
+            self._pattern_table[i, : len(r)] = torch.tensor(r, dtype=F64)
         self._pattern_row = torch.tensor(
-            [index[p.price_pattern if p.price_pattern is not None else energy.global_pattern]
-             for p in pumps], dtype=torch.long)
+            [
+                index[p.price_pattern if p.price_pattern is not None else energy.global_pattern]
+                for p in pumps
+            ],
+            dtype=torch.long,
+        )
         self._base_price = torch.tensor(
-            [p.price if p.price is not None and p.price > 0.0 else energy.global_price
-             for p in pumps], dtype=F64)
+            [
+                p.price if p.price is not None and p.price > 0.0 else energy.global_price
+                for p in pumps
+            ],
+            dtype=F64,
+        )
         self._steps: list = []
 
-    def add(self, period: int, hours: float, solved, states: Tensor,
-            speed: Tensor | None, opened: Tensor | None = None) -> None:
+    def add(
+        self,
+        period: int,
+        hours: float,
+        solved,
+        states: Tensor,
+        speed: Tensor | None,
+        opened: Tensor | None = None,
+    ) -> None:
         """Take a step of `hours` at pattern period `period` from the solved state `solved`;
         `states` (..., n_pumps) are the pumps' states (`CLOSED` or above) and `speed`
         (..., n_pumps) their relative speeds (needed only for efficiency curves). The
@@ -188,7 +206,7 @@ class EnergyMeter:
         q = solved["water.q"][..., self.cols]
         if opened is not None and bool(opened.any()):
             leak = (u - v).abs() / self.head_scale / M_PER_FT / CBIG_FT_PER_CFS
-            reset = torch.where(self.constant_power, 1.0, leak)   # `resetpumpflow`: Q0
+            reset = torch.where(self.constant_power, 1.0, leak)  # `resetpumpflow`: Q0
             q = torch.where(opened, reset / self.cfs_per_m3s, q)
         self._steps.append((period, hours, u, v, q, states, speed))
 
@@ -206,8 +224,9 @@ class EnergyMeter:
         steps = self._steps
         if not steps:
             zero = torch.zeros(n, dtype=F64)
-            return PumpEnergy(list(self.names), zero, zero, zero, zero, zero, zero,
-                              torch.zeros((), dtype=F64))
+            return PumpEnergy(
+                list(self.names), zero, zero, zero, zero, zero, zero, torch.zeros((), dtype=F64)
+            )
         batch = torch.broadcast_shapes(*(x.shape[:-1] for step in steps for x in step[2:6]))
 
         def stack(k):
@@ -222,8 +241,7 @@ class EnergyMeter:
             speed = torch.where(on > 0, stack(6), torch.ones_like(on))
             xx = (q / speed).movedim(-1, 0)
             shape = xx.shape
-            e = interpolate_curves(self.curve_x, self.curve_y, xx.reshape(shape[0], -1),
-                                   self.tiny)
+            e = interpolate_curves(self.curve_x, self.curve_y, xx.reshape(shape[0], -1), self.tiny)
             e = e.reshape(shape).movedim(0, -1)
             sarbu = 100.0 - (100.0 - e) * (1.0 / speed) ** 0.1
             e = torch.where(self.has_curve, sarbu, e).clamp(1.0, 100.0) / 100.0
@@ -241,8 +259,11 @@ class EnergyMeter:
         used = on_hours > 0.0
 
         def mean(x):
-            return torch.where(used, x / torch.where(used, on_hours, torch.ones_like(on_hours)),
-                               torch.zeros_like(x))
+            return torch.where(
+                used,
+                x / torch.where(used, on_hours, torch.ones_like(on_hours)),
+                torch.zeros_like(x),
+            )
 
         hdur = self.duration / 3600.0
         if hdur == 0.0:
@@ -251,10 +272,15 @@ class EnergyMeter:
             fraction, cost = on_hours / hdur, cost * 24.0 / hdur
             eff, per_flow, kwh = mean(eff), mean(per_flow), mean(kwh)
         return PumpEnergy(
-            pump_names=list(self.names), utilisation=fraction * 100.0,
-            efficiency=eff * 100.0, energy_per_volume=per_flow / 3600.0,
-            average_power=kwh, peak_power=peak, cost=cost,
-            demand_charge=emax * self.net.energy.demand_charge)
+            pump_names=list(self.names),
+            utilisation=fraction * 100.0,
+            efficiency=eff * 100.0,
+            energy_per_volume=per_flow / 3600.0,
+            average_power=kwh,
+            peak_power=peak,
+            cost=cost,
+            demand_charge=emax * self.net.energy.demand_charge,
+        )
 
 
 __all__ = ["EnergyMeter", "PumpEnergy", "interpolate_curves"]

@@ -10,15 +10,13 @@ def time_of(text: str, path, line) -> float:
         parts = text.split(":")
         if len(parts) > 3:
             raise ValueError(
-                f"{path}: line {line.number}: {text!r} is not a time of the form "
-                f"HH:MM[:SS]"
+                f"{path}: line {line.number}: {text!r} is not a time of the form HH:MM[:SS]"
             )
         try:
             values = [float(part) for part in parts]
         except ValueError as exc:
             raise ValueError(
-                f"{path}: line {line.number}: {text!r} is not a time of the form "
-                f"HH:MM[:SS]"
+                f"{path}: line {line.number}: {text!r} is not a time of the form HH:MM[:SS]"
             ) from exc
         while len(values) < 3:
             values.append(0.0)
@@ -26,9 +24,7 @@ def time_of(text: str, path, line) -> float:
     try:
         return float(text) * 3600.0
     except ValueError as exc:
-        raise ValueError(
-            f"{path}: line {line.number}: {text!r} is not a duration"
-        ) from exc
+        raise ValueError(f"{path}: line {line.number}: {text!r} is not a duration") from exc
 
 
 # EPANET (input3.c `hour`, `match`) takes a unit token whose FIRST characters are SEC, MIN, HOU
@@ -55,7 +51,7 @@ def time_with_unit(fields, index: int, path, line) -> float:
     """
     if index >= len(fields):
         raise ValueError(f"{path}: line {line.number}: [TIMES] entry has no value")
-    value, extra = fields[index], list(fields[index + 1:])
+    value, extra = fields[index], list(fields[index + 1 :])
     if not extra:
         return time_of(value, path, line)
     if len(extra) > 1 or ":" in value:
@@ -72,9 +68,7 @@ def time_with_unit(fields, index: int, path, line) -> float:
     try:
         return float(value) * scale
     except ValueError as exc:
-        raise ValueError(
-            f"{path}: line {line.number}: {value!r} is not a duration"
-        ) from exc
+        raise ValueError(f"{path}: line {line.number}: {value!r} is not a duration") from exc
 
 
 def clock_time(text: str, meridiem: str | None, path, line) -> float:

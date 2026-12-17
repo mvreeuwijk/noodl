@@ -22,10 +22,12 @@ def _model(scheme, substeps):
         net.add_node(n)
     net.add_edge("amb", "z", kind="flow")
     net.add_edge("z", "amb", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([2.0]), flow_kind="flow", boundary=["amb"],
-                            scheme=scheme)
-    model = Model(net, {"c": layer}, closures=[lambda s, d: {"c.q": _t([0.5, 0.5])}],
-                  substeps={"c": substeps})
+    layer = TransportLayer(
+        net, "c", capacity=_t([2.0]), flow_kind="flow", boundary=["amb"], scheme=scheme
+    )
+    model = Model(
+        net, {"c": layer}, closures=[lambda s, d: {"c.q": _t([0.5, 0.5])}], substeps={"c": substeps}
+    )
     return model
 
 
@@ -81,10 +83,17 @@ def _two_layer_model():
     net.add_edge("z", "amb", kind="heat")
     net.add_edge("amb", "z", kind="conc")
     net.add_edge("z", "amb", kind="conc")
-    thermal = TransportLayer(net, "thermal", capacity=_t([2.0]), flow_kind="heat",
-                              boundary=["amb"], scheme="exact")
-    species = TransportLayer(net, "species", capacity=_t([3.0]), flow_kind="conc",
-                              boundary=["amb"], scheme="backward_euler")
+    thermal = TransportLayer(
+        net, "thermal", capacity=_t([2.0]), flow_kind="heat", boundary=["amb"], scheme="exact"
+    )
+    species = TransportLayer(
+        net,
+        "species",
+        capacity=_t([3.0]),
+        flow_kind="conc",
+        boundary=["amb"],
+        scheme="backward_euler",
+    )
 
     def closure(state, drivers):
         return {"thermal.q": _t([0.5, 0.5]), "species.q": _t([0.7, 0.7])}
@@ -96,8 +105,10 @@ def _two_layer_fixture():
     model = _two_layer_model()
     state = {"thermal.x": _t([1.0]), "species.x": _t([2.0])}
     drivers = {
-        "thermal.x_boundary": _t([4.0]), "species.x_boundary": _t([5.0]),
-        "thermal.sources": _t([0.0, 0.0]), "species.sources": _t([0.0, 0.0]),
+        "thermal.x_boundary": _t([4.0]),
+        "species.x_boundary": _t([5.0]),
+        "thermal.sources": _t([0.0, 0.0]),
+        "species.sources": _t([0.0, 0.0]),
     }
     return model, state, drivers
 

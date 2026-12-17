@@ -94,7 +94,7 @@ def _attempt(fn: Callable[[], dict]) -> dict:
     """`fn()`, or the exception type and first 80 message characters: a refusal is recorded."""
     try:
         return fn()
-    except Exception as exc:  # noqa: BLE001 - the refusal IS the recorded behaviour
+    except Exception as exc:
         return {"refused": {"type": type(exc).__name__, "message": str(exc)[:80]}}
 
 
@@ -144,7 +144,8 @@ class _Orifice(ConstitutiveLaw):
 
     def dflow(self, dp, drivers=None):
         return torch.autograd.functional.jacobian(
-            lambda d: self.flow(d, drivers).sum(), dp, create_graph=True)
+            lambda d: self.flow(d, drivers).sum(), dp, create_graph=True
+        )
 
 
 class _PotentialCap(ConstitutiveLaw):
@@ -171,17 +172,28 @@ class _PotentialCap(ConstitutiveLaw):
 
 #: w -(e0)- z1 -(e1)- z2 -(e2)- z3 -(e3)- l, plus z1 -(e4)- z3: five power-law edges.
 _FAST_NODES = ["w", "z1", "z2", "z3", "l"]
-_FAST_EDGES = [("w", "z1", "pipe"), ("z1", "z2", "pipe"), ("z2", "z3", "pipe"),
-               ("z3", "l", "pipe"), ("z1", "z3", "pipe")]
+_FAST_EDGES = [
+    ("w", "z1", "pipe"),
+    ("z1", "z2", "pipe"),
+    ("z2", "z3", "pipe"),
+    ("z3", "l", "pipe"),
+    ("z1", "z3", "pipe"),
+]
 
 
 def _fast(*, withdrawals=(), storage=()):
     """A power-law network without flow unknowns (the fast path)."""
     net = _net(_FAST_NODES, _FAST_EDGES)
-    law = PowerLaw(_t([0.010, 0.008, 0.012, 0.009, 0.011]), 0.65, dp_transition=1e-6,
-                   kind="pipe", learnable=True)
-    layer = KirchhoffLayer(net, "e", [law], boundary=["w", "l"], withdrawals=withdrawals,
-                           storage=storage)
+    law = PowerLaw(
+        _t([0.010, 0.008, 0.012, 0.009, 0.011]),
+        0.65,
+        dp_transition=1e-6,
+        kind="pipe",
+        learnable=True,
+    )
+    layer = KirchhoffLayer(
+        net, "e", [law], boundary=["w", "l"], withdrawals=withdrawals, storage=storage
+    )
     return layer, law
 
 
@@ -200,10 +212,10 @@ def _electrical(edges, laws, nodes=("gnd", "a", "b"), **kw):
 
 def _fan(linear_solver="auto"):
     """gnd =fan=> a -ori-> b -ori-> gnd: the fan's flow is fixed by the orifice chain."""
-    net = _net(["gnd", "a", "b"], [("gnd", "a", "fan"), ("a", "b", "ori"),
-                                   ("b", "gnd", "ori")])
-    return KirchhoffLayer(net, "air", [_Head(), _Orifice()], boundary=["gnd"],
-                          linear_solver=linear_solver)
+    net = _net(["gnd", "a", "b"], [("gnd", "a", "fan"), ("a", "b", "ori"), ("b", "gnd", "ori")])
+    return KirchhoffLayer(
+        net, "air", [_Head(), _Orifice()], boundary=["gnd"], linear_solver=linear_solver
+    )
 
 
 def _fan_drivers(batch=False):
@@ -221,21 +233,34 @@ def _rc_storage_layer(withdrawal=False):
     if withdrawal:
         ws = [_Emitter(torch.tensor([1, 2]), torch.tensor([0.02, 0.03], dtype=F64))]
         storages = [storage, LinearStorage([1, 2], _t([0.05, 0.04]), learnable=True)]
-    layer = KirchhoffLayer(net, "e", [PrescribedVoltage(_t([5.0])), res], boundary=["gnd"],
-                           withdrawals=ws, storage=storages)
+    layer = KirchhoffLayer(
+        net,
+        "e",
+        [PrescribedVoltage(_t([5.0])), res],
+        boundary=["gnd"],
+        withdrawals=ws,
+        storage=storages,
+    )
     return layer, storage, res, ws
 
 
 def _transformer_net():
-    return _net(["gnd", "p", "s"], [("p", "gnd", "source"), ("p", "gnd", "xfmr"),
-                                    ("s", "gnd", "xfmr"), ("s", "gnd", "load")])
+    return _net(
+        ["gnd", "p", "s"],
+        [("p", "gnd", "source"), ("p", "gnd", "xfmr"), ("s", "gnd", "xfmr"), ("s", "gnd", "load")],
+    )
 
 
 def _pda(nodes, q_required):
     n = len(nodes)
-    return PressureDrivenDemand(torch.tensor(nodes), torch.tensor(q_required, dtype=F64),
-                                torch.zeros(n, dtype=F64), p_min=0.0, p_req=3.0,
-                                learnable=True)
+    return PressureDrivenDemand(
+        torch.tensor(nodes),
+        torch.tensor(q_required, dtype=F64),
+        torch.zeros(n, dtype=F64),
+        p_min=0.0,
+        p_req=3.0,
+        learnable=True,
+    )
 
 
 # ------------------------------------------------------------------ gradients through relations
@@ -244,8 +269,10 @@ def _pda(nodes, q_required):
 def potential_relation_source_gradients():
     source = PrescribedVoltage(_t([2.0]), learnable=True)
     resistor = Resistance(_t([4.0, 3.0]), learnable=True)
-    layer = _electrical([("a", "gnd", "voltage_source"), ("a", "b", "resistor"),
-                         ("b", "gnd", "resistor")], [source, resistor])
+    layer = _electrical(
+        [("a", "gnd", "voltage_source"), ("a", "b", "resistor"), ("b", "gnd", "resistor")],
+        [source, resistor],
+    )
     return _solve(layer, (GROUND,), params={"V": source.amplitude, "R": resistor.R})
 
 
@@ -263,7 +290,8 @@ def potential_relation_cap_ind_march():
     layer = _electrical(
         [("a", "gnd", "source"), ("a", "b", "r"), ("b", "c", "ind"), ("c", "gnd", "cap")],
         [Source(_t([1.5])), Conductance(_t([0.5]), kind="r"), ind, cap],
-        nodes=("gnd", "a", "b", "c"))
+        nodes=("gnd", "a", "b", "c"),
+    )
     phi, q = layer.solve(GROUND, mode="initial", differentiable=False)
     phi = phi.detach().clone().requires_grad_()
     q = q.detach().clone().requires_grad_()
@@ -274,8 +302,7 @@ def potential_relation_cap_ind_march():
     for i, scheme in enumerate(["backward_euler", "trapezoidal"]):
         diag: dict = {}
         now = layer.solve(GROUND, history=history, dt=0.01, scheme=scheme, diagnostics=diag)
-        out[f"step{i}"] = {"phi": ser(now[0]), "q": ser(now[1]),
-                           "diagnostics": _diag_record(diag)}
+        out[f"step{i}"] = {"phi": ser(now[0]), "q": ser(now[1]), "diagnostics": _diag_record(diag)}
         loss = loss + _loss(*now)
         history = now
     out["grads"] = ser(grads_of(loss, params))
@@ -290,16 +317,20 @@ def potential_relation_initial_conditions_gradients():
     layer = _electrical(
         [("a", "gnd", "source"), ("a", "b", "r"), ("b", "c", "ind"), ("c", "gnd", "cap")],
         [Source(_t([1.5])), Conductance(_t([0.5]), kind="r"), ind, cap],
-        nodes=("gnd", "a", "b", "c"))
+        nodes=("gnd", "a", "b", "c"),
+    )
     return _solve(layer, (GROUND,), params={"v0": cap.v0, "i0": ind.i0}, mode="initial")
 
 
 def potential_multiport_transformer_gradients():
     ratio = TransformerRatio(_t([2.0]), kind="xfmr", learnable=True)
     load = Resistance(_t([4.0]), kind="load", learnable=True)
-    layer = KirchhoffLayer(_transformer_net(), "e",
-                           [PrescribedVoltage(_t([10.0]), kind="source"), ratio, load],
-                           boundary=["gnd"])
+    layer = KirchhoffLayer(
+        _transformer_net(),
+        "e",
+        [PrescribedVoltage(_t([10.0]), kind="source"), ratio, load],
+        boundary=["gnd"],
+    )
     return _solve(layer, (GROUND,), params={"n": ratio.n, "R": load.R})
 
 
@@ -312,22 +343,35 @@ def potential_phasor_rlc_gradients():
     res = Resistance(_t([2.0]), kind="r", learnable=True)
     layer = _electrical(
         [("a", "gnd", "source"), ("a", "b", "r"), ("b", "c", "ind"), ("c", "gnd", "cap")],
-        [Source(_t([1.0])), res, ind, cap], nodes=("gnd", "a", "b", "c"), phasor=True)
+        [Source(_t([1.0])), res, ind, cap],
+        nodes=("gnd", "a", "b", "c"),
+        phasor=True,
+    )
     f = _t([50.0, 5032.92])
     diag: dict = {}
     phi, q = layer.solve(GROUND.to(C128), {"e.frequency": f}, diagnostics=diag)
     loss = phi.abs().sum() + q.abs().sum()
-    return {"phi": ser(phi), "q": ser(q), "diagnostics": _diag_record(diag),
-            "grads": ser(grads_of(loss, {"R": res.R, "L": ind.L, "C": cap.C}))}
+    return {
+        "phi": ser(phi),
+        "q": ser(q),
+        "diagnostics": _diag_record(diag),
+        "grads": ser(grads_of(loss, {"R": res.R, "L": ind.L, "C": cap.C})),
+    }
 
 
 def potential_phasor_transformer():
     layer = KirchhoffLayer(
-        _transformer_net(), "e",
-        [Source(_t([10.0])), TransformerRatio(_t([2.0]), kind="xfmr"),
-         Resistance(_t([4.0]), kind="load")], boundary=["gnd"], phasor=True)
-    return _solve(layer, (GROUND.to(C128), {"e.frequency": _t([50.0, 60.0])}),
-                  differentiable=False)
+        _transformer_net(),
+        "e",
+        [
+            Source(_t([10.0])),
+            TransformerRatio(_t([2.0]), kind="xfmr"),
+            Resistance(_t([4.0]), kind="load"),
+        ],
+        boundary=["gnd"],
+        phasor=True,
+    )
+    return _solve(layer, (GROUND.to(C128), {"e.frequency": _t([50.0, 60.0])}), differentiable=False)
 
 
 # ------------------------------------------------------------------ the edge-head driver
@@ -335,16 +379,26 @@ def potential_phasor_transformer():
 
 def potential_edge_head_with_flow_unknowns():
     """gnd <-V- a -(r)- b -(load)- gnd with a head on each edge; a batch of two heads."""
-    net = _net(["gnd", "a", "b"], [("a", "gnd", "voltage_source"), ("a", "b", "r"),
-                                   ("b", "gnd", "load")])
+    net = _net(
+        ["gnd", "a", "b"], [("a", "gnd", "voltage_source"), ("a", "b", "r"), ("b", "gnd", "load")]
+    )
     law = PowerLaw(_t([0.5]), _t(0.65), kind="r", dp_transition=1e-6, learnable=True)
     layer = KirchhoffLayer(
-        net, "e", [PrescribedVoltage(_t([1.0])), law,
-                   PowerLaw(_t([0.3]), _t(0.8), kind="load", dp_transition=1e-6)],
-        boundary=["gnd"])
+        net,
+        "e",
+        [
+            PrescribedVoltage(_t([1.0])),
+            law,
+            PowerLaw(_t([0.3]), _t(0.8), kind="load", dp_transition=1e-6),
+        ],
+        boundary=["gnd"],
+    )
     head = _t([[0.0, 0.4, -0.2], [0.0, 0.1, 0.3]], grad=True)
-    return _solve(layer, (GROUND, {"e.edge_head": head}, _t([0.0, 0.02, -0.01])),
-                  params={"C": law.C, "head": head})
+    return _solve(
+        layer,
+        (GROUND, {"e.edge_head": head}, _t([0.0, 0.02, -0.01])),
+        params={"C": law.C, "head": head},
+    )
 
 
 # ------------------------------------------------------------------ withdrawals
@@ -354,8 +408,7 @@ def potential_withdrawal_fast():
     ws = _emitters()
     layer, law = _fast(withdrawals=ws)
     pb, src = _fast_inputs(grad=True)
-    return _solve(layer, (pb, {}, src),
-                  params={"C": law.C, "coeff": ws[0].coeff, "sources": src})
+    return _solve(layer, (pb, {}, src), params={"C": law.C, "coeff": ws[0].coeff, "sources": src})
 
 
 def potential_withdrawal_fast_pressure_driven_demand():
@@ -366,11 +419,17 @@ def potential_withdrawal_fast_pressure_driven_demand():
 
 
 def potential_withdrawal_driven_with_flow_unknowns():
-    net = _net(["gnd", "s", "a"], [("s", "gnd", "voltage_source"), ("s", "a", "resistor"),
-                                   ("a", "gnd", "resistor")])
+    net = _net(
+        ["gnd", "s", "a"],
+        [("s", "gnd", "voltage_source"), ("s", "a", "resistor"), ("a", "gnd", "resistor")],
+    )
     layer = KirchhoffLayer(
-        net, "e", [PrescribedVoltage(_t([5.0])), Resistance(_t([2.0, 3.0]), learnable=True)],
-        boundary=["gnd"], withdrawals=[_DrivenDemand(torch.tensor([1, 2]))])
+        net,
+        "e",
+        [PrescribedVoltage(_t([5.0])), Resistance(_t([2.0, 3.0]), learnable=True)],
+        boundary=["gnd"],
+        withdrawals=[_DrivenDemand(torch.tensor([1, 2]))],
+    )
     demand = _t([0.1, 0.2], grad=True)
     return _solve(layer, (GROUND, {"demand": demand}), params={"demand": demand})
 
@@ -387,12 +446,18 @@ def potential_withdrawal_and_storage_with_flow_unknowns():
     phi, q = layer.solve(GROUND, diagnostics=diag, **kw)
     w = layer.storage_flows(phi, {}, **kw)
     params = {"C": storage.C, "R": res.R, "coeff": ws[0].coeff, "storage_flow": flow}
-    return {"initial": {"phi": ser(phi0), "q": ser(q0), "storage_flows": ser(w0)},
-            "step": {"phi": ser(phi), "q": ser(q), "storage_flows": ser(w),
-                     "diagnostics": _diag_record(diag)},
-            "balance": ser(layer.balance(phi, q, None, {}, storage_flow=w)),
-            "balance_steady": ser(layer.balance(phi, q, None, {})),
-            "grads": ser(grads_of(_loss(phi, q) + (w * w).sum(), params))}
+    return {
+        "initial": {"phi": ser(phi0), "q": ser(q0), "storage_flows": ser(w0)},
+        "step": {
+            "phi": ser(phi),
+            "q": ser(q),
+            "storage_flows": ser(w),
+            "diagnostics": _diag_record(diag),
+        },
+        "balance": ser(layer.balance(phi, q, None, {}, storage_flow=w)),
+        "balance_steady": ser(layer.balance(phi, q, None, {})),
+        "grads": ser(grads_of(_loss(phi, q) + (w * w).sum(), params)),
+    }
 
 
 # ------------------------------------------------------------------ storage
@@ -404,15 +469,17 @@ def potential_storage_fast_trapezoidal_with_withdrawal():
     pb, src = _fast_inputs()
     phi_prev = _t([6.0, 0.4, -0.2, 0.3, 0.5], grad=True)
     flow = _t([0.05, -0.02], grad=True)
-    kw: dict[str, Any] = {"dt": 0.3, "scheme": "trapezoidal",
-                          "history": (phi_prev, torch.zeros(5, dtype=F64)),
-                          "storage_flow": flow}
+    kw: dict[str, Any] = {
+        "dt": 0.3,
+        "scheme": "trapezoidal",
+        "history": (phi_prev, torch.zeros(5, dtype=F64)),
+        "storage_flow": flow,
+    }
     params = {"C": storage.C, "phi_prev": phi_prev, "law_C": law.C, "storage_flow": flow}
     diag: dict = {}
     phi, q = layer.solve(pb, {}, src, diagnostics=diag, **kw)
     w = layer.storage_flows(phi, {}, **kw)
-    out = {"phi": ser(phi), "q": ser(q), "storage_flows": ser(w),
-           "diagnostics": _diag_record(diag)}
+    out = {"phi": ser(phi), "q": ser(q), "storage_flows": ser(w), "diagnostics": _diag_record(diag)}
     out["grads"] = ser(grads_of(_loss(phi, q) + (w * w).sum(), params))
     return out
 
@@ -422,8 +489,7 @@ def potential_storage_fast_held_initial():
     storage = LinearStorage([1, 2], _t([0.06, 0.03]), initial=_t([0.4, -0.2]), learnable=True)
     layer, _ = _fast(storage=[storage])
     pb, src = _fast_inputs()
-    return _attempt(lambda: _solve(layer, (pb, {}, src), mode="initial",
-                                   params={"C": storage.C}))
+    return _attempt(lambda: _solve(layer, (pb, {}, src), mode="initial", params={"C": storage.C}))
 
 
 def potential_storage_held_initial_then_trapezoidal():
@@ -437,10 +503,16 @@ def potential_storage_held_initial_then_trapezoidal():
     phi, q = layer.solve(GROUND, diagnostics=diag, **kw)
     w = layer.storage_flows(phi, {}, **kw)
     params = {"C": storage.C, "R": res.R, "phi_hist": history[0], "storage_flow": flow}
-    return {"initial": {"phi": ser(phi0), "q": ser(q0), "storage_flows": ser(w0)},
-            "step": {"phi": ser(phi), "q": ser(q), "storage_flows": ser(w),
-                     "diagnostics": _diag_record(diag)},
-            "grads": ser(grads_of(_loss(phi, q) + (w * w).sum(), params))}
+    return {
+        "initial": {"phi": ser(phi0), "q": ser(q0), "storage_flows": ser(w0)},
+        "step": {
+            "phi": ser(phi),
+            "q": ser(q),
+            "storage_flows": ser(w),
+            "diagnostics": _diag_record(diag),
+        },
+        "grads": ser(grads_of(_loss(phi, q) + (w * w).sum(), params)),
+    }
 
 
 # ------------------------------------------------------------------ context and dynamic laws
@@ -454,8 +526,9 @@ def _current_layer(*extra_edges_and_laws, storage=None):
     for edge, law in extra_edges_and_laws:
         edges.append(edge)
         laws.append(law)
-    layer = KirchhoffLayer(_net(["gnd", "a"], edges), "e", laws, boundary=["gnd"],
-                           storage=[storage] if storage else ())
+    layer = KirchhoffLayer(
+        _net(["gnd", "a"], edges), "e", laws, boundary=["gnd"], storage=[storage] if storage else ()
+    )
     return layer, source
 
 
@@ -470,12 +543,15 @@ def potential_context_law_with_storage():
     loss = 0.0
     for i, t in enumerate((0.3, 0.6)):
         diag: dict = {}
-        kw = {"dt": 0.3, "scheme": "trapezoidal", "history": history, "storage_flow": w,
-              "t": t}
+        kw = {"dt": 0.3, "scheme": "trapezoidal", "history": history, "storage_flow": w, "t": t}
         phi, q = layer.solve(GROUND, diagnostics=diag, **kw)
         w = layer.storage_flows(phi, {}, **{k: v for k, v in kw.items() if k != "t"})
-        out[f"step{i}"] = {"phi": ser(phi), "q": ser(q), "storage_flows": ser(w),
-                           "diagnostics": _diag_record(diag)}
+        out[f"step{i}"] = {
+            "phi": ser(phi),
+            "q": ser(q),
+            "storage_flows": ser(w),
+            "diagnostics": _diag_record(diag),
+        }
         loss = loss + _loss(phi, q)
         history = (phi, q)
     out["grads"] = ser(grads_of(loss, {"amplitude": source.amplitude, "C": storage.C}))
@@ -495,10 +571,12 @@ def potential_dynamic_flow_law():
         loss = 0.0
         for i, (scheme, t) in enumerate((("backward_euler", 0.2), ("trapezoidal", 0.4))):
             diag: dict = {}
-            now = layer.solve(GROUND, history=history, dt=0.2, scheme=scheme, t=t,
-                              diagnostics=diag)
-            out[f"step{i}"] = {"phi": ser(now[0]), "q": ser(now[1]),
-                               "diagnostics": _diag_record(diag)}
+            now = layer.solve(GROUND, history=history, dt=0.2, scheme=scheme, t=t, diagnostics=diag)
+            out[f"step{i}"] = {
+                "phi": ser(now[0]),
+                "q": ser(now[1]),
+                "diagnostics": _diag_record(diag),
+            }
             loss = loss + _loss(*now)
             history = now
         out["grads"] = ser(grads_of(loss, {"amplitude": source.amplitude, "C": pcap.C}))
@@ -541,14 +619,22 @@ def potential_layer_methods_with_flow_unknowns():
 
 def potential_refuses_cg_with_flow_unknowns():
     drivers, c = _fan_drivers(batch=True)
-    return _attempt(lambda: _solve(_fan("cg"), (GROUND, drivers, torch.zeros(3, dtype=F64)),
-                                   params={"c": c}))
+    return _attempt(
+        lambda: _solve(_fan("cg"), (GROUND, drivers, torch.zeros(3, dtype=F64)), params={"c": c})
+    )
 
 
 def potential_refuses_unconverged_with_flow_unknowns():
     drivers, _ = _fan_drivers()
-    return _attempt(lambda: _solve(_fan(), (GROUND, drivers, torch.zeros(3, dtype=F64)),
-                                   differentiable=False, on_failure="raise", max_iter=1))
+    return _attempt(
+        lambda: _solve(
+            _fan(),
+            (GROUND, drivers, torch.zeros(3, dtype=F64)),
+            differentiable=False,
+            on_failure="raise",
+            max_iter=1,
+        )
+    )
 
 
 # ------------------------------------------------------------------ the registry
@@ -570,6 +656,7 @@ def _float64(fn: Callable[[], dict]) -> Callable[[], dict]:
 
 
 CASES: dict[str, Callable[[], dict]] = {
-    name: _float64(fn) for name, fn in sorted(globals().items())
+    name: _float64(fn)
+    for name, fn in sorted(globals().items())
     if name.startswith("potential_") and callable(fn)
 }

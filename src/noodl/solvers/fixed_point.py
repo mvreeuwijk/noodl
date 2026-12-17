@@ -157,7 +157,7 @@ def _leaves_read(tensors: Sequence[Tensor], leaves: Sequence[Tensor]) -> set[int
             found.add(index[id(t)])
         elif t.grad_fn is not None:
             stack.append(t.grad_fn)
-    seen: dict[int, object] = {}     # holds each node, so no id is reused mid-walk
+    seen: dict[int, object] = {}  # holds each node, so no id is reused mid-walk
     while stack:
         node = stack.pop()
         if id(node) in seen:
@@ -397,8 +397,7 @@ def differentiate_fixed_point(
     if optional is not None:
         if len(optional) != len(z):
             raise ValueError(
-                f"{where}: optional has {len(optional)} entries for {len(z)} interface "
-                f"tensors"
+                f"{where}: optional has {len(optional)} entries for {len(z)} interface tensors"
             )
         read = _leaves_read([*outputs, *z_next], z)
         keep = [i for i in range(len(z)) if not optional[i] or i in read]
@@ -417,7 +416,15 @@ def differentiate_fixed_point(
     if report is not None:
         report["batched"] = effective_batch_shape is not None
     wrapped = _FixedPointAdjoint.apply(
-        len(z), rtol, atol, max_iter, restart, where, effective_batch_shape,
-        *z, *z_next, *outputs,
+        len(z),
+        rtol,
+        atol,
+        max_iter,
+        restart,
+        where,
+        effective_batch_shape,
+        *z,
+        *z_next,
+        *outputs,
     )
     return list(wrapped)

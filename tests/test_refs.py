@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pickle
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 import torch
@@ -41,8 +42,9 @@ def _two_zone_with_wall():
     net.add_edge("A", "B", kind="airpath", z_path=1.0, Cd=0.6, area=0.05)
     net.add_edge("B", "ambient", kind="airpath", z_path=2.0, Cd=0.6, area=0.02)
     el = orifice_law_from_edges(net, "airpath")
-    model = build_model(net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-                        species=("co2", "pm25"))
+    model = build_model(
+        net, air_laws=[el], heads=[Stack.from_network(net, "airpath")], species=("co2", "pm25")
+    )
     return net, model
 
 
@@ -56,8 +58,7 @@ def test_a_layer_registered_under_another_name_is_refused():
 
 def test_layers_may_be_given_as_a_sequence_keyed_by_their_own_names():
     net, model = _two_zone_with_wall()
-    seq = Model(net, [model.kirchhoff["air"], model.transport["thermal"]],
-                closures=model.closures)
+    seq = Model(net, [model.kirchhoff["air"], model.transport["thermal"]], closures=model.closures)
     assert list(seq.layers) == ["air", "thermal"]
 
 
@@ -78,12 +79,17 @@ def test_a_renamed_thermal_layer_drives_the_density_closure_under_its_own_name()
     registered key and that name cannot drift apart."""
     net, _ = _two_zone_with_wall()
     th = thermal_layer(net, name="heat")
-    air = KirchhoffLayer(net, "air", [orifice_law_from_edges(net, "airpath")],
-                         boundary=["ambient"])
+    air = KirchhoffLayer(net, "air", [orifice_law_from_edges(net, "airpath")], boundary=["ambient"])
     from noodl.apps.building_physics import IdealGasDensity
 
-    model = Model(net, [air, th], closures=[IdealGasDensity(th, ambient_index=0),
-                                            EdgeHeads(air, [Stack.from_network(net, "airpath")])])
+    model = Model(
+        net,
+        [air, th],
+        closures=[
+            IdealGasDensity(th, ambient_index=0),
+            EdgeHeads(air, [Stack.from_network(net, "airpath")]),
+        ],
+    )
     state = initial_state(model)
     drivers = initial_drivers(model)
     assert set(state) == {"heat.x"} and "heat.x_boundary" in drivers
@@ -96,13 +102,13 @@ def test_refs_expose_every_key_with_its_order():
     th, sp, air = model.refs.thermal, model.refs.species, model.refs["air"]
     assert th.x == "thermal.x" and isinstance(th.x, Field)
     assert th.x.labels == ("A", "A_wall", "B")
-    assert sp.x.labels == ("A", "B")               # the wall node is inactive for species
+    assert sp.x.labels == ("A", "B")  # the wall node is inactive for species
     assert sp.x.species == ("co2", "pm25") and sp.x.trailing == (2, 2)
     assert th.x_boundary.labels == ("ambient",)
-    assert th.sources.labels == tuple(net.nodes)    # full node order
+    assert th.sources.labels == tuple(net.nodes)  # full node order
     assert air.phi_boundary.ordering == "boundary order"
     assert th.unit == "K" and th.quantity == "temperature"
-    assert "flows" not in th.inputs                 # the air layer provides them
+    assert "flows" not in th.inputs  # the air layer provides them
     with pytest.raises(AttributeError, match="has no key 'source'"):
         th.source  # noqa: B018
     with pytest.raises(KeyError, match="did you mean 'thermal'"):
@@ -182,9 +188,12 @@ def test_named_reads_a_tensor_back_by_node():
 
 def test_state_from_accepts_a_layer_name_and_reports_what_is_missing():
     _, model = _two_zone_with_wall()
-    state = model.state_from({"thermal": {"A": 290.0, "A_wall": 290.0, "B": 290.0},
-                              "species": {"A": {"co2": 0.0, "pm25": 0.0},
-                                          "B": {"co2": 0.0, "pm25": 0.0}}})
+    state = model.state_from(
+        {
+            "thermal": {"A": 290.0, "A_wall": 290.0, "B": 290.0},
+            "species": {"A": {"co2": 0.0, "pm25": 0.0}, "B": {"co2": 0.0, "pm25": 0.0}},
+        }
+    )
     assert set(state) == {"thermal.x", "species.x"}
     with pytest.raises(KeyError, match="no initial value for 'species.x'"):
         model.state_from({"thermal": {"A": 290.0, "A_wall": 290.0, "B": 290.0}})
@@ -214,10 +223,13 @@ def test_named_inputs_reproduce_the_hand_built_run_exactly():
         "thermal.sources": sources,
     }
     th = model.refs.thermal
-    named = initial_drivers(model, values={
-        th.x_boundary: {"ambient": 285.0},
-        th.sources: {"A": 1000.0},
-    })
+    named = initial_drivers(
+        model,
+        values={
+            th.x_boundary: {"ambient": 285.0},
+            th.sources: {"A": 1000.0},
+        },
+    )
     assert set(named) == set(hand)
     for key in hand:
         assert torch.equal(named[key], hand[key]), key
@@ -234,8 +246,9 @@ def test_named_inputs_carry_a_gradient_through_a_step():
     net, model, state0, _ = build_ventilation("pingpong")
     power = torch.tensor(1000.0, dtype=F64, requires_grad=True)
     th = model.refs.thermal
-    drivers = initial_drivers(model, values={th.x_boundary: {"ambient": 285.0},
-                                             th.sources: {"A": power}})
+    drivers = initial_drivers(
+        model, values={th.x_boundary: {"ambient": 285.0}, th.sources: {"A": power}}
+    )
     out = model.step(initial_state(model), drivers, 600.0)
     out["thermal.x"][0].backward()
     assert power.grad is not None and float(power.grad) > 0.0
@@ -244,10 +257,14 @@ def test_named_inputs_carry_a_gradient_through_a_step():
 # ---------------------------------------------------------------- review regressions
 def test_a_single_species_column_layout_is_accepted_as_the_layer_accepts_it():
     net = _two_zone_with_wall()[0]
-    model = build_model(net, air_laws=[orifice_law_from_edges(net, "airpath")],
-                        heads=[Stack.from_network(net, "airpath")], species=1)
+    model = build_model(
+        net,
+        air_laws=[orifice_law_from_edges(net, "airpath")],
+        heads=[Stack.from_network(net, "airpath")],
+        species=1,
+    )
     state = initial_state(model)
-    state["species.x"] = state["species.x"].unsqueeze(-1)            # (n_i, 1)
+    state["species.x"] = state["species.x"].unsqueeze(-1)  # (n_i, 1)
     drivers = initial_drivers(model)
     drivers["species.x_boundary"] = drivers["species.x_boundary"].unsqueeze(-1)  # (1, 1)
     report = model.check(state, drivers)
@@ -261,8 +278,10 @@ def test_a_single_species_column_layout_is_accepted_as_the_layer_accepts_it():
 def test_a_species_count_may_be_any_integer_but_not_a_string():
     np = pytest.importorskip("numpy")
     net = _two_zone_with_wall()[0]
-    kw = dict(air_laws=[orifice_law_from_edges(net, "airpath")],
-              heads=[Stack.from_network(net, "airpath")])
+    kw = dict(
+        air_laws=[orifice_law_from_edges(net, "airpath")],
+        heads=[Stack.from_network(net, "airpath")],
+    )
     assert build_model(net, species=np.int64(2), **kw).transport["species"].n_species == 2
     with pytest.raises(TypeError, match=r"pass \('co2',\)"):
         build_model(net, species="co2", **kw)
@@ -323,9 +342,7 @@ def test_every_key_of_every_application_reports_a_unit():
     model, state, drivers = water.build_model(water.twoloop())
     assert model.refs.water.flow.unit == "m3/s" and model.refs.water.sources.unit == "m3/s"
 
-    model, state, drivers = wsimod.build_model(
-        wsimod.read_wsimod_config(DATA / "wsimod" / "small")
-    )
+    model, state, drivers = wsimod.build_model(wsimod.read_wsimod_config(DATA / "wsimod" / "small"))
     fields = model.refs.fields()  # the closure's own layouts (key_labels Fields, input_specs)
     assert fields["wsimod.storage"].unit == "m3"
     assert fields["wsimod.storage"].labels == (("river", "tank"),)
@@ -340,14 +357,23 @@ def test_a_closure_key_labels_value_that_is_a_ready_field_is_used_as_given():
     from noodl.layers.transport import TransportLayer
 
     field = Field(
-        "demo.rows", role="state", layer=None, axis="label", labels=(("a", "x"), ("b", "y")),
-        ordering="rows of two columns", required="step", unit="m3", default=None,
-        description="a ready Field", dtype=F64, device=torch.device("cpu"),
+        "demo.rows",
+        role="state",
+        layer=None,
+        axis="label",
+        labels=(("a", "x"), ("b", "y")),
+        ordering="rows of two columns",
+        required="step",
+        unit="m3",
+        default=None,
+        description="a ready Field",
+        dtype=F64,
+        device=torch.device("cpu"),
     )
 
     class Closure:
         state_keys = ("demo.rows", "demo.plain")
-        key_labels = {"demo.rows": field}
+        key_labels: ClassVar[dict[str, Field]] = {"demo.rows": field}
         integrates = False
 
         def __call__(self, state, drivers):
@@ -358,8 +384,12 @@ def test_a_closure_key_labels_value_that_is_a_ready_field_is_used_as_given():
     net.add_node("B")
     net.add_edge("A", "B", kind="pipe")
     layer = TransportLayer(
-        net, "c", capacity=torch.tensor([2.0], dtype=F64), flow_kind="pipe",
-        boundary=[net.nodes[1]], scheme="backward_euler",
+        net,
+        "c",
+        capacity=torch.tensor([2.0], dtype=F64),
+        flow_kind="pipe",
+        boundary=[net.nodes[1]],
+        scheme="backward_euler",
     )
     model = Model(net, {"c": layer}, closures=[Closure()])
     state = model.refs.closure_state
@@ -400,8 +430,12 @@ def test_closure_carrying_layer_driver_in_state_keys_preserves_driver_field():
     net.add_node("A")
     net.add_edge("ambient", "A", kind="pipe")
     layer = TransportLayer(
-        net, "c", capacity=torch.tensor([2.0], dtype=F64), flow_kind="pipe",
-        boundary=["ambient"], scheme="trapezoidal",
+        net,
+        "c",
+        capacity=torch.tensor([2.0], dtype=F64),
+        flow_kind="pipe",
+        boundary=["ambient"],
+        scheme="trapezoidal",
     )
 
     class CarriesBoth:
@@ -409,8 +443,10 @@ def test_closure_carrying_layer_driver_in_state_keys_preserves_driver_field():
         integrates = False
 
         def __call__(self, state, drivers):
-            return {"c.sources": drivers.get("c.sources", torch.zeros(net.n, dtype=F64)),
-                    "c.q": torch.tensor([0.1], dtype=F64)}
+            return {
+                "c.sources": drivers.get("c.sources", torch.zeros(net.n, dtype=F64)),
+                "c.q": torch.tensor([0.1], dtype=F64),
+            }
 
     model = Model(net, {"c": layer}, closures=[CarriesBoth()])
     fields = model.refs.fields()
@@ -422,9 +458,11 @@ def test_closure_carrying_layer_driver_in_state_keys_preserves_driver_field():
     # Both drivers_from (by label) and state_from (for the closure-carried keys) work.
     drv = model.drivers_from({"c.x_boundary": {"ambient": 1.0}, "c.sources": {"A": 5.0}})
     assert float(drv["c.sources"][net.node_index("A")]) == 5.0
-    st = model.state_from({
-        "c": {"A": 1.0},
-        "c.sources": {"A": 0.0},
-        "c.q": {("ambient", "A"): 0.1},
-    })
+    st = model.state_from(
+        {
+            "c": {"A": 1.0},
+            "c.sources": {"A": 0.0},
+            "c.q": {("ambient", "A"): 0.1},
+        }
+    )
     assert set(st) == {"c.x", "c.sources", "c.q"}

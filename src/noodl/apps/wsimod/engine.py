@@ -152,7 +152,7 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from noodl.apps.wsimod.vqip import Pollutants, empty, sum_vqip
+from noodl.apps.wsimod.vqip import Pollutants, _f64, empty, sum_vqip
 
 if TYPE_CHECKING:  # pragma: no cover
     from noodl.apps.wsimod.arcs import Arc
@@ -169,12 +169,6 @@ _OPS = {
     "==": operator.eq,
     "!=": operator.ne,
 }
-
-
-def _f64(x) -> Tensor:
-    if isinstance(x, Tensor) and x.dtype == torch.float64:
-        return x
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 @dataclass(frozen=True)
@@ -258,8 +252,10 @@ class Ctx:
         lhs, rhs = _f64(lhs), _f64(rhs)
         raw = _OPS[op](lhs.detach(), rhs.detach())
         outcome = raw if raw.shape == self.shape else torch.broadcast_to(raw, self.shape)
-        mask_t = active if isinstance(active, Tensor) and active.dtype == torch.bool else (
-            torch.as_tensor(active, dtype=torch.bool)
+        mask_t = (
+            active
+            if isinstance(active, Tensor) and active.dtype == torch.bool
+            else (torch.as_tensor(active, dtype=torch.bool))
         )
         mask = mask_t if mask_t.shape == self.shape else torch.broadcast_to(mask_t, self.shape)
         margin_raw = (lhs - rhs).detach()
@@ -273,8 +269,10 @@ class Ctx:
 
     def event(self, condition: str, node: str, mask: Tensor) -> None:
         """Record that WSIMOD's warning ``condition`` holds at ``node`` where ``mask`` (D13)."""
-        mask_t = mask if isinstance(mask, Tensor) and mask.dtype == torch.bool else (
-            torch.as_tensor(mask, dtype=torch.bool)
+        mask_t = (
+            mask
+            if isinstance(mask, Tensor) and mask.dtype == torch.bool
+            else (torch.as_tensor(mask, dtype=torch.bool))
         )
         if mask_t.shape != self.shape:
             mask_t = torch.broadcast_to(mask_t, self.shape)
@@ -360,12 +358,12 @@ def make_node(spec: NodeSpec, network: WsimodNetwork, pollutants: Pollutants) ->
 
 def _register_all() -> None:
     """Import every module that registers node classes."""
-    import noodl.apps.wsimod.catchment  # noqa: F401
-    import noodl.apps.wsimod.demand  # noqa: F401
-    import noodl.apps.wsimod.growing  # noqa: F401
-    import noodl.apps.wsimod.land  # noqa: F401
-    import noodl.apps.wsimod.sewer  # noqa: F401
-    import noodl.apps.wsimod.storage  # noqa: F401
+    import noodl.apps.wsimod.catchment
+    import noodl.apps.wsimod.demand
+    import noodl.apps.wsimod.growing
+    import noodl.apps.wsimod.land
+    import noodl.apps.wsimod.sewer
+    import noodl.apps.wsimod.storage
     import noodl.apps.wsimod.wtw  # noqa: F401
 
 

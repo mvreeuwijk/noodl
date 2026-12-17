@@ -28,7 +28,7 @@ each term's kind and writes the total:
 ```py
 from noodl.heads import EdgeHeads, Stack
 
-heads = EdgeHeads(air, [Stack.from_network(net, "airpath")])   # writes "air.edge_head"
+heads = EdgeHeads(air, [Stack.from_network(net, "airpath")])  # writes "air.edge_head"
 model = Model(net, {"air": air}, closures=[density_closure, heads])
 ```
 
@@ -91,8 +91,8 @@ compound into `passes × dt`.
 ### Introspection
 
 ```py
-model.residuals(state, drivers)   # per-layer nodal balance residual
-model.ports(state)                 # what a coupled or external model may prescribe and read
+model.residuals(state, drivers)  # per-layer nodal balance residual
+model.ports(state)  # what a coupled or external model may prescribe and read
 ```
 
 `Model.ports` reports what a coupled or external model may prescribe and read; see [Coupling](../guide/coupling.md) and [Introspection](../reference/model-options.md#introspection).

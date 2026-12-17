@@ -177,13 +177,16 @@ class Photostationary(Reaction):
         return {
             self.j_key: dict(description="NO2 photolysis rate", unit="1/s"),
             self.temperature_key: dict(
-                description="air temperature (absolute)" + (
-                    "" if self.k_molar is None else
-                    "; needed only without the molar-volume driver"),
-                unit="K", required=self.k_molar is None),
-            self.molar_volume_key: dict(description="molar volume of air (default: "
-                                                    "from the temperature at 101325 Pa)",
-                                        unit="m3/mol", required=False),
+                description="air temperature (absolute)"
+                + ("" if self.k_molar is None else "; needed only without the molar-volume driver"),
+                unit="K",
+                required=self.k_molar is None,
+            ),
+            self.molar_volume_key: dict(
+                description="molar volume of air (default: from the temperature at 101325 Pa)",
+                unit="m3/mol",
+                required=False,
+            ),
         }
 
     def apply(
@@ -227,8 +230,8 @@ class Photostationary(Reaction):
                 v_m = molar_volume(self._temperature(drivers, dtype)).to(dtype)
             # K = max(J/k, floor)  <=>  J_eff = max(J, k * floor), the floor in mol/m3.
             j = torch.maximum(j, k * (self.floor_ppb * 1e-9) / v_m)
-        p = c_no + c_no2                      # NOx, mol/m3
-        q = c_no2 + c_o3                      # Ox,  mol/m3
+        p = c_no + c_no2  # NOx, mol/m3
+        q = c_no2 + c_o3  # Ox,  mol/m3
         s = k * (p + q) + j
         # Sum-of-squares form: every term is a square or a product of non-negatives, so
         # this is >= 0 in floating point, not only in exact arithmetic. The algebraically

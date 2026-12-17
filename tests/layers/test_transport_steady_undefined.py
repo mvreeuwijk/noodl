@@ -12,7 +12,7 @@ from noodl.layers.transport import TransportLayer
 from noodl.topology import Network
 
 F64 = torch.float64
-M_ROOM = 120.0                       # kg of air in each room
+M_ROOM = 120.0  # kg of air in each room
 
 
 def _room(removal=None):
@@ -22,9 +22,15 @@ def _room(removal=None):
         net.add_node(node)
     net.add_edge("ambient", "room", kind="air")
     net.add_edge("room", "ambient", kind="air")
-    layer = TransportLayer(net, "c", capacity=torch.tensor([M_ROOM], dtype=F64),
-                           flow_kind="air", boundary=["ambient"], scheme="backward_euler",
-                           removal=removal)
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([M_ROOM], dtype=F64),
+        flow_kind="air",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        removal=removal,
+    )
     return layer
 
 
@@ -47,8 +53,7 @@ def test_a_removal_alone_defines_the_steady_state():
     k, s = 2e-4, 1e-6
     layer = _room(removal=torch.full((1, 1), k, dtype=F64))
     x = _steady(layer, [0.0, 0.0], s)
-    torch.testing.assert_close(x, torch.tensor([s / (k * M_ROOM)], dtype=F64),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(x, torch.tensor([s / (k * M_ROOM)], dtype=F64), rtol=1e-12, atol=0)
 
 
 def test_a_flowing_room_solves():
@@ -67,8 +72,14 @@ def test_a_closed_loop_with_no_exit_is_refused_naming_its_rooms():
     net.add_edge("b", "a", kind="air")
     net.add_edge("ambient", "c", kind="air")
     net.add_edge("c", "ambient", kind="air")
-    layer = TransportLayer(net, "species", capacity=torch.full((3,), M_ROOM, dtype=F64),
-                           flow_kind="air", boundary=["ambient"], scheme="backward_euler")
+    layer = TransportLayer(
+        net,
+        "species",
+        capacity=torch.full((3,), M_ROOM, dtype=F64),
+        flow_kind="air",
+        boundary=["ambient"],
+        scheme="backward_euler",
+    )
     q = torch.tensor([0.1, 0.1, 0.05, 0.05], dtype=F64)
     with pytest.raises(UndefinedSteadyState, match=r"\['a', 'b'\] form a closed group") as err:
         layer.steady(q, torch.zeros(4, dtype=F64), torch.tensor([1e-3], dtype=F64))
@@ -83,17 +94,23 @@ def test_a_filter_loss_is_an_exit():
         net.add_node(node)
     net.add_edge("a", "b", kind="air")
     net.add_edge("b", "a", kind="air")
-    net.add_edge("ambient", "a", kind="air")    # inactive at q=0; keeps 'ambient' a boundary
-    layer = TransportLayer(net, "c", capacity=torch.full((2,), M_ROOM, dtype=F64),
-                           flow_kind="air", boundary=["ambient"], scheme="backward_euler",
-                           transmission=torch.tensor([0.5, 1.0, 1.0], dtype=F64))
+    net.add_edge("ambient", "a", kind="air")  # inactive at q=0; keeps 'ambient' a boundary
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.full((2,), M_ROOM, dtype=F64),
+        flow_kind="air",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        transmission=torch.tensor([0.5, 1.0, 1.0], dtype=F64),
+    )
     q = torch.tensor([0.1, 0.1, 0.0], dtype=F64)
     s = 1e-6
-    x = layer.steady(q, torch.tensor([0.0, s, 0.0], dtype=F64),
-                     torch.tensor([1e-3], dtype=F64))
+    x = layer.steady(q, torch.tensor([0.0, s, 0.0], dtype=F64), torch.tensor([1e-3], dtype=F64))
     # a: q x_a = q x_b + s ; b: q x_b = 0.5 q x_a  ->  x_a = 2 s / q, x_b = s / q
-    torch.testing.assert_close(x, torch.tensor([2 * s / 0.1, s / 0.1], dtype=F64),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        x, torch.tensor([2 * s / 0.1, s / 0.1], dtype=F64), rtol=1e-12, atol=0
+    )
 
 
 def test_one_idle_batch_member_is_refused():
@@ -104,8 +121,12 @@ def test_one_idle_batch_member_is_refused():
 
 def test_the_refusal_also_guards_the_returning_path():
     with pytest.raises(UndefinedSteadyState):
-        _room().steady(torch.zeros(2, dtype=F64), torch.zeros(2, dtype=F64),
-                       torch.tensor([1e-3], dtype=F64), on_failure="return")
+        _room().steady(
+            torch.zeros(2, dtype=F64),
+            torch.zeros(2, dtype=F64),
+            torch.tensor([1e-3], dtype=F64),
+            on_failure="return",
+        )
 
 
 def _chain(n):
@@ -119,8 +140,14 @@ def _chain(n):
         net.add_edge(i, i + 1, kind="air")
     net.add_edge(n - 1, "ambient", kind="air")
     net.add_edge(n - 1, 0, kind="air")
-    return TransportLayer(net, "c", capacity=torch.full((n,), M_ROOM, dtype=F64),
-                          flow_kind="air", boundary=["ambient"], scheme="backward_euler")
+    return TransportLayer(
+        net,
+        "c",
+        capacity=torch.full((n,), M_ROOM, dtype=F64),
+        flow_kind="air",
+        boundary=["ambient"],
+        scheme="backward_euler",
+    )
 
 
 def test_a_deep_chain_is_searched_per_batch_member():

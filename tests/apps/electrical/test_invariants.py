@@ -31,9 +31,15 @@ def _float64_default():
 
 def _circuit(**kw):
     """v -> R1 -> d -> diode -> 0, with a capacitor on d: 4 nodes (incl. ground)."""
-    return Circuit([VoltageSource("V1", "a", "0", 1.0, waveform=Signal("v")),
-                    Resistor("R1", "a", "d", 100.0), Diode("D1", "d", "0"),
-                    Capacitor("C1", "d", "0", 1e-3)], **kw)
+    return Circuit(
+        [
+            VoltageSource("V1", "a", "0", 1.0, waveform=Signal("v")),
+            Resistor("R1", "a", "d", 100.0),
+            Diode("D1", "d", "0"),
+            Capacitor("C1", "d", "0", 1e-3),
+        ],
+        **kw,
+    )
 
 
 # 3 nodes (a, d, ground) and 4 devices: 1, 3 and 4 are the coincidental sizes.
@@ -71,8 +77,11 @@ def test_operating_point_is_independent_of_the_initial_guess(guess):
     tight = {"atol": 1e-14, "rtol": 0.0}
     ref = operating_point(model, d, **tight)[PHI]
     n = model.net.n
-    phi0 = {"zeros": torch.zeros(n), "distant": torch.full((n,), 5.0),
-            "negative": torch.full((n,), -3.0)}[guess]
+    phi0 = {
+        "zeros": torch.zeros(n),
+        "distant": torch.full((n,), 5.0),
+        "negative": torch.full((n,), -3.0),
+    }[guess]
     phi = model.steady({PHI: phi0}, d, **tight)[PHI]
     torch.testing.assert_close(phi, ref, rtol=1e-9, atol=1e-11)
 
@@ -80,17 +89,27 @@ def test_operating_point_is_independent_of_the_initial_guess(guess):
 def test_diode_operating_point_gradient_matches_central_differences():
     """d v(d) / d R1 by autograd equals the central difference (forward-biased diode, far from
     any switching)."""
+
     def solve(r):
-        circuit = Circuit([VoltageSource("V1", "a", "0", 2.0), Resistor("R1", "a", "d", r),
-                           Diode("D1", "d", "0")])
+        circuit = Circuit(
+            [VoltageSource("V1", "a", "0", 2.0), Resistor("R1", "a", "d", r), Diode("D1", "d", "0")]
+        )
         model, _, drivers = build_model(circuit)
         return operating_point(model, drivers, atol=1e-14, rtol=0.0)[PHI][
-            model.net.nodes.index("d")]
+            model.net.nodes.index("d")
+        ]
 
     # the resistance is a device parameter: build it learnable through the netlist
-    model, _, drivers = build_model(Circuit([VoltageSource("V1", "a", "0", 2.0),
-                                             Resistor("R1", "a", "d", 100.0),
-                                             Diode("D1", "d", "0")]), learnable=True)
+    model, _, drivers = build_model(
+        Circuit(
+            [
+                VoltageSource("V1", "a", "0", 2.0),
+                Resistor("R1", "a", "d", 100.0),
+                Diode("D1", "d", "0"),
+            ]
+        ),
+        learnable=True,
+    )
     law, _ = model.kirchhoff[LAYER].law_for("resistor")
     v = operating_point(model, drivers, atol=1e-14, rtol=0.0)[PHI][model.net.nodes.index("d")]
     (g,) = torch.autograd.grad(v, law.R)

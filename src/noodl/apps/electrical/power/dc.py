@@ -43,6 +43,7 @@ from noodl.apps.electrical.power.network import PowerNetwork
 from noodl.elements.conductance import Conductance
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.model import Model
+from noodl.refs import _clone_drivers
 from noodl.topology import Network
 
 Tensor = torch.Tensor
@@ -77,7 +78,7 @@ def _f64(values) -> Tensor:
     return torch.tensor([float(v) for v in values], dtype=F64)
 
 
-def dc_power_flow(net: PowerNetwork) -> tuple[Model, State, Drivers]:
+def dc_power_flow(net: PowerNetwork, *, learnable: bool = False) -> tuple[Model, State, Drivers]:
     """The DC power flow of `net` as `(model, state, drivers)`, by the build rules of
     `noodl.apps.electrical.power.dc`; solve it with `solve_power_flow`.
 
@@ -88,8 +89,10 @@ def dc_power_flow(net: PowerNetwork) -> tuple[Model, State, Drivers]:
     layer must be positive), every bus connected to the slack bus through
     in-service branches (otherwise a `ValueError` naming the offending branch, bus or
     buses). A network without an in-service branch is
-    refused too. `model.power_index` is the `PowerFlowIndex`,
-    `model.power_network` the network; the state is empty (the solve is linear).
+    refused too. `learnable=True` registers the branch susceptances as an `nn.Parameter`,
+    reached as `model.kirchhoff["power_dc"].law_for("branch")[0]`. `model.power_index` is
+    the `PowerFlowIndex`, `model.power_network` the network; the state is empty (the solve
+    is linear).
     """
     index = _analyse(net, dc=True).index
     base = net.base_mva
@@ -106,9 +109,20 @@ def dc_power_flow(net: PowerNetwork) -> tuple[Model, State, Drivers]:
         )
     for br in branches:
         graph.add_edge(str(br.from_bus), str(br.to_bus), kind="branch")
-    law = Conductance(_f64(1.0 / (br.x * (br.ratio or 1.0)) for br in branches), kind="branch")
-    layer = KirchhoffLayer(graph, DC_LAYER, [law], boundary=[str(slack)],
-                           quantity="voltage angle", unit="rad", flow_unit="p.u.")
+    law = Conductance(
+        _f64(1.0 / (br.x * (br.ratio or 1.0)) for br in branches),
+        kind="branch",
+        learnable=learnable,
+    )
+    layer = KirchhoffLayer(
+        graph,
+        DC_LAYER,
+        [law],
+        boundary=[str(slack)],
+        quantity="voltage angle",
+        unit="rad",
+        flow_unit="p.u.",
+    )
     model = Model(graph, [layer])
     model.power_index = index
     model.power_network = net
@@ -128,6 +142,7 @@ def dc_power_flow(net: PowerNetwork) -> tuple[Model, State, Drivers]:
         f"{DC_LAYER}.sources": _f64(injection[b.id] / base for b in net.buses),
         f"{DC_LAYER}.edge_head": _f64(-math.radians(br.shift_deg) for br in branches),
     }
+    model.driver_template = _clone_drivers(drivers)
     return model, {}, drivers
 
 
@@ -151,8 +166,9 @@ def dc_power_flow_solution(model: Model, state: State) -> DcPowerFlowSolution:
     rows = index.branch_rows
     out = [k for k, row in enumerate(rows) if net.branches[row].from_bus == slack]
     into = [k for k, row in enumerate(rows) if net.branches[row].to_bus == slack]
-    demand = (sum(ld.p_mw for ld in net.loads if ld.bus == slack)
-              + sum(sh.g_mw for sh in net.shunts if sh.bus == slack))
+    demand = sum(ld.p_mw for ld in net.loads if ld.bus == slack) + sum(
+        sh.g_mw for sh in net.shunts if sh.bus == slack
+    )
     slack_pg = q[..., out].sum(-1) - q[..., into].sum(-1) + demand / base
 
     powers = []
@@ -163,8 +179,12 @@ def dc_power_flow_solution(model: Model, state: State) -> DcPowerFlowSolution:
             pg = sum(g.p_mw for g in net.generators if g.in_service and g.bus == bus)
             powers.append(torch.full_like(slack_pg, pg / base))
     return DcPowerFlowSolution(
-        bus_ids=index.bus_ids, va=phi, gen_buses=index.gen_buses,
-        pg=torch.stack(powers, dim=-1), branch_rows=rows, pf=q,
+        bus_ids=index.bus_ids,
+        va=phi,
+        gen_buses=index.gen_buses,
+        pg=torch.stack(powers, dim=-1),
+        branch_rows=rows,
+        pf=q,
     )
 
 

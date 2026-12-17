@@ -48,7 +48,7 @@ def interval_lookup(x: Tensor, curve_x: Tensor, curve_y: Tensor) -> Tensor:
     whose x exceeds `x`, the last y beyond the last x. ``curve_x`` is padded with +inf and
     ``curve_y`` with the last y (rows of `PumpSet`); ``x`` is (..., pumps)."""
     k = curve_x.shape[-1]
-    count = (curve_x <= x.unsqueeze(-1)).sum(-1)          # entries at or below x
+    count = (curve_x <= x.unsqueeze(-1)).sum(-1)  # entries at or below x
     idx = torch.clamp(count, max=k - 1)
     return curve_y.expand(x.shape + (k,)).gather(-1, idx.unsqueeze(-1)).squeeze(-1)
 
@@ -68,8 +68,9 @@ def table_slope(x: Tensor, curve_x: Tensor, curve_y: Tensor, n_points: Tensor) -
     y1, y2 = (cy.gather(-1, i.unsqueeze(-1)).squeeze(-1) for i in (lo, hi))
     dx = x2 - x1
     ok = dx > 0.0
-    return torch.where(ok, (y2 - y1) / torch.where(ok, dx, torch.ones_like(dx)),
-                       torch.zeros_like(dx))
+    return torch.where(
+        ok, (y2 - y1) / torch.where(ok, dx, torch.ones_like(dx)), torch.zeros_like(dx)
+    )
 
 
 @dataclass(frozen=True)
@@ -103,8 +104,9 @@ class PumpSet:
         return cls(kind, x, y, count)
 
 
-def pump_curve_flow(ps: PumpSet, setting: Tensor, y1: Tensor, volume1: Tensor, h1: Tensor,
-                    h2: Tensor) -> tuple[Tensor, Tensor]:
+def pump_curve_flow(
+    ps: PumpSet, setting: Tensor, y1: Tensor, volume1: Tensor, h1: Tensor, h2: Tensor
+) -> tuple[Tensor, Tensor]:
     """`pump_getInflow` for the curve pumps (link.c:1574-1634): ``(q, dqdh)`` in cfs and
     cfs/ft, with `setting` the pump's setting, `y1` and `volume1` the inlet node's depth (ft)
     and volume (ft3) and `h1`, `h2` the inlet and outlet node heads (ft). The row of an IDEAL
@@ -112,33 +114,50 @@ def pump_curve_flow(ps: PumpSet, setting: Tensor, y1: Tensor, volume1: Tensor, h
     (link.c:1566-1568)."""
     kind = ps.kind
     cx, cy = ps.curve_x, ps.curve_y
-    speed = torch.where(kind == TYPE5_PUMP, setting, torch.ones_like(setting))     # :1598
+    speed = torch.where(kind == TYPE5_PUMP, setting, torch.ones_like(setting))  # :1598
     speed = torch.where(speed > 0.0, speed, torch.ones_like(speed))
     depth_m = y1 * LCF
-    q_vol = interval_lookup(volume1 * QCF, cx, cy)                              # :1581
-    q_dep = interval_lookup(depth_m, cx, cy)                                       # :1590
-    head = torch.clamp((h2 - h1) / speed / speed, min=0.0)                         # :1599-1600
+    q_vol = interval_lookup(volume1 * QCF, cx, cy)  # :1581
+    q_dep = interval_lookup(depth_m, cx, cy)  # :1590
+    head = torch.clamp((h2 - h1) / speed / speed, min=0.0)  # :1599-1600
     head_m = head * LCF
-    q_head = table_lookup(head_m, cx, cy)                                          # :1602
-    d_head = -table_slope(head_m, cx, cy, ps.n_points) * (LCF / QCF) / speed       # :1606-1607
-    q_cont = table_lookup(depth_m, cx, cy)                                         # :1615
-    q_up = table_lookup((y1 + SLOPE_STEP) * LCF, cx, cy)                           # :1618
-    d_cont = (q_up - q_cont) / QCF / SLOPE_STEP                                    # :1619
+    q_head = table_lookup(head_m, cx, cy)  # :1602
+    d_head = -table_slope(head_m, cx, cy, ps.n_points) * (LCF / QCF) / speed  # :1606-1607
+    q_cont = table_lookup(depth_m, cx, cy)  # :1615
+    q_up = table_lookup((y1 + SLOPE_STEP) * LCF, cx, cy)  # :1618
+    d_cont = (q_up - q_cont) / QCF / SLOPE_STEP  # :1619
     by_head = (kind == TYPE3_PUMP) | (kind == TYPE5_PUMP)
-    q = torch.where(kind == TYPE1_PUMP, q_vol,
-                    torch.where(kind == TYPE2_PUMP, q_dep,
-                                torch.where(by_head, q_head,
-                                            torch.where(kind == TYPE4_PUMP, q_cont,
-                                                        torch.zeros_like(q_cont)))))
-    dqdh = torch.where(by_head, d_head,
-                       torch.where(kind == TYPE4_PUMP, d_cont, torch.zeros_like(d_cont)))
-    q = torch.clamp(q / QCF, min=0.0)                                              # :1631-1633
+    q = torch.where(
+        kind == TYPE1_PUMP,
+        q_vol,
+        torch.where(
+            kind == TYPE2_PUMP,
+            q_dep,
+            torch.where(
+                by_head, q_head, torch.where(kind == TYPE4_PUMP, q_cont, torch.zeros_like(q_cont))
+            ),
+        ),
+    )
+    dqdh = torch.where(
+        by_head, d_head, torch.where(kind == TYPE4_PUMP, d_cont, torch.zeros_like(d_cont))
+    )
+    q = torch.clamp(q / QCF, min=0.0)  # :1631-1633
     return q * setting, dqdh
 
 
-def mod_pump_flow(kind: Tensor, q: Tensor, node_storage: Tensor, full_volume: Tensor,
-                  inflow: Tensor, outflow: Tensor, old_net_inflow: Tensor, old_depth: Tensor,
-                  old_volume: Tensor, surf_area: Tensor, dt: float) -> Tensor:
+def mod_pump_flow(
+    kind: Tensor,
+    q: Tensor,
+    node_storage: Tensor,
+    full_volume: Tensor,
+    inflow: Tensor,
+    outflow: Tensor,
+    old_net_inflow: Tensor,
+    old_depth: Tensor,
+    old_volume: Tensor,
+    surf_area: Tensor,
+    dt: float,
+) -> Tensor:
     """`dynwave.c::getModPumpFlow` (dynwave.c:411-450) per pump: `q` (cfs) limited by what
     its inlet node holds. At a storage unit, and for a PUMP1, the outflow is capped at the
     node's ``inflow + oldVolume / dt`` (``node_getMaxOutflow``, node.c:418-428; only where the
@@ -148,20 +167,21 @@ def mod_pump_flow(kind: Tensor, q: Tensor, node_storage: Tensor, full_volume: Te
     PUMP5 and IDEAL pumps are unlimited. `inflow`, `outflow` and `surf_area` (ft2) are the
     inlet node's so far in the trial; `old_depth` (ft), `old_volume` (ft3) and
     `old_net_inflow` (cfs) its values at the step start."""
-    q_max = inflow + old_volume / dt                                               # node.c:430
+    q_max = inflow + old_volume / dt  # node.c:430
     capped = torch.clamp(torch.where(full_volume > 0.0, torch.minimum(q, q_max), q), min=0.0)
-    new_net = inflow - outflow - q                                                 # :437
-    volume = 0.5 * (old_net_inflow + new_net) * dt                                 # :438
+    new_net = inflow - outflow - q  # :437
+    volume = 0.5 * (old_net_inflow + new_net) * dt  # :438
     area_ok = surf_area != 0.0
     y = old_depth + volume / torch.where(area_ok, surf_area, torch.ones_like(surf_area))
-    y = torch.where(area_ok, y, torch.where(volume < 0.0, -torch.ones_like(y),
-                                            torch.ones_like(y)))    # SWMM: +-inf (0/0: nan)
+    y = torch.where(
+        area_ok, y, torch.where(volume < 0.0, -torch.ones_like(y), torch.ones_like(y))
+    )  # SWMM: +-inf (0/0: nan)
     depth_pumps = (kind == TYPE2_PUMP) | (kind == TYPE3_PUMP) | (kind == TYPE4_PUMP)
     drained = depth_pumps & ~node_storage & (y <= 0.0)
-    out = torch.where(drained, inflow, q)                                          # :446-447
+    out = torch.where(drained, inflow, q)  # :446-447
     by_volume = node_storage | (kind == TYPE1_PUMP)
     out = torch.where(by_volume, capped, out)
-    return torch.where(q == 0.0, q, out)                                           # :425
+    return torch.where(q == 0.0, q, out)  # :425
 
 
 class PumpStation:
@@ -182,8 +202,16 @@ class PumpStation:
     they all precede); `columns` the pumps' link columns; `orifice_columns` and `orifice_u`,
     `orifice_v` the orifices' (possibly empty)."""
 
-    def __init__(self, inlet: Tensor, columns: Tensor, edge_u: Tensor, edge_v: Tensor,
-                 n_pipes: int, key: Tensor, orifice_columns: Tensor) -> None:
+    def __init__(
+        self,
+        inlet: Tensor,
+        columns: Tensor,
+        edge_u: Tensor,
+        edge_v: Tensor,
+        n_pipes: int,
+        key: Tensor,
+        orifice_columns: Tensor,
+    ) -> None:
         self.inlet = inlet
         n_edges = edge_u.shape[0]
         e = torch.arange(n_edges)
@@ -210,8 +238,9 @@ class PumpStation:
         outflow = torch.relu(-lat) + into @ self.starts_here.T + out_of @ self.ends_here.T
         return inflow, outflow
 
-    def surface_area(self, own: Tensor, conduit: Tensor, first: Tensor | None,
-                     second: Tensor | None) -> Tensor:
+    def surface_area(
+        self, own: Tensor, conduit: Tensor, first: Tensor | None, second: Tensor | None
+    ) -> Tensor:
         """The inlet nodes' surface area (ft2) so far in the trial: `own` and `conduit`
         per pump (the node's own storage area and the conduits' ends', ft2) plus the ends of
         the orifices before the pump, `first` and `second` their areas at their first and

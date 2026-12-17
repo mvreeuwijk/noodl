@@ -114,7 +114,8 @@ for node in ("a", "b", "c"):
 net.add_edge("a", "b", kind="pipe")
 net.add_edge("b", "c", kind="pipe")
 layer = KirchhoffLayer(
-    net, "p", [Squared(torch.tensor([1.0, 4.0], dtype=torch.float64))], boundary=["a", "c"])
+    net, "p", [Squared(torch.tensor([1.0, 4.0], dtype=torch.float64))], boundary=["a", "c"]
+)
 phi, q = layer.solve(torch.tensor([6.0, 0.0], dtype=torch.float64))
 print([round(v, 9) for v in phi.tolist()], [round(v, 9) for v in q.tolist()])
 ```

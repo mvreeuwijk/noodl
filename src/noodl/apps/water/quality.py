@@ -114,14 +114,15 @@ def quality_step(net, hydraulic_step: int) -> int:
     than the hydraulic step. A step of 0 s is refused by name: EPANET's `nextqual` would
     never advance (`dt = MIN(Qstep, hydstep - qtime)`)."""
     explicit = net.quality.quality_timestep if net.quality is not None else None
-    step = int(hydraulic_step) // 10 if explicit is None else int(round(float(explicit)))
+    step = int(hydraulic_step) // 10 if explicit is None else round(float(explicit))
     step = min(step, int(hydraulic_step))
     if step <= 0:
         raise ValueError(
             f"quality: the QUALITY TIMESTEP is {step} s (a tenth of the hydraulic step of "
             f"{hydraulic_step} s, in whole seconds, when the file gives none); the quality "
             f"needs a step of at least one second: set [TIMES] QUALITY TIMESTEP, or run "
-            f"without quality (water_run(..., quality=False))")
+            f"without quality (water_run(..., quality=False))"
+        )
     return step
 
 
@@ -178,9 +179,11 @@ class SegmentPool:
         if self.attached:
             index = (torch.arange(n),)
             self.c = torch.zeros(self.capacity, dtype=F64).index_put(
-                index, torch.stack([torch.as_tensor(x, dtype=F64) for x in self.cs]))
+                index, torch.stack([torch.as_tensor(x, dtype=F64) for x in self.cs])
+            )
             self.v = torch.zeros(self.capacity, dtype=F64).index_put(
-                index, torch.stack([torch.as_tensor(x, dtype=F64) for x in self.vs]))
+                index, torch.stack([torch.as_tensor(x, dtype=F64) for x in self.vs])
+            )
         else:
             pad = [0.0] * (self.capacity - n)
             self.c = torch.tensor(self.cs + pad, dtype=F64)
@@ -261,9 +264,13 @@ def _adjacency(n_nodes: int, ends: Sequence[tuple[int, int]]) -> list[list[tuple
     return adjacency
 
 
-def sort_nodes(n_nodes: int, ends: Sequence[tuple[int, int]], direction: Sequence[int],
-               *, adjacency: list[list[tuple[int, int]]] | None = None
-               ) -> tuple[list[int], int]:
+def sort_nodes(
+    n_nodes: int,
+    ends: Sequence[tuple[int, int]],
+    direction: Sequence[int],
+    *,
+    adjacency: list[list[tuple[int, int]]] | None = None,
+) -> tuple[list[int], int]:
     """The nodes `0 .. n_nodes - 1`
     (EPANET's indices less one) from upstream to downstream along the links `ends` (`(N1,
     N2)` per link, EPANET's link order) whose flow `direction` is +1, -1 or 0 (stagnant
@@ -289,8 +296,9 @@ def sort_nodes(n_nodes: int, ends: Sequence[tuple[int, int]], direction: Sequenc
         if not stack:
             j = _select_non_stack_node(order, indegree, adjacency)
             if j < 0:
-                raise RuntimeError("sort_nodes: no node left to break the cycle with "
-                                   "(EPANET error 120)")
+                raise RuntimeError(
+                    "sort_nodes: no node left to break the cycle with (EPANET error 120)"
+                )
             breaks += 1
             indegree[j] = 0
             stack.append(j)
@@ -308,8 +316,9 @@ def sort_nodes(n_nodes: int, ends: Sequence[tuple[int, int]], direction: Sequenc
     return order, breaks
 
 
-def _select_non_stack_node(order: list[int], indegree: list[int],
-                           adjacency: list[list[tuple[int, int]]]) -> int:
+def _select_non_stack_node(
+    order: list[int], indegree: list[int], adjacency: list[list[tuple[int, int]]]
+) -> int:
     """`selectnonstacknode` (`qualroute.c`): the first node with inflow links left that is
     adjacent to a sorted node, the sorted nodes taken last in, first out, else the first
     node with inflow left; -1 when there is none."""
@@ -367,7 +376,8 @@ def _refuse_unanswerable_orders(net, quality: WaterQuality) -> None:
                     f"bulkrate (qualreact.c) takes pow(max(0, c), n - 1) = inf at zero "
                     f"concentration and returns NaN (inf with a limiting potential), so "
                     f"there is no finite answer to reproduce; use an order of 0, 1 or "
-                    f"more, or a negative (Michaelis-Menten) order")
+                    f"more, or a negative (Michaelis-Menten) order"
+                )
 
 
 class QualityRouter:
@@ -404,8 +414,16 @@ class QualityRouter:
     `"inflow_volume"`, `"inflow_mass"`, `"outflow_volume"` (per quality step, per node of
     `model.node_names`: m3, quality x m3, m3)."""
 
-    def __init__(self, model, quality: WaterQuality, *, inputs: Mapping[str, Tensor],
-                 quality_step: int, attached: bool, diagnostics: dict | None = None) -> None:
+    def __init__(
+        self,
+        model,
+        quality: WaterQuality,
+        *,
+        inputs: Mapping[str, Tensor],
+        quality_step: int,
+        attached: bool,
+        diagnostics: dict | None = None,
+    ) -> None:
         net = model.water_network
         _refuse_unanswerable_orders(net, quality)
         self.net = net
@@ -433,28 +451,32 @@ class QualityRouter:
         epanet_node = {m: e for e, m in enumerate(self._node_of_epanet)}
         link_index = {n: k for k, n in enumerate(link_names)}
         self._link_of_epanet = [link_index[n] for n in epanet_links]
-        self._epanet_ends = [(epanet_node[self.ends[k][0]], epanet_node[self.ends[k][1]])
-                             for k in self._link_of_epanet]
+        self._epanet_ends = [
+            (epanet_node[self.ends[k][0]], epanet_node[self.ends[k][1]])
+            for k in self._link_of_epanet
+        ]
         adjacency = _adjacency(n_nodes, self._epanet_ends)
         self._epanet_adjacency = adjacency
         self.adjacency = [
-            [self._link_of_epanet[k] for k, _ in adjacency[epanet_node[m]]]
-            for m in range(n_nodes)]
+            [self._link_of_epanet[k] for k, _ in adjacency[epanet_node[m]]] for m in range(n_nodes)
+        ]
         # node kinds, and each tank's chain
         self.junction_nodes = [node_index[j.name] for j in net.junctions]
         self.junction = [False] * n_nodes
         for m in self.junction_nodes:
             self.junction[m] = True
         self.tank_of = {node_index[t.name]: i for i, t in enumerate(net.tanks)}
-        self.trace = (node_index[quality.trace_node] if self.mode == "TRACE" else -1)
+        self.trace = node_index[quality.trace_node] if self.mode == "TRACE" else -1
 
         # `initqual` (`quality.c`): NodeQual = C0 (TRACE: 0), the tank's C its node's, the
         # trace node 100
         given = inputs.get("quality.initial")
         if given is not None and tuple(given.shape) != (n_nodes,):
-            raise ValueError(f"quality: quality.initial has the shape "
-                             f"{tuple(given.shape)}; it takes one value per node, "
-                             f"({n_nodes},)")
+            raise ValueError(
+                f"quality: quality.initial has the shape "
+                f"{tuple(given.shape)}; it takes one value per node, "
+                f"({n_nodes},)"
+            )
         if given is None:
             c0 = [float(quality.initial.get(n, 0.0)) for n in node_names]
         elif attached:
@@ -471,9 +493,10 @@ class QualityRouter:
         self.pool.open()
         for k, pipe in enumerate(net.pipes):
             if pipe.status.upper() == "CV":
-                continue      # a check-valve pipe is a CVPIPE, not a PIPE: no segment
-            self.pool.add(k, LINKVOL_FACTOR * pipe.length * pipe.diameter**2,
-                          self.node[self.ends[k][1]])
+                continue  # a check-valve pipe is a CVPIPE, not a PIPE: no segment
+            self.pool.add(
+                k, LINKVOL_FACTOR * pipe.length * pipe.diameter**2, self.node[self.ends[k][1]]
+            )
         # each tank at the run's initial level (`inputs["quality.tank_level"]`, else the
         # file's) and the file's initial quality, even in TRACE
         levels = inputs.get("quality.tank_level")
@@ -488,8 +511,14 @@ class QualityRouter:
             # maximum level (the curve there, or `Vmin + A (max - min)`)
             vmz = fraction * detached(_tank_volume(net, tank, tank.max_level))
             self.tank_mix.append((model, vmz))
-            initial_segments(self.pool, n_links + i, model, _tank_volume(net, tank, levels[i]),
-                             c0[node_index[tank.name]], vmz)
+            initial_segments(
+                self.pool,
+                n_links + i,
+                model,
+                _tank_volume(net, tank, levels[i]),
+                c0[node_index[tank.name]],
+                vmz,
+            )
         self.pool.close()
 
         self._init_reactions(net, quality, inputs, attached)
@@ -498,18 +527,27 @@ class QualityRouter:
         # `_init_reactions`'s)
         self.mass_in = self.mass_out = 0.0
         self.mass_initial = self._stored_mass()
-        self.direction = [0] * n_links         # `FlowDir`, ZERO_FLOW at the start
-        self.order: list[int] = []              # `SortedNodes`, none until the first sort
+        self.direction = [0] * n_links  # `FlowDir`, ZERO_FLOW at the start
+        self.order: list[int] = []  # `SortedNodes`, none until the first sort
         self.diagnostics = None
         if diagnostics is not None:
             self.diagnostics = {
-                "times": [], "node_quality": [], "link_quality": [], "node_order": [],
-                "cycle_breaks": [], "reversals": [], "segments": [], "inflow_volume": [],
-                "inflow_mass": [], "outflow_volume": []}
+                "times": [],
+                "node_quality": [],
+                "link_quality": [],
+                "node_order": [],
+                "cycle_breaks": [],
+                "reversals": [],
+                "segments": [],
+                "inflow_volume": [],
+                "inflow_mass": [],
+                "outflow_volume": [],
+            }
             diagnostics.setdefault("quality", []).append(self.diagnostics)
 
-    def _init_reactions(self, net, quality: WaterQuality, inputs: Mapping[str, Tensor],
-                        attached: bool) -> None:
+    def _init_reactions(
+        self, net, quality: WaterQuality, inputs: Mapping[str, Tensor], attached: bool
+    ) -> None:
         """The reaction coefficients (`adjustdata`, or `inputs`), `Reactflag`
         (`setreactflag`, `qualreact.c`: TRACE never reacts, AGE always does, a CHEMICAL when
         any pipe's (check-valve pipes included) bulk or wall coefficient or any tank's is
@@ -520,16 +558,20 @@ class QualityRouter:
         kb, kw = pipe_coefficients(net, quality)
         kt = tank_coefficients(net, quality)
         given = []
-        for key, default, what, count in (("quality.bulk_coefficient", kb, "pipe", n_pipes),
-                                          ("quality.wall_coefficient", kw, "pipe", n_pipes),
-                                          ("quality.tank_coefficient", kt, "tank", n_tanks)):
+        for key, default, what, count in (
+            ("quality.bulk_coefficient", kb, "pipe", n_pipes),
+            ("quality.wall_coefficient", kw, "pipe", n_pipes),
+            ("quality.tank_coefficient", kt, "tank", n_tanks),
+        ):
             value = inputs.get(key)
             if value is None:
                 given.append(default)
                 continue
             if tuple(value.shape) != (count,):
-                raise ValueError(f"quality: {key} has the shape {tuple(value.shape)}; it "
-                                 f"takes one value per {what}, ({count},)")
+                raise ValueError(
+                    f"quality: {key} has the shape {tuple(value.shape)}; it "
+                    f"takes one value per {what}, ({count},)"
+                )
             value = value.to(F64)
             given.append(value if attached else value.detach())
         self.kb, self.kw, self.kt = given
@@ -541,10 +583,18 @@ class QualityRouter:
             self.reactive = any(bool((x.detach() != 0).any()) for x in given)
         # the reactions run when EPANET's do, and in a CHEMICAL run whose coefficients ask
         # for a gradient: at a zero coefficient they add exactly 0 and carry its derivative
-        self.reacts = self.reactive or (self.mode == "CHEMICAL" and attached and any(
-            key in inputs and inputs[key].requires_grad
-            for key in ("quality.bulk_coefficient", "quality.wall_coefficient",
-                        "quality.tank_coefficient")))
+        self.reacts = self.reactive or (
+            self.mode == "CHEMICAL"
+            and attached
+            and any(
+                key in inputs and inputs[key].requires_grad
+                for key in (
+                    "quality.bulk_coefficient",
+                    "quality.wall_coefficient",
+                    "quality.tank_coefficient",
+                )
+            )
+        )
         self.limit = float(quality.limiting_potential)
         self.bulk_order = float(quality.bulk_order)
         self.wall_order = float(quality.wall_order)
@@ -553,15 +603,16 @@ class QualityRouter:
         self.viscosity = float(net.options.viscosity) * NU_WATER_FT2 * M_PER_FT**2
         self.pipe_diameter = torch.tensor([p.diameter for p in net.pipes], dtype=F64)
         self.pipe_length = torch.tensor([p.length for p in net.pipes], dtype=F64)
-        self.rc = torch.zeros(n_pipes, dtype=F64)      # `Rc`, set by `ratecoeffs`
+        self.rc = torch.zeros(n_pipes, dtype=F64)  # `Rc`, set by `ratecoeffs`
         kinds = [0 if p.status.upper() == "CV" else 1 for p in net.pipes]
         kinds += [0] * (self.n_links - n_pipes) + [2] * n_tanks + [0]
         self._chain_kind = torch.tensor(kinds, dtype=torch.long)
         self.n_pipes = n_pipes
         self.reacted = torch.zeros((), dtype=F64)
 
-    def _init_sources(self, quality: WaterQuality, inputs: Mapping[str, Tensor],
-                      node_index: dict[str, int]) -> None:
+    def _init_sources(
+        self, quality: WaterQuality, inputs: Mapping[str, Tensor], node_index: dict[str, int]
+    ) -> None:
         """`[SOURCES]` (`sourcedata`, `input3.c`) of a CHEMICAL run, by node: `source_kind`,
         `source_pattern` and `source_base` (the strength, `C0`, from
         `inputs["quality.source_strength"]` when given; a scalar that keeps its graph when
@@ -572,9 +623,11 @@ class QualityRouter:
         self.source_c: dict[int, object] = {}
         given = inputs.get("quality.source_strength")
         if given is not None and tuple(given.shape) != (self.n_nodes,):
-            raise ValueError(f"quality: quality.source_strength has the shape "
-                             f"{tuple(given.shape)}; it takes one value per node, "
-                             f"({self.n_nodes},)")
+            raise ValueError(
+                f"quality: quality.source_strength has the shape "
+                f"{tuple(given.shape)}; it takes one value per node, "
+                f"({self.n_nodes},)"
+            )
         if self.mode != "CHEMICAL":
             return
         for source in quality.sources:
@@ -591,9 +644,13 @@ class QualityRouter:
         the base strength times its pattern's factor at `Qtime`, which is the step's start
         for every quality step of it (`nextqual` advances it after the transport)."""
         self.source_c = {
-            m: (base if self.source_pattern[m] is None
-                else base * pattern_factor(self.net, self.source_pattern[m], t))
-            for m, base in self.source_base.items()}
+            m: (
+                base
+                if self.source_pattern[m] is None
+                else base * pattern_factor(self.net, self.source_pattern[m], t)
+            )
+            for m, base in self.source_base.items()
+        }
 
     def _source_quality(self, n: int, volout, dt: int):
         """`findsourcequal` (`quality.c`): the concentration node `n`'s source adds to the
@@ -666,9 +723,15 @@ class QualityRouter:
         unit. Sums of tensors: an attached run keeps their graph."""
         scale = EXACT_LITRES_PER_M3 if self.mode == "CHEMICAL" else 1.0
         initial, inflow, outflow, reacted, final = (
-            torch.as_tensor(x, dtype=F64) * scale for x in (
-                self.mass_initial, self.mass_in, self.mass_out, self.reacted,
-                self._stored_mass()))
+            torch.as_tensor(x, dtype=F64) * scale
+            for x in (
+                self.mass_initial,
+                self.mass_in,
+                self.mass_out,
+                self.reacted,
+                self._stored_mass(),
+            )
+        )
         massin, massout = initial + inflow, outflow + final
         if detached(reacted) > 0.0:
             massout = massout + reacted
@@ -693,8 +756,9 @@ class QualityRouter:
             added = self.source_qual * volout
         else:
             lost = massin
-            added = (self.source_qual if detached(self.source_qual) > 0.0
-                     else self.node[n]) * volout
+            added = (
+                self.source_qual if detached(self.source_qual) > 0.0 else self.node[n]
+            ) * volout
         self.mass_out = self.mass_out + lost
         self.mass_in = self.mass_in + added
 
@@ -717,8 +781,7 @@ class QualityRouter:
 
     # ---- one hydraulic step ----------------------------------------------------------
 
-    def advance(self, t: int, step: int, *, flow: Tensor, closed: Tensor,
-                demand: Tensor) -> None:
+    def advance(self, t: int, step: int, *, flow: Tensor, closed: Tensor, demand: Tensor) -> None:
         """EPANET's `runqual` at `t` then `nextqual` over `[t, t + step]` (`quality.c`):
         the flow directions (`flowdirchanged`, the chains reversed and the nodes re-sorted
         on a change), then the transport (`transport`) in quality steps of `dt =
@@ -734,9 +797,15 @@ class QualityRouter:
             # (0 when CLOSED, as `piperate` takes it)
             pipes = flow[: self.n_pipes]
             pipes = torch.where(closed[: self.n_pipes], torch.zeros_like(pipes), pipes)
-            self.rc = wall_coefficients(pipes, self.pipe_diameter, self.pipe_length, self.kw,
-                                        order=self.wall_order, viscosity=self.viscosity,
-                                        diffusivity=self.diffusivity)
+            self.rc = wall_coefficients(
+                pipes,
+                self.pipe_diameter,
+                self.pipe_length,
+                self.kw,
+                order=self.wall_order,
+                viscosity=self.viscosity,
+                diffusivity=self.diffusivity,
+            )
         if self.attached:
             values = list(flow.unbind())
             demands = list(demand.unbind())
@@ -788,8 +857,7 @@ class QualityRouter:
         )
         self.order = [self._node_of_epanet[e] for e in order]
         if self.diagnostics is not None:
-            self.diagnostics["node_order"].append(
-                (t, [self.node_names[m] for m in self.order]))
+            self.diagnostics["node_order"].append((t, [self.node_names[m] for m in self.order]))
             self.diagnostics["cycle_breaks"].append(breaks)
 
     def transport(self, dt: int) -> None:
@@ -826,8 +894,11 @@ class QualityRouter:
                 if (v if self.direction[k] < 0 else u) == n:
                     self._outflow(k, quality, dt)
             if record:
-                inflow_v[n], inflow_m[n], outflow_v[n] = (detached(volin), detached(massin),
-                                                          detached(volout))
+                inflow_v[n], inflow_m[n], outflow_v[n] = (
+                    detached(volin),
+                    detached(massin),
+                    detached(volout),
+                )
             self._update_mass_balance(n, massin, volout, dt)
         pool.close()
         if record:
@@ -862,8 +933,9 @@ class QualityRouter:
             k = owner[pipe]
             cp = c[pipe]
             rbulk = bulk_rate(cp, self.kb[k], self.bulk_order, self.limit, BULK_TINY)
-            rwall = wall_rate(cp, self.pipe_diameter[k], self.kw[k], self.rc[k],
-                              order=self.wall_order)
+            rwall = wall_rate(
+                cp, self.pipe_diameter[k], self.kw[k], self.rc[k], order=self.wall_order
+            )
             new_pipe = torch.clamp(cp + (rbulk * dt + rwall * dt), min=0.0)
             i = owner[tank] - self.n_links
             ct = c[tank]
@@ -886,7 +958,7 @@ class QualityRouter:
             if seg < 0:
                 break
             vseg = vs[seg]
-            vseg = vseg if detached(vseg) < detached(v) else v        # MIN(vseg, v)
+            vseg = vseg if detached(vseg) < detached(v) else v  # MIN(vseg, v)
             volin = volin + vseg
             massin = massin + vseg * cs[seg]
             v = v - vseg
@@ -915,13 +987,15 @@ class QualityRouter:
                 self.node[n] = self._no_flow_quality(n)
         elif n in self.tank_of:
             self.node[n] = self._mix_tank(self.tank_of[n], volin, massin, volin - volout)
-        self.source_qual = 0.0          # `SourceQual`, for `updatemassbalance`
+        self.source_qual = 0.0  # `SourceQual`, for `updatemassbalance`
         if self.mode == "TRACE":
             if n == self.trace:
                 # the tracer added: 100 at a reservoir, else what the node lacks of it
-                self.source_qual = (TRACE_QUALITY if n not in self.tank_of
-                                    and not self.junction[n]
-                                    else max(TRACE_QUALITY - self.node[n], 0.0))
+                self.source_qual = (
+                    TRACE_QUALITY
+                    if n not in self.tank_of and not self.junction[n]
+                    else max(TRACE_QUALITY - self.node[n], 0.0)
+                )
                 self.node[n] = TRACE_QUALITY
             return self.node[n]
         added = self._source_quality(n, volout, dt)
@@ -960,8 +1034,9 @@ class QualityRouter:
         """`mixtank` (`qualreact.c`) for tank `i` by its `[MIXING]` model
         (`quality_tanks.mix_tank`); the tank's quality is kept in `tank_c` (`Stank.C`)."""
         model, vmz = self.tank_mix[i]
-        self.tank_c[i] = mix_tank(self.pool, self.n_links + i, model, vmz, self.ctol, vin,
-                                  win, vnet, self.tank_c[i])
+        self.tank_c[i] = mix_tank(
+            self.pool, self.n_links + i, model, vmz, self.ctol, vin, win, vnet, self.tank_c[i]
+        )
         return self.tank_c[i]
 
     def _outflow(self, k: int, c, dt: int) -> None:
@@ -981,5 +1056,14 @@ class QualityRouter:
             pool.add(k, v, c)
 
 
-__all__ = ["EXACT_LITRES_PER_M3", "LINKVOL_FACTOR", "QualityMassBalance", "QualityRouter",
-           "SegmentPool", "TRACE_QUALITY", "flow_volume_scale", "quality_step", "sort_nodes"]
+__all__ = [
+    "EXACT_LITRES_PER_M3",
+    "LINKVOL_FACTOR",
+    "TRACE_QUALITY",
+    "QualityMassBalance",
+    "QualityRouter",
+    "SegmentPool",
+    "flow_volume_scale",
+    "quality_step",
+    "sort_nodes",
+]

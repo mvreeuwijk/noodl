@@ -35,9 +35,11 @@ def test_the_fixture_tree_is_the_reference_tree():
 def test_a_manhole_with_two_outgoing_pipes_is_refused():
     net = SewerNetwork(
         manholes=(Manhole("J1", 12.0), Manhole("J2", 11.0)),
-        pipes=(Pipe("A", "J1", "J2", 100, 0.3, 0.013, 0.01),
-               Pipe("B", "J1", "Out", 100, 0.3, 0.013, 0.01),
-               Pipe("C", "J2", "Out", 100, 0.3, 0.013, 0.01)),
+        pipes=(
+            Pipe("A", "J1", "J2", 100, 0.3, 0.013, 0.01),
+            Pipe("B", "J1", "Out", 100, 0.3, 0.013, 0.01),
+            Pipe("C", "J2", "Out", 100, 0.3, 0.013, 0.01),
+        ),
         outfalls=(Outfall("Out", 9.0),),
     )
     with pytest.raises(ValueError, match=r"manhole 'J1' has 2 outgoing pipes"):
@@ -47,8 +49,10 @@ def test_a_manhole_with_two_outgoing_pipes_is_refused():
 def test_a_cycle_is_refused():
     net = SewerNetwork(
         manholes=(Manhole("J1", 12.0), Manhole("J2", 11.0)),
-        pipes=(Pipe("A", "J1", "J2", 100, 0.3, 0.013, 0.01),
-               Pipe("B", "J2", "J1", 100, 0.3, 0.013, 0.01)),
+        pipes=(
+            Pipe("A", "J1", "J2", 100, 0.3, 0.013, 0.01),
+            Pipe("B", "J2", "J1", 100, 0.3, 0.013, 0.01),
+        ),
         outfalls=(Outfall("Out", 9.0),),
     )
     with pytest.raises(ValueError, match="does not reach an outfall"):
@@ -58,9 +62,11 @@ def test_a_cycle_is_refused():
 def test_a_component_without_an_outfall_is_refused():
     net = SewerNetwork(
         manholes=(Manhole("J1", 12.0), Manhole("J2", 11.0), Manhole("J3", 10.0)),
-        pipes=(Pipe("A", "J1", "J2", 100, 0.3, 0.013, 0.01),
-               Pipe("B", "J2", "Out", 100, 0.3, 0.013, 0.01),
-               Pipe("C", "J3", "J3", 100, 0.3, 0.013, 0.01)),
+        pipes=(
+            Pipe("A", "J1", "J2", 100, 0.3, 0.013, 0.01),
+            Pipe("B", "J2", "Out", 100, 0.3, 0.013, 0.01),
+            Pipe("C", "J3", "J3", 100, 0.3, 0.013, 0.01),
+        ),
         outfalls=(Outfall("Out", 9.0),),
     )
     with pytest.raises(ValueError, match=r"'J3'"):
@@ -95,9 +101,19 @@ def test_builder_returns_a_model_a_state_and_drivers():
     assert model.net.nodes == ["J1", "J2", "J5", "J3", "J4", "Outfall", "ambient"]
     for key in ("air.phi", "air.q", "water_quality.x", "air_quality.x"):
         assert key in state
-    for key in ("inflow", "T_water", "T_head", "T_amb", "pH", "bod_in", "sulfide_in",
-                "air.phi_boundary", "water_quality.x_boundary", "air_quality.x_boundary",
-                "sewer.q_slope"):
+    for key in (
+        "inflow",
+        "T_water",
+        "T_head",
+        "T_amb",
+        "pH",
+        "bod_in",
+        "sulfide_in",
+        "air.phi_boundary",
+        "water_quality.x_boundary",
+        "air_quality.x_boundary",
+        "sewer.q_slope",
+    ):
         assert key in drivers, key
 
 
@@ -184,9 +200,7 @@ def test_read_swmm_inp_sulfide_source_uses_each_manholes_own_outgoing_pipe():
     velocity = resolved["sewer.v"].index_select(-1, model.out_pipe)
     depth = resolved["sewer.d_m"].index_select(-1, model.out_pipe)
     slope = drivers["sewer.q_slope"]
-    d_sulfide = sulfide_rate(
-        bod, sulfide, drivers["T_water"], radius, slope, velocity, depth
-    )
+    d_sulfide = sulfide_rate(bod, sulfide, drivers["T_water"], radius, slope, velocity, depth)
     expected_sulfide = torch.clamp(sulfide + dt * d_sulfide, min=0.0)
     assert torch.allclose(out[..., 1], expected_sulfide)
 
@@ -261,8 +275,7 @@ def test_the_headspace_stack_head_uses_the_pipe_crown_not_the_mean_invert():
     )
     ground = torch.tensor(
         [
-            graph.graph.nodes[n].get("ground") or graph.graph.nodes[n].get("invert", 0.0)
-            or 0.0
+            graph.graph.nodes[n].get("ground") or graph.graph.nodes[n].get("invert", 0.0) or 0.0
             for n in graph.nodes
         ],
         dtype=F64,
@@ -296,8 +309,10 @@ def test_the_leak_element_is_built_float64_not_the_default_dtype():
 def _two_component_forest():
     return SewerNetwork(
         manholes=(Manhole("A", invert=10.0, inflow=0.05), Manhole("B", invert=8.0, inflow=0.03)),
-        pipes=(Pipe("PA", "A", "OutA", 100.0, 0.30, 0.013, 0.01),
-               Pipe("PB", "B", "OutB", 100.0, 0.30, 0.013, 0.01)),
+        pipes=(
+            Pipe("PA", "A", "OutA", 100.0, 0.30, 0.013, 0.01),
+            Pipe("PB", "B", "OutB", 100.0, 0.30, 0.013, 0.01),
+        ),
         outfalls=(Outfall("OutA", 5.0), Outfall("OutB", 3.0)),
     )
 
@@ -327,8 +342,10 @@ def test_two_manholes_draining_into_one_outfall_is_still_refused_by_name():
     draining directly into the SAME outfall."""
     net = SewerNetwork(
         manholes=(Manhole("A", invert=10.0), Manhole("B", invert=9.0)),
-        pipes=(Pipe("PA", "A", "Out", 100.0, 0.30, 0.013, 0.01),
-               Pipe("PB", "B", "Out", 100.0, 0.30, 0.013, 0.01)),
+        pipes=(
+            Pipe("PA", "A", "Out", 100.0, 0.30, 0.013, 0.01),
+            Pipe("PB", "B", "Out", 100.0, 0.30, 0.013, 0.01),
+        ),
         outfalls=(Outfall("Out", 5.0),),
     )
     with pytest.raises(ValueError, match=r"more than one pipe.*draining"):
@@ -417,7 +434,11 @@ def test_one_step_with_a_lateral_bod_load_raises_only_j1():
     q = resolved["water_quality.q"]
     cap = resolved["water_quality.capacity"]
     new_x = layer.step(
-        state["water_quality.x"], q, sources, drivers["water_quality.x_boundary"], 60.0,
+        state["water_quality.x"],
+        q,
+        sources,
+        drivers["water_quality.x_boundary"],
+        60.0,
         capacity=cap,
     )
     v_wet = float(cap[0])
@@ -450,12 +471,14 @@ def test_unknown_routing_is_refused_by_name():
 
 def test_dynamic_wave_allows_loops_and_flat_pipes():
     m = [Manhole("A", 1.0), Manhole("B", 1.0), Manhole("C", 0.9)]
-    p = [Pipe("AB", "A", "B", 100.0, 0.3, 0.013, 1e-6),
-         Pipe("AC", "A", "C", 100.0, 0.3, 0.013, 0.001),
-         Pipe("BC", "B", "C", 100.0, 0.3, 0.013, 0.001),
-         Pipe("CO", "C", "O", 100.0, 0.3, 0.013, 0.001)]
+    p = [
+        Pipe("AB", "A", "B", 100.0, 0.3, 0.013, 1e-6),
+        Pipe("AC", "A", "C", 100.0, 0.3, 0.013, 0.001),
+        Pipe("BC", "B", "C", 100.0, 0.3, 0.013, 0.001),
+        Pipe("CO", "C", "O", 100.0, 0.3, 0.013, 0.001),
+    ]
     net = SewerNetwork(tuple(m), tuple(p), (Outfall("O", 0.8),), routing="dynamic_wave")
-    net.validate()                                     # A has two outgoing pipes: allowed
+    net.validate()  # A has two outgoing pipes: allowed
     with pytest.raises(ValueError, match="outgoing"):
         dataclasses.replace(net, routing="kinematic_wave").validate()
 
@@ -464,10 +487,14 @@ def test_dynamic_wave_allows_a_component_without_an_outfall_but_the_tree_rules_d
     """SWMM asks for one outfall in the network (flowrout.c:325), not one per component."""
     net = SewerNetwork(
         (Manhole("A", 1.0), Manhole("B", 1.0), Manhole("X", 1.0), Manhole("Y", 1.0)),
-        (Pipe("AB", "A", "B", 100.0, 0.3, 0.013, 0.001),
-         Pipe("BO", "B", "O", 100.0, 0.3, 0.013, 0.001),
-         Pipe("XY", "X", "Y", 100.0, 0.3, 0.013, 0.001)),
-        (Outfall("O", 0.8),), routing="dynamic_wave")
+        (
+            Pipe("AB", "A", "B", 100.0, 0.3, 0.013, 0.001),
+            Pipe("BO", "B", "O", 100.0, 0.3, 0.013, 0.001),
+            Pipe("XY", "X", "Y", 100.0, 0.3, 0.013, 0.001),
+        ),
+        (Outfall("O", 0.8),),
+        routing="dynamic_wave",
+    )
     net.validate()
     with pytest.raises(ValueError, match="manhole 'Y' has 0 outgoing"):
         dataclasses.replace(net, routing="kinematic_wave").validate()
@@ -476,35 +503,48 @@ def test_dynamic_wave_allows_a_component_without_an_outfall_but_the_tree_rules_d
 def test_dynamic_wave_refuses_an_outfall_with_two_conduits():
     net = SewerNetwork(
         (Manhole("A", 1.0), Manhole("B", 1.0)),
-        (Pipe("AO", "A", "O", 100.0, 0.3, 0.013, 0.001),
-         Pipe("BO", "B", "O", 100.0, 0.3, 0.013, 0.001)),
-        (Outfall("O", 0.8),), routing="dynamic_wave")
+        (
+            Pipe("AO", "A", "O", 100.0, 0.3, 0.013, 0.001),
+            Pipe("BO", "B", "O", 100.0, 0.3, 0.013, 0.001),
+        ),
+        (Outfall("O", 0.8),),
+        routing="dynamic_wave",
+    )
     with pytest.raises(ValueError, match="outfall 'O'"):
         net.validate()
 
 
 def test_fixed_outfall_needs_a_stage():
     with pytest.raises(ValueError, match="stage"):
-        dataclasses.replace(tree_steady(), outfalls=(Outfall("Outfall", 8.0, kind="fixed"),),
-                            routing="dynamic_wave").validate()
+        dataclasses.replace(
+            tree_steady(), outfalls=(Outfall("Outfall", 8.0, kind="fixed"),), routing="dynamic_wave"
+        ).validate()
 
 
-@pytest.mark.parametrize("tide,match", [
-    (None, "tide"),
-    ((), "tide"),
-    (((0.0, 8.1), (0.0, 8.2)), "increasing"),
-    (((0.0, 8.1), (6.0, float("nan"))), "finite"),
-])
+@pytest.mark.parametrize(
+    "tide,match",
+    [
+        (None, "tide"),
+        ((), "tide"),
+        (((0.0, 8.1), (0.0, 8.2)), "increasing"),
+        (((0.0, 8.1), (6.0, float("nan"))), "finite"),
+    ],
+)
 def test_tidal_outfall_needs_a_valid_tide_curve(tide, match):
-    net = dataclasses.replace(tree_steady(), routing="dynamic_wave", outfalls=(
-        Outfall("Outfall", 8.0, kind="tidal", tide=tide),))
+    net = dataclasses.replace(
+        tree_steady(),
+        routing="dynamic_wave",
+        outfalls=(Outfall("Outfall", 8.0, kind="tidal", tide=tide),),
+    )
     with pytest.raises(ValueError, match=f"Outfall.*{match}"):
         net.validate()
 
 
 def test_tidal_and_timeseries_outfalls_validate():
-    for outfall in (Outfall("Outfall", 8.0, kind="tidal", tide=((0.0, 8.1), (12.0, 8.4))),
-                    Outfall("Outfall", 8.0, kind="timeseries", series="Tide1")):
+    for outfall in (
+        Outfall("Outfall", 8.0, kind="tidal", tide=((0.0, 8.1), (12.0, 8.4))),
+        Outfall("Outfall", 8.0, kind="timeseries", series="Tide1"),
+    ):
         dataclasses.replace(tree_steady(), routing="dynamic_wave", outfalls=(outfall,)).validate()
 
 
@@ -517,13 +557,16 @@ def test_unknown_outfall_kind_and_negative_offset_are_refused_by_name():
         dataclasses.replace(net, pipes=bad).validate()
 
 
-@pytest.mark.parametrize("kwargs,match", [
-    ({"routing_step": 0.0}, "routing_step"),
-    ({"inertial_damping": "most"}, "inertial_damping"),
-    ({"normal_flow_limited": "x"}, "normal_flow_limited"),
-    ({"surcharge_method": "preissmann"}, "surcharge_method"),
-    ({"min_surface_area": -1.0}, "min_surface_area"),
-])
+@pytest.mark.parametrize(
+    "kwargs,match",
+    [
+        ({"routing_step": 0.0}, "routing_step"),
+        ({"inertial_damping": "most"}, "inertial_damping"),
+        ({"normal_flow_limited": "x"}, "normal_flow_limited"),
+        ({"surcharge_method": "preissmann"}, "surcharge_method"),
+        ({"min_surface_area": -1.0}, "min_surface_area"),
+    ],
+)
 def test_dynamic_wave_options_are_validated(kwargs, match):
     with pytest.raises(ValueError, match=match):
         DynamicWaveOptions(**kwargs).validate()
@@ -538,7 +581,7 @@ def _quality_step(species, concentrations, steps=3):
     model, state, drivers = build_model(tree_steady(), species=species)
     x = state["water_quality.x"].clone()
     for i, name in enumerate(species):
-        if x.dim() == 1:                       # a single species has no species axis
+        if x.dim() == 1:  # a single species has no species axis
             x[:] = concentrations[name]
         else:
             x[..., i] = concentrations[name]
@@ -556,13 +599,13 @@ def test_species_order_does_not_change_the_chemistry():
     torch.testing.assert_close(xa[..., 0], xb[..., 1], rtol=1e-12, atol=0.0)
     torch.testing.assert_close(xa[..., 1], xb[..., 0], rtol=1e-12, atol=0.0)
     torch.testing.assert_close(a["air_quality.x"], b["air_quality.x"], rtol=1e-12, atol=0.0)
-    assert float(xa[..., 1].max()) != 0.001            # the chemistry did act
+    assert float(xa[..., 1].max()) != 0.001  # the chemistry did act
 
 
 def test_passive_tracers_get_no_reactions_and_the_chemistry_follows_the_names():
     model, state = _quality_step(("tracer", "other"), {"tracer": 0.3, "other": 0.1})
     assert len(model.reactions) == 0
-    assert "air_quality" not in model.transport          # no sulfide: nothing to exchange
+    assert "air_quality" not in model.transport  # no sulfide: nothing to exchange
     # passive: each tracer evolves as it would alone (pure transport, no decay/generation)
     x = state["water_quality.x"]
     _, alone = _quality_step(("tracer",), {"tracer": 0.3})
@@ -572,10 +615,12 @@ def test_passive_tracers_get_no_reactions_and_the_chemistry_follows_the_names():
     # a tracer riding with bod is not decayed or generated; bod alone decays
     _, ref = _quality_step(("bod", "sulfide"), {"bod": 0.2, "sulfide": 0.0})
     _, mixed = _quality_step(("tracer", "bod"), {"tracer": 0.3, "bod": 0.2})
-    torch.testing.assert_close(mixed["water_quality.x"][..., 1], ref["water_quality.x"][..., 0],
-                               rtol=1e-12, atol=0.0)
-    torch.testing.assert_close(mixed["water_quality.x"][..., 0], alone["water_quality.x"],
-                               rtol=1e-12, atol=0.0)
+    torch.testing.assert_close(
+        mixed["water_quality.x"][..., 1], ref["water_quality.x"][..., 0], rtol=1e-12, atol=0.0
+    )
+    torch.testing.assert_close(
+        mixed["water_quality.x"][..., 0], alone["water_quality.x"], rtol=1e-12, atol=0.0
+    )
 
 
 @pytest.mark.parametrize("air", [False, True])
@@ -602,10 +647,15 @@ def test_every_partial_species_selection_steps_with_its_own_chemistry(air):
         return {name: (x if x.dim() == 1 else x[..., i]) for i, name in enumerate(species)}
 
     full = run(("bod", "sulfide", "tracer"))
-    assert float(full["bod"].sum()) < float(full["tracer"].sum())      # BOD decays
-    assert float(full["sulfide"].max()) != 0.001                        # sulfide generated
-    for species in [("bod",), ("tracer",), ("bod", "tracer"), ("bod", "sulfide"),
-                    ("sulfide", "bod")]:
+    assert float(full["bod"].sum()) < float(full["tracer"].sum())  # BOD decays
+    assert float(full["sulfide"].max()) != 0.001  # sulfide generated
+    for species in [
+        ("bod",),
+        ("tracer",),
+        ("bod", "tracer"),
+        ("bod", "sulfide"),
+        ("sulfide", "bod"),
+    ]:
         got = run(species)
         assert set(got) == set(species)
         for name, x in got.items():
@@ -618,3 +668,18 @@ def test_sulfide_without_bod_and_duplicate_species_are_refused_by_name():
         build_model(tree_steady(), species=("sulfide", "tracer"))
     with pytest.raises(ValueError, match="distinct"):
         build_model(tree_steady(), species=("bod", "bod"))
+
+
+def test_initial_state_defaults_drivers_from_driver_template():
+    for kw in ({}, {"storage": True}):
+        model, _, drivers = build_model(tree_steady(), **kw)
+        from_template = initial_state(model)
+        from_explicit = initial_state(model, drivers)
+        assert set(from_template) == set(from_explicit)
+        for key in from_explicit:
+            assert torch.equal(from_template[key], from_explicit[key])
+
+    model, _, _ = build_model(tree_steady())
+    del model.driver_template
+    with pytest.raises(ValueError, match="drivers are required"):
+        initial_state(model)

@@ -68,12 +68,26 @@ import torch
 
 from noodl._closures import ClosureSchedule
 from noodl._fixed_point_loop import (
-    Verdict,
     confirm_gradient_dependence,
     detached,
     fixed_point,
     run_passes,
     unsolved_mask,
+)
+from noodl._iterate import (
+    _add_fallbacks as _add_fallbacks,
+)
+from noodl._iterate import (
+    _coupling_advice as _coupling_advice,
+)
+from noodl._iterate import (
+    _fallbacks as _fallbacks,
+)
+from noodl._iterate import (
+    _ModelPasses as _ModelPasses,
+)
+from noodl._iterate import (
+    _report_fallbacks as _report_fallbacks,
 )
 from noodl._model_setup import (
     CouplingOptions,
@@ -96,11 +110,8 @@ from noodl.layers.allocation import AllocatedFlowLayer
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.layers.reaction import Reaction
 from noodl.layers.transport import TransportLayer
-from noodl.solvers.anderson import _AndersonHistory
 from noodl.solvers.errors import ConvergenceError
 from noodl.solvers.fixed_point import differentiate_fixed_point
-from noodl.solvers.newton_coupling import _contraction, _NewtonCoupling
-from noodl.solvers.newton_coupling import diverging as _diverging
 from noodl.topology import Network
 
 Tensor = torch.Tensor
@@ -128,7 +139,6 @@ class Ports:
     # it MAY do so reads `Model.flow_layer_of[name] is None`. Defaulted so that any existing
     # construction of `Ports` keeps working.
     flow_keys: dict[str, str] = field(default_factory=dict)
-
 
 
 def _with_layer_options(solve_kwargs: dict, layer_options) -> dict:
@@ -276,23 +286,32 @@ class Model:
         self.flow_layer_of: dict[str, str | None]
         self.flow_driver_of: dict[str, str]
         self.flow_layer_of, self.flow_driver_of = flow_owners(
-            self.kirchhoff, self.transport, self.allocation)
+            self.kirchhoff, self.transport, self.allocation
+        )
         self.closures = list(closures)
         # The closures' specs, their construction checks and `closure_state_keys`
         # (`noodl._closures.ClosureSchedule`); `_apply_closures` runs them.
         self._schedule = ClosureSchedule(
-            self.closures, layers=self.layers, transport=self.transport,
+            self.closures,
+            layers=self.layers,
+            transport=self.transport,
             flow_layer_of=self.flow_layer_of,
         )
         self.closure_state_keys: dict[str, Callable] = self._schedule.closure_state_keys
         self.reactions = validate_reactions(self.transport, reactions)
         self._schedule.check_species_columns(self.transport, self.reactions)
         options = CouplingOptions.validate(
-            coupling=coupling, iterate_tol=iterate_tol, iterate_max=iterate_max,
-            iterate_relaxation=iterate_relaxation, iterate_acceleration=iterate_acceleration,
-            iterate_memory=iterate_memory, iterate_on_limit=iterate_on_limit,
-            adjoint_rtol=adjoint_rtol, iterate_flow_tol=iterate_flow_tol,
-            kirchhoff=self.kirchhoff, transport=self.transport,
+            coupling=coupling,
+            iterate_tol=iterate_tol,
+            iterate_max=iterate_max,
+            iterate_relaxation=iterate_relaxation,
+            iterate_acceleration=iterate_acceleration,
+            iterate_memory=iterate_memory,
+            iterate_on_limit=iterate_on_limit,
+            adjoint_rtol=adjoint_rtol,
+            iterate_flow_tol=iterate_flow_tol,
+            kirchhoff=self.kirchhoff,
+            transport=self.transport,
         )
         self.coupling = options.coupling
         self.iterate_tol = options.iterate_tol
@@ -354,8 +373,9 @@ class Model:
         without advancing. A non-integrating closure never sees `ctx` at all, so its call
         signature and behaviour are unaffected.
         """
-        return self._schedule.apply(self.closures, state, drivers, written=written, ctx=ctx,
-                                    probe=self._probe)
+        return self._schedule.apply(
+            self.closures, state, drivers, written=written, ctx=ctx, probe=self._probe
+        )
 
     def _zero_sources(self, layer: TransportLayer, like: Tensor, n_like: int) -> Tensor:
         """Full-node zeros in `like`'s LAYOUT (reduced `(n,)` or stacked `(n, K)`).
@@ -369,8 +389,9 @@ class Model:
         """
         return zero_sources(layer, like, n_like, self.net.n)
 
-    def _kind_flows(self, name: str, state: Mapping[str, Tensor],
-                    drivers: Mapping[str, Tensor]) -> Tensor:
+    def _kind_flows(
+        self, name: str, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor]
+    ) -> Tensor:
         """This transport layer's branch flows, in its own `flow_kinds` order.
 
         From the owning Kirchhoff layer's solved `q` when there is one, otherwise from the
@@ -388,9 +409,14 @@ class Model:
         return kind_flows(self, name, state, drivers)
 
     @staticmethod
-    def _circuit_kwargs(name: str, layer: KirchhoffLayer, state: Mapping[str, Tensor],
-                        base: Mapping[str, Tensor], dt: float | None,
-                        t: float | None) -> dict:
+    def _circuit_kwargs(
+        name: str,
+        layer: KirchhoffLayer,
+        state: Mapping[str, Tensor],
+        base: Mapping[str, Tensor],
+        dt: float | None,
+        t: float | None,
+    ) -> dict:
         """The step keywords of a layer's solve: every Kirchhoff layer gets `t`, and the
         others only where the layer reads them.
 
@@ -410,9 +436,17 @@ class Model:
 
     # -------------------------------------------------------------------- pass
     def _pass(
-        self, state, drivers, dt, solve_kwargs, *, step_from: State | None = None,
-        t: float | None = None, boundary_transfers: bool | Collection[str] = False,
-        produced: list[str] | None = None, warm_start: bool = True,
+        self,
+        state,
+        drivers,
+        dt,
+        solve_kwargs,
+        *,
+        step_from: State | None = None,
+        t: float | None = None,
+        boundary_transfers: bool | Collection[str] = False,
+        produced: list[str] | None = None,
+        warm_start: bool = True,
     ) -> tuple[State, dict, Drivers]:
         """One closures -> potential -> allocation -> transport -> reactions pass (reactions
         before transport under `reaction_order="before_transport"`);
@@ -456,8 +490,16 @@ class Model:
         only answer that cannot drift from what the pass does.
         """
         return run_pass(
-            self, state, drivers, dt, solve_kwargs, step_from=step_from, t=t,
-            boundary_transfers=boundary_transfers, produced=produced, warm_start=warm_start,
+            self,
+            state,
+            drivers,
+            dt,
+            solve_kwargs,
+            step_from=step_from,
+            t=t,
+            boundary_transfers=boundary_transfers,
+            produced=produced,
+            warm_start=warm_start,
         )
 
     # ------------------------------------------------------------------- setup
@@ -487,9 +529,16 @@ class Model:
 
         return state_from(self, values, base=base)
 
-    def check(self, state: Mapping | None = None, drivers: Mapping | None = None, *,
-              dt: float | None = None, probe: bool = False, steady: bool = False,
-              names=None):
+    def check(
+        self,
+        state: Mapping | None = None,
+        drivers: Mapping | None = None,
+        *,
+        dt: float | None = None,
+        probe: bool = False,
+        steady: bool = False,
+        names=None,
+    ):
         """A `noodl.validation.SetupReport` on this model and, when given, its state and
         drivers: required inputs, orders and shapes, units, unused edge kinds and suspicious
         keys. `probe=True` runs one step of `dt` (or a steady solve) to learn which custom
@@ -497,8 +546,7 @@ class Model:
         Nothing is raised; call `.raise_for_errors()` on the report."""
         from noodl.validation import check_setup
 
-        return check_setup(self, state, drivers, dt=dt, probe=probe, steady=steady,
-                           names=names)
+        return check_setup(self, state, drivers, dt=dt, probe=probe, steady=steady, names=names)
 
     def to(self, device=None, dtype: torch.dtype | None = None) -> Model:
         """Move the whole model to `device` and the precision of `dtype`, in place; return it.
@@ -515,7 +563,7 @@ class Model:
         and dtype. Refused when the network's topology or attributes changed since the
         layers were built (rebuild instead). See `docs/guide/devices.md`.
         """
-        from noodl.layers._device import Mover
+        from noodl._device import Mover
 
         for layer in self.layers.values():
             layer._require_current()
@@ -530,13 +578,20 @@ class Model:
         drv = self._apply_closures(state, drivers)
         return {
             f"{name}.capacity": drv[f"{name}.capacity"]
-            for name in self.transport if f"{name}.capacity" in drv
+            for name in self.transport
+            if f"{name}.capacity" in drv
         }
 
     def step(
-        self, state, drivers, dt: float, *, t: float | None = None,
+        self,
+        state,
+        drivers,
+        dt: float,
+        *,
+        t: float | None = None,
         diagnostics: dict | None = None,
-        boundary_transfers: bool | Collection[str] = False, warm_start: bool = True,
+        boundary_transfers: bool | Collection[str] = False,
+        warm_start: bool = True,
         layer_options: Mapping[str, Mapping] | None = None,
         **solve_kwargs,
     ):
@@ -603,14 +658,27 @@ class Model:
                     f"model (has {sorted(self.transport)})"
                 )
         return self._advance(
-            state, drivers, float(dt), diagnostics,
-            _with_layer_options(solve_kwargs, layer_options), t=t,
-            boundary_transfers=boundary_transfers, warm_start=warm_start,
+            state,
+            drivers,
+            float(dt),
+            diagnostics,
+            _with_layer_options(solve_kwargs, layer_options),
+            t=t,
+            boundary_transfers=boundary_transfers,
+            warm_start=warm_start,
         )
 
-    def steady(self, state, drivers, *, t: float | None = None,
-               diagnostics: dict | None = None, warm_start: bool = True,
-               layer_options: Mapping[str, Mapping] | None = None, **solve_kwargs):
+    def steady(
+        self,
+        state,
+        drivers,
+        *,
+        t: float | None = None,
+        diagnostics: dict | None = None,
+        warm_start: bool = True,
+        layer_options: Mapping[str, Mapping] | None = None,
+        **solve_kwargs,
+    ):
         """The quasi-steady state of every layer at `drivers` (transport layers solved to
         `rate == 0` rather than advanced).
 
@@ -634,14 +702,29 @@ class Model:
         closure that integrates some state over an interval has no interval to integrate over
         at a quasi-steady state. `warm_start` and `layer_options` are `step`'s.
         """
-        return self._advance(state, drivers, None, diagnostics,
-                             _with_layer_options(solve_kwargs, layer_options), t=t,
-                             warm_start=warm_start)
+        return self._advance(
+            state,
+            drivers,
+            None,
+            diagnostics,
+            _with_layer_options(solve_kwargs, layer_options),
+            t=t,
+            warm_start=warm_start,
+        )
 
-    def march(self, state, drivers, times, *, restarts: Collection[int] = (),
-              drivers_at: Callable[[float, float], Drivers] | None = None,
-              record: Collection[int] | None = None, diagnostics: dict | None = None,
-              layer_options: Mapping[str, Mapping] | None = None, **solve_kwargs) -> dict:
+    def march(
+        self,
+        state,
+        drivers,
+        times,
+        *,
+        restarts: Collection[int] = (),
+        drivers_at: Callable[[float, float], Drivers] | None = None,
+        record: Collection[int] | None = None,
+        diagnostics: dict | None = None,
+        layer_options: Mapping[str, Mapping] | None = None,
+        **solve_kwargs,
+    ) -> dict:
         """Step the model through `times` (s, increasing; `state` is at `times[0]`) and return
         the history, stacked on a new leading axis with the start state as row 0 and rows
         broadcast to the batch shape of the steps: `"time"`; every key of the first recorded
@@ -671,13 +754,30 @@ class Model:
         """
         from noodl._march import march
 
-        return march(self, state, drivers, times, restarts=restarts, drivers_at=drivers_at,
-                     record=record, diagnostics=diagnostics, layer_options=layer_options,
-                     **solve_kwargs)
+        return march(
+            self,
+            state,
+            drivers,
+            times,
+            restarts=restarts,
+            drivers_at=drivers_at,
+            record=record,
+            diagnostics=diagnostics,
+            layer_options=layer_options,
+            **solve_kwargs,
+        )
 
     def _advance(
-        self, state, drivers, dt, diagnostics, solve_kwargs, *, t=None,
-        boundary_transfers: bool | Collection[str] = False, warm_start: bool = True,
+        self,
+        state,
+        drivers,
+        dt,
+        diagnostics,
+        solve_kwargs,
+        *,
+        t=None,
+        boundary_transfers: bool | Collection[str] = False,
+        warm_start: bool = True,
     ) -> State:
         options = solve_kwargs.get(_LAYER_OPTIONS, {})
         unknown = sorted(set(options) - set(self.kirchhoff) - set(self.transport))
@@ -707,7 +807,12 @@ class Model:
         # stop changing, and reports the pass count it took.
         if self.coupling == "pingpong":
             new, diag, _ = self._pass(
-                state, drivers, dt, solve_kwargs, t=t, boundary_transfers=boundary_transfers,
+                state,
+                drivers,
+                dt,
+                solve_kwargs,
+                t=t,
+                boundary_transfers=boundary_transfers,
                 warm_start=warm_start,
             )
             if diagnostics is not None:
@@ -715,13 +820,27 @@ class Model:
                 _report_fallbacks(diagnostics, _fallbacks(self, (diag,)))
             return new
         return self._iterate(
-            state, drivers, dt, diagnostics, solve_kwargs, t=t,
-            boundary_transfers=boundary_transfers, warm_start=warm_start,
+            state,
+            drivers,
+            dt,
+            diagnostics,
+            solve_kwargs,
+            t=t,
+            boundary_transfers=boundary_transfers,
+            warm_start=warm_start,
         )
 
     def _iterate(
-        self, state, drivers, dt, diagnostics, solve_kwargs, *, t=None,
-        boundary_transfers: bool | Collection[str] = False, warm_start: bool = True,
+        self,
+        state,
+        drivers,
+        dt,
+        diagnostics,
+        solve_kwargs,
+        *,
+        t=None,
+        boundary_transfers: bool | Collection[str] = False,
+        warm_start: bool = True,
     ) -> State:
         """Hensen's onion: repeat the pass until the named transport states stop changing.
 
@@ -835,8 +954,15 @@ class Model:
             solve_kwargs.get("on_failure") == "return" and diagnostics is not None
         )
         problem = _ModelPasses(
-            self, state, drivers, dt, pass_kwargs, t=t, boundary_transfers=boundary_transfers,
-            warm_start=warm_start, raises_on_limit=raises_on_limit,
+            self,
+            state,
+            drivers,
+            dt,
+            pass_kwargs,
+            t=t,
+            boundary_transfers=boundary_transfers,
+            warm_start=warm_start,
+            raises_on_limit=raises_on_limit,
         )
         # The shared primal loop (`noodl._fixed_point_loop.run_passes`). Pass 1 runs with
         # grad ENABLED to learn early whether anything differentiable reaches the state --
@@ -855,7 +981,8 @@ class Model:
         # so the loop cannot end without a real per-instance verdict of the right shape,
         # dtype and device; the 0-dim placeholder is never what is returned.
         converged: Tensor = (
-            outcome.verdict.converged if outcome.verdict is not None
+            outcome.verdict.converged
+            if outcome.verdict is not None
             else torch.zeros((), dtype=torch.bool)
         )
         needs_adjoint = outcome.needs_adjoint
@@ -869,21 +996,22 @@ class Model:
             # `torch.no_grad()`.
             needs_adjoint = confirm_gradient_dependence(problem, outcome)
         if not bool(converged.all()):
-            failing = (
-                (~converged).nonzero().flatten().tolist() if converged.dim() else "all"
-            )
+            failing = (~converged).nonzero().flatten().tolist() if converged.dim() else "all"
             worst = {name: float(c.max()) for name, c in change.items()}
             unsolved = inner_failed is not None and bool(inner_failed.any())
             message = (
                 "Model: coupling='iterate' did not converge within "
-                + (f"{passes} passes (of at most {self.iterate_max}; stopped there, as the "
-                   f"potential solve failed again from a state within the tolerances of the "
-                   f"previous pass's)" if stopped_early else f"{self.iterate_max} passes")
+                + (
+                    f"{passes} passes (of at most {self.iterate_max}; stopped there, as the "
+                    f"potential solve failed again from a state within the tolerances of the "
+                    f"previous pass's)"
+                    if stopped_early
+                    else f"{self.iterate_max} passes"
+                )
                 + f" for instances {failing}; largest change per key {worst}, "
                 f"tolerances {self.iterate_tol}"
                 + (f", flow tolerances {self.iterate_flow_tol}" if self.iterate_flow_tol else "")
-                + ("; the last pass's potential solve did not converge either"
-                   if unsolved else "")
+                + ("; the last pass's potential solve did not converge either" if unsolved else "")
                 + _coupling_advice(self, problem)
             )
             # A potential solve that stopped at its iteration limit is non-convergence, which
@@ -898,7 +1026,8 @@ class Model:
                 # derivative of an arbitrary iterate. Only the option that asked for the
                 # non-converged state differs, and the message names it.
                 asked = (
-                    "iterate_on_limit='accept'" if self.iterate_on_limit == "accept"
+                    "iterate_on_limit='accept'"
+                    if self.iterate_on_limit == "accept"
                     else "on_failure='return'"
                 )
                 raise error(
@@ -924,7 +1053,8 @@ class Model:
             # previous pass's output and so in the fed state of any pass after the first,
             # and convergence is only ever declared from pass 2 on.
             keys = [
-                k for k in dict.fromkeys(produced)
+                k
+                for k in dict.fromkeys(produced)
                 if k not in self.closure_state_keys and k in certified_fed
             ]
             out_keys: list[str] = []
@@ -936,12 +1066,20 @@ class Model:
             def pass_fn(z: list[Tensor]) -> tuple[list[Tensor], list[Tensor]]:
                 f = dict(certified_fed)
                 f.update(carried)
-                z = [torch.view_as_complex(v.contiguous()) if k in complex_keys else v
-                     for k, v in zip(keys, z, strict=True)]
+                z = [
+                    torch.view_as_complex(v.contiguous()) if k in complex_keys else v
+                    for k, v in zip(keys, z, strict=True)
+                ]
                 f.update(zip(keys, z, strict=True))
                 out, d, _ = self._pass(
-                    f, drivers, dt, solve_kwargs, step_from=state, t=t,
-                    boundary_transfers=boundary_transfers, warm_start=warm_start,
+                    f,
+                    drivers,
+                    dt,
+                    solve_kwargs,
+                    step_from=state,
+                    t=t,
+                    boundary_transfers=boundary_transfers,
+                    warm_start=warm_start,
                 )
                 adjoint_diag.clear()
                 adjoint_diag.update(d)
@@ -971,8 +1109,10 @@ class Model:
                         f"singular; a closure writing such a key must compute it rather "
                         f"than echo the state it was given"
                     )
-                z_next = [torch.view_as_real(n.resolve_conj()) if k in complex_keys else n
-                          for k, n in zip(keys, z_next, strict=True)]
+                z_next = [
+                    torch.view_as_real(n.resolve_conj()) if k in complex_keys else n
+                    for k, n in zip(keys, z_next, strict=True)
+                ]
                 return [out[k] for k in out_keys], z_next
 
             # `converged`'s shape IS the batch shape (it is judged per instance over every
@@ -986,10 +1126,17 @@ class Model:
             # into another's.
             adjoint_report: dict = {}
             flat = differentiate_fixed_point(
-                [torch.view_as_real(certified_fed[k].resolve_conj()) if k in complex_keys
-                 else certified_fed[k] for k in keys], pass_fn, rtol=self.adjoint_rtol,
+                [
+                    torch.view_as_real(certified_fed[k].resolve_conj())
+                    if k in complex_keys
+                    else certified_fed[k]
+                    for k in keys
+                ],
+                pass_fn,
+                rtol=self.adjoint_rtol,
                 where="Model coupling='iterate'",
-                batch_shape=tuple(converged.shape), report=adjoint_report,
+                batch_shape=tuple(converged.shape),
+                report=adjoint_report,
             )
             new = dict(zip(out_keys, flat, strict=True))
             # The differentiated pass's own diagnostics, DETACHED: see `detached`.
@@ -1001,10 +1148,16 @@ class Model:
             new = {**new, **carried}
         if diagnostics is not None:
             diagnostics.update(
-                {"passes": passes, "converged": converged, "max_change": change,
-                 "layers": diag, "adjoint": adjoint, "adjoint_batched": adjoint_batched,
-                 "contraction": problem.contraction,
-                 "newton": problem.newton.report() if problem.newton is not None else None}
+                {
+                    "passes": passes,
+                    "converged": converged,
+                    "max_change": change,
+                    "layers": diag,
+                    "adjoint": adjoint,
+                    "adjoint_batched": adjoint_batched,
+                    "contraction": problem.contraction,
+                    "newton": problem.newton.report() if problem.newton is not None else None,
+                }
             )
             _report_fallbacks(diagnostics, problem.fallbacks)
         return new
@@ -1014,13 +1167,21 @@ class Model:
         its own tolerance (`on_failure="return_primal"`); ``None`` when every one converged."""
         return unsolved_mask(diag, self.kirchhoff)
 
-    def fixed_point(self, pass_fn: Callable[[State], State], state: State, *,
-                    watch: Sequence[str], tol: float, max_passes: int = 50,
-                    relaxation: float = 1.0,
-                    measure: Callable[[State, State], Tensor] | None = None,
-                    adjoint_rtol: float | None = None, adjoint_restart: int | None = None,
-                    diagnostics: dict | None = None,
-                    where: str = "Model.fixed_point") -> State:
+    def fixed_point(
+        self,
+        pass_fn: Callable[[State], State],
+        state: State,
+        *,
+        watch: Sequence[str],
+        tol: float,
+        max_passes: int = 50,
+        relaxation: float = 1.0,
+        measure: Callable[[State, State], Tensor] | None = None,
+        adjoint_rtol: float | None = None,
+        adjoint_restart: int | None = None,
+        diagnostics: dict | None = None,
+        where: str = "Model.fixed_point",
+    ) -> State:
         """Repeat `pass_fn` from `state` until the watched keys stop changing, and return the
         last pass's state; its gradient is that of the fixed point (implicit adjoint), not of
         the unrolled passes.
@@ -1067,10 +1228,17 @@ class Model:
         ran).
         """
         return fixed_point(
-            pass_fn, state, watch=watch, tol=tol, max_passes=max_passes,
-            relaxation=relaxation, measure=measure,
+            pass_fn,
+            state,
+            watch=watch,
+            tol=tol,
+            max_passes=max_passes,
+            relaxation=relaxation,
+            measure=measure,
             adjoint_rtol=self.adjoint_rtol if adjoint_rtol is None else adjoint_rtol,
-            adjoint_restart=adjoint_restart, diagnostics=diagnostics, where=where,
+            adjoint_restart=adjoint_restart,
+            diagnostics=diagnostics,
+            where=where,
         )
 
     def residuals(self, state, drivers) -> dict[str, Tensor]:
@@ -1105,11 +1273,12 @@ class Model:
                 # Implicit-law flows are unknowns, not functions of `phi`, and a law that reads
                 # the context needs a time and step start this call does not have: balance
                 # the state's own flows.
-                out[name] = layer.balance(phi, state[f"{name}.q"], drv.get(f"{name}.sources"),
-                                          drv)
+                out[name] = layer.balance(phi, state[f"{name}.q"], drv.get(f"{name}.sources"), drv)
                 continue
             out[name] = layer.residual(
-                phi[..., layer.interior], self._require(drv, f"{name}.phi_boundary"), drv,
+                phi[..., layer.interior],
+                self._require(drv, f"{name}.phi_boundary"),
+                drv,
                 drv.get(f"{name}.sources"),
                 **circuit_kwargs(name, layer, state, state, None, None),
             )
@@ -1120,7 +1289,10 @@ class Model:
             if sources is None:
                 sources = self._zero_sources(layer, x, layer.n_i)
             out[name] = layer.rate(
-                x, self._kind_flows(name, state, drv), sources, xb,
+                x,
+                self._kind_flows(name, state, drv),
+                sources,
+                xb,
                 capacity=drv.get(f"{name}.capacity"),
                 removal=drv.get(f"{name}.removal"),
                 transmission=drv.get(f"{name}.transmission"),
@@ -1149,8 +1321,11 @@ class Model:
         drv = self._apply_closures(state, drivers)
         owner = self.flow_layer_of[name]
         kl = self.kirchhoff.get(owner)
-        if (kl is not None and (kl._unknowns is not None or kl._ctx_laws)
-                and f"{owner}.q" not in state):
+        if (
+            kl is not None
+            and (kl._unknowns is not None or kl._ctx_laws)
+            and f"{owner}.q" not in state
+        ):
             raise KeyError(
                 f"Model: transport layer {name!r} takes its flows from Kirchhoff layer "
                 f"{owner!r}, which has flow unknowns or a law that reads the time or the step "
@@ -1173,8 +1348,10 @@ class Model:
             phi_prev = state.get(f"{owner}.phi")
             phi0 = None if phi_prev is None else phi_prev[..., layer.interior]
             _phi, q = layer.solve(
-                self._require(drv, f"{owner}.phi_boundary"), drv,
-                drv.get(f"{owner}.sources"), phi0=phi0,
+                self._require(drv, f"{owner}.phi_boundary"),
+                drv,
+                drv.get(f"{owner}.sources"),
+                phi0=phi0,
                 **circuit_kwargs(owner, layer, state, state, None, None),
             )
             return layer.flows_of_kind(q, self.transport[name].flow_kinds)
@@ -1210,293 +1387,6 @@ class Model:
             nodes[name] = list(layer.boundary)
             keys[name] = f"{name}.x_boundary"
             flow_keys[name] = self.flow_driver_of[name]
-        return Ports(boundary_nodes=nodes, prescribed_keys=keys, boundary_flows=flows,
-                     flow_keys=flow_keys)
-
-
-def _fallbacks(model: Model, diags) -> dict[str, int]:
-    """Per Kirchhoff layer of `model` whose solve ran with a fallback ladder in the passes'
-    diagnostics `diags`, how many of those solves converged on a rung of it
-    (`KirchhoffLayer.solve`'s `fallback`). A layer without a ladder is left out."""
-    out: dict[str, int] = {}
-    for name in model.kirchhoff:
-        for d in diags:
-            layer = d.get(name, {})
-            if "fallback" in layer:
-                out[name] = out.get(name, 0) + (layer["fallback"] is not None)
-    return out
-
-
-def _add_fallbacks(total: dict[str, int], counts: Mapping[str, int]) -> None:
-    for name, count in counts.items():
-        total[name] = total.get(name, 0) + count
-
-
-def _report_fallbacks(diagnostics: dict, counts: Mapping[str, int]) -> None:
-    """`diagnostics["fallbacks"]`, only when some layer ran with a fallback ladder, so a
-    model without one reports exactly what it did before ladders existed."""
-    if counts:
-        diagnostics["fallbacks"] = dict(counts)
-
-
-def _coupling_advice(model: Model, problem: _ModelPasses) -> str:
-    """The part of `_iterate`'s non-convergence message that says WHY: the measured
-    contraction of the passes, and when they diverge what to use instead."""
-    c = problem.contraction
-    if c != c:                                      # fewer than two judged passes
-        return ""
-    text = f"; measured contraction per pass {c:.3g}"
-    newton = problem.newton
-    if newton is not None and newton.active:
-        return text + (f" (Newton steps from pass {newton.switched_at})"
-                       if newton.switched_at is not None else " (Newton steps)")
-    finite = [x for x in problem.scaled_changes if x == x and x != float("inf")]
-    # Stagnation: the passes last improved on their smallest change 10 or more passes ago
-    # and are now well above it -- cycling or wandering, which a short-window contraction
-    # below 1 can hide.
-    best = min(range(len(finite)), key=finite.__getitem__) if finite else 0
-    moved_away = bool(finite) and (len(finite) - 1 - best >= 10
-                                   and finite[-1] > 2.0 * finite[best])
-    if moved_away:
-        text += (f" (the last change is {finite[-1] / finite[best]:.3g} times the smallest, "
-                 f"reached {len(finite) - 1 - best} passes earlier)")
-    if c >= 1.0 or moved_away:
-        text += (
-            f" -- the passes DIVERGE or cycle rather than converge: the layers named in "
-            f"iterate_tol are too strongly coupled for relaxed substitution at "
-            f"iterate_relaxation={model.iterate_relaxation}, and more passes or looser "
-            f"tolerances will not help. iterate_acceleration='newton' takes Newton steps on "
-            f"the coupled state instead ('auto' switches to them once the passes diverge)"
+        return Ports(
+            boundary_nodes=nodes, prescribed_keys=keys, boundary_flows=flows, flow_keys=flow_keys
         )
-    elif c > 0.9:
-        text += (" -- converging slowly: raise iterate_max, or use "
-                 "iterate_acceleration='auto' or 'newton'")
-    return text
-
-
-class _ModelPasses:
-    """`Model._iterate`'s side of `noodl._fixed_point_loop.PassProblem`.
-
-    `z` is the fed state; a pass's output is `(new, diag)`. `judge` gives no verdict on
-    pass 1 (it has no predecessor) and from pass 2 on applies the change, fixed-point
-    residual, flow-tolerance and stall rules; `advance` relaxes (or Anderson-mixes) toward
-    the pass's output. `produced`, `change` and `inner_failed` are read by `_iterate` after
-    the loop.
-    """
-
-    def __init__(self, model: Model, state: State, drivers: Drivers, dt, pass_kwargs: dict,
-                 *, t, boundary_transfers, warm_start: bool, raises_on_limit: bool) -> None:
-        self.model = model
-        self.state = state
-        self.drivers = drivers
-        self.dt = dt
-        self.pass_kwargs = pass_kwargs
-        self.t = t
-        self.boundary_transfers = boundary_transfers
-        self.warm_start = warm_start
-        self.raises_on_limit = raises_on_limit
-        self.produced: list[str] = []
-        self.change: dict[str, Tensor] = {}
-        self.prev: State | None = None
-        self.inner_failed: Tensor | None = None
-        # per Kirchhoff layer, the passes whose potential solve took a fallback rung
-        self.fallbacks: dict[str, int] = {}
-        self.anderson = (
-            _AndersonHistory(model, model.iterate_memory)
-            if model.iterate_acceleration == "anderson" else None
-        )
-        self.newton = (
-            _NewtonCoupling(model, self._primal_run, model._unsolved,
-                            auto=model.iterate_acceleration == "auto",
-                            jac_run=self._jac_run)
-            if model.iterate_acceleration in ("newton", "auto") else None
-        )
-        # Per judged pass, the largest change over the named layers in units of each
-        # layer's tolerance (the measure `contraction` and the "auto" switch read), and
-        # the pass with the smallest finite such change (where "auto" starts Newton from).
-        self.scaled_changes: list[float] = []
-        self.best: tuple[float, State, State] | None = None
-        self.batch: tuple[int, ...] = ()
-
-    def _primal_run(self, z: State) -> tuple[State, dict]:
-        """One pass for the Newton step's own evaluations: `run` without touching
-        `produced`, which belongs to the loop's passes."""
-        new, diag, _ = self.model._pass(
-            z, self.drivers, self.dt, self.pass_kwargs, step_from=self.state, t=self.t,
-            boundary_transfers=self.boundary_transfers, warm_start=self.warm_start,
-        )
-        return new, diag
-
-    def _jac_run(self, z: State) -> tuple[State, dict]:
-        """One differentiable pass for Newton's Jacobian: overrides a caller's
-        `differentiable=False` or `on_failure='return'` so the potential solves expose
-        their derivatives to `_NewtonCoupling._jacobian` and refuse an unconverged solve."""
-        kw = dict(self.pass_kwargs)
-        kw["differentiable"] = True
-        kw["on_failure"] = "raise"
-        new, diag, _ = self.model._pass(
-            z, self.drivers, self.dt, kw, step_from=self.state, t=self.t,
-            boundary_transfers=self.boundary_transfers, warm_start=self.warm_start,
-        )
-        return new, diag
-
-    @property
-    def contraction(self) -> float:
-        """The measured factor by which the scaled change shrinks per pass (above 1: the
-        passes diverge)."""
-        return _contraction(self.scaled_changes)
-
-    def run(self, z: State) -> tuple[State, dict]:
-        new, diag, _ = self.model._pass(
-            z, self.drivers, self.dt, self.pass_kwargs, step_from=self.state, t=self.t,
-            boundary_transfers=self.boundary_transfers, produced=self.produced,
-            warm_start=self.warm_start,
-        )
-        return new, diag
-
-    def depends_on_grad(self, out: tuple[State, dict]) -> bool:
-        new, _ = out
-        return any(new[k].requires_grad for k in self.produced)
-
-    def detach(self, z: State, out: tuple[State, dict]) -> tuple[State, tuple[State, dict]]:
-        new, diag = out
-        return z, ({k: v.detach() for k, v in new.items()}, detached(diag))
-
-    def judge(self, z: State, out: tuple[State, dict], *,
-              needs_adjoint: bool) -> Verdict | None:
-        model = self.model
-        new, diag = out
-        _add_fallbacks(self.fallbacks, _fallbacks(model, (diag,)))
-        self.inner_failed = inner_failed = model._unsolved(diag)
-        prev = self.prev
-        if prev is None:
-            return None
-        change = self.change
-        ok: Tensor | None = None
-        # Under Newton the fed states are not the previous outputs, so two consecutive
-        # outputs say nothing about a fixed point: judge the fixed-point residual alone.
-        newton = self.newton is not None and self.newton.active
-        for name, tol in model.iterate_tol.items():
-            if name in model.transport:
-                layer = model.transport[name]
-                key = f"{name}.x"
-                if newton:
-                    d = (new[key] - z.get(key, prev[key])).abs()
-                else:
-                    d = (new[key] - prev[key]).abs()
-                    if key in z:
-                        # Fixed-point residual (output against fed state) too: consecutive
-                        # outputs can agree while neither is a fixed point (e.g. an
-                        # oscillating relaxation, small `iterate_relaxation`, or stalled
-                        # Anderson mixing).
-                        d = torch.maximum(d, (new[key] - z[key]).abs())
-                d_s, _ = layer._to_stacked(d, layer.n_i, "x")
-                change[name] = d_s.amax(-1)
-            else:
-                layer = model.kirchhoff[name]
-                key = f"{name}.phi"
-                if newton:
-                    d = (new[key] - z.get(key, prev[key])).abs()
-                else:
-                    d = (new[key] - prev[key]).abs()
-                    if key in z:
-                        # Fixed-point residual (output against fed state) too: consecutive
-                        # outputs can agree while neither is a fixed point (e.g. an
-                        # oscillating relaxation, small `iterate_relaxation`, or stalled
-                        # Anderson mixing).
-                        d = torch.maximum(d, (new[key] - z[key]).abs())
-                # Boundary entries too: a closure may write `phi_boundary`
-                # from the previous pass (the sewer's outfall heads).
-                nodes = torch.cat((layer.interior, layer.bound))
-                change[name] = d[..., nodes].amax(-1)
-                if name in model.iterate_flow_tol:
-                    # The flows' own fixed-point residual: a head solve whose
-                    # warm start already meets its residual tolerance returns
-                    # the fed potential unchanged, so `phi` alone can stop
-                    # while the flows the closures read are still moving.
-                    key = f"{name}.q"
-                    res = (new[key] - z.get(key, prev[key])).abs()
-                    change[key] = res.amax(-1)
-                    this_q = change[key] <= model.iterate_flow_tol[name]
-                    ok = this_q if ok is None else (ok & this_q)
-            this = change[name] <= tol
-            ok = this if ok is None else (ok & this)
-        stalled = None
-        if inner_failed is not None:
-            # a pass whose potential solve stopped short is not a fixed point
-            stalled = ok & inner_failed
-            ok = ok & ~inner_failed
-        converged = ok
-        scaled = max(
-            [float((change[name] / tol).max()) for name, tol in model.iterate_tol.items()]
-            + [float((change[f"{name}.q"] / tol).max())
-               for name, tol in model.iterate_flow_tol.items()]
-        )
-        if inner_failed is not None and bool(inner_failed.any()):
-            scaled = float("inf")
-        self.scaled_changes.append(scaled)
-        self.batch = tuple(converged.shape)
-        if (self.newton is not None and scaled != float("inf")
-                and (self.best is None or scaled < self.best[0])):
-            self.best = (scaled, new, z)
-        # Every instance not converged was fed a state within the tolerances of the
-        # previous pass's and its potential solve failed again: the next pass would repeat
-        # it. The step is going to raise anyway, so it raises now rather than after
-        # `iterate_max` passes of `max_iter` iterations.
-        stop_early = bool(
-            stalled is not None and bool(stalled.any())
-            and bool((converged | stalled).all())
-            and (needs_adjoint or self.raises_on_limit)
-        )
-        return Verdict(converged=converged, change=change, stop_early=stop_early)
-
-    def advance(self, z: State, out: tuple[State, dict], verdict: Verdict | None) -> State:
-        model = self.model
-        new, _ = out
-        prev = self.prev
-        newton = self.newton
-        if newton is not None and verdict is not None:
-            if not newton.active and (
-                    _diverging(self.scaled_changes)
-                    or self.scaled_changes[-1] == float("inf")
-                    or (len(self.scaled_changes) > 5 and self.contraction >= 1.0)
-                    or len(self.scaled_changes) + 1 >= model.iterate_max // 2):
-                # "auto": the relaxed passes diverge, stopped shrinking, or will not finish
-                # within half the budget: Newton from here on, from the best pass so far.
-                newton.active = True
-                newton.switched_at = len(self.scaled_changes) + 1
-                if self.best is not None:
-                    _, base, best_z = self.best
-                else:
-                    base, best_z = (prev if prev is not None else new), z
-                fed = newton.step(base, {k: best_z.get(k, base[k]) for k in newton.keys},
-                                  self.batch)
-            elif newton.active:
-                fed = newton.step(new, {k: z.get(k, new[k]) for k in newton.keys},
-                                  self.batch, converged=verdict.converged)
-            else:
-                fed = None
-            if fed is not None:
-                self.prev = new
-                return fed
-        fed = dict(new)
-        w = model.iterate_relaxation
-        if prev is not None:
-            for name in model.transport:
-                if self.anderson is not None and name in self.anderson.mixed_transport:
-                    continue        # Anderson-mixed below
-                key = f"{name}.x"
-                fed[key] = prev[key] + w * (new[key] - prev[key])
-            if self.anderson is None:
-                for name in model.kirchhoff:
-                    if name in model.iterate_tol:
-                        for key in (f"{name}.phi", f"{name}.q"):
-                            fed[key] = prev[key] + w * (new[key] - prev[key])
-        if self.anderson is not None:
-            # The named Kirchhoff layers' `phi` and `q`, and the named conduction-only
-            # transport layers' `x`, are Anderson-mixed instead (`_AndersonHistory`), from
-            # pass 1 on; advective transport layers stay relaxed.
-            fed.update(self.anderson.mix(
-                z, new, w, verdict.converged if verdict is not None else None))
-        self.prev = new
-        return fed

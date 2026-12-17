@@ -36,11 +36,24 @@ from tests._records import assert_matches_record
 DT = torch.float64
 REGRESSION = Path(__file__).parents[2] / "data" / "street" / "plume_table_regression.pt"
 _SITE = {"z0": 1.0, "d": 13.0}
-_NEUTRAL = {"u_star": 0.45, "h_abl": 800.0, "lmo": math.inf, "h_canopy": 20.0,
-            "sigma_theta": math.radians(6.0), **_SITE}
-_STABLE = {"u_star": 0.2, "h_abl": 250.0, "lmo": 80.0, "h_canopy": 25.0,
-           "sigma_theta": math.radians(8.0), "theta_star": 0.05, "temperature": 277.15,
-           **_SITE}
+_NEUTRAL = {
+    "u_star": 0.45,
+    "h_abl": 800.0,
+    "lmo": math.inf,
+    "h_canopy": 20.0,
+    "sigma_theta": math.radians(6.0),
+    **_SITE,
+}
+_STABLE = {
+    "u_star": 0.2,
+    "h_abl": 250.0,
+    "lmo": 80.0,
+    "h_canopy": 25.0,
+    "sigma_theta": math.radians(8.0),
+    "theta_star": 0.05,
+    "temperature": 277.15,
+    **_SITE,
+}
 # Tables written from the unmodified `_trajectory` (before it was re-expressed on the
 # nodes); the steady table must stay bit-identical.
 CASES = [
@@ -48,11 +61,16 @@ CASES = [
     {"name": "stable", **_STABLE, "x_max": 1500.0},
     {"name": "explicit_tau", **_NEUTRAL, "tau_y": 20.0, "tau_z": 6.0, "x_max": 1000.0},
     {"name": "low_wind", **{**_STABLE, "u_star": 0.05}, "x_max": 600.0},
-    {"name": "batched",
-     **{**_NEUTRAL, "u_star": torch.tensor([0.45, 0.15, 0.7], dtype=DT),
-        "lmo": torch.tensor([math.inf, 60.0, math.inf], dtype=DT),
-        "h_abl": torch.tensor([800.0, 200.0, 1000.0], dtype=DT)},
-     "x_max": 1200.0},
+    {
+        "name": "batched",
+        **{
+            **_NEUTRAL,
+            "u_star": torch.tensor([0.45, 0.15, 0.7], dtype=DT),
+            "lmo": torch.tensor([math.inf, 60.0, math.inf], dtype=DT),
+            "h_abl": torch.tensor([800.0, 200.0, 1000.0], dtype=DT),
+        },
+        "x_max": 1200.0,
+    },
 ]
 
 
@@ -69,6 +87,7 @@ def test_resampled_nodes_equal_the_existing_table_bit_for_bit():
 
 def _nodes(met=_NEUTRAL, x_end=1000.0):
     from noodl.apps.street_aq.closures import KAPPA_040
+
     p, _, _ = _table_inputs("plume_table", **met, x_max=x_end)
     return p, _trajectory_nodes(p, None, KAPPA_040, x_end=x_end)
 
@@ -94,6 +113,7 @@ def test_nodes_pad_finished_rows_by_repeating_the_last_node():
 def test_n_nodes_max_truncates_the_scan():
     p, _ = _nodes()
     from noodl.apps.street_aq.closures import KAPPA_040
+
     n = _trajectory_nodes(p, 5, KAPPA_040, x_end=1000.0)
     assert n["x"].shape == (1, 5)
 
@@ -173,10 +193,14 @@ def test_at_age_interpolates_every_column_linearly_in_distance():
     age = torch.tensor([0.0, 3.0, 17.5, 41.2, 100.0, 250.0], dtype=DT)
     x, u, s_y, s_z, z_c, p_z = tabs.at_age(age, _ZERO, _ZERO)
     assert float(x[0]) == 0.0 and bool((x[1:] > x[:-1]).all())
-    for col, got in ((tabs.u, u), (tabs.sigma_y, s_y), (tabs.sigma_z, s_z),
-                     (tabs.z_c, z_c), (tabs.p_z, p_z)):
-        torch.testing.assert_close(got, _interp(x, tabs.distance, col[0, 0]), rtol=1e-13,
-                                   atol=0)
+    for col, got in (
+        (tabs.u, u),
+        (tabs.sigma_y, s_y),
+        (tabs.sigma_z, s_z),
+        (tabs.z_c, z_c),
+        (tabs.p_z, p_z),
+    ):
+        torch.testing.assert_close(got, _interp(x, tabs.distance, col[0, 0]), rtol=1e-13, atol=0)
     # at a grid point's travel time a column takes the grid value
     at_grid = tabs.at_age(tabs.t[0, 0], _ZERO, _ZERO)
     for col, got in ((tabs.sigma_y, at_grid[2]), (tabs.p_z, at_grid[5])):
@@ -187,10 +211,14 @@ def test_age_beyond_the_grid_moves_at_the_last_speed_and_holds_the_rest():
     tabs = puff_tables(centres=torch.tensor([10.0], dtype=DT), **_PUFF_MET)
     t_end = tabs.t[0, 0, -1]
     x, u, s_y, s_z, z_c, p_z = tabs.at_age(t_end + 50.0, _ZERO, _ZERO)
-    torch.testing.assert_close(x, tabs.distance[-1] + 50.0 * tabs.u[0, 0, -1], rtol=1e-13,
-                               atol=0)
-    for col, got in ((tabs.u, u), (tabs.sigma_y, s_y), (tabs.sigma_z, s_z), (tabs.z_c, z_c),
-                     (tabs.p_z, p_z)):
+    torch.testing.assert_close(x, tabs.distance[-1] + 50.0 * tabs.u[0, 0, -1], rtol=1e-13, atol=0)
+    for col, got in (
+        (tabs.u, u),
+        (tabs.sigma_y, s_y),
+        (tabs.sigma_z, s_z),
+        (tabs.z_c, z_c),
+        (tabs.p_z, p_z),
+    ):
         assert float(got) == float(col[0, 0, -1])
     # a negative age is the source's
     x, _, s_y, *_ = tabs.at_age(torch.tensor(-5.0, dtype=DT), _ZERO, _ZERO)
@@ -212,7 +240,7 @@ def test_per_batch_centres_and_meteorology_broadcast():
     one = puff_tables(centres=torch.tensor([10.0], dtype=DT), **_PUFF_MET)
     for name in ("u", "sigma_y", "sigma_z", "z_c", "p_z", "t"):
         assert torch.equal(getattr(tabs, name)[0, 0], getattr(one, name)[0, 0]), name
-    assert torch.equal(tabs.z_c[1, 1], tabs.z_c[0, 1])       # same centre, same row
+    assert torch.equal(tabs.z_c[1, 1], tabs.z_c[0, 1])  # same centre, same row
 
 
 def test_calm_meteorology_is_refused_by_name():
@@ -233,8 +261,9 @@ def test_puff_tables_refuse_meteorology_varying_along_the_tables(name):
     other = 1e6 if name == "lmo" else base * 1.1
     centres = torch.tensor([10.0, 40.0], dtype=DT)
     with pytest.raises(ValueError, match=f"puff_tables: {name} differs between the tables"):
-        puff_tables(centres=centres,
-                    **{**_PUFF_MET, name: torch.tensor([[base], [other]], dtype=DT)})
+        puff_tables(
+            centres=centres, **{**_PUFF_MET, name: torch.tensor([[base], [other]], dtype=DT)}
+        )
     # equal values along the table axis are taken
     puff_tables(centres=centres, **{**_PUFF_MET, name: torch.tensor([[base], [base]], dtype=DT)})
 
@@ -248,8 +277,9 @@ def test_gradients_reach_meteorology_and_centres_and_second_order_raises():
     zero = torch.zeros((), dtype=torch.long)
     x, _, _, sz, zc, pz = tabs.at_age(torch.tensor(60.0, dtype=DT), zero, zero)
     loss = x + sz + zc + pz
-    grads = torch.autograd.grad(loss, (u_star, lmo, centres), create_graph=False,
-                                allow_unused=False)
+    grads = torch.autograd.grad(
+        loss, (u_star, lmo, centres), create_graph=False, allow_unused=False
+    )
     assert all(bool(torch.isfinite(g).all()) and float(g.abs().sum()) > 0 for g in grads)
     # a finite-difference check on u_star
     h = 1e-6
@@ -261,7 +291,7 @@ def test_gradients_reach_meteorology_and_centres_and_second_order_raises():
 
     fd = (value(u_star.detach() + h) - value(u_star.detach() - h)) / (2 * h)
     assert abs(float(grads[0]) - fd) < 1e-5 * abs(fd)
-    tabs = puff_tables(centres=centres, **met)       # the first graph is spent
+    tabs = puff_tables(centres=centres, **met)  # the first graph is spent
     x, _, _, sz, zc, pz = tabs.at_age(torch.tensor(60.0, dtype=DT), zero, zero)
     loss = x + sz + zc + pz
     with pytest.raises(RuntimeError, match="second-order"):
@@ -285,15 +315,24 @@ def _hand_tables(speeds, *, n_grid=200, z_c=15.0, h_canopy=0.0, h_abl=1e6):
     and the centre `z_c`."""
     x = torch.arange(n_grid, dtype=DT) * 10.0
     n_b = len(speeds)
-    u = torch.stack([torch.tensor([speed(k) for k in range(n_grid)], dtype=DT)
-                     for speed in speeds])[None]
+    u = torch.stack(
+        [torch.tensor([speed(k) for k in range(n_grid)], dtype=DT) for speed in speeds]
+    )[None]
     sigma = _spread(x).expand(1, n_b, n_grid).clone()
     z = torch.full((1, n_b, n_grid), z_c, dtype=DT)
     h_c = torch.full((n_b,), h_canopy, dtype=DT)
     h_t = torch.full((n_b,), h_abl, dtype=DT)
     p_z = vertical_profile(h_c[:, None], z, sigma, h_c[:, None], h_t[:, None])
-    return PuffTables(u=u, sigma_y=sigma, sigma_z=sigma.clone(), z_c=z, p_z=p_z,
-                      h_canopy=h_c, h_abl=h_t, x_max=float(x[-1]))
+    return PuffTables(
+        u=u,
+        sigma_y=sigma,
+        sigma_z=sigma.clone(),
+        z_c=z,
+        p_z=p_z,
+        h_canopy=h_c,
+        h_abl=h_t,
+        x_max=float(x[-1]),
+    )
 
 
 def _x_linear_speed(u0, g, t):
@@ -307,9 +346,13 @@ def _gauss(s, sigma):
 
 def _one_release(field, tables, *, mass, origin, dt, steps, theta):
     state = PuffState.empty((1,), 8)
-    state, dropped = emit(field, state, torch.tensor([[mass]], dtype=DT),
-                          torch.zeros(1, dtype=_LONG),
-                          torch.tensor([[origin]], dtype=DT))
+    state, dropped = emit(
+        field,
+        state,
+        torch.tensor([[mass]], dtype=DT),
+        torch.zeros(1, dtype=_LONG),
+        torch.tensor([[origin]], dtype=DT),
+    )
     assert int(dropped.sum()) == 0
     for _ in range(steps):
         state = advance(state, tables, dt, torch.tensor([theta], dtype=DT))
@@ -337,8 +380,9 @@ def test_single_point_puff_matches_the_closed_form():
     theta, origin = 0.4, (30.0, -20.0)
     state = _one_release(field, tabs, mass=2.0, origin=origin, dt=5.0, steps=12, theta=theta)
     assert float(state.age[0, 0]) == 60.0
-    points, a, c, z = _wind_points(origin, theta, [168.0, 177.0, 180.0, 186.0, 200.0],
-                                   [0.0, 4.0, -9.0], [1.0, 15.0, 25.0])
+    points, a, c, z = _wind_points(
+        origin, theta, [168.0, 177.0, 180.0, 186.0, 200.0], [0.0, 4.0, -9.0], [1.0, 15.0, 25.0]
+    )
     sigma_x = _spread(torch.tensor(180.0, dtype=DT))
     # the slug spans x(57.5) - x(60) = -7.5 m to x(62.5) - x(60) = +7.5 m: ell = 15 m
     lo, hi, ell = -7.5, 7.5, 15.0
@@ -355,8 +399,12 @@ def test_single_point_puff_matches_the_closed_form():
     # ell -> 0: the plain Gaussian puff
     tiny = concentration_at(field, state, tabs, points, th, 1e-4)
     near = _spread(180.0 + torch.clamp(u, -1.5e-4, 1.5e-4))  # slug ends at dt = 1e-4 s
-    plain = 2.0 * _gauss(u, sigma_x) * _gauss(c, near) * (
-        _gauss(z - 15.0, near) + _gauss(z + 15.0, near))
+    plain = (
+        2.0
+        * _gauss(u, sigma_x)
+        * _gauss(c, near)
+        * (_gauss(z - 15.0, near) + _gauss(z + 15.0, near))
+    )
     torch.testing.assert_close(tiny[0], plain, rtol=1e-8, atol=0)
 
 
@@ -372,12 +420,18 @@ def test_slug_without_along_wind_spread_is_a_segment_of_the_steady_plume():
     outside, _, _, _ = _wind_points(origin, theta, [172.4, 187.6, 210.0, 100.0], [2.0], [15.0])
     th = torch.tensor([theta], dtype=DT)
     sigma = _spread(torch.tensor(along, dtype=DT))
-    level = 2.0 / (5.0 * 3.0) * _gauss(torch.tensor(2.0, dtype=DT), sigma) * (
-        _gauss(torch.zeros_like(sigma), sigma) + _gauss(torch.full_like(sigma, 30.0), sigma))
-    torch.testing.assert_close(concentration_at(field, state, tabs, inside, th, 5.0)[0],
-                               level, rtol=1e-13, atol=0)
-    assert torch.equal(concentration_at(field, state, tabs, outside, th, 5.0),
-                       torch.zeros(1, 4, dtype=DT))
+    level = (
+        2.0
+        / (5.0 * 3.0)
+        * _gauss(torch.tensor(2.0, dtype=DT), sigma)
+        * (_gauss(torch.zeros_like(sigma), sigma) + _gauss(torch.full_like(sigma, 30.0), sigma))
+    )
+    torch.testing.assert_close(
+        concentration_at(field, state, tabs, inside, th, 5.0)[0], level, rtol=1e-13, atol=0
+    )
+    assert torch.equal(
+        concentration_at(field, state, tabs, outside, th, 5.0), torch.zeros(1, 4, dtype=DT)
+    )
     # beyond cutoff_sigma crosswind standard deviations (of the receptor's own sigma_y)
     # the puff is exactly zero
     far, _, _, _ = _wind_points(origin, theta, [180.0], [4.0 * 12.5 + 0.01], [15.0])
@@ -396,22 +450,28 @@ def test_roof_level_reads_the_table_p_z_and_free_receptors_the_profile():
     state = _one_release(field, tabs, mass=2.0, origin=(0.0, 0.0), dt=5.0, steps=1, theta=0.0)
     x, u, s_y, s_z, z_c, p_z = tabs.at_age(state.age[0, 0], _ZERO, _ZERO)
     # the slug covers the ages [2.5, 7.5] s: density m / (5 s * u(x))
-    level = 2.0 / (5.0 * u) * crosswind_profile(torch.zeros((), dtype=DT), s_y,
-                                                torch.zeros((), dtype=DT))
+    level = (
+        2.0
+        / (5.0 * u)
+        * crosswind_profile(torch.zeros((), dtype=DT), s_y, torch.zeros((), dtype=DT))
+    )
     xy = torch.stack([x, torch.zeros((), dtype=DT)])[None]
     roof = roof_concentration(field, state, tabs, xy, th, 5.0)[0, 0]
     torch.testing.assert_close(roof, level * p_z, rtol=1e-13, atol=0)
     h_r = tabs.h_canopy[0]
-    free = concentration_at(field, state, tabs, torch.cat([xy, h_r.reshape(1, 1)], dim=1),
-                            th, 5.0)[0, 0]
+    free = concentration_at(field, state, tabs, torch.cat([xy, h_r.reshape(1, 1)], dim=1), th, 5.0)[
+        0, 0
+    ]
     expected = level * vertical_profile(h_r, z_c, s_z, h_r, tabs.h_abl[0])
     torch.testing.assert_close(free, expected, rtol=1e-13, atol=0)
     assert bool(torch.isfinite(free)) and float(roof) > 0.0
 
 
-@pytest.mark.parametrize("speed, u0, g", [(lambda k: 3.0, 3.0, 0.0),
-                                          (lambda k: 2.0 + 0.01 * k, 2.0, 0.001)],
-                         ids=["constant", "growing"])
+@pytest.mark.parametrize(
+    "speed, u0, g",
+    [(lambda k: 3.0, 3.0, 0.0), (lambda k: 2.0 + 0.01 * k, 2.0, 0.001)],
+    ids=["constant", "growing"],
+)
 @pytest.mark.parametrize("dt", [2.0, 5.0, 10.0])
 def test_continuous_source_is_the_steady_plume(dt, speed, u0, g):
     tabs = _hand_tables([speed])
@@ -420,15 +480,19 @@ def test_continuous_source_is_the_steady_plume(dt, speed, u0, g):
     th = torch.tensor([theta], dtype=DT)
     state = PuffState.empty((1,), 80)
     for _ in range(60):  # unit rate: mass dt per step
-        state, _ = emit(field, state, torch.tensor([[dt]], dtype=DT),
-                        torch.zeros(1, dtype=_LONG), torch.zeros(1, 1, 2, dtype=DT))
+        state, _ = emit(
+            field,
+            state,
+            torch.tensor([[dt]], dtype=DT),
+            torch.zeros(1, dtype=_LONG),
+            torch.zeros(1, 1, 2, dtype=DT),
+        )
         state = advance(state, tabs, dt, th)
     # receptors at ages (k + f) dt along the axis, x(t) in closed form for u = u0 + g x:
     # each lies in exactly one slug, and the train is the steady plume, profile / u(x)
     ks = list(range(2, 58))
     fs = [-0.4, -0.1, 0.2, 0.45]
-    x_r = torch.tensor([_x_linear_speed(u0, g, (k + f) * dt) for k in ks for f in fs],
-                       dtype=DT)
+    x_r = torch.tensor([_x_linear_speed(u0, g, (k + f) * dt) for k in ks for f in fs], dtype=DT)
     e = torch.tensor([math.cos(theta), math.sin(theta)], dtype=DT)
     z = 3.0
     points = torch.cat([x_r[:, None] * e, torch.full((x_r.numel(), 1), z, dtype=DT)], dim=1)
@@ -436,7 +500,8 @@ def test_continuous_source_is_the_steady_plume(dt, speed, u0, g):
     sigma = _spread(x_r)
     zz = torch.full_like(sigma, z)
     profile = _gauss(torch.zeros_like(sigma), sigma) * (
-        _gauss(zz - 15.0, sigma) + _gauss(zz + 15.0, sigma))
+        _gauss(zz - 15.0, sigma) + _gauss(zz + 15.0, sigma)
+    )
     torch.testing.assert_close(got, profile / (u0 + g * x_r), rtol=1e-11, atol=0)
 
 
@@ -444,9 +509,13 @@ def test_receptor_owner_excludes_own_puffs():
     tabs = _hand_tables([lambda k: 3.0], h_canopy=2.0)
     field = PuffField.points(2)
     state = PuffState.empty((1,), 4)
-    state, _ = emit(field, state, torch.tensor([[1.0, 3.0]], dtype=DT),
-                    torch.zeros(2, dtype=_LONG),
-                    torch.tensor([[[0.0, 0.0], [10.0, 0.0]]], dtype=DT))
+    state, _ = emit(
+        field,
+        state,
+        torch.tensor([[1.0, 3.0]], dtype=DT),
+        torch.zeros(2, dtype=_LONG),
+        torch.tensor([[[0.0, 0.0], [10.0, 0.0]]], dtype=DT),
+    )
     th = torch.tensor([0.0], dtype=DT)
     for _ in range(3):
         state = advance(state, tabs, 10.0, th)
@@ -455,13 +524,16 @@ def test_receptor_owner_excludes_own_puffs():
     xy = torch.tensor([[100.0, 1.0]] * 3, dtype=DT)
     owner = torch.tensor([0, 1, -1], dtype=_LONG)
     rc = roof_concentration(field, state, tabs, xy, th, 10.0, receptor_owner=owner)[0]
-    free = concentration_at(field, state, tabs, torch.cat(
-        [xy, torch.full((3, 1), 2.0, dtype=DT)], dim=1), th, 10.0)[0]
+    free = concentration_at(
+        field, state, tabs, torch.cat([xy, torch.full((3, 1), 2.0, dtype=DT)], dim=1), th, 10.0
+    )[0]
     assert float(rc[0]) > 0 and float(rc[1]) > 0
     torch.testing.assert_close(rc[0] + rc[1], rc[2], rtol=1e-14, atol=0)
     torch.testing.assert_close(rc[2], free[2], rtol=1e-14, atol=0)  # no clamp on points
-    assert torch.equal(roof_concentration(field, state, tabs, xy, th, 10.0,
-                                          receptor_owner=None)[0], rc[2].expand(3))
+    assert torch.equal(
+        roof_concentration(field, state, tabs, xy, th, 10.0, receptor_owner=None)[0],
+        rc[2].expand(3),
+    )
 
 
 def test_street_puffs_skip_their_own_street_and_reach_downwind_ones():
@@ -475,11 +547,10 @@ def test_street_puffs_skip_their_own_street_and_reach_downwind_ones():
     assert torch.equal(field.source_xy0[:n_s], street_midpoints(net))
     assert field.width.shape == (1, field.xy.shape[0])
     tabs = puff_tables(centres=torch.tensor([10.0], dtype=DT), **_PUFF_MET)
-    emitter = names.index("11")              # E11 (0,-100) -> C (0,0)
+    emitter = names.index("11")  # E11 (0,-100) -> C (0,0)
     masses = torch.zeros(1, n_s + n_j, dtype=DT)
     masses[0, emitter] = 1.0
-    state, _ = emit(field, PuffState.empty((1,), 16), masses,
-                    torch.zeros(n_s + n_j, dtype=_LONG))
+    state, _ = emit(field, PuffState.empty((1,), 16), masses, torch.zeros(n_s + n_j, dtype=_LONG))
     for _ in range(3):
         state = advance(state, tabs, 5.0, th)
     mids = street_midpoints(net)
@@ -490,7 +561,7 @@ def test_street_puffs_skip_their_own_street_and_reach_downwind_ones():
     others = torch.ones(n_s, dtype=torch.bool)
     others[emitter] = False
     assert torch.equal(with_own[others], without[others])
-    assert float(without[names.index("6")]) > 0           # C -> A, downwind
+    assert float(without[names.index("6")]) > 0  # C -> A, downwind
 
 
 def test_advance_follows_the_wind_direction():
@@ -498,13 +569,17 @@ def test_advance_follows_the_wind_direction():
     field = PuffField.points(1)
     theta = torch.tensor([0.3, 2.0], dtype=DT)
     state = PuffState.empty((2,), 3)
-    state, _ = emit(field, state, torch.tensor([[1.0], [2.0]], dtype=DT),
-                    torch.zeros(1, dtype=_LONG), torch.zeros(2, 1, 2, dtype=DT))
+    state, _ = emit(
+        field,
+        state,
+        torch.tensor([[1.0], [2.0]], dtype=DT),
+        torch.zeros(1, dtype=_LONG),
+        torch.zeros(2, 1, 2, dtype=DT),
+    )
     for _ in range(7):  # 3 s steps cross the 10 m grid points
         state = advance(state, tabs, 3.0, theta)
     assert torch.equal(state.age[:, 0], torch.full((2,), 21.0, dtype=DT))
-    x = torch.tensor([_x_linear_speed(3.0, 0.0, 21.0), _x_linear_speed(1.0, 1e-3, 21.0)],
-                     dtype=DT)
+    x = torch.tensor([_x_linear_speed(3.0, 0.0, 21.0), _x_linear_speed(1.0, 1e-3, 21.0)], dtype=DT)
     expected = x[:, None] * torch.stack([torch.cos(theta), torch.sin(theta)], dim=-1)
     torch.testing.assert_close(state.disp[:, 0], expected, rtol=1e-13, atol=1e-13)
     # free slots do not move
@@ -536,20 +611,34 @@ def test_emit_writes_free_slots_counts_mass_and_evicts_on_overflow():
     assert state.source[0, :2].tolist() == [0, 2] and state.table[0, :2].tolist() == [0, 2]
     assert torch.equal(state.disp[1, 0], torch.tensor([3.0, 4.0], dtype=DT))
     assert torch.equal(state.mass_emitted, torch.tensor([3.0, 4.0], dtype=DT))
-    state, _ = emit(field, state, torch.tensor([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]], dtype=DT),
-                    torch.zeros(3, dtype=_LONG), xy)
+    state, _ = emit(
+        field,
+        state,
+        torch.tensor([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]], dtype=DT),
+        torch.zeros(3, dtype=_LONG),
+        xy,
+    )
     assert state.live.sum(1).tolist() == [3, 2]
     with pytest.raises(ValueError, match="capacity"):
-        emit(field, PuffState.empty((1,), 2), torch.ones(1, 3, dtype=DT),
-             torch.zeros(3, dtype=_LONG), xy[:1])
+        emit(
+            field,
+            PuffState.empty((1,), 2),
+            torch.ones(1, 3, dtype=DT),
+            torch.zeros(3, dtype=_LONG),
+            xy[:1],
+        )
     with pytest.raises(ValueError, match="release_xy"):
         emit(field, PuffState.empty((2,), 3), masses, torch.zeros(3, dtype=_LONG), None)
 
 
 def test_emit_refuses_a_bad_age_by_name():
     field = PuffField.points(1)
-    args = (PuffState.empty((1,), 2), torch.ones(1, 1, dtype=DT), torch.zeros(1, dtype=_LONG),
-            torch.zeros(1, 1, 2, dtype=DT))
+    args = (
+        PuffState.empty((1,), 2),
+        torch.ones(1, 1, dtype=DT),
+        torch.zeros(1, dtype=_LONG),
+        torch.zeros(1, 1, 2, dtype=DT),
+    )
     tabs = _hand_tables([lambda k: 3.0])
     for bad in (-1.0, math.nan):
         with pytest.raises(ValueError, match="age must be >= 0"):
@@ -561,8 +650,9 @@ def test_emit_refuses_a_bad_age_by_name():
     # a positive age starts the puff x(age) downwind: 3 m/s for 12.5 s along 0
     state, _ = emit(field, *args, tables=tabs, age=12.5, theta_w=0.0)
     assert float(state.age[0, 0]) == 12.5
-    torch.testing.assert_close(state.disp[0, 0], torch.tensor([37.5, 0.0], dtype=DT),
-                               rtol=1e-14, atol=1e-12)
+    torch.testing.assert_close(
+        state.disp[0, 0], torch.tensor([37.5, 0.0], dtype=DT), rtol=1e-14, atol=1e-12
+    )
 
 
 def test_along_wind_option_is_checked_by_name():
@@ -598,10 +688,13 @@ def _identity(state):
 def _released(masses, capacity=8, tabs=None):
     field = PuffField.points(len(masses))
     tabs = tabs or _hand_tables([lambda k: 3.0])
-    state, n = emit(field, PuffState.empty((1,), capacity),
-                    torch.tensor([masses], dtype=DT),
-                    torch.zeros(len(masses), dtype=_LONG),
-                    torch.zeros(1, len(masses), 2, dtype=DT))
+    state, n = emit(
+        field,
+        PuffState.empty((1,), capacity),
+        torch.tensor([masses], dtype=DT),
+        torch.zeros(len(masses), dtype=_LONG),
+        torch.zeros(1, len(masses), 2, dtype=DT),
+    )
     assert int(n.sum()) == 0
     _identity(state)
     return field, tabs, state
@@ -664,8 +757,13 @@ def test_faint_test_uses_the_peak_not_the_mass():
     field = PuffField.points(2)
     field.width = torch.tensor([[0.0, 5.0e7]], dtype=DT)
     tabs = _hand_tables([lambda k: 3.0])
-    state, _ = emit(field, PuffState.empty((1,), 4), torch.ones(1, 2, dtype=DT),
-                    torch.zeros(2, dtype=_LONG), torch.zeros(1, 2, 2, dtype=DT))
+    state, _ = emit(
+        field,
+        PuffState.empty((1,), 4),
+        torch.ones(1, 2, dtype=DT),
+        torch.zeros(2, dtype=_LONG),
+        torch.zeros(1, 2, 2, dtype=DT),
+    )
     kept = housekeep(field, advance(state, tabs, 5.0, torch.zeros(1, dtype=DT)), tabs)
     assert kept.live[0, :2].tolist() == [True, False]
     _identity(kept)
@@ -677,12 +775,23 @@ def test_capacity_eviction_reports_count_and_keeps_identity():
         tabs = _hand_tables([lambda k: 3.0])
         kw = {"tables": tabs} if with_tables else {}
         zero = torch.zeros(1, 3, 2, dtype=DT)
-        state, n = emit(field, PuffState.empty((1,), 4),
-                        torch.tensor([[8.0, 4.0, 2.0]], dtype=DT),
-                        torch.zeros(3, dtype=_LONG), zero, **kw)
+        state, n = emit(
+            field,
+            PuffState.empty((1,), 4),
+            torch.tensor([[8.0, 4.0, 2.0]], dtype=DT),
+            torch.zeros(3, dtype=_LONG),
+            zero,
+            **kw,
+        )
         assert n.tolist() == [0]
-        state, n = emit(field, state, torch.tensor([[1.0, 1.0, 0.0]], dtype=DT),
-                        torch.zeros(3, dtype=_LONG), zero, **kw)
+        state, n = emit(
+            field,
+            state,
+            torch.tensor([[1.0, 1.0, 0.0]], dtype=DT),
+            torch.zeros(3, dtype=_LONG),
+            zero,
+            **kw,
+        )
         assert n.tolist() == [1] and n.dtype == _LONG
         assert float(state.mass_dropped) == 2.0 and float(state.mass_emitted) == 16.0
         assert sorted(state.mass[0].tolist()) == [1.0, 1.0, 4.0, 8.0]
@@ -691,8 +800,13 @@ def test_capacity_eviction_reports_count_and_keeps_identity():
 
 def test_zero_mass_sources_cost_no_slot():
     field = PuffField.points(3)
-    state, n = emit(field, PuffState.empty((1,), 1), torch.tensor([[0.0, 3.0, 0.0]], dtype=DT),
-                    torch.zeros(3, dtype=_LONG), torch.zeros(1, 3, 2, dtype=DT))
+    state, n = emit(
+        field,
+        PuffState.empty((1,), 1),
+        torch.tensor([[0.0, 3.0, 0.0]], dtype=DT),
+        torch.zeros(3, dtype=_LONG),
+        torch.zeros(1, 3, 2, dtype=DT),
+    )
     assert n.tolist() == [0] and state.live.sum().item() == 1
 
 
@@ -700,8 +814,13 @@ def test_empty_instance_housekeeps_without_nan():
     field = PuffField.points(1)
     tabs = _hand_tables([lambda k: 3.0])
     mass = torch.tensor([[0.0], [2.0]], dtype=DT, requires_grad=True)
-    state, _ = emit(field, PuffState.empty((2,), 3), mass, torch.zeros(1, dtype=_LONG),
-                    torch.zeros(2, 1, 2, dtype=DT))
+    state, _ = emit(
+        field,
+        PuffState.empty((2,), 3),
+        mass,
+        torch.zeros(1, dtype=_LONG),
+        torch.zeros(2, 1, 2, dtype=DT),
+    )
     state = advance(state, tabs, 5.0, torch.zeros(2, dtype=DT))
     kept = housekeep(field, state, tabs)
     assert kept.live.sum(1).tolist() == [0, 1]
@@ -713,7 +832,7 @@ def test_empty_instance_housekeeps_without_nan():
     # the counters keep the graph
     old = replace(state, age=torch.full((2, 3), float(tabs.t[0, 0, -1]) + 1.0, dtype=DT))
     out = housekeep(field, old, tabs)
-    g, = torch.autograd.grad(out.mass_out[1], mass)
+    (g,) = torch.autograd.grad(out.mass_out[1], mass)
     assert g.tolist() == [[0.0], [1.0]]
 
 
@@ -725,8 +844,13 @@ def _domain_state(field, tabs, positions, *, age=10.0, n_batch=1):
     for i, xy in enumerate(positions):
         masses = torch.zeros(n_batch, n_s, dtype=DT)
         masses[:, -1] = 2.0**i
-        state, _ = emit(field, state, masses, torch.zeros(n_s, dtype=_LONG),
-                        torch.tensor([[xy]] * n_batch, dtype=DT))
+        state, _ = emit(
+            field,
+            state,
+            masses,
+            torch.zeros(n_s, dtype=_LONG),
+            torch.tensor([[xy]] * n_batch, dtype=DT),
+        )
     return replace(state, age=torch.full_like(state.age, age))
 
 
@@ -741,20 +865,22 @@ def test_domain_retirement_waits_for_the_rear_edge_to_pass_the_domain():
     x0, _, x1, y1 = field.domain.tolist()
     span = 5.0
     margin = 3.0 * span / 2.0 + field.cutoff_sigma * 4.0
-    positions = [(x1 + margin - 0.5, 50.0), (x1 + margin + 0.5, 50.0), (0.0, 50.0),
-                 (0.0, y1 + 500.0), (x0 - margin - 0.5, 50.0)]
+    positions = [
+        (x1 + margin - 0.5, 50.0),
+        (x1 + margin + 0.5, 50.0),
+        (0.0, 50.0),
+        (0.0, y1 + 500.0),
+        (x0 - margin - 0.5, 50.0),
+    ]
     state = _domain_state(field, tabs, positions, n_batch=2)
     theta = torch.tensor([0.0, math.pi], dtype=DT)
-    out = housekeep(field, state, tabs, drop_below=0.0, retire="domain", theta_w=theta,
-                    span=span)
-    assert out.live.tolist() == [[True, False, True, True, True],
-                                 [True, True, True, True, False]]
+    out = housekeep(field, state, tabs, drop_below=0.0, retire="domain", theta_w=theta, span=span)
+    assert out.live.tolist() == [[True, False, True, True, True], [True, True, True, True, False]]
     assert out.mass_out.tolist() == [2.0, 16.0]
     _identity(out)
     # inside the domain beyond a short x_max: "distance" retires, "domain" keeps
     short = replace(tabs, x_max=20.0)
-    kept = housekeep(field, state, short, drop_below=0.0, retire="domain", theta_w=theta,
-                     span=span)
+    kept = housekeep(field, state, short, drop_below=0.0, retire="domain", theta_w=theta, span=span)
     assert bool(kept.live[:, 2].all())
     gone = housekeep(field, state, short, drop_below=0.0)
     assert not bool(gone.live.any())
@@ -774,15 +900,17 @@ def test_domain_retirement_reads_street_puffs_and_shear():
         margin = 3.0 * span / 2.0 + field.cutoff_sigma * math.sqrt(16.0 + sx2)
         masses = torch.zeros(2, field.n_sources, dtype=DT)
         masses[:, s] = 1.0
-        state, _ = emit(field, PuffState.empty((2,), 1), masses,
-                        torch.zeros(field.n_sources, dtype=_LONG))
-        shift = torch.tensor([[x1 - first + margin - 0.5], [x1 - first + margin + 0.5]],
-                             dtype=DT)
-        state = replace(state, age=torch.full_like(state.age, 10.0),
-                        disp=torch.stack([shift, torch.zeros_like(shift)], dim=-1),
-                        sx2_shear=torch.full_like(state.age, sx2))
-        out = housekeep(field, state, tabs, drop_below=0.0, retire="domain", theta_w=0.0,
-                        span=span)
+        state, _ = emit(
+            field, PuffState.empty((2,), 1), masses, torch.zeros(field.n_sources, dtype=_LONG)
+        )
+        shift = torch.tensor([[x1 - first + margin - 0.5], [x1 - first + margin + 0.5]], dtype=DT)
+        state = replace(
+            state,
+            age=torch.full_like(state.age, 10.0),
+            disp=torch.stack([shift, torch.zeros_like(shift)], dim=-1),
+            sx2_shear=torch.full_like(state.age, sx2),
+        )
+        out = housekeep(field, state, tabs, drop_below=0.0, retire="domain", theta_w=0.0, span=span)
         assert out.live[:, 0].tolist() == [True, False], shear
 
 
@@ -808,8 +936,9 @@ def test_puff_width_batch_must_match_by_name():
     field.width = torch.ones(3, 1, dtype=DT)
     state = PuffState.empty((2,), 2)
     with pytest.raises(ValueError, match="width"):
-        roof_concentration(field, state, _hand_tables([lambda k: 3.0]),
-                           torch.zeros(1, 2, dtype=DT), 0.0, 5.0)
+        roof_concentration(
+            field, state, _hand_tables([lambda k: 3.0]), torch.zeros(1, 2, dtype=DT), 0.0, 5.0
+        )
 
 
 def test_age_zero_puffs_have_finite_bounds_with_real_tables():
@@ -817,18 +946,31 @@ def test_age_zero_puffs_have_finite_bounds_with_real_tables():
     field = PuffField.points(3)
     zero = torch.zeros(1, 3, 2, dtype=DT)
     index = torch.zeros(3, dtype=_LONG)
-    state, _ = emit(field, PuffState.empty((1,), 3), torch.tensor([[4.0, 1.0, 2.0]], dtype=DT),
-                    index, zero, tables=tabs)
+    state, _ = emit(
+        field,
+        PuffState.empty((1,), 3),
+        torch.tensor([[4.0, 1.0, 2.0]], dtype=DT),
+        index,
+        zero,
+        tables=tabs,
+    )
     kept = housekeep(field, state, tabs)
     assert kept.live[0].tolist() == [True] * 3 and float(kept.mass_dropped) == 0.0
     # eviction ranks fresh puffs by strength: the 1.0 puff is the faintest
-    state, n = emit(field, state, torch.tensor([[0.0, 0.0, 8.0]], dtype=DT), index, zero,
-                    tables=tabs)
+    state, n = emit(
+        field, state, torch.tensor([[0.0, 0.0, 8.0]], dtype=DT), index, zero, tables=tabs
+    )
     assert n.tolist() == [1] and float(state.mass_dropped) == 1.0
     assert sorted(state.mass[0].tolist()) == [2.0, 4.0, 8.0]
     # and an age-0 puff beside a faint one still drops the faint one
-    state, _ = emit(field, PuffState.empty((1,), 3),
-                    torch.tensor([[1.0, 2.0**-30, 0.0]], dtype=DT), index, zero, tables=tabs)
+    state, _ = emit(
+        field,
+        PuffState.empty((1,), 3),
+        torch.tensor([[1.0, 2.0**-30, 0.0]], dtype=DT),
+        index,
+        zero,
+        tables=tabs,
+    )
     kept = housekeep(field, state, tabs)
     assert kept.live[0].tolist() == [True, False, False]
     assert float(kept.mass_dropped) == 2.0**-30
@@ -854,8 +996,10 @@ def test_pulse_start_inside_a_step_has_the_central_difference_gradient():
     duration, rate = _t(50.0), _t(3.0)
     m = pulse_mass(t, dt, start, duration, rate)
     (g,) = torch.autograd.grad(m.sum(), start)
-    fd = (pulse_mass(t, dt, start.detach() + h, duration, rate)
-          - pulse_mass(t, dt, start.detach() - h, duration, rate)) / (2 * h)
+    fd = (
+        pulse_mass(t, dt, start.detach() + h, duration, rate)
+        - pulse_mass(t, dt, start.detach() - h, duration, rate)
+    ) / (2 * h)
     assert torch.allclose(g, fd, rtol=1e-8)
     assert g.item() == pytest.approx(-3.0)
     # the whole window inside one step: the total is independent of start
@@ -903,8 +1047,14 @@ def test_pulse_source_adds_to_existing_sources_and_refuses_missing_t():
     w = torch.zeros((1, len(names)), dtype=DT)
     w[0, 10] = 1.0
     drv = dict(drivers)
-    drv.update({"pulse.weights": w, "pulse.rate": _t(4.0), "pulse.start": _t(5.0),
-                "pulse.duration": _t(10.0)})
+    drv.update(
+        {
+            "pulse.weights": w,
+            "pulse.rate": _t(4.0),
+            "pulse.start": _t(5.0),
+            "pulse.duration": _t(10.0),
+        }
+    )
     pre = torch.zeros(model.net.n, dtype=DT)
     pre[i] = 1.0
     drv["street.sources"] = pre
@@ -937,10 +1087,17 @@ def test_pulse_source_on_a_real_model_step_delivers_the_pulse_mass():
     w = torch.zeros((1, len(names)), dtype=DT)
     w[0, 3] = 1.0
     drv = dict(drivers)
-    drv.update({"pulse.weights": w, "pulse.rate": _t(2.0), "pulse.start": _t(0.0),
-                "pulse.duration": _t(30.0)})
-    drv.update({"U_ref": _t(3.0).squeeze(), "theta_w": _t(0.0).squeeze(),
-                "h_abl": _t(800.0).squeeze()})
+    drv.update(
+        {
+            "pulse.weights": w,
+            "pulse.rate": _t(2.0),
+            "pulse.start": _t(0.0),
+            "pulse.duration": _t(30.0),
+        }
+    )
+    drv.update(
+        {"U_ref": _t(3.0).squeeze(), "theta_w": _t(0.0).squeeze(), "h_abl": _t(800.0).squeeze()}
+    )
     base = {k: v for k, v in drv.items() if not k.startswith("pulse.")}
     dt = 10.0
     x, x_ref = dict(state), dict(state)
@@ -957,9 +1114,16 @@ def test_pulse_source_on_a_real_model_step_delivers_the_pulse_mass():
 
 def _flat_leaf_tables(u, n=20, spread=2.0):
     s = torch.full((1, 1, n), spread, dtype=DT)
-    return PuffTables(u=u, sigma_y=s, sigma_z=s.clone(), z_c=torch.full_like(s, 15.0),
-                      p_z=s.clone(), h_canopy=torch.zeros(1, dtype=DT),
-                      h_abl=torch.full((1,), 1e6, dtype=DT), x_max=10.0 * (n - 1))
+    return PuffTables(
+        u=u,
+        sigma_y=s,
+        sigma_z=s.clone(),
+        z_c=torch.full_like(s, 15.0),
+        p_z=s.clone(),
+        h_canopy=torch.zeros(1, dtype=DT),
+        h_abl=torch.full((1,), 1e6, dtype=DT),
+        x_max=10.0 * (n - 1),
+    )
 
 
 @pytest.mark.parametrize("bump", [0.0, 1e-7, 0.2], ids=["flat", "nearly_flat", "sloped"])
@@ -968,18 +1132,20 @@ def test_distance_gradient_to_the_speed_table_matches_finite_differences(bump):
     n = 20
     u0 = torch.full((1, 1, n), 3.0, dtype=DT)
     u0[0, 0, 7:] += bump
-    age = torch.tensor([17.0, 26.0], dtype=DT)       # inside cells 5 and 7 at u = 3
+    age = torch.tensor([17.0, 26.0], dtype=DT)  # inside cells 5 and 7 at u = 3
     u = u0.clone().requires_grad_(True)
     x = _flat_leaf_tables(u).at_age(age, _ZERO, _ZERO)[0].sum()
-    g, = torch.autograd.grad(x, u)
+    (g,) = torch.autograd.grad(x, u)
     h = 1e-6
     fd = torch.zeros(n, dtype=DT)
     for k in range(n):
         up, dn = u0.clone(), u0.clone()
         up[0, 0, k] += h
         dn[0, 0, k] -= h
-        fd[k] = (_flat_leaf_tables(up).at_age(age, _ZERO, _ZERO)[0].sum()
-                 - _flat_leaf_tables(dn).at_age(age, _ZERO, _ZERO)[0].sum()) / (2 * h)
+        fd[k] = (
+            _flat_leaf_tables(up).at_age(age, _ZERO, _ZERO)[0].sum()
+            - _flat_leaf_tables(dn).at_age(age, _ZERO, _ZERO)[0].sum()
+        ) / (2 * h)
     assert float(fd.abs().max()) > 1.0
     torch.testing.assert_close(g[0, 0], fd, rtol=0, atol=1e-6)
 
@@ -993,28 +1159,45 @@ def test_one_slug_carries_its_mass_along_the_wind(age, along_wind):
     n, dt, sigma, z = 120, 10.0, 5.0, 15.0
     u = (2.0 + 0.05 * torch.arange(n, dtype=DT)).reshape(1, 1, n)
     s = torch.full((1, 1, n), sigma, dtype=DT)
-    tabs = PuffTables(u=u, sigma_y=s, sigma_z=s.clone(), z_c=torch.full_like(s, z),
-                      p_z=s.clone(), h_canopy=torch.zeros(1, dtype=DT),
-                      h_abl=torch.full((1,), 1e6, dtype=DT), x_max=10.0 * (n - 1))
+    tabs = PuffTables(
+        u=u,
+        sigma_y=s,
+        sigma_z=s.clone(),
+        z_c=torch.full_like(s, z),
+        p_z=s.clone(),
+        h_canopy=torch.zeros(1, dtype=DT),
+        h_abl=torch.full((1,), 1e6, dtype=DT),
+        x_max=10.0 * (n - 1),
+    )
     field = PuffField.points(1, along_wind=along_wind, cutoff_sigma=10.0)
-    state, _ = emit(field, PuffState.empty((1,), 2), torch.tensor([[2.0]], dtype=DT),
-                    torch.zeros(1, dtype=_LONG), torch.zeros(1, 1, 2, dtype=DT))
-    state = replace(state, age=torch.tensor([[age, 0.0]], dtype=DT),
-                    disp=state.disp.index_put((torch.tensor([0]), torch.tensor([0])),
-                                              tabs.at_age(torch.tensor([age], dtype=DT),
-                                                          _ZERO, _ZERO)[0][:, None]
-                                              * torch.tensor([[1.0, 0.0]], dtype=DT)))
+    state, _ = emit(
+        field,
+        PuffState.empty((1,), 2),
+        torch.tensor([[2.0]], dtype=DT),
+        torch.zeros(1, dtype=_LONG),
+        torch.zeros(1, 1, 2, dtype=DT),
+    )
+    state = replace(
+        state,
+        age=torch.tensor([[age, 0.0]], dtype=DT),
+        disp=state.disp.index_put(
+            (torch.tensor([0]), torch.tensor([0])),
+            tabs.at_age(torch.tensor([age], dtype=DT), _ZERO, _ZERO)[0][:, None]
+            * torch.tensor([[1.0, 0.0]], dtype=DT),
+        ),
+    )
     lo = float(tabs.at_age(torch.tensor(max(age - dt / 2, 0.0), dtype=DT), _ZERO, _ZERO)[0])
     hi = float(tabs.at_age(torch.tensor(age + dt / 2, dtype=DT), _ZERO, _ZERO)[0])
     pad = 10.0 * sigma if along_wind == "sigma_y" else 0.0
     m = 200_000
     edges = torch.linspace(lo - pad, hi + pad, m + 1, dtype=DT)
-    xs = 0.5 * (edges[1:] + edges[:-1])                     # midpoint rule
+    xs = 0.5 * (edges[1:] + edges[:-1])  # midpoint rule
     points = torch.stack([xs, torch.zeros_like(xs), torch.full_like(xs, z)], dim=1)
     c = concentration_at(field, state, tabs, points, 0.0, dt)[0]
     sig = torch.tensor(sigma, dtype=DT)
     factors = _gauss(torch.zeros((), dtype=DT), sig) * (
-        _gauss(torch.zeros((), dtype=DT), sig) + _gauss(torch.tensor(2.0 * z, dtype=DT), sig))
+        _gauss(torch.zeros((), dtype=DT), sig) + _gauss(torch.tensor(2.0 * z, dtype=DT), sig)
+    )
     mass = float(c.sum() * (edges[1] - edges[0]) / factors)
     # midpoint-rule error at 200 000 points is below 1e-9 relative (measured <= 4.2e-11)
     assert mass == pytest.approx(2.0, rel=1e-9)
@@ -1035,46 +1218,67 @@ def _evaluate_regression_case(along_wind, batch):
     theta = torch.tensor([0.3, 0.5, -2.6], dtype=DT)[keep]
     field = PuffField.for_network(net, theta_w=theta, n_releases=1, along_wind=along_wind)
     n_s, n_src = len(net.streets), field.n_sources
-    tabs = puff_tables(centres=torch.tensor([10.0, 30.0], dtype=DT),
-                       **{**_PUFF_MET, "u_star": torch.tensor([0.45, 0.3, 0.6], dtype=DT)[keep]})
+    tabs = puff_tables(
+        centres=torch.tensor([10.0, 30.0], dtype=DT),
+        **{**_PUFF_MET, "u_star": torch.tensor([0.45, 0.3, 0.6], dtype=DT)[keep]},
+    )
     table_index = torch.zeros(n_src, dtype=_LONG)
     table_index[-1] = 1
-    release_xy = torch.tensor([[[-150.0, 20.0]], [[-120.0, -40.0]], [[260.0, 150.0]]],
-                              dtype=DT)[keep]
+    release_xy = torch.tensor([[[-150.0, 20.0]], [[-120.0, -40.0]], [[260.0, 150.0]]], dtype=DT)[
+        keep
+    ]
     state = PuffState.empty((batch,), 512)
     base = torch.linspace(0.5, 2.0, n_src, dtype=DT)
     scale = torch.tensor([[1.0], [0.7], [1.3]], dtype=DT)[keep]
     for step in range(13):
         masses = base * (1.0 + 0.1 * step) * scale
-        masses[-1, 3] = 0.0                                 # a source without a puff
+        masses[-1, 3] = 0.0  # a source without a puff
         state, _ = emit(field, state, masses, table_index, release_xy, tables=tabs)
         if step < 12:
             state = advance(state, tabs, 5.0, theta)
     mids = street_midpoints(net)
-    grid = torch.stack(torch.meshgrid(torch.linspace(-150.0, 250.0, 9, dtype=DT),
-                                      torch.linspace(-150.0, 250.0, 9, dtype=DT),
-                                      indexing="ij"), dim=-1).reshape(-1, 2)
-    patch = torch.stack(torch.meshgrid(torch.arange(-8.0, 8.0, dtype=DT) * 5.0,
-                                       torch.arange(-8.0, 8.0, dtype=DT) * 5.0,
-                                       indexing="ij"), dim=-1).reshape(-1, 2)
+    grid = torch.stack(
+        torch.meshgrid(
+            torch.linspace(-150.0, 250.0, 9, dtype=DT),
+            torch.linspace(-150.0, 250.0, 9, dtype=DT),
+            indexing="ij",
+        ),
+        dim=-1,
+    ).reshape(-1, 2)
+    patch = torch.stack(
+        torch.meshgrid(
+            torch.arange(-8.0, 8.0, dtype=DT) * 5.0,
+            torch.arange(-8.0, 8.0, dtype=DT) * 5.0,
+            indexing="ij",
+        ),
+        dim=-1,
+    ).reshape(-1, 2)
     along = torch.arange(-250.0, 350.0, 5.0, dtype=DT)
-    lines = torch.cat([torch.stack([along, torch.full_like(along, y)], dim=1)
-                       for y in (-110.0, 230.0)])     # crossing the cloud's edges
-    rot = torch.tensor([[math.cos(0.4), math.sin(0.4)], [-math.sin(0.4), math.cos(0.4)]],
-                       dtype=DT)
+    lines = torch.cat(
+        [torch.stack([along, torch.full_like(along, y)], dim=1) for y in (-110.0, 230.0)]
+    )  # crossing the cloud's edges
+    rot = torch.tensor([[math.cos(0.4), math.sin(0.4)], [-math.sin(0.4), math.cos(0.4)]], dtype=DT)
     fine = torch.cat([patch, lines]) @ rot + torch.tensor([52.5, 61.5], dtype=DT)
-    points = torch.cat([torch.cat([grid, torch.full((81, 1), z, dtype=DT)], dim=1)
-                        for z in (5.0, 20.0, 35.0)])
+    points = torch.cat(
+        [torch.cat([grid, torch.full((81, 1), z, dtype=DT)], dim=1) for z in (5.0, 20.0, 35.0)]
+    )
     owner = torch.arange(n_s, dtype=_LONG)
     owner[0] = -1
     return {
-        "roof_owner": roof_concentration(field, state, tabs, mids, theta, 5.0,
-                                         receptor_owner=owner),
+        "roof_owner": roof_concentration(
+            field, state, tabs, mids, theta, 5.0, receptor_owner=owner
+        ),
         "roof": roof_concentration(field, state, tabs, grid, theta, 5.0),
         "free": concentration_at(field, state, tabs, points, theta, 5.0),
         "roof_fine": roof_concentration(field, state, tabs, fine, theta, 5.0),
-        "free_fine": concentration_at(field, state, tabs, torch.cat(
-            [fine, torch.full((fine.shape[0], 1), 24.0, dtype=DT)], dim=1), theta, 5.0),
+        "free_fine": concentration_at(
+            field,
+            state,
+            tabs,
+            torch.cat([fine, torch.full((fine.shape[0], 1), 24.0, dtype=DT)], dim=1),
+            theta,
+            5.0,
+        ),
     }
 
 
@@ -1091,21 +1295,32 @@ def test_evaluator_matches_the_recorded_reference(along_wind, batch):
 # --- wind-shear stretching (design Sect. 4.7) -----------------------------------------------
 
 
-def _const_tables(*, u=3.0, sigma_y=4.0, sigma_z=5.0, z_c=15.0, h_canopy=2.0, h_abl=60.0,
-                  n=120):
+def _const_tables(*, u=3.0, sigma_y=4.0, sigma_z=5.0, z_c=15.0, h_canopy=2.0, h_abl=60.0, n=120):
     """Hand tables with constant speed, spreads and centre (no wind profile)."""
+
     def col(v):
         return torch.full((1, 1, n), v, dtype=DT)
 
     h_c, h_t = torch.full((1,), h_canopy, dtype=DT), torch.full((1,), h_abl, dtype=DT)
     p_z = vertical_profile(h_c[:, None], col(z_c), col(sigma_z), h_c[:, None], h_t[:, None])
-    return PuffTables(u=col(u), sigma_y=col(sigma_y), sigma_z=col(sigma_z), z_c=col(z_c),
-                      p_z=p_z, h_canopy=h_c, h_abl=h_t, x_max=10.0 * (n - 1))
+    return PuffTables(
+        u=col(u),
+        sigma_y=col(sigma_y),
+        sigma_z=col(sigma_z),
+        z_c=col(z_c),
+        p_z=p_z,
+        h_canopy=h_c,
+        h_abl=h_t,
+        x_max=10.0 * (n - 1),
+    )
 
 
 def _sheared(state, sxz, sx2):
-    return replace(state, sxz=torch.full_like(state.mass, sxz) * state.live,
-                   sx2_shear=torch.full_like(state.mass, sx2) * state.live)
+    return replace(
+        state,
+        sxz=torch.full_like(state.mass, sxz) * state.live,
+        sx2_shear=torch.full_like(state.mass, sx2) * state.live,
+    )
 
 
 def test_sheared_puff_spread_matches_the_closed_form(monkeypatch):
@@ -1128,18 +1343,24 @@ def test_sheared_puff_spread_matches_the_closed_form(monkeypatch):
     assert float(state.sx2_shear[0, 0]) == pytest.approx(s**2 * a**2 * t**4 / 6.0, rel=1e-10)
     # free slots stay zero; a new puff is born with zero shear moments
     assert torch.equal(state.sxz[0, 1:], torch.zeros(7, dtype=DT))
-    state, _ = emit(field, state, torch.ones(1, 1, dtype=DT), torch.zeros(1, dtype=_LONG),
-                    torch.zeros(1, 1, 2, dtype=DT))
+    state, _ = emit(
+        field,
+        state,
+        torch.ones(1, 1, dtype=DT),
+        torch.zeros(1, dtype=_LONG),
+        torch.zeros(1, 1, 2, dtype=DT),
+    )
     assert float(state.sxz[0, 1]) == 0.0 and float(state.sx2_shear[0, 1]) == 0.0
     # shear=False leaves the moments alone
     plain = advance(state, tabs, dt, th)
-    assert torch.equal(plain.sxz, state.sxz) and torch.equal(plain.sx2_shear,
-                                                             state.sx2_shear)
+    assert torch.equal(plain.sxz, state.sxz) and torch.equal(plain.sx2_shear, state.sx2_shear)
 
 
-@pytest.mark.parametrize("met", [_NEUTRAL, {**_STABLE, "lmo": 300.0}, _STABLE,
-                                 {**_NEUTRAL, "lmo": -3000.0}],
-                         ids=["neutral", "neutral_class_stable", "stable", "weakly_unstable"])
+@pytest.mark.parametrize(
+    "met",
+    [_NEUTRAL, {**_STABLE, "lmo": 300.0}, _STABLE, {**_NEUTRAL, "lmo": -3000.0}],
+    ids=["neutral", "neutral_class_stable", "stable", "weakly_unstable"],
+)
 def test_shear_rate_is_the_wind_profile_derivative(met):
     from noodl.apps.street_aq.plume import wind_speed
 
@@ -1160,6 +1381,7 @@ def _correlated(x, z, *, sx2, sxz, sz, zc, h_c, h_t):
     """The point puff's (x, z) density: a bivariate Gaussian of covariance
     `[[sx2, sxz], [sxz, sz^2]]` at `(0, zc)` and its images at `2 h_c - zc` and
     `2 h_t - zc`, whose covariance is `-sxz`."""
+
     def g2(zk, c):
         det = sx2 * sz**2 - c * c
         dz = z - zk
@@ -1175,18 +1397,25 @@ def test_sheared_point_puff_is_the_correlated_gaussian():
     # its images flipping the covariance; at roof level the same, scaled to the table p_z
     tabs = _const_tables()
     field = PuffField.points(1, shear=True)
-    state = _one_release(field, tabs, mass=2.0, origin=(0.0, 0.0), dt=5.0, steps=10,
-                         theta=0.0)
+    state = _one_release(field, tabs, mass=2.0, origin=(0.0, 0.0), dt=5.0, steps=10, theta=0.0)
     sxz, sx2 = 6.0, 10.0
     state = _sheared(state, sxz, sx2)
     x0 = float(state.disp[0, 0, 0])
-    points, a, c, z = _wind_points((0.0, 0.0), 0.0, [x0 - 7.0, x0 - 1.0, x0 + 2.0, x0 + 9.0],
-                                   [0.0, 3.0], [2.0, 9.0, 15.0, 24.0, 50.0])
+    points, a, c, z = _wind_points(
+        (0.0, 0.0),
+        0.0,
+        [x0 - 7.0, x0 - 1.0, x0 + 2.0, x0 + 9.0],
+        [0.0, 3.0],
+        [2.0, 9.0, 15.0, 24.0, 50.0],
+    )
     th = torch.zeros(1, dtype=DT)
     got = concentration_at(field, state, tabs, points, th, 1e-4)[0]
     sig = torch.tensor(4.0, dtype=DT)
-    expected = 2.0 * _gauss(c, sig) * _correlated(a - x0, z, sx2=16.0 + sx2, sxz=sxz, sz=5.0,
-                                                  zc=15.0, h_c=2.0, h_t=60.0)
+    expected = (
+        2.0
+        * _gauss(c, sig)
+        * _correlated(a - x0, z, sx2=16.0 + sx2, sxz=sxz, sz=5.0, zc=15.0, h_c=2.0, h_t=60.0)
+    )
     torch.testing.assert_close(got, expected, rtol=1e-8, atol=0)
     # the correlation matters: without it the values differ
     plain = concentration_at(field, _sheared(state, 0.0, sx2), tabs, points, th, 1e-4)[0]
@@ -1194,8 +1423,9 @@ def test_sheared_point_puff_is_the_correlated_gaussian():
     # roof level: the free receptor at H_R (the table's p_z is the profile there)
     roof = roof_concentration(field, state, tabs, points[:, :2], th, 5.0)[0]
     at_roof = torch.cat([points[:, :2], torch.full_like(points[:, :1], 2.0)], dim=1)
-    torch.testing.assert_close(roof, concentration_at(field, state, tabs, at_roof, th, 5.0)[0],
-                               rtol=1e-13, atol=0)
+    torch.testing.assert_close(
+        roof, concentration_at(field, state, tabs, at_roof, th, 5.0)[0], rtol=1e-13, atol=0
+    )
 
 
 @pytest.mark.parametrize("age", [3.0, 40.0])
@@ -1206,11 +1436,15 @@ def test_sheared_slug_carries_its_mass(age):
     tabs = _const_tables()
     field = PuffField.points(1, shear=True, cutoff_sigma=10.0)
     state = _one_release(field, tabs, mass=m, origin=(0.0, 0.0), dt=dt, steps=0, theta=0.0)
-    state = replace(state, age=torch.tensor([[age] + [0.0] * 7], dtype=DT),
-                    disp=state.disp.index_put((torch.tensor([0]), torch.tensor([0])),
-                                              tabs.at_age(torch.tensor([age], dtype=DT),
-                                                          _ZERO, _ZERO)[0][:, None]
-                                              * torch.tensor([[1.0, 0.0]], dtype=DT)))
+    state = replace(
+        state,
+        age=torch.tensor([[age] + [0.0] * 7], dtype=DT),
+        disp=state.disp.index_put(
+            (torch.tensor([0]), torch.tensor([0])),
+            tabs.at_age(torch.tensor([age], dtype=DT), _ZERO, _ZERO)[0][:, None]
+            * torch.tensor([[1.0, 0.0]], dtype=DT),
+        ),
+    )
     state = _sheared(state, 9.0, 40.0)
     lo = float(tabs.at_age(torch.tensor(max(age - dt / 2, 0.0), dtype=DT), _ZERO, _ZERO)[0])
     hi = float(tabs.at_age(torch.tensor(age + dt / 2, dtype=DT), _ZERO, _ZERO)[0])
@@ -1223,8 +1457,13 @@ def test_sheared_slug_carries_its_mass(age):
     for z in (2.0, 10.0, 15.0, 33.0, 55.0):
         points = torch.stack([xs, torch.zeros_like(xs), torch.full_like(xs, z)], dim=1)
         c = concentration_at(field, state, tabs, points, th, dt)[0]
-        p_z = vertical_profile(torch.tensor(z, dtype=DT), torch.tensor(15.0, dtype=DT),
-                               torch.tensor(5.0, dtype=DT), tabs.h_canopy[0], tabs.h_abl[0])
+        p_z = vertical_profile(
+            torch.tensor(z, dtype=DT),
+            torch.tensor(15.0, dtype=DT),
+            torch.tensor(5.0, dtype=DT),
+            tabs.h_canopy[0],
+            tabs.h_abl[0],
+        )
         got = float(c.sum() * (edges[1] - edges[0]) / (f_y * p_z))
         assert got == pytest.approx(m, rel=1e-9), z
     roof = roof_concentration(field, state, tabs, points[:, :2], th, dt)[0]
@@ -1236,24 +1475,31 @@ def test_shear_is_refused_by_name_without_along_wind_spread_or_wind_profile():
     with pytest.raises(ValueError, match="shear=True needs along_wind='sigma_y'"):
         PuffField.points(1, along_wind="none", shear=True)
     field = PuffField.points(1)
-    state = _one_release(field, _const_tables(), mass=1.0, origin=(0.0, 0.0), dt=5.0,
-                         steps=0, theta=0.0)
+    state = _one_release(
+        field, _const_tables(), mass=1.0, origin=(0.0, 0.0), dt=5.0, steps=0, theta=0.0
+    )
     with pytest.raises(ValueError, match="no wind profile"):
         advance(state, _const_tables(), 5.0, 0.0, shear=True)
 
 
 def _sheared_release(u_star, lmo, xy, *, steps=12, dt=5.0):
     """A release at 30 m on real tables, advanced with shear, at a few free receptors."""
-    tabs = puff_tables(centres=torch.tensor([30.0], dtype=DT),
-                       **{**_STABLE, "u_star": u_star, "lmo": lmo, "x_max": 600.0})
+    tabs = puff_tables(
+        centres=torch.tensor([30.0], dtype=DT),
+        **{**_STABLE, "u_star": u_star, "lmo": lmo, "x_max": 600.0},
+    )
     field = PuffField.points(1, shear=True)
     th = torch.tensor([0.2], dtype=DT)
-    state, _ = emit(field, PuffState.empty((1,), 4), torch.tensor([[2.0]], dtype=DT),
-                    torch.zeros(1, dtype=_LONG), xy.reshape(1, 1, 2))
+    state, _ = emit(
+        field,
+        PuffState.empty((1,), 4),
+        torch.tensor([[2.0]], dtype=DT),
+        torch.zeros(1, dtype=_LONG),
+        xy.reshape(1, 1, 2),
+    )
     for _ in range(steps):
         state = advance(state, tabs, dt, th, shear=True)
-    points = torch.tensor([[40.0, 15.0, 30.0], [60.0, 10.0, 45.0], [30.0, 8.0, 25.0]],
-                          dtype=DT)
+    points = torch.tensor([[40.0, 15.0, 30.0], [60.0, 10.0, 45.0], [30.0, 8.0, 25.0]], dtype=DT)
     return concentration_at(field, state, tabs, points, th, dt).sum(), state
 
 
@@ -1282,22 +1528,32 @@ def test_sheared_gradients_match_central_differences():
 def test_sheared_advance_runs_under_inference_mode():
     # the shear rate is closed-form: no autograd machinery, so inference mode works
     with torch.inference_mode():
-        tabs = puff_tables(centres=torch.tensor([30.0], dtype=DT),
-                           **{**_STABLE, "x_max": 300.0})
+        tabs = puff_tables(centres=torch.tensor([30.0], dtype=DT), **{**_STABLE, "x_max": 300.0})
         field = PuffField.points(1, shear=True)
-        state, _ = emit(field, PuffState.empty((1,), 2), torch.ones(1, 1, dtype=DT),
-                        torch.zeros(1, dtype=_LONG), torch.zeros(1, 1, 2, dtype=DT))
+        state, _ = emit(
+            field,
+            PuffState.empty((1,), 2),
+            torch.ones(1, 1, dtype=DT),
+            torch.zeros(1, dtype=_LONG),
+            torch.zeros(1, 1, 2, dtype=DT),
+        )
         for _ in range(4):
             state = advance(state, tabs, 5.0, 0.0, shear=True)
-        c = concentration_at(field, state, tabs, torch.tensor([[50.0, 0.0, 30.0]], dtype=DT),
-                             0.0, 5.0)
+        c = concentration_at(
+            field, state, tabs, torch.tensor([[50.0, 0.0, 30.0]], dtype=DT), 0.0, 5.0
+        )
     assert float(state.sxz[0, 0]) > 0.0 and float(c) > 0.0
 
 
 def _sheared_moments(tabs, dt, age=120.0):
     field = PuffField.points(1, shear=True)
-    state, _ = emit(field, PuffState.empty((1,), 2), torch.ones(1, 1, dtype=DT),
-                    torch.zeros(1, dtype=_LONG), torch.zeros(1, 1, 2, dtype=DT))
+    state, _ = emit(
+        field,
+        PuffState.empty((1,), 2),
+        torch.ones(1, 1, dtype=DT),
+        torch.zeros(1, dtype=_LONG),
+        torch.zeros(1, 1, 2, dtype=DT),
+    )
     for _ in range(round(age / dt)):
         state = advance(state, tabs, dt, 0.0, shear=True)
     return float(state.sxz[0, 0]), float(state.sx2_shear[0, 0])

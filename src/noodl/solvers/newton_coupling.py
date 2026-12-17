@@ -89,9 +89,10 @@ def _contraction(changes: list[float], span: int = 20) -> float:
 
 def diverging(changes: list[float]) -> bool:
     """Whether the scaled change grew on each of the last `_DIVERGING_PASSES` passes."""
-    tail = changes[-(_DIVERGING_PASSES + 1):]
+    tail = changes[-(_DIVERGING_PASSES + 1) :]
     return len(tail) == _DIVERGING_PASSES + 1 and all(
-        b > a for a, b in zip(tail, tail[1:], strict=False))
+        b > a for a, b in zip(tail, tail[1:], strict=False)
+    )
 
 
 class _NewtonCoupling:
@@ -104,9 +105,15 @@ class _NewtonCoupling:
     passes they ran (the Jacobian pass and the line-search trials, outside the pass count).
     """
 
-    def __init__(self, model: Model, run: Callable[[State], tuple[State, dict]],
-                 unsolved: Callable[[dict], Tensor | None], *, auto: bool,
-                 jac_run: Callable[[State], tuple[State, dict]] | None = None) -> None:
+    def __init__(
+        self,
+        model: Model,
+        run: Callable[[State], tuple[State, dict]],
+        unsolved: Callable[[dict], Tensor | None],
+        *,
+        auto: bool,
+        jac_run: Callable[[State], tuple[State, dict]] | None = None,
+    ) -> None:
         self.run = run
         self.jac_run = run if jac_run is None else jac_run
         self.unsolved = unsolved
@@ -133,12 +140,17 @@ class _NewtonCoupling:
     def report(self) -> dict:
         """The diagnostics entry: whether Newton ran, when ``"auto"`` switched, the steps and
         the extra passes."""
-        return {"active": self.active, "switched_at": self.switched_at,
-                "steps": self.steps, "extra_passes": self.extra_passes}
+        return {
+            "active": self.active,
+            "switched_at": self.switched_at,
+            "steps": self.steps,
+            "extra_passes": self.extra_passes,
+        }
 
     # ------------------------------------------------------------------ flattening
-    def _layout(self, like: Mapping[str, Tensor], batch: tuple[int, ...]
-                ) -> tuple[tuple[int, ...], list[tuple[int, ...]]]:
+    def _layout(
+        self, like: Mapping[str, Tensor], batch: tuple[int, ...]
+    ) -> tuple[tuple[int, ...], list[tuple[int, ...]]]:
         """The batch shape the unknowns are solved over and each key's per-instance shape.
         Falls back to one system over everything when a key does not carry `batch`."""
         nb = len(batch)
@@ -159,7 +171,7 @@ class _NewtonCoupling:
             n = 1
             for s in shape:
                 n *= s
-            out[k] = flat[..., i:i + n].reshape(*batch, *shape)
+            out[k] = flat[..., i : i + n].reshape(*batch, *shape)
             i += n
         return out
 
@@ -170,13 +182,11 @@ class _NewtonCoupling:
             n = 1
             for s in shape:
                 n *= s
-            parts.append(torch.full((n,), 1.0 / self.tol[k], dtype=like.dtype,
-                                    device=like.device))
+            parts.append(torch.full((n,), 1.0 / self.tol[k], dtype=like.dtype, device=like.device))
         return torch.cat(parts)
 
     # ------------------------------------------------------------------ the step
-    def _evaluate(self, base: State, z: Tensor, batch, shapes
-                  ) -> tuple[Tensor, Tensor]:
+    def _evaluate(self, base: State, z: Tensor, batch, shapes) -> tuple[Tensor, Tensor]:
         """`G(z)` (flattened) and the per-instance mask of a pass whose potential solves
         all converged, from one primal pass at `z`."""
         if not bool(torch.isfinite(z).all()):
@@ -192,8 +202,13 @@ class _NewtonCoupling:
             return z, torch.zeros(batch, dtype=torch.bool, device=z.device)
         g = self._flatten(new, batch, shapes)
         failed = self.unsolved(diag)
-        ok = (torch.ones(batch, dtype=torch.bool, device=z.device) if failed is None
-              else ~torch.broadcast_to(failed, batch) if batch else ~failed.any())
+        ok = (
+            torch.ones(batch, dtype=torch.bool, device=z.device)
+            if failed is None
+            else ~torch.broadcast_to(failed, batch)
+            if batch
+            else ~failed.any()
+        )
         return g, ok
 
     def _jacobian(self, base: State, z: Tensor, batch, shapes) -> tuple[Tensor, Tensor]:
@@ -213,14 +228,20 @@ class _NewtonCoupling:
             jac = torch.zeros((*batch, n, n), dtype=z.dtype, device=z.device)
             if g.requires_grad:
                 for j in range(n):
-                    (row,) = torch.autograd.grad(g[..., j].sum(), zg, retain_graph=j < n - 1,
-                                                 allow_unused=True)
+                    (row,) = torch.autograd.grad(
+                        g[..., j].sum(), zg, retain_graph=j < n - 1, allow_unused=True
+                    )
                     if row is not None:
                         jac[..., j, :] = row
         return g.detach(), jac
 
-    def step(self, base: State, start: Mapping[str, Tensor],
-             batch: tuple[int, ...], converged: Tensor | None = None) -> State | None:
+    def step(
+        self,
+        base: State,
+        start: Mapping[str, Tensor],
+        batch: tuple[int, ...],
+        converged: Tensor | None = None,
+    ) -> State | None:
         """The fed state after one Newton step from `start` (the unknowns), every other key
         from `base`; None when the pass cannot be differentiated there (a potential solve
         that does not converge on the graph), and the caller relaxes instead. Instances
@@ -270,7 +291,7 @@ class _NewtonCoupling:
             a = (1.0 + 1.0 / dtau)[..., None, None] * eye - jac
             try:
                 dz = torch.linalg.solve(a, r.unsqueeze(-1)).squeeze(-1)
-            except RuntimeError:     # singular: the least-squares step
+            except RuntimeError:  # singular: the least-squares step
                 try:
                     dz = torch.linalg.lstsq(a, r.unsqueeze(-1)).solution.squeeze(-1)
                 except RuntimeError:
@@ -297,8 +318,9 @@ class _NewtonCoupling:
         if self.merit is not None and tuple(self.merit.shape) == tuple(batch):
             self.dtau = torch.where(done, self.dtau, dtau)
             self.merit = torch.where(done, self.merit, merit)
-            self.best_merit = torch.where(done, self.best_merit,
-                                          torch.minimum(self.best_merit, merit))
+            self.best_merit = torch.where(
+                done, self.best_merit, torch.minimum(self.best_merit, merit)
+            )
         else:
             self.dtau, self.merit = dtau, merit
             self.best_merit = torch.minimum(self.best_merit, merit)

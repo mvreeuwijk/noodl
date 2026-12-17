@@ -28,7 +28,11 @@ def _float64_default():
 def test_defaults_declare_a_static_potential_controlled_law():
     g = Conductance(2.0)
     assert (isinstance(g, ImplicitLaw), g.ports, g.dynamic, g._takes_ctx) == (
-        False, 1, False, False)
+        False,
+        1,
+        False,
+        False,
+    )
     assert g.phasor_capable is True
     assert FixedFlow(1.0).phasor_capable is True
     assert ConstitutiveLaw.phasor_capable is False
@@ -81,6 +85,7 @@ def test_functional_call_round_trip_with_and_without_ctx():
 def test_residual_is_q_minus_flow_on_every_law():
     from noodl.apps.electrical import Resistance
     from noodl.elements import PowerLaw
+
     dp = torch.tensor([0.4, -1.3, 2.0])
     q = torch.tensor([0.1, 0.2, -0.3])
     for law in (PowerLaw(1.0, 0.5), Resistance(2.0)):
@@ -118,12 +123,14 @@ def test_context_is_frozen_and_modes_are_listed():
 
 def test_removed_law_form_attribute_is_refused_naming_the_replacement():
     with pytest.raises(TypeError, match=r"law_form.*subclasses ImplicitLaw"):
+
         class Odd(Conductance):
             law_form = "implicit"
 
 
 def test_removed_contextual_attribute_is_refused_naming_the_replacement():
     with pytest.raises(TypeError, match=r"contextual.*`ctx` parameter in `flow`"):
+
         class Odd(ConstitutiveLaw):
             contextual = True
 

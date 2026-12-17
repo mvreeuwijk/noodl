@@ -33,9 +33,7 @@ layer. Boundary rows must be zero (refused by name, not silently dropped); ``ste
 
 from __future__ import annotations
 
-import bisect
 import dataclasses
-import functools
 import math
 from collections.abc import Mapping, Sequence
 from typing import Literal, NamedTuple
@@ -44,6 +42,33 @@ import torch
 
 from noodl._broadcast import broadcast_shapes
 from noodl.elements.base import SCHEMES
+from noodl.layers._expm import (
+    _TAYLOR_M_MAX as _TAYLOR_M_MAX,
+)
+from noodl.layers._expm import (
+    ExpmResult as ExpmResult,
+)
+from noodl.layers._expm import (
+    _expm_action as _expm_action,
+)
+from noodl.layers._expm import (
+    _forced_remainder as _forced_remainder,
+)
+from noodl.layers._expm import (
+    _shifted_remainder as _shifted_remainder,
+)
+from noodl.layers._expm import (
+    _taylor_remainder as _taylor_remainder,
+)
+from noodl.layers._expm import (
+    _taylor_schedule as _taylor_schedule,
+)
+from noodl.layers._expm import (
+    _theta_max as _theta_max,
+)
+from noodl.layers._expm import (
+    _theta_table as _theta_table,
+)
 from noodl.layers._folding import (
     Folded,
     FoldPlan,
@@ -54,24 +79,32 @@ from noodl.layers._folding import (
     zero_touching_folded,
 )
 from noodl.layers._topology import TopologyGuard
+from noodl.layers._transport_solve import (
+    _linear_solve as _linear_solve,
+)
+from noodl.layers._transport_solve import (
+    _LinearSolve as _LinearSolve,
+)
+from noodl.layers._transport_solve import (
+    _reached_from as _reached_from,
+)
+from noodl.layers._transport_solve import (
+    _recovered_only as _recovered_only,
+)
 from noodl.layout import as_stacked, is_stacked
 from noodl.operators.advection import AdvectionOperator
-from noodl.operators.base import SolveResult, SolverStatus
+from noodl.operators.base import SolveResult
 from noodl.operators.shifted import ShiftedOperator
 from noodl.operators.stencil import laplacian_coo
-from noodl.solvers.implicit import TransposeOperator as _TransposeView
-from noodl.solvers.implicit import refuse_second_order, residual_vjp
 from noodl.solvers.select import solve as _solve_operator
 from noodl.solvers.select import transport_solver_kwargs
 from noodl.topology import Network, Node
 
+ExpmResult.__module__ = __name__
+
 #: The schemes a transport layer steps with: every layer scheme but `"forward_euler"`, which
 #: steps a Kirchhoff layer's boundary storage only.
 _TRANSPORT_SCHEMES = tuple(s for s in SCHEMES if s != "forward_euler")
-
-# `_TransposeView` is `solvers.implicit.TransposeOperator`. Both this layer's operators
-# (`AdvectionOperator`, and `ShiftedOperator` wrapping it, the implicit step's system) are
-# `symmetric = False`, so `TransposeOperator.spd_certificate()` returns None for them.
 
 
 def active_interior(
@@ -131,35 +164,6 @@ def active_interior(
 _TRANSPORT_SOLVERS = ("auto", "gmres", "gmres_jacobi", "gmres_ilu", "sparse_direct", "direct")
 
 
-def _reached_from(start: torch.Tensor, row: torch.Tensor, col: torch.Tensor,
-                  linked: torch.Tensor) -> torch.Tensor:
-    """`(B, m)` bool: per batch row, the indices reachable from `start` `(B, m)` along the
-    edges `row[e] -> col[e]` that `linked[b, e]` keeps (`(B, nnz)`). One depth-first search
-    per distinct `(start, linked)` pattern, on the host: O(m + nnz) each, whatever the depth
-    of the graph, and a batch whose instances share a pattern searches it once."""
-    m = start.shape[-1]
-    key = torch.cat((start, linked), -1).to(torch.uint8).cpu()
-    patterns, inverse = torch.unique(key, dim=0, return_inverse=True)
-    rows, cols = row.cpu(), col.cpu()
-    out = torch.zeros(patterns.shape[0], m, dtype=torch.bool)
-    for p, pattern in enumerate(patterns.bool()):
-        keep = pattern[m:]
-        r, c = rows[keep], cols[keep]
-        order = torch.argsort(r, stable=True)
-        targets = c[order].tolist()
-        bounds = torch.searchsorted(r[order], torch.arange(m + 1)).tolist()
-        seen = pattern[:m].tolist()
-        stack = pattern[:m].nonzero().flatten().tolist()
-        while stack:
-            i = stack.pop()
-            for j in targets[bounds[i]:bounds[i + 1]]:
-                if not seen[j]:
-                    seen[j] = True
-                    stack.append(j)
-        out[p] = torch.tensor(seen, dtype=torch.bool)
-    return out[inverse].to(start.device)
-
-
 class UndefinedSteadyState(ValueError):
     """A steady transport solve has no answer: a stored node keeps everything that enters
     it (nothing leaves it, or it belongs to a closed group whose contents never reach a
@@ -170,126 +174,6 @@ class UndefinedSteadyState(ValueError):
         super().__init__(message)
         self.layer = layer
         self.nodes = list(nodes)
-
-
-class _LinearSolve(torch.autograd.Function):
-    """Differentiate a linear solve `A(params) x = rhs(params)` via the IMPLICIT ADJOINT,
-    never by unrolling the forward solver's iteration: unrolling would differentiate the
-    truncated iteration rather than the solution, and hold every iteration's graph.
-
-    Forward: run `solvers.select.solve` under `no_grad`. Backward: solve the ADJOINT system
-    `A(params)^T lam = grad_x` via `_TransposeView` (i.e. via `op.rmatvec`, never
-    `op.matvec` -- the entire reason `rmatvec` is part of this contract), then obtain
-    gradients wrt every parameter tensor by one more autograd pass through the residual
-    `A(params) x - rhs(params)` evaluated at the converged `x`, weighted by `-lam`. This is
-    `solvers/implicit.py`'s `_Implicit` structure, specialised to a LINEAR residual, so
-    there is no fixed-point iteration to differentiate through: `A` already IS the
-    residual's exact Jacobian everywhere, not just at convergence.
-
-    Every differentiable input is passed EXPLICITLY as a `*params` tensor to `apply`, never
-    captured by closure: `build_system` is a plain (non-tensor) Python callable, stored on
-    `ctx` for its STRUCTURE only, and it is called AGAIN inside `backward` on the SAVED
-    params (or fresh detached-and-`requires_grad_`-ed copies, for the residual pass) --
-    never on tensors implicitly captured from the enclosing scope, which `backward` cannot
-    see. This is `solvers/implicit.py`'s own module-docstring warning, almost verbatim,
-    because it is the identical trap.
-
-    The adjoint solve inside `backward` RAISES unconditionally on non-convergence --
-    independent of whatever `on_failure` the forward call was given -- because a wrong
-    gradient is worse than no gradient.
-
-    `resolve_solver` is `None`, or a callable `batch_size -> dict`
-    -- `TransportLayer._resolve_solver` bound to its layer -- called by `forward` ONCE, on
-    the REAL `rhs` `build_system(*params)` already produced (never on a separate probe
-    build: `build_system` runs the operator's own `boundary_forcing`, an embed/gather/
-    `scatter_add_` over every edge, at the same cost order as a matvec, so a second call
-    purely to learn a shape would double this layer's dominant per-solve cost). The resolved dict
-    (still carrying `"method"`) is merged with `solver_kwargs` (whatever a direct caller of
-    `_linear_solve` passes through verbatim, e.g. `rtol`/`max_iter` in
-    `tests/layers/test_transport_sparse.py`'s own probes, which pass no `resolve_solver` at all) and
-    stored UNMODIFIED on `ctx.solver_kwargs`, so `backward` -- which builds its own `op` again from
-    the saved params exactly as it always has, but never re-resolves -- reads the SAME method a
-    local copy, `.pop("method", "auto")`, with the same `"auto"` default a caller that resolves
-    nothing at all keeps (every direct `_linear_solve` call in the test suite, unaffected). This is
-    what makes a `sparse_direct` forward get a SuperLU adjoint too: the backward's transposed solve
-    through `_TransposeView` runs the SAME resolved method.
-
-    `diagnostics`, when a dict is passed, is filled by `forward` ONLY (never by
-    `backward`, which has no result to report to a layer's public API) with `"linear"`:
-    `{"backend", "iterations", "residual"}` from the forward solve's own `SolveResult` and
-    `solve()`'s `backend_out` -- `iterations`/`residual` reduced with `.max()` over whatever
-    batch shape this solve carries, since a per-instance breakdown has nowhere to go through
-    a single dict entry. `iterations` is exact only when the resolved method is unpreconditioned;
-    under a preconditioner it is `gmres`'s own cycle-granular count, an upper bound on the
-    iteration at which the true residual actually met tolerance -- see `gmres`'s docstring for
-    why. Threading a mutable dict OUT of a `torch.autograd.Function.forward` is fine: it is a
-    plain (non-tensor) argument to `apply`, filled in place, never returned.
-    """
-
-    @staticmethod
-    def forward(
-        ctx, build_system, build_op, where, resolve_solver, solver_kwargs, diagnostics, *params
-    ):
-        with torch.no_grad():
-            op, rhs = build_system(*params)
-            resolved = (
-                {} if resolve_solver is None
-                else resolve_solver(rhs.shape[:-1].numel(), op=op, rhs=rhs)
-            )
-            full_kwargs = {**resolved, **solver_kwargs}
-            kwargs = dict(full_kwargs)
-            method = kwargs.pop("method", "auto")
-            backend_out: dict = {}
-            result = _solve_operator(
-                op, rhs, method=method, on_failure="raise", where=where,
-                backend_out=backend_out, **kwargs,
-            )
-        if diagnostics is not None:
-            diagnostics["linear"] = {
-                "backend": backend_out.get("backend"),
-                "iterations": int(result.iterations.max()),
-                "residual": float(result.residual.max()),
-            }
-        ctx.build_system = build_system
-        ctx.build_op = build_op
-        ctx.where = where
-        ctx.solver_kwargs = full_kwargs
-        ctx.save_for_backward(result.x, *params)
-        return result.x
-
-    @staticmethod
-    def backward(ctx, grad_x):
-        refuse_second_order(ctx.where, through="through this implicit linear adjoint ")
-        saved = ctx.saved_tensors
-        x, params = saved[0], list(saved[1:])
-
-        def adjoint_vector():
-            op = (
-                ctx.build_system(*params)[0]
-                if ctx.build_op is None
-                else ctx.build_op(*params)
-            )
-            kwargs = dict(ctx.solver_kwargs)
-            method = kwargs.pop("method", "auto")
-            return _solve_operator(
-                _TransposeView(op), grad_x, method=method, on_failure="raise",
-                where=f"{ctx.where} backward (adjoint)", **kwargs,
-            ).x
-
-        def residual(p):
-            op_p, rhs_p = ctx.build_system(*p)
-            return op_p.matvec(x.detach()) - rhs_p
-
-        return (None, None, None, None, None, None, *residual_vjp(params, residual, adjoint_vector))
-
-
-def _linear_solve(
-    build_system, where: str, *params,
-    build_op=None, resolve_solver=None, diagnostics: dict | None = None, **solver_kwargs,
-) -> torch.Tensor:
-    return _LinearSolve.apply(
-        build_system, build_op, where, resolve_solver, solver_kwargs, diagnostics, *params
-    )
 
 
 class TransportLayer(TopologyGuard):
@@ -367,11 +251,18 @@ class TransportLayer(TopologyGuard):
     #: The differentiable operator coefficients a layer owns, in the fixed order the
     #: custom autograd boundary flattens them. Absent optional ones are skipped by name.
     _COEFFICIENT_NAMES = (
-        "carrier", "transmission", "kinetics", "removal", "conductance", "dilution",
+        "carrier",
+        "transmission",
+        "kinetics",
+        "removal",
+        "conductance",
+        "dilution",
     )
 
     def _coefficients(
-        self, *, removal: torch.Tensor | None = None,
+        self,
+        *,
+        removal: torch.Tensor | None = None,
         transmission: torch.Tensor | None = None,
         conductance: torch.Tensor | None = None,
     ) -> tuple[tuple[str, ...], list[torch.Tensor]]:
@@ -388,8 +279,11 @@ class TransportLayer(TopologyGuard):
             "kinetics": self.kinetics,
             "removal": self.removal if removal is None else removal,
             "conductance": (
-                None if self._conduction_edges is None
-                else self._conduction_edges[2] if conductance is None else conductance
+                None
+                if self._conduction_edges is None
+                else self._conduction_edges[2]
+                if conductance is None
+                else conductance
             ),
             "dilution": self.dilution,
         }
@@ -397,12 +291,15 @@ class TransportLayer(TopologyGuard):
         return names, [values[n] for n in names]
 
     def _coefficient_map(
-        self, removal: torch.Tensor | None = None, transmission: torch.Tensor | None = None,
+        self,
+        removal: torch.Tensor | None = None,
+        transmission: torch.Tensor | None = None,
         conductance: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         """`_coefficients` as a name -> tensor map, for `_advection_operator`."""
         names, values = self._coefficients(
-            removal=removal, transmission=transmission, conductance=conductance)
+            removal=removal, transmission=transmission, conductance=conductance
+        )
         return dict(zip(names, values, strict=True))
 
     def _removal_arg(self, removal: torch.Tensor | None) -> torch.Tensor | None:
@@ -455,8 +352,9 @@ class TransportLayer(TopologyGuard):
             f"({b_flow},) or ({b_flow}, {K}) (the layer's flow order), got {tuple(t.shape)}"
         )
 
-    def _conductance_arg(self, conductance: torch.Tensor | None, *,
-                         check_sign: bool = True) -> torch.Tensor | None:
+    def _conductance_arg(
+        self, conductance: torch.Tensor | None, *, check_sign: bool = True
+    ) -> torch.Tensor | None:
         """Validate an optional PER-STEP conduction conductance (W/K for heat), else `None`
         (the layer's own stands; see `_coefficients`).
 
@@ -496,8 +394,9 @@ class TransportLayer(TopologyGuard):
                 f"got {tuple(g.shape)}"
             )
         if check_sign:
-            self._refuse_negative_conductance(g, self._conduction_edges[0],
-                                              self._conduction_edges[1])
+            self._refuse_negative_conductance(
+                g, self._conduction_edges[0], self._conduction_edges[1]
+            )
         return g
 
     def _refuse_negative_conductance(
@@ -507,8 +406,10 @@ class TransportLayer(TopologyGuard):
         negative on any batch instance. A conductance is zero or positive."""
         negative = (g.detach() < 0).reshape(-1, g.shape[-1]).any(0)
         if bool(negative.any()):
-            edges = [(self.net.nodes[int(src[e])], self.net.nodes[int(tgt[e])])
-                     for e in negative.nonzero().flatten().tolist()]
+            edges = [
+                (self.net.nodes[int(src[e])], self.net.nodes[int(tgt[e])])
+                for e in negative.nonzero().flatten().tolist()
+            ]
             raise ValueError(
                 f"TransportLayer '{self.name}': conductance must be zero or positive; "
                 f"negative on conduction edge(s) {edges}"
@@ -624,8 +525,10 @@ class TransportLayer(TopologyGuard):
         # `conduction_kinds` is the tuple, empty when the layer has no conduction.
         self.conduction_kind = conduction_kind
         self.conduction_kinds = (
-            () if conduction_kind is None
-            else (conduction_kind,) if isinstance(conduction_kind, str)
+            ()
+            if conduction_kind is None
+            else (conduction_kind,)
+            if isinstance(conduction_kind, str)
             else tuple(conduction_kind)
         )
         kinds = (*self.flow_kinds, *self.conduction_kinds)
@@ -649,8 +552,9 @@ class TransportLayer(TopologyGuard):
         negative = capacity < 0
         if bool(negative.any()):
             flat = negative.reshape(-1, self.n_i).any(0)
-            names = [net.nodes[int(self.interior_idx[i])]
-                     for i in flat.nonzero().flatten().tolist()]
+            names = [
+                net.nodes[int(self.interior_idx[i])] for i in flat.nonzero().flatten().tolist()
+            ]
             raise ValueError(
                 f"TransportLayer '{name}': capacity must not be negative; negative at {names}"
             )
@@ -658,8 +562,9 @@ class TransportLayer(TopologyGuard):
         invalid = (~(capacity > 0) & ~free) | torch.isnan(capacity)
         if bool(invalid.any()):
             flat = invalid.reshape(-1, self.n_i).any(0)
-            names = [net.nodes[int(self.interior_idx[i])]
-                     for i in flat.nonzero().flatten().tolist()]
+            names = [
+                net.nodes[int(self.interior_idx[i])] for i in flat.nonzero().flatten().tolist()
+            ]
             raise ValueError(
                 f"TransportLayer '{name}': capacity must be strictly positive on every "
                 f"non-storage-free active interior node (and not NaN); invalid at {names}"
@@ -688,7 +593,7 @@ class TransportLayer(TopologyGuard):
         transmission = torch.as_tensor(transmission, dtype=net.dtype, device=net.device)
         if is_stacked(transmission, b_flow, K):
             transmission = transmission.transpose(-1, -2)
-        elif transmission.shape[-1] == b_flow:      # broadcast over the K species, any K
+        elif transmission.shape[-1] == b_flow:  # broadcast over the K species, any K
             transmission = transmission.unsqueeze(-2).expand(*transmission.shape[:-1], K, b_flow)
         else:
             raise ValueError(
@@ -820,8 +725,9 @@ class TransportLayer(TopologyGuard):
         )
         self._plan_folding(scheme)
 
-    def _storage_free_mask(self, net: Network, name: str,
-                           storage_free: Sequence[Node]) -> torch.Tensor:
+    def _storage_free_mask(
+        self, net: Network, name: str, storage_free: Sequence[Node]
+    ) -> torch.Tensor:
         """`(n_i,)` bool: True at the interior nodes that hold no amount."""
         mask = torch.zeros(self.n_i, dtype=torch.bool, device=self.interior_idx.device)
         nodes = net.canonical(list(storage_free)) if storage_free else []
@@ -861,13 +767,13 @@ class TransportLayer(TopologyGuard):
         if self.removal is not None:
             acting |= (self.removal != 0).reshape(-1, n_i, K).any(0).any(-1).to(acting.device)
         if self.kinetics is not None:
-            acting |= (self.kinetics != 0).reshape(-1, n_i, K * K).any(0).any(-1).to(
-                acting.device)
+            acting |= (self.kinetics != 0).reshape(-1, n_i, K * K).any(0).any(-1).to(acting.device)
         folded = self.storage_free_mask & ~touched[self.interior_idx] & ~acting
         algebraic = self.storage_free_mask & ~folded
         if scheme != "backward_euler" and bool(algebraic.any()):
-            names = [net.nodes[int(self.interior_idx[i])]
-                     for i in algebraic.nonzero().flatten().tolist()]
+            names = [
+                net.nodes[int(self.interior_idx[i])] for i in algebraic.nonzero().flatten().tolist()
+            ]
             raise ValueError(
                 f"TransportLayer '{self.name}': storage-free nodes {names} hold no amount and "
                 f"carry flow (or a removal or reaction term), so their balance is algebraic "
@@ -882,8 +788,14 @@ class TransportLayer(TopologyGuard):
         # sources at the end of the step (`_step_folded`, `_steady_folded`).
         csrc, ctgt, _ = self._conduction_edges
         plan = plan_folding(
-            name=self.name, nodes=net.nodes, interior_idx=self.interior_idx,
-            folded_mask=folded, src=csrc, tgt=ctgt, boundary_idx=self.boundary_idx, n=net.n,
+            name=self.name,
+            nodes=net.nodes,
+            interior_idx=self.interior_idx,
+            folded_mask=folded,
+            src=csrc,
+            tgt=ctgt,
+            boundary_idx=self.boundary_idx,
+            n=net.n,
         )
         self.folded_mask = folded
         self._fold_plan = plan
@@ -906,8 +818,7 @@ class TransportLayer(TopologyGuard):
             "interior_idx": kept_nodes,
             "n_i": int(kept_nodes.numel()),
             "inactive_idx": torch.cat([self.inactive_idx, folded_nodes]),
-            "_inactive_names": self._inactive_names + [net.nodes[i]
-                                                       for i in folded_nodes.tolist()],
+            "_inactive_names": self._inactive_names + [net.nodes[i] for i in folded_nodes.tolist()],
             "storage_free_mask": kept_free,
             "_has_storage_free": bool(kept_free.any()),
             "folded_mask": torch.zeros_like(kept_free),
@@ -915,12 +826,19 @@ class TransportLayer(TopologyGuard):
             # Its conductance is always handed in per call (`Folded.conductance`); the
             # stored value is never read.
             "_conduction_edges": (
-                (plan.src, plan.tgt,
-                 torch.zeros(b_r, dtype=self._conduction_edges[2].dtype, device=net.device))
-                if b_r else None),
+                (
+                    plan.src,
+                    plan.tgt,
+                    torch.zeros(b_r, dtype=self._conduction_edges[2].dtype, device=net.device),
+                )
+                if b_r
+                else None
+            ),
             "conduction_kinds": ("folded",) if b_r else (),
             "_conduction_sizes": (b_r,) if b_r else (),
-            "_fold_plan": None, "_kept": None, "_fold_cache": None,
+            "_fold_plan": None,
+            "_kept": None,
+            "_fold_cache": None,
         }
         self._kept = _KeptNodes(self, plan.kept, structure)
 
@@ -960,14 +878,17 @@ class TransportLayer(TopologyGuard):
         if g is None:
             return None, None
         negative, some_zero = torch.stack(
-            [(g.detach() < 0).any(), zero_touching_folded(self._fold_plan, g)]).tolist()
+            [(g.detach() < 0).any(), zero_touching_folded(self._fold_plan, g)]
+        ).tolist()
         if negative:
-            self._refuse_negative_conductance(g, self._conduction_edges[0],
-                                              self._conduction_edges[1])
+            self._refuse_negative_conductance(
+                g, self._conduction_edges[0], self._conduction_edges[1]
+            )
         return g, some_zero
 
-    def _fold_conductance(self, conductance: torch.Tensor | None,
-                          some_zero: bool | None = None) -> Folded:
+    def _fold_conductance(
+        self, conductance: torch.Tensor | None, some_zero: bool | None = None
+    ) -> Folded:
         """This call's folding, from the per-call conductance (validated) or else the
         layer's own; the latter is computed once and kept, unless it requires grad. The
         kept folding belongs to the conductance tensor and its version counter, so a new
@@ -978,12 +899,14 @@ class TransportLayer(TopologyGuard):
             cache = self._fold_cache
             if cache is not None and cache[0] is g and cache[1] == g._version:
                 return cache[2]
-            folded = fold_conductance(self._fold_plan, g.to(torch.float64),
-                                      self._refuse_closed_folded)
+            folded = fold_conductance(
+                self._fold_plan, g.to(torch.float64), self._refuse_closed_folded
+            )
             self._fold_cache = (g, g._version, folded)
             return folded
-        return fold_conductance(self._fold_plan, g.to(torch.float64),
-                                self._refuse_closed_folded, some_zero)
+        return fold_conductance(
+            self._fold_plan, g.to(torch.float64), self._refuse_closed_folded, some_zero
+        )
 
     def _refuse_closed_folded(self, bucket, start: torch.Tensor, linked: torch.Tensor) -> None:
         """Raise `ValueError` naming the groups of folded nodes in which some node reaches
@@ -995,8 +918,7 @@ class TransportLayer(TopologyGuard):
             return
         groups = cut.reshape(bucket.groups, bucket.size).any(-1)
         rows = groups.repeat_interleave(bucket.size)
-        names = [self.net.nodes[int(self.interior_idx[p])]
-                 for p in bucket.folded[rows].tolist()]
+        names = [self.net.nodes[int(self.interior_idx[p])] for p in bucket.folded[rows].tolist()]
         raise ValueError(
             f"TransportLayer '{self.name}': storage-free nodes {names} are joined by "
             f"conduction this call only to each other (every conductance from them to a "
@@ -1011,8 +933,9 @@ class TransportLayer(TopologyGuard):
         """Node-major `(..., n_nodes, K)` -> stacked `(..., K * n_nodes)`."""
         return node_major.transpose(-1, -2).reshape(*node_major.shape[:-2], -1)
 
-    def _node_major_f64(self, x: torch.Tensor, n_nodes: int,
-                        arg_name: str) -> tuple[torch.Tensor, bool]:
+    def _node_major_f64(
+        self, x: torch.Tensor, n_nodes: int, arg_name: str
+    ) -> tuple[torch.Tensor, bool]:
         """`x` in the caller's layout (`(..., n_nodes, K)`, or `(..., n_nodes)` for one
         species) as float64 node-major `(..., n_nodes, K)`, and whether it came reduced."""
         stacked, reduced = self._to_stacked(x.to(torch.float64), n_nodes, arg_name)
@@ -1022,7 +945,8 @@ class TransportLayer(TopologyGuard):
         """Full-node `sources`, checked once (`_sources_interior`), as the interior rows in
         float64 node-major `(..., n_i, K)`, and whether they came reduced."""
         return self._node_major_f64(
-            self._sources_interior(sources.to(torch.float64)), self.n_i, "sources")
+            self._sources_interior(sources.to(torch.float64)), self.n_i, "sources"
+        )
 
     def _kept_capacity(self, capacity: torch.Tensor | None) -> torch.Tensor | None:
         """A per-call capacity, checked, at the kept nodes; `None` stays `None` (the kept
@@ -1040,11 +964,13 @@ class TransportLayer(TopologyGuard):
         if removal is None:
             return None
         r = self._removal_arg(removal)
-        at_folded = (r.detach().index_select(-2, self._fold_plan.folded) != 0)
+        at_folded = r.detach().index_select(-2, self._fold_plan.folded) != 0
         at_folded = at_folded.reshape(-1, *at_folded.shape[-2:]).any(0).any(-1)
         if bool(at_folded.any()):
-            names = [self.net.nodes[int(self.interior_idx[self._fold_plan.folded[p]])]
-                     for p in at_folded.nonzero().flatten().tolist()]
+            names = [
+                self.net.nodes[int(self.interior_idx[self._fold_plan.folded[p]])]
+                for p in at_folded.nonzero().flatten().tolist()
+            ]
             raise ValueError(
                 f"TransportLayer '{self.name}': a per-call removal is nonzero at folded "
                 f"storage-free nodes {names}; a folded node has no removal term (give the "
@@ -1065,31 +991,57 @@ class TransportLayer(TopologyGuard):
     def _recover(self, folded, ys, x_kept, x_boundary, x_held, y_scale=1.0) -> torch.Tensor:
         """The interior values, node-major, from the kept nodes' (see `_folding.recover`)."""
         return recover(
-            self._fold_plan, folded, ys, x_kept, x_boundary,
-            kept_nodes=self._kept.interior_idx, boundary_idx=self.boundary_idx,
+            self._fold_plan,
+            folded,
+            ys,
+            x_kept,
+            x_boundary,
+            kept_nodes=self._kept.interior_idx,
+            boundary_idx=self.boundary_idx,
             n=self.net.n,
-            x_held=x_held, y_scale=y_scale,
+            x_held=x_held,
+            y_scale=y_scale,
         )
 
-    def _folded_held_sources_dropped(self, folded: Folded, q: torch.Tensor,
-                                     sources: torch.Tensor,
-                                     conductance: torch.Tensor | None) -> int:
+    def _folded_held_sources_dropped(
+        self,
+        folded: Folded,
+        q: torch.Tensor,
+        sources: torch.Tensor,
+        conductance: torch.Tensor | None,
+    ) -> int:
         """`_held_sources_dropped` for a folded layer, skipped when no node can be held.
 
         A folded node is held only when every conductance touching it is zero this call,
         and the folding then reports that some conductance there is zero (its `idle` is not
         `None`). The other storage-free nodes (with throughflow) are the kept layer's.
         Without either, the count is 0 and costs nothing."""
-        if not self._kept._has_storage_free and all(
-                idle is None for *_, idle in folded.blocks):
+        if not self._kept._has_storage_free and all(idle is None for *_, idle in folded.blocks):
             return 0
         return self._held_sources_dropped(
-            q, sources, self._conduction_edges[2] if conductance is None else conductance)
+            q, sources, self._conduction_edges[2] if conductance is None else conductance
+        )
 
     def _step_folded(
-        self, x, q, sources, x_boundary, dt, *, on_failure, capacity, capacity_prev, removal,
-        transmission, conductance, want_transfer, diagnostics, x_boundary_end,
-        x_boundary_rates, scheme, sources_prev,
+        self,
+        x,
+        q,
+        sources,
+        x_boundary,
+        dt,
+        *,
+        on_failure,
+        capacity,
+        capacity_prev,
+        removal,
+        transmission,
+        conductance,
+        want_transfer,
+        diagnostics,
+        x_boundary_end,
+        x_boundary_rates,
+        scheme,
+        sources_prev,
     ):
         """`_step` for a layer with folded nodes: step the kept nodes on the folded network,
         then recover the folded nodes from the kept nodes' end-of-step values, the boundary
@@ -1110,32 +1062,45 @@ class TransportLayer(TopologyGuard):
         else:
             # Both ends' sources folded in one batched pass, stacked on a leading axis; the
             # recovery reads the end-of-step source terms only.
-            both = torch.stack(torch.broadcast_tensors(
-                src_n, self._interior_sources(sources_prev)[0]))
+            both = torch.stack(
+                torch.broadcast_tensors(src_n, self._interior_sources(sources_prev)[0])
+            )
             both_kept, both_ys = self._fold_sources(folded, both)
             sources_kept, prev_kept = both_kept[0], both_kept[1]
             ys = None if both_ys is None else [y[0] for y in both_ys]
         kept = self._kept
-        kept_removal = self._kept_removal(removal)    # refused at a folded node, kept or not
-        if kept.n_i == 0:           # every node folded: no stored node, nothing to step
+        kept_removal = self._kept_removal(removal)  # refused at a folded node, kept or not
+        if kept.n_i == 0:  # every node folded: no stored node, nothing to step
             result = x_n.new_zeros(x_n.shape[:-2] + (0, self.n_species))
             integral = x_n.new_zeros(x_n.shape[:-2] + (0,))
         else:
             result, integral = kept._step(
-                x_n.index_select(-2, self._fold_plan.kept), q, sources_kept, x_boundary, dt,
-                on_failure=on_failure, capacity=self._kept_capacity(capacity),
+                x_n.index_select(-2, self._fold_plan.kept),
+                q,
+                sources_kept,
+                x_boundary,
+                dt,
+                on_failure=on_failure,
+                capacity=self._kept_capacity(capacity),
                 capacity_prev=self._kept_capacity(capacity_prev),
-                removal=kept_removal, transmission=transmission,
+                removal=kept_removal,
+                transmission=transmission,
                 conductance=folded.conductance,
-                want_transfer=want_transfer, diagnostics=diagnostics,
-                x_boundary_end=x_boundary_end, x_boundary_rates=x_boundary_rates,
-                return_integral=True, scheme=scheme, sources_prev=prev_kept,
+                want_transfer=want_transfer,
+                diagnostics=diagnostics,
+                x_boundary_end=x_boundary_end,
+                x_boundary_rates=x_boundary_rates,
+                return_integral=True,
+                scheme=scheme,
+                sources_prev=prev_kept,
             )
         if diagnostics is not None:
             diagnostics["held_sources_dropped"] = self._folded_held_sources_dropped(
-                folded, q, sources, g)
+                folded, q, sources, g
+            )
         xb_n, _ = self._node_major_f64(
-            x_boundary if x_boundary_end is None else x_boundary_end, self.n_b, "x_boundary")
+            x_boundary if x_boundary_end is None else x_boundary_end, self.n_b, "x_boundary"
+        )
         if isinstance(result, SolveResult):
             full = self._recover(folded, ys, self._node_major(result.x, kept.n_i), xb_n, x_n)
             return dataclasses.replace(result, x=self._stacked_of(full)), None
@@ -1146,49 +1111,75 @@ class TransportLayer(TopologyGuard):
         if not want_transfer:
             return x_new, None
         xb_s, _ = self._to_stacked(x_boundary.to(dtype), self.n_b, "x_boundary")
-        if sources_prev is not None:     # the folded nodes' source terms, both ends' mean
+        if sources_prev is not None:  # the folded nodes' source terms, both ends' mean
             _, ys = self._fold_sources(
-                folded, self._interior_sources(0.5 * (sources_prev + sources))[0])
-        x_int = self._recover(folded, ys, self._node_major(integral, kept.n_i),
-                              dt * self._node_major(xb_s, self.n_b), dt * x_n, y_scale=dt)
+                folded, self._interior_sources(0.5 * (sources_prev + sources))[0]
+            )
+        x_int = self._recover(
+            folded,
+            ys,
+            self._node_major(integral, kept.n_i),
+            dt * self._node_major(xb_s, self.n_b),
+            dt * x_n,
+            y_scale=dt,
+        )
         op = self._advection_operator(
-            q.to(dtype), self._capacity_arg(capacity),
-            self._coefficient_map(self._removal_arg(removal),
-                                  self._transmission_arg(transmission), g),
+            q.to(dtype),
+            self._capacity_arg(capacity),
+            self._coefficient_map(
+                self._removal_arg(removal), self._transmission_arg(transmission), g
+            ),
         )
         transfer = op.boundary_net_inflow(self._stacked_of(x_int), dt * xb_s)
         return x_new, self._from_stacked(transfer.to(x.dtype), self.n_b, reduced)
 
-    def _steady_folded(self, q, sources, x_boundary, *, on_failure, capacity, removal,
-                       transmission, conductance, diagnostics):
+    def _steady_folded(
+        self,
+        q,
+        sources,
+        x_boundary,
+        *,
+        on_failure,
+        capacity,
+        removal,
+        transmission,
+        conductance,
+        diagnostics,
+    ):
         """`steady` for a layer with folded nodes: the kept nodes' steady state on the
         folded network, then the folded nodes recovered from it. A folded node nothing
         passes through is refused first, as every storage-free node is."""
-        out_dtype = torch.promote_types(torch.promote_types(q.dtype, sources.dtype),
-                                        x_boundary.dtype)
+        out_dtype = torch.promote_types(
+            torch.promote_types(q.dtype, sources.dtype), x_boundary.dtype
+        )
         dtype = torch.float64
         g, some_zero = self._folded_conductance_arg(conductance)
-        self._refuse_idle_storage_free(q.to(dtype),
-                                       self._conduction_edges[2] if g is None else g)
+        self._refuse_idle_storage_free(q.to(dtype), self._conduction_edges[2] if g is None else g)
         folded = self._fold_conductance(g, some_zero)
         src_n, reduced = self._interior_sources(sources)
         sources_kept, ys = self._fold_sources(folded, src_n)
         xb_n, _ = self._node_major_f64(x_boundary, self.n_b, "x_boundary")
         kept = self._kept
-        kept_removal = self._kept_removal(removal)    # refused at a folded node, kept or not
-        if kept.n_i == 0:           # every node folded: the recovery alone
+        kept_removal = self._kept_removal(removal)  # refused at a folded node, kept or not
+        if kept.n_i == 0:  # every node folded: the recovery alone
             batch = broadcast_shapes(sources_kept.shape[:-2], xb_n.shape[:-2])
             result = sources_kept.new_zeros(batch + (0, self.n_species))
         else:
             result = kept.steady(
-                q, sources_kept, x_boundary, on_failure=on_failure,
-                capacity=self._kept_capacity(capacity), removal=kept_removal,
-                transmission=transmission, conductance=folded.conductance,
+                q,
+                sources_kept,
+                x_boundary,
+                on_failure=on_failure,
+                capacity=self._kept_capacity(capacity),
+                removal=kept_removal,
+                transmission=transmission,
+                conductance=folded.conductance,
                 diagnostics=diagnostics,
             )
         if isinstance(result, SolveResult):
-            full = self._recover(folded, ys, self._node_major(result.x.to(dtype), kept.n_i),
-                                 xb_n, None)
+            full = self._recover(
+                folded, ys, self._node_major(result.x.to(dtype), kept.n_i), xb_n, None
+            )
             return dataclasses.replace(result, x=self._stacked_of(full).to(out_dtype))
         x = self._recover(folded, ys, result.to(dtype), xb_n, None)
         if on_failure == "return":  # every node folded: the recovery alone, no solve
@@ -1239,7 +1230,10 @@ class TransportLayer(TopologyGuard):
         return torch.where(free, torch.zeros_like(rates), rates)
 
     def _storage_stacked(
-        self, q: torch.Tensor, dtype: torch.dtype, conductance: torch.Tensor | None = None,
+        self,
+        q: torch.Tensor,
+        dtype: torch.dtype,
+        conductance: torch.Tensor | None = None,
     ) -> torch.Tensor | None:
         """`(..., K * n_i)`, stacked like the state: 0 on the row of a storage-free node
         that flow or conduction passes through this step (its algebraic balance), 1
@@ -1267,8 +1261,7 @@ class TransportLayer(TopologyGuard):
         """`storage_free_mask` stacked like the state, `(K * n_i,)`."""
         return self.storage_free_mask.to(device).repeat(self.n_species)
 
-    def _refuse_idle_storage_free(self, q: torch.Tensor,
-                                  conductance: torch.Tensor | None) -> None:
+    def _refuse_idle_storage_free(self, q: torch.Tensor, conductance: torch.Tensor | None) -> None:
         """A steady solve has no value for a storage-free node that nothing passes through
         (its row is empty): refuse it, naming the nodes, instead of a singular solve."""
         storage = self._storage_stacked(q, torch.float64, conductance)
@@ -1276,16 +1269,18 @@ class TransportLayer(TopologyGuard):
         if not bool(idle.any()):
             return
         rows = idle.reshape(-1, idle.shape[-1]).any(0).reshape(self.n_species, self.n_i).any(0)
-        names = [self.net.nodes[int(self.interior_idx[i])]
-                 for i in rows.nonzero().flatten().tolist()]
+        names = [
+            self.net.nodes[int(self.interior_idx[i])] for i in rows.nonzero().flatten().tolist()
+        ]
         raise ValueError(
             f"TransportLayer '{self.name}' steady: nothing passes through storage-free "
             f"node(s) {names} (no flow, no conduction); they hold no amount, so a steady "
             f"solve has no value for them"
         )
 
-    def _refuse_undefined_steady(self, q: torch.Tensor, cap: torch.Tensor,
-                                 coefficients: Mapping[str, torch.Tensor]) -> AdvectionOperator:
+    def _refuse_undefined_steady(
+        self, q: torch.Tensor, cap: torch.Tensor, coefficients: Mapping[str, torch.Tensor]
+    ) -> AdvectionOperator:
         """Refuse a steady solve whose operator is singular because a stored row has no way
         out. The operator's entries, times the row's capacity, are amount rates: entry
         (i, j) off the diagonal moves amount from row j into row i, and a column that does
@@ -1297,7 +1292,8 @@ class TransportLayer(TopologyGuard):
         Checked on every batch instance; a 0/1 decision on the flows, so no gradient."""
         with torch.no_grad():
             op = self._advection_operator(
-                q.detach(), cap.detach(), {k: v.detach() for k, v in coefficients.items()})
+                q.detach(), cap.detach(), {k: v.detach() for k, v in coefficients.items()}
+            )
             row, col, values = op.assemble_sparse()
             m = self.n_species * self.n_i
             amount = values * cap.detach().to(values.dtype).index_select(-1, row % self.n_i)
@@ -1305,7 +1301,8 @@ class TransportLayer(TopologyGuard):
             # `numel()` rather than -1: a network with no off-diagonal entry at all (a lone
             # stored node) has no entries to infer the batch size from
             amount = amount.expand(batch + amount.shape[-1:]).reshape(
-                torch.Size(batch).numel(), amount.shape[-1])
+                torch.Size(batch).numel(), amount.shape[-1]
+            )
             diag = op.diagonal().expand(batch + (m,)).reshape(-1, m)
             zeros = amount.new_zeros(amount.shape[0], m)
             column = zeros.index_add(-1, col, amount)
@@ -1322,27 +1319,34 @@ class TransportLayer(TopologyGuard):
 
         def nodes(rows: torch.Tensor) -> list[Node]:
             hit = rows.reshape(self.n_species, self.n_i).any(0)
-            return [self.net.nodes[int(self.interior_idx[i])]
-                    for i in hit.nonzero().flatten().tolist()]
+            return [
+                self.net.nodes[int(self.interior_idx[i])] for i in hit.nonzero().flatten().tolist()
+            ]
 
         parts = []
         if bool(idle.any()):
-            parts.append(f"nothing leaves stored node(s) {nodes(idle)} (no outflow, no "
-                         f"conduction, no removal)")
+            parts.append(
+                f"nothing leaves stored node(s) {nodes(idle)} (no outflow, no "
+                f"conduction, no removal)"
+            )
         if bool((closed & ~idle).any()):
-            parts.append(f"stored node(s) {nodes(closed & ~idle)} form a closed group: what "
-                         f"enters them never reaches a boundary outflow, a removal or a "
-                         f"filter loss")
+            parts.append(
+                f"stored node(s) {nodes(closed & ~idle)} form a closed group: what "
+                f"enters them never reaches a boundary outflow, a removal or a "
+                f"filter loss"
+            )
         raise UndefinedSteadyState(
             f"TransportLayer '{self.name}' steady: {'; '.join(parts)}. The steady state "
             f"there is undefined without a source and unbounded with one; solve it with "
             f"transient steps instead, or give the node(s) an exchange (a flow or "
             f"conduction to a boundary, or a removal)",
-            layer=self.name, nodes=nodes(closed),
+            layer=self.name,
+            nodes=nodes(closed),
         )
 
-    def _held_sources_dropped(self, q: torch.Tensor, sources: torch.Tensor,
-                              conductance: torch.Tensor | None) -> int:
+    def _held_sources_dropped(
+        self, q: torch.Tensor, sources: torch.Tensor, conductance: torch.Tensor | None
+    ) -> int:
         """The number of nonzero source entries (instance, species, node) at storage-free
         nodes that nothing passes through this step. Such a node holds no amount and keeps
         its value, so the step drops the source there (no airflow through a plenum: its coil
@@ -1353,7 +1357,11 @@ class TransportLayer(TopologyGuard):
         return int((held & (src.detach() != 0)).sum())
 
     def _resolve_solver(
-        self, batch_size: int, *, op=None, rhs: torch.Tensor | None = None,
+        self,
+        batch_size: int,
+        *,
+        op=None,
+        rhs: torch.Tensor | None = None,
     ) -> dict:
         """The kwargs `solvers.select.solve` should see for THIS layer's `linear_solver`,
         resolved PER SOLVE: `select.transport_solver_kwargs` holds the rule (the "auto"
@@ -1416,8 +1424,7 @@ class TransportLayer(TopologyGuard):
         if bool(nonpositive.any()):
             flat = nonpositive.reshape(-1, nonpositive.shape[-1]).any(0)
             names = [
-                self.net.nodes[int(self.interior_idx[i])]
-                for i in flat.nonzero().flatten().tolist()
+                self.net.nodes[int(self.interior_idx[i])] for i in flat.nonzero().flatten().tolist()
             ]
             raise ValueError(
                 f"TransportLayer '{self.name}': capacity must be strictly positive on "
@@ -1455,7 +1462,8 @@ class TransportLayer(TopologyGuard):
             1,
         )
         return AdvectionOperator(
-            src, tgt,
+            src,
+            tgt,
             flow=coefficients["carrier"].to(dtype) * q,
             transmission=coefficients["transmission"].to(dtype),
             capacity=cap.to(dtype),
@@ -1481,8 +1489,11 @@ class TransportLayer(TopologyGuard):
         return full.index_select(-1, self.interior_idx)
 
     def _with_dilution(
-        self, removal: torch.Tensor | None, dilution: torch.Tensor | None,
-        q: torch.Tensor, cap: torch.Tensor,
+        self,
+        removal: torch.Tensor | None,
+        dilution: torch.Tensor | None,
+        q: torch.Tensor,
+        cap: torch.Tensor,
     ) -> torch.Tensor | None:
         """`removal` plus the dilution rate `dilution * net_inflow(q) / capacity`
         (`(..., n_i, K)`), or `removal` itself when the layer has no dilution. Under
@@ -1537,20 +1548,20 @@ class TransportLayer(TopologyGuard):
         # `cap_t` names the resolved per-step capacity, as in `rate`, `step`, `steady`,
         # `_implicit_step_sparse` and `_trapezoidal_step_sparse`.
         cap_t = self._effective(self.capacity if capacity is None else capacity)
-        Up = self._selectors(net.upwind, q).to(dtype)    # (..., b_flow, n)
+        Up = self._selectors(net.upwind, q).to(dtype)  # (..., b_flow, n)
         Dn = self._selectors(net.downwind, q).to(dtype)  # (..., b_flow, n)
-        w = self.carrier.to(dtype) * q.abs()            # (..., b_flow)
-        Out = torch.einsum("...ei,...e,...ej->...ij", Up, w, Up)          # (..., n, n)
-        weight = self.transmission.to(dtype) * w.unsqueeze(-2)           # (..., K, b_flow)
-        In = torch.einsum("...ei,...ke,...ej->...kij", Dn, weight, Up)   # (..., K, n, n)
-        G = In - Out.unsqueeze(-3)                                       # (..., K, n, n)
+        w = self.carrier.to(dtype) * q.abs()  # (..., b_flow)
+        Out = torch.einsum("...ei,...e,...ej->...ij", Up, w, Up)  # (..., n, n)
+        weight = self.transmission.to(dtype) * w.unsqueeze(-2)  # (..., K, b_flow)
+        In = torch.einsum("...ei,...ke,...ej->...kij", Dn, weight, Up)  # (..., K, n, n)
+        G = In - Out.unsqueeze(-3)  # (..., K, n, n)
         L = self._conduction_matrix(dtype)
         if L is not None:
             G = G - L.unsqueeze(-3)
 
         idx_i, idx_b = self.interior_idx, self.boundary_idx
-        Gii = G.index_select(-2, idx_i).index_select(-1, idx_i)   # (..., K, n_i, n_i)
-        Gib = G.index_select(-2, idx_i).index_select(-1, idx_b)   # (..., K, n_i, n_b)
+        Gii = G.index_select(-2, idx_i).index_select(-1, idx_i)  # (..., K, n_i, n_i)
+        Gib = G.index_select(-2, idx_i).index_select(-1, idx_b)  # (..., K, n_i, n_b)
 
         # Divide the transport (advection + conduction) block by interior capacity here,
         # before removal/kinetics are added: those are caller-supplied per-second rate
@@ -1573,8 +1584,8 @@ class TransportLayer(TopologyGuard):
             Gii = Gii - torch.diag_embed(removal.transpose(-1, -2))
 
         eyeK = torch.eye(K, dtype=dtype, device=q.device)
-        M_block = torch.einsum("kl,...kij->...kilj", eyeK, Gii)   # (..., K, n_i, K, n_i)
-        N_block = torch.einsum("kl,...kij->...kilj", eyeK, Gib)   # (..., K, n_i, K, n_b)
+        M_block = torch.einsum("kl,...kij->...kilj", eyeK, Gii)  # (..., K, n_i, K, n_i)
+        N_block = torch.einsum("kl,...kij->...kilj", eyeK, Gib)  # (..., K, n_i, K, n_b)
 
         kinetics = self._stored_only(self.kinetics, 2)
         if kinetics is not None:
@@ -1633,12 +1644,17 @@ class TransportLayer(TopologyGuard):
         node_dim = sources.dim() - (1 if reduced else 2)
         # One check (one wait for the device) over the boundary and inactive rows together;
         # only when it fails are they told apart, to name the nodes.
-        outside = (self.inactive_idx if not self.boundary_idx.numel()
-                   else self.boundary_idx if not self.inactive_idx.numel()
-                   else torch.cat((self.boundary_idx, self.inactive_idx)))
+        outside = (
+            self.inactive_idx
+            if not self.boundary_idx.numel()
+            else self.boundary_idx
+            if not self.inactive_idx.numel()
+            else torch.cat((self.boundary_idx, self.inactive_idx))
+        )
         if outside.numel() and bool((sources.index_select(node_dim, outside) != 0).any()):
-            self._refuse_nonzero_rows(sources, node_dim, self.boundary_idx, self.boundary,
-                                      "boundary")
+            self._refuse_nonzero_rows(
+                sources, node_dim, self.boundary_idx, self.boundary, "boundary"
+            )
             self._refuse_nonzero_rows(
                 sources, node_dim, self.inactive_idx, self._inactive_names, "inactive"
             )
@@ -1659,8 +1675,18 @@ class TransportLayer(TopologyGuard):
                 f"nonzero at {bad}"
             )
 
-    def rate(self, x, q, sources, x_boundary, *, capacity=None, removal=None,
-             transmission=None, conductance=None) -> torch.Tensor:
+    def rate(
+        self,
+        x,
+        q,
+        sources,
+        x_boundary,
+        *,
+        capacity=None,
+        removal=None,
+        transmission=None,
+        conductance=None,
+    ) -> torch.Tensor:
         """dx/dt = M x + N x_b + sources / capacity at (x, q); x's layout and dtype.
 
         The balance `Model.residuals` reports for a transport layer, and the reference the
@@ -1678,19 +1704,17 @@ class TransportLayer(TopologyGuard):
         cap = self._capacity_arg(capacity)
         x_s, reduced = self._to_stacked(x.to(dtype), self.n_i, "x")
         op = self._advection_operator(
-            q.to(dtype), cap, self._coefficient_map(self._removal_arg(removal),
-                                                    self._transmission_arg(transmission),
-                                                    self._conductance_arg(conductance))
+            q.to(dtype),
+            cap,
+            self._coefficient_map(
+                self._removal_arg(removal),
+                self._transmission_arg(transmission),
+                self._conductance_arg(conductance),
+            ),
         )
         xb_s, _ = self._to_stacked(x_boundary.to(dtype), self.n_b, "x_boundary")
-        src_s, _ = self._to_stacked(
-            self._sources_interior(sources).to(dtype), self.n_i, "sources"
-        )
-        r = (
-            op.matvec(x_s)
-            + op.boundary_forcing(xb_s)
-            + src_s / self._capacity_stacked(dtype, cap)
-        )
+        src_s, _ = self._to_stacked(self._sources_interior(sources).to(dtype), self.n_i, "sources")
+        r = op.matvec(x_s) + op.boundary_forcing(xb_s) + src_s / self._capacity_stacked(dtype, cap)
         return self._from_stacked(r.to(x.dtype), self.n_i, reduced)
 
     # ------------------------------------------------------------ stepping
@@ -1794,12 +1818,23 @@ class TransportLayer(TopologyGuard):
         """
         self._require_current_topology()
         return self._step(
-            x, q, sources, x_boundary, dt,
-            on_failure=on_failure, capacity=capacity, capacity_prev=capacity_prev,
-            removal=removal, transmission=transmission, conductance=conductance,
-            want_transfer=False, diagnostics=diagnostics,
-            x_boundary_end=x_boundary_end, x_boundary_rates=x_boundary_rates,
-            scheme=scheme, sources_prev=sources_prev,
+            x,
+            q,
+            sources,
+            x_boundary,
+            dt,
+            on_failure=on_failure,
+            capacity=capacity,
+            capacity_prev=capacity_prev,
+            removal=removal,
+            transmission=transmission,
+            conductance=conductance,
+            want_transfer=False,
+            diagnostics=diagnostics,
+            x_boundary_end=x_boundary_end,
+            x_boundary_rates=x_boundary_rates,
+            scheme=scheme,
+            sources_prev=sources_prev,
         )[0]
 
     def step_with_transfer(
@@ -1864,10 +1899,20 @@ class TransportLayer(TopologyGuard):
                 f"the default on_failure='raise'."
             )
         result, transfer = self._step(
-            x, q, sources, x_boundary, dt,
-            on_failure=on_failure, capacity=capacity, capacity_prev=capacity_prev,
-            removal=removal, transmission=transmission, conductance=conductance,
-            want_transfer=True, diagnostics=diagnostics, scheme=scheme,
+            x,
+            q,
+            sources,
+            x_boundary,
+            dt,
+            on_failure=on_failure,
+            capacity=capacity,
+            capacity_prev=capacity_prev,
+            removal=removal,
+            transmission=transmission,
+            conductance=conductance,
+            want_transfer=True,
+            diagnostics=diagnostics,
+            scheme=scheme,
             sources_prev=sources_prev,
         )
         return TransportStep(result, transfer)
@@ -1933,8 +1978,7 @@ class TransportLayer(TopologyGuard):
             raise ValueError(
                 f"TransportLayer '{self.name}': x_boundary_end (a boundary linear in time "
                 f"over the step) is supported by step() with scheme='exact' only, not by "
-                f"scheme={scheme!r}" + (" with the boundary transfer" if want_transfer
-                                        else "")
+                f"scheme={scheme!r}" + (" with the boundary transfer" if want_transfer else "")
             )
         if x_boundary_rates is not None and x_boundary_end is None:
             raise ValueError(
@@ -1943,11 +1987,23 @@ class TransportLayer(TopologyGuard):
             )
         if getattr(self, "_fold_plan", None) is not None:  # absent from an older pickle
             return self._step_folded(
-                x, q, sources, x_boundary, dt, on_failure=on_failure, capacity=capacity,
-                capacity_prev=capacity_prev, removal=removal, transmission=transmission,
-                conductance=conductance, want_transfer=want_transfer, diagnostics=diagnostics,
-                x_boundary_end=x_boundary_end, x_boundary_rates=x_boundary_rates,
-                scheme=scheme, sources_prev=sources_prev,
+                x,
+                q,
+                sources,
+                x_boundary,
+                dt,
+                on_failure=on_failure,
+                capacity=capacity,
+                capacity_prev=capacity_prev,
+                removal=removal,
+                transmission=transmission,
+                conductance=conductance,
+                want_transfer=want_transfer,
+                diagnostics=diagnostics,
+                x_boundary_end=x_boundary_end,
+                x_boundary_rates=x_boundary_rates,
+                scheme=scheme,
+                sources_prev=sources_prev,
             )
         if sources_prev is not None:
             # The trapezoidal rule's two source terms, dt/2 (sources_prev + sources): the
@@ -1999,20 +2055,27 @@ class TransportLayer(TopologyGuard):
             )
             poly: list[torch.Tensor] = []
             if x_boundary_end is not None:
-                xb_end_s, _ = self._to_stacked(x_boundary_end.to(dtype), self.n_b,
-                                               "x_boundary_end")
+                xb_end_s, _ = self._to_stacked(x_boundary_end.to(dtype), self.n_b, "x_boundary_end")
                 if x_boundary_rates is None:  # linear in time
                     poly = [op.boundary_forcing(xb_end_s - xb_s) / dt]
                 else:  # the cubic Hermite through both ends' values and rates
-                    r0, r1 = (self._to_stacked(r.to(dtype), self.n_b, "x_boundary_rates")[0]
-                              for r in x_boundary_rates)
+                    r0, r1 = (
+                        self._to_stacked(r.to(dtype), self.n_b, "x_boundary_rates")[0]
+                        for r in x_boundary_rates
+                    )
                     chord = (xb_end_s - xb_s) / dt
-                    poly = [op.boundary_forcing(r0),
-                            op.boundary_forcing((3 * chord - 2 * r0 - r1) / dt),
-                            op.boundary_forcing((r0 + r1 - 2 * chord) / dt ** 2)]
+                    poly = [
+                        op.boundary_forcing(r0),
+                        op.boundary_forcing((3 * chord - 2 * r0 - r1) / dt),
+                        op.boundary_forcing((r0 + r1 - 2 * chord) / dt**2),
+                    ]
                 homogeneous = False
             expm = _expm_action(
-                op, x_s, b0, dt, where=f"TransportLayer '{self.name}' exact step",
+                op,
+                x_s,
+                b0,
+                dt,
+                where=f"TransportLayer '{self.name}' exact step",
                 # `step` never requests the integral, so the shift stays whatever
                 # `homogeneous` says; `step_with_transfer` needs the accumulator, which
                 # `_expm_action` never combines with a shift (its own rule already turns
@@ -2025,15 +2088,35 @@ class TransportLayer(TopologyGuard):
             result = expm.x
         elif scheme == "backward_euler":
             result, reduced = self._implicit_step_sparse(
-                x, q, sources, x_boundary, dt, on_failure, cap_t, cap_prev_t,
-                diagnostics=diagnostics, removal=rem, transmission=trans, conductance=cond,
+                x,
+                q,
+                sources,
+                x_boundary,
+                dt,
+                on_failure,
+                cap_t,
+                cap_prev_t,
+                diagnostics=diagnostics,
+                removal=rem,
+                transmission=trans,
+                conductance=cond,
             )
             if on_failure == "return":
                 return result, None
         elif scheme == "trapezoidal":
             result, reduced = self._trapezoidal_step_sparse(
-                x, q, sources, x_boundary, dt, on_failure, cap_t, cap_prev_t,
-                diagnostics=diagnostics, removal=rem, transmission=trans, conductance=cond,
+                x,
+                q,
+                sources,
+                x_boundary,
+                dt,
+                on_failure,
+                cap_t,
+                cap_prev_t,
+                diagnostics=diagnostics,
+                removal=rem,
+                transmission=trans,
+                conductance=cond,
             )
             if on_failure == "return":
                 return result, None
@@ -2047,14 +2130,13 @@ class TransportLayer(TopologyGuard):
         if want_transfer:
             xb_s_full, _ = self._to_stacked(x_boundary.to(dtype), self.n_b, "x_boundary")
             op_t = (
-                op if scheme == "exact"
-                else self._advection_operator(q.to(dtype), cap_t, coef_map)
+                op if scheme == "exact" else self._advection_operator(q.to(dtype), cap_t, coef_map)
             )
             if scheme == "backward_euler":
                 x_int = dt * result
             elif scheme == "trapezoidal":
                 x_int = 0.5 * dt * (x_s + result)
-            else:                       # exact: the accumulator, computed with integrate=True
+            else:  # exact: the accumulator, computed with integrate=True
                 x_int = expm.integral
             if return_integral:
                 return self._from_stacked(result.to(out_dtype), self.n_i, reduced), x_int
@@ -2062,14 +2144,21 @@ class TransportLayer(TopologyGuard):
 
         return (
             self._from_stacked(result.to(out_dtype), self.n_i, reduced),
-            None if transfer_s is None
+            None
+            if transfer_s is None
             else self._from_stacked(transfer_s.to(out_dtype), self.n_b, reduced),
         )
 
     def steady(
-        self, q: torch.Tensor, sources: torch.Tensor, x_boundary: torch.Tensor,
-        *, on_failure: str = "raise", capacity: torch.Tensor | None = None,
-        removal: torch.Tensor | None = None, transmission: torch.Tensor | None = None,
+        self,
+        q: torch.Tensor,
+        sources: torch.Tensor,
+        x_boundary: torch.Tensor,
+        *,
+        on_failure: str = "raise",
+        capacity: torch.Tensor | None = None,
+        removal: torch.Tensor | None = None,
+        transmission: torch.Tensor | None = None,
         conductance: torch.Tensor | None = None,
         diagnostics: dict | None = None,
         hold: torch.Tensor | None = None,
@@ -2116,26 +2205,33 @@ class TransportLayer(TopologyGuard):
                 f"expected 'raise' or 'return'"
             )
         if hold is not None:
-            return self._held_steady(
-                sources, x_boundary, hold, conductance, on_failure=on_failure
-            )
+            return self._held_steady(sources, x_boundary, hold, conductance, on_failure=on_failure)
         if getattr(self, "_fold_plan", None) is not None:  # absent from an older pickle
             return self._steady_folded(
-                q, sources, x_boundary, on_failure=on_failure, capacity=capacity,
-                removal=removal, transmission=transmission, conductance=conductance,
+                q,
+                sources,
+                x_boundary,
+                on_failure=on_failure,
+                capacity=capacity,
+                removal=removal,
+                transmission=transmission,
+                conductance=conductance,
                 diagnostics=diagnostics,
             )
-        out_dtype = torch.promote_types(torch.promote_types(q.dtype, sources.dtype),
-                                        x_boundary.dtype)
+        out_dtype = torch.promote_types(
+            torch.promote_types(q.dtype, sources.dtype), x_boundary.dtype
+        )
         dtype = torch.float64
         cap_t = self._capacity_arg(capacity).to(dtype)
         q = q.to(dtype)
         sources = sources.to(dtype)
         x_boundary = x_boundary.to(dtype)
         _, reduced = self._to_stacked(self._sources_interior(sources), self.n_i, "sources")
-        names, coef = self._coefficients(removal=self._removal_arg(removal),
-                                         transmission=self._transmission_arg(transmission),
-                                         conductance=self._conductance_arg(conductance))
+        names, coef = self._coefficients(
+            removal=self._removal_arg(removal),
+            transmission=self._transmission_arg(transmission),
+            conductance=self._conductance_arg(conductance),
+        )
         coef_map = dict(zip(names, coef, strict=True))
         if self._has_storage_free:
             self._refuse_idle_storage_free(q, coef_map.get("conductance"))
@@ -2165,9 +2261,7 @@ class TransportLayer(TopologyGuard):
             ):
                 op = checked_box.pop()
                 xb_s, _ = self._to_stacked(x_boundary, self.n_b, "x_boundary")
-                src_s, _ = self._to_stacked(
-                    self._sources_interior(sources), self.n_i, "sources"
-                )
+                src_s, _ = self._to_stacked(self._sources_interior(sources), self.n_i, "sources")
                 cap = self._capacity_stacked(dtype, cap_t)
                 rhs = -(op.boundary_forcing(xb_s) + src_s / cap)
             else:
@@ -2176,23 +2270,39 @@ class TransportLayer(TopologyGuard):
             solver_kwargs = self._resolve_solver(rhs.shape[:-1].numel(), op=op, rhs=rhs)
             method = solver_kwargs.pop("method")
             result = _solve_operator(
-                op, rhs, method=method, on_failure="return",
-                where=f"TransportLayer '{self.name}' steady", **solver_kwargs,
+                op,
+                rhs,
+                method=method,
+                on_failure="return",
+                where=f"TransportLayer '{self.name}' steady",
+                **solver_kwargs,
             )
             return dataclasses.replace(result, x=result.x.to(out_dtype))
         try:
             x_s = _linear_solve(
-                build_system, f"TransportLayer '{self.name}' steady",
-                q, sources, x_boundary, cap_t, *coef,
-                build_op=build_op, resolve_solver=self._resolve_solver, diagnostics=diagnostics,
+                build_system,
+                f"TransportLayer '{self.name}' steady",
+                q,
+                sources,
+                x_boundary,
+                cap_t,
+                *coef,
+                build_op=build_op,
+                resolve_solver=self._resolve_solver,
+                diagnostics=diagnostics,
             )
         finally:
             checked_box.clear()
         return self._from_stacked(x_s.to(out_dtype), self.n_i, reduced)
 
     def _implicit_step_sparse(
-        self, x: torch.Tensor, q: torch.Tensor, sources: torch.Tensor,
-        x_boundary: torch.Tensor, dt: float, on_failure: str,
+        self,
+        x: torch.Tensor,
+        q: torch.Tensor,
+        sources: torch.Tensor,
+        x_boundary: torch.Tensor,
+        dt: float,
+        on_failure: str,
         capacity: torch.Tensor | None = None,
         capacity_prev: torch.Tensor | None = None,
         diagnostics: dict | None = None,
@@ -2228,10 +2338,12 @@ class TransportLayer(TopologyGuard):
         cap_prev_t = cap_t if capacity_prev is None else self._capacity_arg(capacity_prev).to(dtype)
         _, reduced = self._to_stacked(x, self.n_i, "x")
         names, coef = self._coefficients(
-            removal=removal, transmission=transmission, conductance=conductance)
+            removal=removal, transmission=transmission, conductance=conductance
+        )
         if self._has_storage_free and diagnostics is not None:
             diagnostics["held_sources_dropped"] = self._held_sources_dropped(
-                q, sources, dict(zip(names, coef, strict=True)).get("conductance"))
+                q, sources, dict(zip(names, coef, strict=True)).get("conductance")
+            )
 
         def build_op(x_, q_, sources_, xb_, cap_, cap_prev_, *coef_):
             coef_map = dict(zip(names, coef_, strict=True))
@@ -2247,7 +2359,7 @@ class TransportLayer(TopologyGuard):
             x_s, _ = self._to_stacked(x_, self.n_i, "x")
             cap = self._capacity_stacked(dtype, cap_)
             b0 = op.boundary_forcing(xb_s) + src_s / cap
-            ratio = self._capacity_stacked(dtype, cap_prev_) / cap        # V_old / V_new
+            ratio = self._capacity_stacked(dtype, cap_prev_) / cap  # V_old / V_new
             storage = self._storage_stacked(q_, dtype, coef_map.get("conductance"))
             if storage is None:
                 rhs = ratio * x_s + dt * b0
@@ -2264,20 +2376,38 @@ class TransportLayer(TopologyGuard):
             solver_kwargs = self._resolve_solver(rhs.shape[:-1].numel(), op=system, rhs=rhs)
             method = solver_kwargs.pop("method")
             result = _solve_operator(
-                system, rhs, method=method, on_failure="return",
-                where=f"TransportLayer '{self.name}' implicit step", **solver_kwargs,
+                system,
+                rhs,
+                method=method,
+                on_failure="return",
+                where=f"TransportLayer '{self.name}' implicit step",
+                **solver_kwargs,
             )
             return result, reduced
         x_s = _linear_solve(
-            build_system, f"TransportLayer '{self.name}' implicit step",
-            x, q, sources, x_boundary, cap_t, cap_prev_t, *coef,
-            build_op=build_op, resolve_solver=self._resolve_solver, diagnostics=diagnostics,
+            build_system,
+            f"TransportLayer '{self.name}' implicit step",
+            x,
+            q,
+            sources,
+            x_boundary,
+            cap_t,
+            cap_prev_t,
+            *coef,
+            build_op=build_op,
+            resolve_solver=self._resolve_solver,
+            diagnostics=diagnostics,
         )
         return x_s, reduced
 
     def _trapezoidal_step_sparse(
-        self, x: torch.Tensor, q: torch.Tensor, sources: torch.Tensor,
-        x_boundary: torch.Tensor, dt: float, on_failure: str,
+        self,
+        x: torch.Tensor,
+        q: torch.Tensor,
+        sources: torch.Tensor,
+        x_boundary: torch.Tensor,
+        dt: float,
+        on_failure: str,
         capacity: torch.Tensor | None = None,
         capacity_prev: torch.Tensor | None = None,
         diagnostics: dict | None = None,
@@ -2309,7 +2439,8 @@ class TransportLayer(TopologyGuard):
         cap_prev_t = cap_t if capacity_prev is None else self._capacity_arg(capacity_prev).to(dtype)
         _, reduced = self._to_stacked(x, self.n_i, "x")
         names, coef = self._coefficients(
-            removal=removal, transmission=transmission, conductance=conductance)
+            removal=removal, transmission=transmission, conductance=conductance
+        )
 
         def build_op(x_, q_, sources_, xb_, cap_, cap_prev_, *coef_):
             coef_map = dict(zip(names, coef_, strict=True))
@@ -2332,10 +2463,7 @@ class TransportLayer(TopologyGuard):
             # the ratio in front of both x_n and its rate. With a fixed capacity op_old is
             # op itself and the result is bit-identical to the classic Crank-Nicolson step.
             ratio = self._capacity_stacked(dtype, cap_prev_) / cap
-            op_old = (
-                op if cap_prev_ is cap_
-                else self._advection_operator(q_, cap_prev_, coef_map)
-            )
+            op_old = op if cap_prev_ is cap_ else self._advection_operator(q_, cap_prev_, coef_map)
             rhs = ratio * (x_s + 0.5 * dt * op_old.matvec(x_s)) + dt * b0
             system = ShiftedOperator.implicit_step(op, 0.5 * dt)
             return system, rhs
@@ -2345,14 +2473,27 @@ class TransportLayer(TopologyGuard):
             solver_kwargs = self._resolve_solver(rhs.shape[:-1].numel(), op=system, rhs=rhs)
             method = solver_kwargs.pop("method")
             result = _solve_operator(
-                system, rhs, method=method, on_failure="return",
-                where=f"TransportLayer '{self.name}' trapezoidal step", **solver_kwargs,
+                system,
+                rhs,
+                method=method,
+                on_failure="return",
+                where=f"TransportLayer '{self.name}' trapezoidal step",
+                **solver_kwargs,
             )
             return result, reduced
         x_s = _linear_solve(
-            build_system, f"TransportLayer '{self.name}' trapezoidal step",
-            x, q, sources, x_boundary, cap_t, cap_prev_t, *coef,
-            build_op=build_op, resolve_solver=self._resolve_solver, diagnostics=diagnostics,
+            build_system,
+            f"TransportLayer '{self.name}' trapezoidal step",
+            x,
+            q,
+            sources,
+            x_boundary,
+            cap_t,
+            cap_prev_t,
+            *coef,
+            build_op=build_op,
+            resolve_solver=self._resolve_solver,
+            diagnostics=diagnostics,
         )
         return x_s, reduced
 
@@ -2402,30 +2543,14 @@ class _KeptNodes(TransportLayer):
         kinetics = self._layer.kinetics
         return None if kinetics is None else kinetics.index_select(-3, self._kept_pos)
 
-    def _conductance_arg(self, conductance: torch.Tensor | None, *,
-                         check_sign: bool = True) -> torch.Tensor | None:
+    def _conductance_arg(
+        self, conductance: torch.Tensor | None, *, check_sign: bool = True
+    ) -> torch.Tensor | None:
         return conductance
 
     def _sources_interior(self, sources: torch.Tensor) -> torch.Tensor:
         # Node-major `(..., n, K)`, built by `TransportLayer._fold_sources`.
         return sources.index_select(-2, self.interior_idx)
-
-
-def _recovered_only(x: torch.Tensor) -> SolveResult:
-    """The `SolveResult` of a folded layer whose every node is folded, under
-    `on_failure="return"`: its state `x` (stacked) is the recovery alone, with no linear
-    solve, so every instance has converged in zero iterations with zero residual."""
-    batch = x.shape[:-1]
-    return SolveResult(
-        x=x, converged=torch.ones(batch, dtype=torch.bool, device=x.device),
-        iterations=torch.zeros(batch, dtype=torch.int64, device=x.device),
-        residual=torch.zeros(batch, dtype=x.dtype, device=x.device),
-        status=torch.full(batch, int(SolverStatus.CONVERGED), dtype=torch.int64,
-                          device=x.device),
-    )
-
-
-_TAYLOR_M_MAX = 55
 
 
 class TransportStep(NamedTuple):
@@ -2435,308 +2560,3 @@ class TransportStep(NamedTuple):
 
     x: torch.Tensor
     boundary_transfer: torch.Tensor
-
-
-class ExpmResult(NamedTuple):
-    x: torch.Tensor
-    integral: torch.Tensor | None   # int_0^dt x(tau) dtau, when requested
-    substeps: int
-    terms: int
-    matvecs: int
-
-
-def _taylor_remainder(theta: float, m: int) -> float:
-    """sum_{k > m} theta^k / k!: the operator-norm error of the degree-m Taylor polynomial of
-    exp(A) for any ||A|| <= theta. A forward bound, valid for every matrix of that norm."""
-    if theta <= 0.0:
-        return 0.0
-    term = math.exp((m + 1) * math.log(theta) - math.lgamma(m + 2))
-    total, k = 0.0, m + 1
-    while term > 1e-300 and k < m + 2000:
-        total += term
-        k += 1
-        term *= theta / k
-    return total
-
-
-def _forced_remainder(theta: float, m: int) -> float:
-    """The largest of the four Taylor tails a degree-m step with FORCING leaves behind, all
-    in units of their own leading term, for any ||hA|| <= theta:
-
-        R_x   = sum_{k>m} theta^k / k!            e^{hA} x0 itself (`_taylor_remainder`)
-        R_phi = sum_{k>m} theta^(k-1) / k!        the forcing polynomial sum_j h^j/j! A^(j-1) b0
-        D_x   = sum_{k>m} k theta^(k-1) / k!      d/dA of the x0 polynomial  (= R_x at m-1)
-        D_phi = sum_{k>m} (k-1) theta^(k-2) / k!  d/dA of the forcing polynomial
-
-    Bounding R_x alone is not enough. The forcing polynomial is one power of A
-    short of the exponential's, so its tail is one power of theta LARGER than R_x, and its
-    A-derivative another power larger still: at theta -> 0, D_phi(theta, 1) -> 1/2, which
-    is the failure case of an R_x-only bound -- one term keeps the forced VALUE exact at r = 0 and
-    drops every coefficient sensitivity of the forcing. Bounding D_phi (which dominates the other
-    three for theta <= m/(m+1) < 1, the crossover with D_x, and is dominated by D_x -- not R_x --
-    near theta_max, e.g. at theta=14, m=5: D_x = 1.200e6 > R_x = 1.196e6) makes autograd
-    through the polynomial an approximation of the exponential's derivative to the same
-    tolerance as the value. `m = 1` is never admissible with forcing; `theta = 0` needs
-    `m = 2`. The `m < 2` branch below is a SENTINEL, not itself "the largest of the four
-    tails": `math.inf` for theta > 0 exists only to pin the forced table's m = 1 entry at
-    0.0 during `_theta_table`'s bisection, since none of the four tails is even defined at
-    m = 1 in a way that stays finite and useful (D_phi's first surviving term needs k >= 2,
-    i.e. m >= 1, but R_phi and D_x at m = 1 already equal the m = 0 sums of a step with no
-    forcing bound to speak of).
-    """
-    if m < 2:
-        return 0.5 if theta <= 0.0 else math.inf
-    if theta <= 0.0:
-        return 0.0
-    k = m + 1
-    log_t = k * math.log(theta) - math.lgamma(k + 1)      # log(theta^k / k!)
-    r_x = r_phi = d_x = d_phi = 0.0
-    while k < m + 2000:
-        t = math.exp(log_t)
-        r_x += t
-        r_phi += t / theta
-        d_x += k * t / theta
-        d_phi += (k - 1) * t / (theta * theta)
-        if (k - 1) * t / (theta * theta) < 1e-300:
-            break
-        k += 1
-        log_t += math.log(theta) - math.log(k)
-    return max(r_x, r_phi, d_x, d_phi)
-
-
-def _shifted_remainder(theta: float, m: int) -> float:
-    """max(R_x, D_x): the state polynomial's own tail AND its A-derivative's tail, for any
-    ||hA|| <= theta on the shifted (homogeneous, `b0` structurally zero) path.
-
-        R_x = sum_{k>m} theta^k / k!        e^{hA} x0 itself (`_taylor_remainder`)
-        D_x = sum_{k>m} k theta^(k-1) / k!  d/dA of the x0 polynomial
-
-    Re-indexing `k' = k - 1` gives `D_x(theta, m) = sum_{k'>=m} (k'+1) theta^k' / (k'+1)! =
-    sum_{k'>m-1} theta^k' / k'! = _taylor_remainder(theta, m - 1)` exactly -- the derivative
-    tail is the VALUE tail one Taylor degree down. Since `_taylor_remainder` is monotone
-    decreasing in its degree argument, `_taylor_remainder(theta, m - 1) >=
-    _taylor_remainder(theta, m)` for every m >= 1, so the max is just the one-degree-down
-    value tail; both are computed and maxed anyway so the identity above stays a checked
-    invariant of this function's behaviour rather than an unenforced assumption.
-
-    Bounding D_x, not just R_x, is required for the same reason `_forced_remainder` bounds
-    D_phi: the schedule fixes (s, m) before any arithmetic on the state, so autograd
-    through the fixed-degree recurrence differentiates that literal polynomial, and its
-    coefficient sensitivities need their own tolerance guarantee near a zero SHIFTED
-    operator, not just the polynomial's value. `m = 0` is not a valid Taylor degree, so this
-    is only ever called with m >= 1; at m = 1, `_taylor_remainder(theta, 0) = e^theta - 1`,
-    which vanishes only at theta = 0 -- every term carries a positive power of theta, so
-    `_shifted_remainder(0.0, 1) == 0.0` exactly, which is what keeps a truly zero-norm
-    shifted operator admissible at one term (though `_taylor_schedule` never actually
-    consults this table at norm == 0.0; it special-cases that norm directly).
-    """
-    return max(_taylor_remainder(theta, m), _taylor_remainder(theta, m - 1))
-
-
-@functools.cache
-def _theta_table(tol: float, m_max: int, *, forcing: bool) -> tuple[float, ...]:
-    """theta_m for m = 1..m_max: the largest ||A|| that m Taylor terms bring within tol, under
-    `_forced_remainder` when `forcing` (the affine step, also bounding the forcing
-    polynomial's own tail and its A-derivative) and `_shifted_remainder` otherwise (the
-    homogeneous, shifted step, bounding the state polynomial's tail and its A-derivative).
-    Monotone increasing in m; the forced table's m = 1 entry is 0.0 (one term is
-    never admissible with forcing). `forcing` is keyword-only and has no default -- like
-    `_taylor_schedule`'s -- so `functools.cache` cannot hold separate entries for the same
-    (tol, m_max, forcing) table reached once positionally and once by keyword."""
-    bound = _forced_remainder if forcing else _shifted_remainder
-    table = []
-    for m in range(1, m_max + 1):
-        lo, hi = 0.0, 4.0 * m_max
-        for _ in range(60):
-            mid = 0.5 * (lo + hi)
-            if bound(mid, m) <= tol:
-                lo = mid
-            else:
-                hi = mid
-        table.append(lo)
-    return tuple(table)
-
-
-def _theta_max(tol: float, m_max: int, *, forcing: bool) -> float:
-    return _theta_table(tol, m_max, forcing=forcing)[-1]
-
-
-def _taylor_schedule(
-    norm: float, tol: float, m_max: int = _TAYLOR_M_MAX, *, forcing: bool
-) -> tuple[int, int]:
-    """(substeps s, terms m), s * m minimal over a window of s, with theta = norm / s <= theta_m.
-
-    Independent of the state and the forcing by construction: the term count is fixed before
-    a single matvec runs, so autograd through the recurrence is the derivative of the same
-    polynomial that produced the value, and the schedule bounds that polynomial's distance
-    from the exponential AND its derivative's, on BOTH paths: the affine step's forcing
-    polynomial and its coefficient derivative (`_forced_remainder`), and the homogeneous
-    step's state polynomial and its coefficient derivative (`_shifted_remainder`).
-    `forcing` selects which of the two bounds applies; the term count is still fixed before
-    any arithmetic on the state or the forcing. The window `s_min .. s_min + 15` is enough: m
-    falls by at most a few terms per extra substep while s grows by one, so the product's
-    minimum sits at or just above the smallest admissible s.
-    """
-    if not math.isfinite(norm) or norm < 0.0:
-        raise ValueError(
-            f"_taylor_schedule: operator norm bound must be finite and >= 0, got {norm!r}"
-        )
-    if norm == 0.0:
-        return (1, 2) if forcing else (1, 1)
-    table = _theta_table(tol, m_max, forcing=forcing)
-    s_min = max(1, math.ceil(norm / table[-1]))
-    best: tuple[int, int] | None = None
-    for s in range(s_min, s_min + 16):
-        theta = norm / s
-        # `bisect_left` returns `len(table)` (== m_max) when theta lands a hair above
-        # table[-1] -- e.g. norm == table[-1] * s_min exactly, where float rounding in the
-        # ceil/divide above can leave theta infinitesimally over the largest tabulated
-        # theta_{m_max}. Clamping to m_max keeps m a valid Taylor degree instead of m_max + 1.
-        m = min(bisect.bisect_left(table, theta) + 1, m_max)  # smallest m with theta_m >= theta
-        if best is None or s * m < best[0] * best[1]:
-            best = (s, m)
-    assert best is not None
-    return best
-
-
-def _expm_action(
-    M: AdvectionOperator,
-    x: torch.Tensor,
-    b0: torch.Tensor,
-    dt: float,
-    *,
-    tol: float = 1e-12,
-    max_matvecs: int = 200_000,
-    integrate: bool = False,
-    shift: bool | None = None,
-    where: str = "TransportLayer exact step",
-    forcing_poly: Sequence[torch.Tensor] = (),
-) -> ExpmResult:
-    """expm(dt [[M, b0], [0, 0]]) [x; 1] by a scaled Taylor action whose work (s substeps of m
-    terms) is fixed from ||dt M||_1 before any arithmetic on x or b0.
-
-    The recurrence per substep of length h: u = M x + b0, x_next = x + sum_{j>=1} h^j/j!
-    M^{j-1} u; and, when `integrate`, int_0^h x(tau) dtau = h x + sum_{j>=1} h^{j+1}/(j+1)!
-    M^{j-1} u (the same terms, shifted coefficients). One (s, m) serves the whole batch: the
-    bound is taken as the batch maximum, which is conservative for every instance. The
-    schedule is `_taylor_schedule(norm, tol, forcing=not shift)`: `shift=True` is only ever
-    reached when `b0` is structurally zero (this function's own rule, below), so `not shift`
-    is exactly "forcing may be present" and selects the bound that also covers the forcing
-    polynomial's coefficient derivative; `shift=True` selects the bound that covers
-    the state polynomial's OWN coefficient derivative instead (`_shifted_remainder`),
-    since forcing is structurally absent whenever the shift is taken but the state
-    polynomial's tangent still needs its own tolerance guarantee near a zero shifted
-    operator.
-
-    Shift: when applied, M is replaced by M - mu I with mu the mean diagonal per instance and
-    the result multiplied by e^{h mu}; this is exact and removes the common decay rate from
-    the norm (a pure decay costs one term instead of thousands). It is valid ONLY when b0 is
-    identically (structurally) zero: the convolution integral_0^h e^{mu(h-s)} e^{sA} ds b0
-    (A = M - mu I) does not factor into a single e^{h mu} the way the x0 term does -- its
-    exponent varies with s -- so shifting when b0 can ever be nonzero produces a wrong
-    derivative even where the forward value looks exact. It is also never valid together with
-    `integrate`, whose shifted form has no such simple recurrence (`shift=True` with
-    `integrate=True` raises `ValueError`).
-
-    `shift` (keyword-only, default `None`) picks who decides:
-    - `None` (the default): inferred conservatively from `b0` itself -- off whenever
-      `integrate` is set, whenever `b0.requires_grad` (b0 MIGHT become nonzero under
-      autograd, even if its current value is 0), or whenever `b0`'s current value is
-      nonzero. This default is always safe but can be needlessly conservative: a `b0`
-      built as `boundary_forcing(xb) + sources / capacity` has `requires_grad=True`
-      whenever `q` or `capacity` requires grad, even with `xb` and `sources` constant
-      zero, because `boundary_forcing` and the capacity division differentiate through
-      the OPERATOR's coefficients, not through `xb`/`sources` -- so the inferred
-      default alone would silently pay full Taylor cost for what is structurally still an
-      exact-shift-eligible pure decay whenever training makes `q`/`capacity` require grad.
-    - `True` / `False`: the caller's own verdict, used as-is (still forced through the
-      `integrate` check above). Pass `True` only when the caller can prove `b0` has no way
-      of becoming nonzero -- e.g. `TransportLayer.step` computes this from `x_boundary` and
-      `sources` directly (constant, all-zero, and not themselves grad-tracked), which is
-      unaffected by whether `q`/`capacity` require grad.
-
-    `forcing_poly` (keyword-only, default empty): the forcing's higher coefficients in time,
-    so that the forcing is `b0 + c1 tau + c2 tau^2 + ...` over the step (`tau` in [0, dt],
-    `forcing_poly = (c1, c2, ...)`): with `(c1,)` a first-order hold, `e^{dt M} x + dt
-    phi1(dt M) b0 + dt^2 phi2(dt M) c1`, exact for a forcing linear in time. The Taylor terms
-    of a substep starting at `t_k` are the derivatives of `x` there: `x' = M x + b(t_k)`, then
-    `x^(j) = M x^(j-1) + b^(j-1)(t_k)`. Not combined with `integrate` or `shift`
-    (`ValueError`).
-
-    Raises `RuntimeError` naming `where`, the norm and the predicted s * m when that exceeds
-    `max_matvecs`: the exact scheme is O(||dt M||) matvecs by nature; a stiff problem belongs
-    to scheme='backward_euler'.
-    """
-    if shift and integrate:
-        raise ValueError("_expm_action: shift=True is incompatible with integrate=True")
-    poly = list(forcing_poly)
-    if poly and (integrate or shift):
-        raise ValueError("_expm_action: a forcing polynomial is incompatible with integrate=True "
-                         "and shift=True")
-    dtype = x.dtype
-    if poly:
-        shift = False
-    if shift is None:
-        shift = (not integrate) and (not b0.requires_grad) and (not bool(torch.any(b0 != 0)))
-    with torch.no_grad():
-        colsum = M.abs_column_sums().to(dtype)
-        if shift:
-            diag = M.diagonal().to(dtype)
-            mu_ng = diag.mean(-1, keepdim=True)
-            colsum = colsum - diag.abs() + (diag - mu_ng).abs()
-        norm = float((colsum.amax(-1) * dt).max())
-    # `shift=True` is only ever reached when `b0` is structurally zero (the function's own
-    # rule above), so `not shift` is exactly "forcing may be present" and selects the bound
-    # that also covers the forcing polynomial's coefficient derivative; when shifted,
-    # it selects the bound covering the state polynomial's own coefficient derivative.
-    s, m = _taylor_schedule(norm, tol, forcing=not shift)
-    # A forcing polynomial of degree d enters the first d + 1 terms: keep them all, so that
-    # it is integrated exactly however small the operator (a zero operator takes m = 1).
-    m = max(m, len(poly) + 1)
-    if s * m > max_matvecs:
-        raise RuntimeError(
-            f"{where}: the exponential action needs about {s * m} matvecs (||dt M||_1 = "
-            f"{norm:.3e}: {s} substeps of {m} Taylor terms) against a budget of "
-            f"{max_matvecs}; this is a stiff step -- use scheme='backward_euler' or "
-            f"'trapezoidal', or raise max_matvecs deliberately"
-        )
-    h = dt / s
-    mu = M.diagonal().to(dtype).mean(-1, keepdim=True) if shift else None
-    scale = torch.exp(h * mu) if shift else None
-
-    def apply(v: torch.Tensor) -> torch.Tensor:
-        y = M.matvec(v)
-        return y - mu * v if shift else y
-
-    integral = torch.zeros_like(x) if integrate else None
-    # b^(i)(t) of the forcing polynomial b0 + sum_j poly[j-1] t^j, i >= 1, at time t.
-    def forcing_derivative(i: int, t: float):
-        out = None
-        for j in range(i, len(poly) + 1):
-            c = math.perm(j, i) * t ** (j - i)
-            piece = c * poly[j - 1]
-            out = piece if out is None else out + piece
-        return out
-
-    for k in range(s):
-        tk = k * h
-        term = apply(x) + b0
-        for j, c in enumerate(poly, start=1):
-            term = term + tk ** j * c
-        result = x + h * term
-        piece = h * x + (0.5 * h * h) * term if integrate else None
-        coef = h
-        for j in range(2, m + 1):
-            term = apply(term)
-            if j - 1 <= len(poly):
-                term = term + forcing_derivative(j - 1, tk)
-            coef = coef * h / j
-            result = result + coef * term
-            if integrate:
-                piece = piece + (coef * h / (j + 1)) * term
-        x = result * scale if shift else result
-        if integrate:
-            integral = integral + piece
-    return ExpmResult(x, integral, s, m, s * m)
-
-

@@ -144,8 +144,8 @@ def test_broadcast_batch_unbatched_and_batched_inputs():
 def test_broadcast_batch_batch_equal_to_node_count_is_not_a_node_axis():
     # B == n: the shape (n, n) must be read as (batch n, nodes n), never aligned on the node axis
     n = 3
-    per_node = torch.arange(float(n))            # (n,): one instance
-    batched = torch.zeros(n, n)                   # (B=n, n)
+    per_node = torch.arange(float(n))  # (n,): one instance
+    batched = torch.zeros(n, n)  # (B=n, n)
     batch, (p, q) = layout.broadcast_batch((per_node, 1), (batched, 1))
     assert batch == (n,)
     assert p.shape == (n, n) and torch.equal(p[1], per_node)
@@ -153,8 +153,8 @@ def test_broadcast_batch_batch_equal_to_node_count_is_not_a_node_axis():
 
 
 def test_broadcast_batch_scalar_per_instance_and_node_field():
-    t = torch.tensor([1.0, 2.0])                  # (B=2,), 0 trailing
-    x = torch.zeros(2, 4)                         # (B=2, n=4)
+    t = torch.tensor([1.0, 2.0])  # (B=2,), 0 trailing
+    x = torch.zeros(2, 4)  # (B=2, n=4)
     batch, (te, xe) = layout.broadcast_batch((t, 0), (x, 1))
     assert batch == (2,) and te.shape == (2,) and xe.shape == (2, 4)
 
@@ -195,8 +195,8 @@ def test_per_instance_two_trailing_dims_and_mismatch():
 def test_is_stacked_edge_cases():
     assert layout.is_stacked(torch.zeros(3, 1), 3)
     assert not layout.is_stacked(torch.zeros(3), 3)
-    assert not layout.is_stacked(torch.zeros(1), 1)                   # a vector is never stacked
-    assert layout.is_stacked(torch.zeros(1, 1), 1)                    # the n == 1 ambiguity
+    assert not layout.is_stacked(torch.zeros(1), 1)  # a vector is never stacked
+    assert layout.is_stacked(torch.zeros(1, 1), 1)  # the n == 1 ambiguity
     assert layout.is_stacked(torch.zeros(3, 2), 3, 2)
     assert not layout.is_stacked(torch.zeros(3, 2), 2, 3)
     assert not layout.is_stacked(torch.zeros(3, 1), 3, min_dim=3)
@@ -204,12 +204,12 @@ def test_is_stacked_edge_cases():
 
 
 def test_as_stacked_stacked_wins_over_reduced_when_both_fit():
-    x = torch.zeros(2, 1)                # n = 1: stacked (2 instances) is not (n, 1) unless n=2...
+    x = torch.zeros(2, 1)  # n = 1: stacked (2 instances) is not (n, 1) unless n=2...
     out, reduced = layout.as_stacked(x, 1, 1, name="x", where="w")
-    assert reduced is True and out.shape == (2, 1, 1)   # (2, 1) is reduced with batch 2, n = 1
+    assert reduced is True and out.shape == (2, 1, 1)  # (2, 1) is reduced with batch 2, n = 1
     x = torch.zeros(1, 1)
     out, reduced = layout.as_stacked(x, 1, 1, name="x", where="w")
-    assert reduced is False and out is x                # (1, 1) is stacked: tested first
+    assert reduced is False and out is x  # (1, 1) is stacked: tested first
 
 
 def test_as_stacked_column_and_reduced_roundtrip():

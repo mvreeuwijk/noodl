@@ -136,6 +136,7 @@ from noodl.apps.wsimod.nutrient_pool import (
 from noodl.apps.wsimod.storage import exp_python
 from noodl.apps.wsimod.vqip import (
     Pollutants,
+    _f64,
     extract_vqip,
     log10_python,
     log_python,
@@ -152,9 +153,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = [
     "GROWING_DEFAULTS",
+    "IRRIGATION_TYPES",
     "NUTRIENT_POLLUTANTS",
     "STRUCTURE_DEFAULTS",
-    "IRRIGATION_TYPES",
     "CalendarDay",
     "ClimateSurface",
     "GardenSurface",
@@ -414,10 +415,6 @@ def _stages_tensor(top: Tensor) -> Tensor:
     """``[0, 0, top, 0, 0]`` (``land.py:1342-1343``) with ``top`` ``(...)``: ``(..., 5)``."""
     zero = torch.zeros_like(top)
     return torch.stack([zero, zero, top, zero, zero], dim=-1)
-
-
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 class GrowingSurface(PerviousSurface):

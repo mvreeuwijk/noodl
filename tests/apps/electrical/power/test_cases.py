@@ -52,8 +52,9 @@ def test_downloads_verifies_and_caches(tmp_path, served, table):
     path = matpower_case("case14", cache_dir=tmp_path)
     assert path == tmp_path / "matpower" / "8.1" / "case14.m"
     assert path.read_bytes() == files["case14"]
-    assert asked == [f"https://raw.githubusercontent.com/MATPOWER/matpower/"
-                     f"{cases.MATPOWER_COMMIT}/data/case14.m"]
+    assert asked == [
+        f"https://raw.githubusercontent.com/MATPOWER/matpower/{cases.MATPOWER_COMMIT}/data/case14.m"
+    ]
     assert matpower_case("case14", cache_dir=tmp_path) == path
     assert len(asked) == 1, "a verified cached file is not downloaded again"
 
@@ -101,7 +102,7 @@ def test_concurrent_fetchers_both_get_the_verified_file(tmp_path, served, table,
     serve = cases.urllib.request.urlopen
 
     def urlopen(url, timeout):
-        both_asking.wait()          # neither writes before both have started downloading
+        both_asking.wait()  # neither writes before both have started downloading
         return serve(url, timeout)
 
     monkeypatch.setattr(cases.urllib.request, "urlopen", urlopen)
@@ -113,14 +114,15 @@ def test_concurrent_fetchers_both_get_the_verified_file(tmp_path, served, table,
     assert list(target.parent.glob("*.partial")) == []
 
 
-def test_a_file_another_fetcher_holds_open_is_kept_when_it_verifies(tmp_path, served, table,
-                                                                   monkeypatch):
+def test_a_file_another_fetcher_holds_open_is_kept_when_it_verifies(
+    tmp_path, served, table, monkeypatch
+):
     files, _ = served
     files["case30"] = b"function mpc = case30\n"
     table["case30"] = _digest(files["case30"])
     target = tmp_path / "matpower" / "8.1" / "case30.m"
 
-    def replace_while_held(src, dst):   # Windows: the target is open in another process
+    def replace_while_held(src, dst):  # Windows: the target is open in another process
         Path(dst).write_bytes(placed)
         raise PermissionError(13, "in use", str(dst))
 
@@ -144,7 +146,7 @@ def test_a_target_mid_replace_is_retried_until_it_verifies(tmp_path, monkeypatch
 
     def read_bytes(self):
         reads.append(1)
-        if len(reads) <= 2:             # the other fetcher's replace is still in progress
+        if len(reads) <= 2:  # the other fetcher's replace is still in progress
             raise PermissionError(13, "mid-replace", str(self))
         return real_read(self)
 
@@ -228,8 +230,9 @@ def test_the_feature_case_is_derived_from_the_fetched_case9(tmp_path):
     assert path.read_text(encoding="utf-8").startswith("function mpc = case9_features\n")
 
 
-@pytest.mark.parametrize("ci, outcome",
-                         [(None, pytest.skip.Exception), ("true", pytest.fail.Exception)])
+@pytest.mark.parametrize(
+    "ci, outcome", [(None, pytest.skip.Exception), ("true", pytest.fail.Exception)]
+)
 def test_an_unavailable_case_skips_locally_and_fails_on_ci(tmp_path, monkeypatch, ci, outcome):
     monkeypatch.setattr(cases, "MATPOWER_SOURCE", "http://127.0.0.1:9/{name}.m")
     if ci is None:

@@ -24,8 +24,12 @@ inputs.
 from noodl.couple import ValueLink, DriverAlias, union
 
 link = ValueLink(
-    from_model="street", from_key="street.x", from_index=0,
-    to_model="building", to_key="species.x_boundary", to_index=0,
+    from_model="street",
+    from_key="street.x",
+    from_index=0,
+    to_model="building",
+    to_key="species.x_boundary",
+    to_index=0,
     convert="concentration_to_mass_fraction",
     two_way=True,
 )
@@ -60,12 +64,16 @@ objects, one `.backward()` differentiates across the join.
 
 ```py
 ValueLink(
-    from_model, from_key, from_index,
-    to_model, to_key, to_index=0,
-    convert=None,          # a registered conversion name, applied forward
+    from_model,
+    from_key,
+    from_index,
+    to_model,
+    to_key,
+    to_index=0,
+    convert=None,  # a registered conversion name, applied forward
     two_way=False,
-    convert_back=None,     # applied to the feedback flux
-    sources_key=None,      # defaults to "<from layer>.sources"
+    convert_back=None,  # applied to the feedback flux
+    sources_key=None,  # defaults to "<from layer>.sources"
 )
 ```
 

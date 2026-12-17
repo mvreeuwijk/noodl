@@ -60,16 +60,22 @@ FLOW_TOL = 1e-5 * QCF
 #: The factors a pattern of each type holds (SWMM's ``PatternTypeWords``).
 PATTERN_SIZES = {"monthly": 12, "daily": 7, "hourly": 24, "weekend": 24}
 
-_MONTHS = {m: i for i, m in enumerate(
-    ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"), 1)}
+_MONTHS = {
+    m: i
+    for i, m in enumerate(
+        ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"), 1
+    )
+}
 _TOKEN = re.compile(r'"[^"]*"|\S+')
 
 
 def tokens(raw: str) -> list[str]:
     """The fields of an `.inp` line with its ``;`` comment removed, a double-quoted field
     being one field with its quotes removed (SWMM's tokenizer: ``""`` is an empty field)."""
-    return [t[1:-1] if t.startswith('"') and t.endswith('"') and len(t) >= 2 else t
-            for t in _TOKEN.findall(raw.split(";", 1)[0])]
+    return [
+        t[1:-1] if t.startswith('"') and t.endswith('"') and len(t) >= 2 else t
+        for t in _TOKEN.findall(raw.split(";", 1)[0])
+    ]
 
 
 def parse_date(text: str) -> datetime.date | None:
@@ -86,10 +92,10 @@ def parse_date(text: str) -> datetime.date | None:
             if len(month_at) != 1 or m_i == 2 or parts[m_i][:3].upper() not in _MONTHS:
                 raise ValueError
             month = _MONTHS[parts[m_i][:3].upper()]
-            day, year = (int(p) for i, p in enumerate(parts) if i != m_i)   # MON-D-Y, D-MON-Y
-        elif len(parts[0]) == 4:                         # Y-M-D
+            day, year = (int(p) for i, p in enumerate(parts) if i != m_i)  # MON-D-Y, D-MON-Y
+        elif len(parts[0]) == 4:  # Y-M-D
             year, month, day = (int(p) for p in parts)
-        else:                                            # M/D/Y
+        else:  # M/D/Y
             month, day, year = (int(p) for p in parts)
         return datetime.date(year, month, day)
     except ValueError:
@@ -126,11 +132,14 @@ class TimeSeries:
 
     def __post_init__(self) -> None:
         if not self.times or len(self.times) != len(self.values):
-            raise ValueError(f"time series {self.name!r}: needs as many values as times, "
-                             f"at least one")
+            raise ValueError(
+                f"time series {self.name!r}: needs as many values as times, at least one"
+            )
         if any(b <= a for a, b in zip(self.times, self.times[1:], strict=False)):
-            raise ValueError(f"time series {self.name!r}: times must strictly increase "
-                             f"(SWMM's ERR_CURVE_SEQUENCE)")
+            raise ValueError(
+                f"time series {self.name!r}: times must strictly increase "
+                f"(SWMM's ERR_CURVE_SEQUENCE)"
+            )
 
     def __call__(self, t: float) -> float:
         times = self.times
@@ -167,11 +176,15 @@ class TimePattern:
 
     def __post_init__(self) -> None:
         if self.kind not in PATTERN_SIZES:
-            raise ValueError(f"pattern {self.name!r}: kind must be one of "
-                             f"{sorted(PATTERN_SIZES)}, got {self.kind!r}")
+            raise ValueError(
+                f"pattern {self.name!r}: kind must be one of "
+                f"{sorted(PATTERN_SIZES)}, got {self.kind!r}"
+            )
         if len(self.factors) != PATTERN_SIZES[self.kind]:
-            raise ValueError(f"pattern {self.name!r}: a {self.kind} pattern has "
-                             f"{PATTERN_SIZES[self.kind]} factors, got {len(self.factors)}")
+            raise ValueError(
+                f"pattern {self.name!r}: a {self.kind} pattern has "
+                f"{PATTERN_SIZES[self.kind]} factors, got {len(self.factors)}"
+            )
 
     def factor(self, clock: datetime.datetime) -> float:
         """The factor at the calendar time `clock` (month, day of week or hour of it; the
@@ -217,8 +230,10 @@ class DryWeatherInflow:
     def __post_init__(self) -> None:
         kinds = [p.kind for p in self.patterns]
         if len(set(kinds)) != len(kinds):
-            raise ValueError(f"dry-weather flow at {self.node!r}: one pattern per kind "
-                             f"(SWMM keeps the last of a kind), got {kinds}")
+            raise ValueError(
+                f"dry-weather flow at {self.node!r}: one pattern per kind "
+                f"(SWMM keeps the last of a kind), got {kinds}"
+            )
 
     def flow(self, clock: datetime.datetime) -> float:
         """The flow (m3/s) at the calendar time `clock`."""
@@ -254,8 +269,9 @@ class InflowSchedule:
     @property
     def nodes(self) -> tuple[str, ...]:
         """The nodes that receive an inflow, in order of first appearance."""
-        return tuple(dict.fromkeys([e.node for e in self.external]
-                                   + [d.node for d in self.dry_weather]))
+        return tuple(
+            dict.fromkeys([e.node for e in self.external] + [d.node for d in self.dry_weather])
+        )
 
     def flows(self, t: float) -> dict[str, float]:
         """`{node: m3/s}` of the step that starts `t` s after START (sampled at
@@ -265,8 +281,7 @@ class InflowSchedule:
         out: dict[str, float] = {}
         for entry in self.external:
             q = entry.flow(ts, clock)
-            out[entry.node] = out.get(entry.node, 0.0) + (q if abs(q) >= self.tolerance
-                                                          else 0.0)
+            out[entry.node] = out.get(entry.node, 0.0) + (q if abs(q) >= self.tolerance else 0.0)
         for dwf in self.dry_weather:
             q = dwf.flow(clock)
             out[dwf.node] = out.get(dwf.node, 0.0) + (q if abs(q) >= self.tolerance else 0.0)
@@ -278,8 +293,7 @@ class InflowSchedule:
         index = {n: i for i, n in enumerate(names)}
         missing = sorted(set(self.nodes) - set(index))
         if missing:
-            raise ValueError(f"InflowSchedule: node(s) {missing} are not among the "
-                             f"model's nodes")
+            raise ValueError(f"InflowSchedule: node(s) {missing} are not among the model's nodes")
         return self._vector(self.flows(t), index, len(index))
 
     @staticmethod
@@ -296,8 +310,7 @@ class InflowSchedule:
         index = {n: i for i, n in enumerate(names)}
         missing = sorted(set(self.nodes) - set(index))
         if missing:
-            raise ValueError(f"InflowSchedule: node(s) {missing} are not among the "
-                             f"model's nodes")
+            raise ValueError(f"InflowSchedule: node(s) {missing} are not among the model's nodes")
         return lambda t: self._vector(self.flows(float(t)), index, len(index))
 
 
@@ -306,18 +319,24 @@ def start_datetime(date: datetime.date, seconds: float) -> datetime.datetime:
     return datetime.datetime.combine(date, datetime.time()) + datetime.timedelta(seconds=seconds)
 
 
-def series_from_entries(name: str, entries: Sequence[tuple[datetime.date | None, float, float]],
-                        start: datetime.datetime) -> TimeSeries:
+def series_from_entries(
+    name: str,
+    entries: Sequence[tuple[datetime.date | None, float, float]],
+    start: datetime.datetime,
+) -> TimeSeries:
     """A `TimeSeries` from `(date, seconds, value)` entries: `date` is the calendar date of
     the entry (``None`` for a series without dates, whose `seconds` are then since START);
     dated times become seconds since `start`. Mixing dated and undated entries raises
     ValueError."""
     dated = [d is not None for d, _, _ in entries]
     if any(dated) and not all(dated):
-        raise ValueError(f"time series {name!r}: a time before the first date; give the "
-                         f"date on its first entry or on none")
-    times = [s if d is None else (start_datetime(d, s) - start).total_seconds()
-             for d, s, _ in entries]
+        raise ValueError(
+            f"time series {name!r}: a time before the first date; give the "
+            f"date on its first entry or on none"
+        )
+    times = [
+        s if d is None else (start_datetime(d, s) - start).total_seconds() for d, s, _ in entries
+    ]
     return TimeSeries(name, tuple(times), tuple(v for _, _, v in entries))
 
 
@@ -333,8 +352,10 @@ def patterns_from_lines(lines: Sequence[tuple[int, list[str]]], path) -> dict[st
         rest = toks[1:]
         if name not in kinds:
             if not rest or rest[0].lower() not in PATTERN_SIZES:
-                raise ValueError(f"{path}: line {number}: pattern {name!r} needs its type "
-                                 f"({', '.join(k.upper() for k in PATTERN_SIZES)}) first")
+                raise ValueError(
+                    f"{path}: line {number}: pattern {name!r} needs its type "
+                    f"({', '.join(k.upper() for k in PATTERN_SIZES)}) first"
+                )
             kinds[name] = rest[0].lower()
             values[name] = []
             rest = rest[1:]
@@ -342,8 +363,9 @@ def patterns_from_lines(lines: Sequence[tuple[int, list[str]]], path) -> dict[st
             try:
                 values[name].append(float(tok))
             except ValueError:
-                raise ValueError(f"{path}: line {number}: pattern {name!r} factor must be a "
-                                 f"number, got {tok!r}") from None
+                raise ValueError(
+                    f"{path}: line {number}: pattern {name!r} factor must be a number, got {tok!r}"
+                ) from None
     out = {}
     for name, kind in kinds.items():
         size = PATTERN_SIZES[kind]
@@ -352,10 +374,9 @@ def patterns_from_lines(lines: Sequence[tuple[int, list[str]]], path) -> dict[st
     return out
 
 
-def timeseries_entries(toks: Sequence[str], number: int, path,
-                       last: datetime.date | None = None
-                       ) -> tuple[list[tuple[datetime.date | None, float, float]],
-                                  datetime.date | None]:
+def timeseries_entries(
+    toks: Sequence[str], number: int, path, last: datetime.date | None = None
+) -> tuple[list[tuple[datetime.date | None, float, float]], datetime.date | None]:
     """`(entries, last)`: the `(date, seconds, value)` entries of the inline fields `toks`
     after the series name, ``[date] time value`` repeated, a date applying to the entries
     after it, also on later lines (`last` is the date in force before this line, and the
@@ -372,17 +393,21 @@ def timeseries_entries(toks: Sequence[str], number: int, path,
             last = date
             k += 1
         if k + 1 >= len(toks):
-            raise ValueError(f"{path}: line {number}: a time series entry needs a time and a "
-                             f"value, got {' '.join(toks)!r}")
+            raise ValueError(
+                f"{path}: line {number}: a time series entry needs a time and a "
+                f"value, got {' '.join(toks)!r}"
+            )
         seconds = parse_clock(toks[k])
         if seconds is None:
-            raise ValueError(f"{path}: line {number}: time series time must be hours or "
-                             f"HH:MM, got {toks[k]!r}")
+            raise ValueError(
+                f"{path}: line {number}: time series time must be hours or HH:MM, got {toks[k]!r}"
+            )
         try:
             value = float(toks[k + 1])
         except ValueError:
-            raise ValueError(f"{path}: line {number}: time series value must be a number, "
-                             f"got {toks[k + 1]!r}") from None
+            raise ValueError(
+                f"{path}: line {number}: time series value must be a number, got {toks[k + 1]!r}"
+            ) from None
         entries.append((last, seconds, value))
         k += 2
     return entries, last
@@ -395,8 +420,10 @@ def read_series_file(name: str, file, path, start: datetime.datetime) -> TimeSer
     try:
         text = file.read_text()
     except OSError as err:
-        raise ValueError(f"{path}: time series {name!r} reads the file {str(file)!r}, which "
-                         f"cannot be read ({err.strerror or type(err).__name__})") from None
+        raise ValueError(
+            f"{path}: time series {name!r} reads the file {str(file)!r}, which "
+            f"cannot be read ({err.strerror or type(err).__name__})"
+        ) from None
     entries: list[tuple[datetime.date | None, float, float]] = []
     last: datetime.date | None = None
     for number, raw in enumerate(text.splitlines(), start=1):
@@ -405,8 +432,9 @@ def read_series_file(name: str, file, path, start: datetime.datetime) -> TimeSer
             continue
         where = f"{file}: line {number}: time series {name!r}"
         if len(toks) not in (2, 3):
-            raise ValueError(f"{where} needs 'time value' or 'date time value' per line, got "
-                             f"{len(toks)} fields")
+            raise ValueError(
+                f"{where} needs 'time value' or 'date time value' per line, got {len(toks)} fields"
+            )
         try:
             date = parse_date(toks[0]) if len(toks) == 3 else None
         except ValueError as err:

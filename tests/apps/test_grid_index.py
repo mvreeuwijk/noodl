@@ -55,11 +55,18 @@ def test_exact_grid_times_and_a_subset(grid_index):
 
 def test_tolerance_edges_match_the_reference(grid_index):
     grid = _t(0.0, 1.0, 2.0, 1e6)
-    tol_small, tol_big = 1e-9 * 1e6, 1e-9 * 1e6                  # the grid's max sets tol
+    tol_small, tol_big = 1e-9 * 1e6, 1e-9 * 1e6  # the grid's max sets tol
     cases = [
-        _t(1.0 + 0.5 * tol_small), _t(1.0 + tol_small), _t(1.0 + 1.001 * tol_small),
-        _t(1.0 - 0.999 * tol_big), _t(1.0 - 1.001 * tol_big), _t(-0.5 * tol_small),
-        _t(1e6 + 0.5 * tol_small), _t(1e6 + 2 * tol_small), _t(-1.0), _t(2e6),
+        _t(1.0 + 0.5 * tol_small),
+        _t(1.0 + tol_small),
+        _t(1.0 + 1.001 * tol_small),
+        _t(1.0 - 0.999 * tol_big),
+        _t(1.0 - 1.001 * tol_big),
+        _t(-0.5 * tol_small),
+        _t(1e6 + 0.5 * tol_small),
+        _t(1e6 + 2 * tol_small),
+        _t(-1.0),
+        _t(2e6),
     ]
     for times in cases:
         assert _new(grid_index, grid, times) == _reference(grid, times), times.tolist()
@@ -83,8 +90,10 @@ def test_times_must_increase(grid_index):
 def test_unsorted_and_duplicate_grids_follow_the_reference(grid_index):
     for grid in (_t(3.0, 0.0, 2.0, 1.0), _t(0.0, 1.0, 1.0, 2.0), _t(2.0, 2.0, 2.0)):
         for times in (_t(0.0, 2.0), _t(2.0), _t(1.0), _t(0.0, 1.0, 3.0), _t(3.0, 0.0)):
-            assert _new(grid_index, grid, times) == _reference(grid, times), (grid.tolist(),
-                                                                  times.tolist())
+            assert _new(grid_index, grid, times) == _reference(grid, times), (
+                grid.tolist(),
+                times.tolist(),
+            )
 
 
 def test_random_small_grids_agree_with_the_reference(grid_index):
@@ -94,10 +103,14 @@ def test_random_small_grids_agree_with_the_reference(grid_index):
         n = int(torch.randint(0, 7, (1,), generator=gen))
         grid = torch.randint(-4, 12, (m,), generator=gen).to(F64) * 0.5
         # times near grid points, half a step away (a tie between two entries) or exact
-        times = (torch.randint(-5, 14, (n,), generator=gen).to(F64) * 0.25
-                 + torch.randint(0, 2, (n,), generator=gen).to(F64) * 1e-10)
+        times = (
+            torch.randint(-5, 14, (n,), generator=gen).to(F64) * 0.25
+            + torch.randint(0, 2, (n,), generator=gen).to(F64) * 1e-10
+        )
         assert _new(grid_index, grid, times) == _reference(grid, times), (
-            grid.tolist(), times.tolist())
+            grid.tolist(),
+            times.tolist(),
+        )
         sorted_times = torch.sort(times).values
         assert _new(grid_index, grid, sorted_times) == _reference(grid, sorted_times)
 

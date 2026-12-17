@@ -67,18 +67,14 @@ class ShiftedOperator:
         self._diag_idx: Tensor | None = None
 
     @classmethod
-    def implicit_step(
-        cls, base, alpha: float, storage: Tensor | None = None
-    ) -> ShiftedOperator:
+    def implicit_step(cls, base, alpha: float, storage: Tensor | None = None) -> ShiftedOperator:
         """`S - alpha * base`, the system of one implicit transport step (`alpha = dt`) or
         one trapezoidal step (`alpha = dt / 2`).
 
         `S` is `diag(storage)`, the per-row storage weights: 1 where a row stores, 0 on the
         algebraic row of a storage-free node; `None` is the plain identity.
         """
-        return cls(
-            base, 1.0 if storage is None else storage, scale=-alpha, shift_first=True
-        )
+        return cls(base, 1.0 if storage is None else storage, scale=-alpha, shift_first=True)
 
     def _shifted(self, x: Tensor) -> Tensor:
         return x if self._unit_shift else self.shift * x

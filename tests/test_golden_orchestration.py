@@ -91,8 +91,7 @@ CONTRACTION_ATOL = 1e-3
 _NOISE_KEYS = frozenset({"residual_norm", "residual", "max_change"})
 
 
-def _close(a: float, b: float, scale: float, noise: bool,
-           atol_floor: float = 0.0) -> bool:
+def _close(a: float, b: float, scale: float, noise: bool, atol_floor: float = 0.0) -> bool:
     """`a` (actual) against `b` (golden) within the documented platform tolerance."""
     if a == b or (math.isnan(a) and math.isnan(b)):
         return True
@@ -110,8 +109,7 @@ def _flat_floats(x: Any):
         yield abs(x)
 
 
-def _same(a: Any, b: Any, scale: float = 0.0, noise: bool = False,
-          atol_floor: float = 0.0) -> bool:
+def _same(a: Any, b: Any, scale: float = 0.0, noise: bool = False, atol_floor: float = 0.0) -> bool:
     """Equality: exact, or (floats only, unless EXACT) within the platform tolerance.
 
     `scale` is the largest golden magnitude of the tensor being compared; `noise` marks a
@@ -122,17 +120,33 @@ def _same(a: Any, b: Any, scale: float = 0.0, noise: bool = False,
         if EXACT:
             return all(_same(a[k], b[k]) for k in a)
         if set(a) == {"dtype", "shape", "data"}:  # a recorded tensor
-            return (a["dtype"] == b["dtype"] and a["shape"] == b["shape"]
-                    and _same(a["data"], b["data"], max(_flat_floats(b["data"]), default=0.0),
-                              noise, atol_floor))
+            return (
+                a["dtype"] == b["dtype"]
+                and a["shape"] == b["shape"]
+                and _same(
+                    a["data"],
+                    b["data"],
+                    max(_flat_floats(b["data"]), default=0.0),
+                    noise,
+                    atol_floor,
+                )
+            )
         return all(
-            _same(a[k], b[k], scale, k in _NOISE_KEYS or noise,
-                  CONTRACTION_ATOL if k == "contraction" else atol_floor)
+            _same(
+                a[k],
+                b[k],
+                scale,
+                k in _NOISE_KEYS or noise,
+                CONTRACTION_ATOL if k == "contraction" else atol_floor,
+            )
             for k in a
         )
     if isinstance(a, list):
-        return isinstance(b, list) and len(a) == len(b) and all(
-            _same(x, y, scale, noise, atol_floor) for x, y in zip(a, b, strict=True))
+        return (
+            isinstance(b, list)
+            and len(a) == len(b)
+            and all(_same(x, y, scale, noise, atol_floor) for x, y in zip(a, b, strict=True))
+        )
     if isinstance(a, float) and isinstance(b, float):
         if EXACT:
             return a == b or (math.isnan(a) and math.isnan(b))
@@ -151,8 +165,11 @@ def first_difference(a: Any, b: Any, path: str = "") -> str | None:
             if not EXACT and k in _NOISE_KEYS:
                 d = None if _same(a[k], b[k], 0.0, True) else f"{path}/{k}: {a[k]!r} != {b[k]!r}"
             elif not EXACT and k == "contraction":
-                d = (None if _same(a[k], b[k], 0.0, False, CONTRACTION_ATOL)
-                     else f"{path}/{k}: {a[k]!r} != {b[k]!r}")
+                d = (
+                    None
+                    if _same(a[k], b[k], 0.0, False, CONTRACTION_ATOL)
+                    else f"{path}/{k}: {a[k]!r} != {b[k]!r}"
+                )
             else:
                 d = first_difference(a[k], b[k], f"{path}/{k}")
             if d:
@@ -171,7 +188,7 @@ def outcome(fn: Callable[[], dict]) -> dict:
     """Run `fn`; return its record, or the exception type and first 80 message characters."""
     try:
         return {"ok": fn()}
-    except Exception as exc:  # noqa: BLE001 - the failure IS the characterised outcome
+    except Exception as exc:
         return {"error": {"type": type(exc).__name__, "message": str(exc)[:80]}}
 
 
@@ -205,9 +222,15 @@ def _air_gas(*, n_species=1, closures=(), reactions=(), learnable=True, **kw):
     net = _net()
     el = PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65, learnable=learnable)
     air = KirchhoffLayer(net, "air", [el], boundary=["ambient"])
-    gas = TransportLayer(net, "gas", capacity=torch.tensor([50.0, 80.0], dtype=F64),
-                         flow_kind="airpath", boundary=["ambient"], scheme="backward_euler",
-                         n_species=n_species)
+    gas = TransportLayer(
+        net,
+        "gas",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        n_species=n_species,
+    )
     model = Model(net, {"air": air, "gas": gas}, closures=closures, reactions=reactions, **kw)
     k = (n_species,) if n_species > 1 else ()
     drivers = {
@@ -263,7 +286,8 @@ def case_pingpong_chain():
 
 def case_pingpong_two_species_reaction():
     model, state, drivers, params = _air_gas(
-        n_species=2, reactions=[("gas", FirstOrderDecay(1e-4))])
+        n_species=2, reactions=[("gas", FirstOrderDecay(1e-4))]
+    )
     return _step_record(model, state, drivers, params, steps=2)
 
 
@@ -274,15 +298,21 @@ def case_pingpong_substeps():
 
 def case_iterate_reaction_before_transport():
     model, state, drivers, params = _air_gas(
-        closures=[_gain], reactions=[("gas", FirstOrderDecay(1e-3))],
-        reaction_order="before_transport", **_iterate_kw())
+        closures=[_gain],
+        reactions=[("gas", FirstOrderDecay(1e-3))],
+        reaction_order="before_transport",
+        **_iterate_kw(),
+    )
     return _step_record(model, state, drivers, params)
 
 
 def case_iterate_substeps_with_reaction():
     model, state, drivers, params = _air_gas(
-        closures=[_gain], reactions=[("gas", FirstOrderDecay(1e-3))], substeps={"gas": 3},
-        **_iterate_kw())
+        closures=[_gain],
+        reactions=[("gas", FirstOrderDecay(1e-3))],
+        substeps={"gas": 3},
+        **_iterate_kw(),
+    )
     return _step_record(model, state, drivers, params)
 
 
@@ -296,14 +326,16 @@ def _iterate_kw(**extra):
 
 
 def case_iterate_relaxation_half():
-    model, state, drivers, params = _air_gas(closures=[_gain], **_iterate_kw(
-        iterate_relaxation=0.5))
+    model, state, drivers, params = _air_gas(
+        closures=[_gain], **_iterate_kw(iterate_relaxation=0.5)
+    )
     return _step_record(model, state, drivers, params)
 
 
 def case_iterate_relaxation_one():
-    model, state, drivers, params = _air_gas(closures=[_gain], **_iterate_kw(
-        iterate_relaxation=1.0))
+    model, state, drivers, params = _air_gas(
+        closures=[_gain], **_iterate_kw(iterate_relaxation=1.0)
+    )
     return _step_record(model, state, drivers, params)
 
 
@@ -322,17 +354,25 @@ def case_iterate_batch3():
 def case_iterate_batch_mixed_convergence():
     """Per-instance verdicts: one instance meets the tolerance, the other does not."""
     model, state, drivers, params = _air_gas(
-        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-12}, iterate_max=11)
+        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-12}, iterate_max=11
+    )
     winds = torch.tensor([[5.0, 0.0, 0.0], [1.0, 0.0, 0.0]], dtype=F64)
     diag: dict = {}
-    out = model.steady(state, {**drivers, "air.edge_head": winds}, diagnostics=diag,
-                       differentiable=False, on_failure="return", **TIGHT)
+    out = model.steady(
+        state,
+        {**drivers, "air.edge_head": winds},
+        diagnostics=diag,
+        differentiable=False,
+        on_failure="return",
+        **TIGHT,
+    )
     return record(out, diag)
 
 
 def case_iterate_batch_mixed_convergence_raises():
     model, state, drivers, _ = _air_gas(
-        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-12}, iterate_max=11)
+        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-12}, iterate_max=11
+    )
     winds = torch.tensor([[5.0, 0.0, 0.0], [1.0, 0.0, 0.0]], dtype=F64)
     return record(model.steady(state, {**drivers, "air.edge_head": winds}, **TIGHT))
 
@@ -368,8 +408,12 @@ def case_iterate_grad_enabled_off():
 
 def case_iterate_accept_non_converged():
     model, state, drivers, params = _air_gas(
-        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-15}, iterate_max=2,
-        iterate_on_limit="accept")
+        closures=[_gain],
+        coupling="iterate",
+        iterate_tol={"gas": 1e-15},
+        iterate_max=2,
+        iterate_on_limit="accept",
+    )
     diag: dict = {}
     out = model.steady(state, drivers, diagnostics=diag, **TIGHT)
     return record(out, diag, grads_of(out["gas.x"].sum(), params))
@@ -377,8 +421,13 @@ def case_iterate_accept_non_converged():
 
 def case_iterate_accept_non_converged_no_grad():
     model, state, drivers, _ = _air_gas(
-        closures=[_gain], learnable=False, coupling="iterate", iterate_tol={"gas": 1e-15},
-        iterate_max=2, iterate_on_limit="accept")
+        closures=[_gain],
+        learnable=False,
+        coupling="iterate",
+        iterate_tol={"gas": 1e-15},
+        iterate_max=2,
+        iterate_on_limit="accept",
+    )
     diag: dict = {}
     out = model.steady(state, drivers, diagnostics=diag, **TIGHT)
     return record(out, diag)
@@ -386,32 +435,38 @@ def case_iterate_accept_non_converged_no_grad():
 
 def case_iterate_raise_non_converged():
     model, state, drivers, _ = _air_gas(
-        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-15}, iterate_max=2)
+        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-15}, iterate_max=2
+    )
     return record(model.steady(state, drivers, **TIGHT))
 
 
 def case_iterate_on_failure_return_with_diagnostics():
     model, state, drivers, _ = _air_gas(
-        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-15}, iterate_max=2)
+        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-15}, iterate_max=2
+    )
     diag: dict = {}
-    out = model.steady(state, drivers, diagnostics=diag, differentiable=False,
-                       on_failure="return", **TIGHT)
+    out = model.steady(
+        state, drivers, diagnostics=diag, differentiable=False, on_failure="return", **TIGHT
+    )
     return record(out, diag)
 
 
 def case_iterate_on_failure_return_differentiable_is_refused():
     model, state, drivers, _ = _air_gas(
-        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-15}, iterate_max=2)
+        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1e-15}, iterate_max=2
+    )
     return record(model.steady(state, drivers, diagnostics={}, on_failure="return", **TIGHT))
 
 
 def case_iterate_stall_stops_early():
     """One Newton iteration per pass: a pass that fails again from within tolerance."""
     model, state, drivers, _ = _air_gas(
-        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1.0}, iterate_max=3)
+        closures=[_gain], coupling="iterate", iterate_tol={"gas": 1.0}, iterate_max=3
+    )
     diag: dict = {}
-    out = model.steady(state, drivers, diagnostics=diag, differentiable=False,
-                       on_failure="return", max_iter=1)
+    out = model.steady(
+        state, drivers, diagnostics=diag, differentiable=False, on_failure="return", max_iter=1
+    )
     return record(out, diag)
 
 
@@ -447,8 +502,10 @@ def _toy(k0, **kw):
     src, _ = net.endpoints("link")
     model = Model(net, {"toy": layer}, closures=[_HeadDependentConductance(src, k0)], **kw)
     state = {"toy.phi": torch.zeros(3, dtype=F64), "toy.q": torch.zeros(2, dtype=F64)}
-    drivers = {"toy.phi_boundary": torch.zeros(1, dtype=F64),
-               "toy.sources": torch.tensor([20.0, 0.0, 0.0], dtype=F64)}
+    drivers = {
+        "toy.phi_boundary": torch.zeros(1, dtype=F64),
+        "toy.sources": torch.tensor([20.0, 0.0, 0.0], dtype=F64),
+    }
     return model, state, drivers
 
 
@@ -457,9 +514,14 @@ def _toy_record(acceleration, *, tol, flow_tol=True, sources=None, **kw):
     chosen so that its stopping pass is decided with a clear margin (`STOPPING MARGINS`)."""
     k0 = torch.tensor(1.0, dtype=F64, requires_grad=True)
     model, state, drivers = _toy(
-        k0, coupling="iterate", iterate_tol={"toy": tol}, iterate_max=400,
+        k0,
+        coupling="iterate",
+        iterate_tol={"toy": tol},
+        iterate_max=400,
         iterate_acceleration=acceleration,
-        iterate_flow_tol={"toy": 10 * tol} if flow_tol else None, **kw)
+        iterate_flow_tol={"toy": 10 * tol} if flow_tol else None,
+        **kw,
+    )
     if sources is not None:
         drivers["toy.sources"] = torch.tensor(sources, dtype=F64)
         batch = drivers["toy.sources"].shape[:1]
@@ -488,9 +550,15 @@ def case_anderson_batch2():
 def case_anderson_memory_one_accept_non_converged():
     k0 = torch.tensor(1.0, dtype=F64, requires_grad=True)
     model, state, drivers = _toy(
-        k0, coupling="iterate", iterate_tol={"toy": 1e-13}, iterate_max=3,
-        iterate_acceleration="anderson", iterate_memory=1, iterate_flow_tol={"toy": 1e-12},
-        iterate_on_limit="accept")
+        k0,
+        coupling="iterate",
+        iterate_tol={"toy": 1e-13},
+        iterate_max=3,
+        iterate_acceleration="anderson",
+        iterate_memory=1,
+        iterate_flow_tol={"toy": 1e-12},
+        iterate_on_limit="accept",
+    )
     diag: dict = {}
     out = model.steady(state, drivers, diagnostics=diag, **TIGHT)
     return record(out, diag, grads_of(out["toy.phi"][..., 0].sum(), {"k0": k0}))
@@ -498,9 +566,15 @@ def case_anderson_memory_one_accept_non_converged():
 
 def case_anderson_memory_one_accept_non_converged_no_grad():
     model, state, drivers = _toy(
-        torch.tensor(1.0, dtype=F64), coupling="iterate", iterate_tol={"toy": 1e-13},
-        iterate_max=3, iterate_acceleration="anderson", iterate_memory=1,
-        iterate_flow_tol={"toy": 1e-12}, iterate_on_limit="accept")
+        torch.tensor(1.0, dtype=F64),
+        coupling="iterate",
+        iterate_tol={"toy": 1e-13},
+        iterate_max=3,
+        iterate_acceleration="anderson",
+        iterate_memory=1,
+        iterate_flow_tol={"toy": 1e-12},
+        iterate_on_limit="accept",
+    )
     diag: dict = {}
     return record(model.steady(state, drivers, diagnostics=diag, **TIGHT), diag)
 
@@ -530,8 +604,12 @@ def case_sewer_dynwave_tree_anderson():
     model, state, drivers = build_dynamic_wave_model(net, iterate_tol=1e-9)
     diags: list = []
     final, hist = simulate_dynamic_wave(model, state, drivers, steps=4, diagnostics=diags)
-    return {"acceleration": model.iterate_acceleration, "final": record(final),
-            "history": ser(hist), "diagnostics": ser(diags)}
+    return {
+        "acceleration": model.iterate_acceleration,
+        "final": record(final),
+        "history": ser(hist),
+        "diagnostics": ser(diags),
+    }
 
 
 # ---- integrating closure with closure-carried state
@@ -548,9 +626,11 @@ class _Integrator:
         zero = torch.zeros_like(x1)
         dt = 0.0 if ctx is None or ctx.dt is None else ctx.dt
         v = state["acc.v"] + dt * x1
-        return {"acc.v": v,
-                "air.edge_head": drivers["air.edge_head"]
-                + torch.stack([1e2 * v + 1e3 * x1, zero, zero], dim=-1)}
+        return {
+            "acc.v": v,
+            "air.edge_head": drivers["air.edge_head"]
+            + torch.stack([1e2 * v + 1e3 * x1, zero, zero], dim=-1),
+        }
 
 
 def case_integrating_closure_pingpong():
@@ -565,8 +645,8 @@ def case_integrating_closure_pingpong():
 
 def case_integrating_closure_iterate():
     model, state, drivers, params = _air_gas(
-        closures=[_Integrator()], coupling="iterate", iterate_tol={"gas": 1e-10},
-        iterate_max=80)
+        closures=[_Integrator()], coupling="iterate", iterate_tol={"gas": 1e-10}, iterate_max=80
+    )
     state = dict(state, **{"acc.v": torch.zeros((), dtype=F64)})
     diag: dict = {}
     out = state
@@ -591,12 +671,20 @@ def _rc_model(**kw):
     from noodl.elements import Conductance
     from tests._circuit_laws import Cap, Source
 
-    net = _mna_net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                       ("b", "gnd", "cap")])
+    net = _mna_net(
+        ["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "cap")]
+    )
     cap = Cap(torch.tensor([1.0], dtype=F64), learnable=True)
-    layer = KirchhoffLayer(net, "e", [Source(torch.tensor([1.0], dtype=F64)),
-                                      Conductance(torch.tensor([1.0], dtype=F64), kind="r"),
-                                      cap], boundary=["gnd"])
+    layer = KirchhoffLayer(
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0], dtype=F64)),
+            Conductance(torch.tensor([1.0], dtype=F64), kind="r"),
+            cap,
+        ],
+        boundary=["gnd"],
+    )
     return net, layer, Model(net, [layer], **kw), cap
 
 
@@ -609,39 +697,57 @@ def case_mna_dynamic_steps():
     diag: dict = {}
     for i in range(4):
         state = model.step(state, drivers, dt=0.25, t=0.25 * i, diagnostics=diag)
-    state_be = model.step({"e.phi": phi, "e.q": q}, drivers, dt=0.25, t=0.0,
-                          scheme="backward_euler")
+    state_be = model.step(
+        {"e.phi": phi, "e.q": q}, drivers, dt=0.25, t=0.0, scheme="backward_euler"
+    )
     return record(state, diag, grads_of(state["e.phi"].sum(), {"C": cap.C})) | {
-        "backward_euler": record(state_be)}
+        "backward_euler": record(state_be)
+    }
 
 
 def case_mna_dynamic_steady_dc():
     _, _, model, cap = _rc_model()
     diag: dict = {}
-    out = model.steady({}, {"e.phi_boundary": torch.zeros(1, dtype=F64)}, t=0.0,
-                       diagnostics=diag)
+    out = model.steady({}, {"e.phi_boundary": torch.zeros(1, dtype=F64)}, t=0.0, diagnostics=diag)
     return record(out, diag)
 
 
 def case_mna_dynamic_iterate_feedback():
-    net = _mna_net(["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                       ("b", "gnd", "cap")])
+    net = _mna_net(
+        ["gnd", "a", "b"], [("a", "gnd", "source"), ("a", "b", "r"), ("b", "gnd", "cap")]
+    )
     b = net.nodes.index("b")
 
     def feedback(state, drivers):
-        return {"e.sources": torch.zeros(3, dtype=F64).index_put(
-            (torch.tensor(b),), 0.05 * state["e.phi"][..., b])}
+        return {
+            "e.sources": torch.zeros(3, dtype=F64).index_put(
+                (torch.tensor(b),), 0.05 * state["e.phi"][..., b]
+            )
+        }
 
     ground = torch.zeros(1, dtype=F64)
     from noodl.elements import Conductance
     from tests._circuit_laws import Cap, Source
 
     cap = Cap(torch.tensor([1.0], dtype=F64), learnable=True)
-    layer = KirchhoffLayer(net, "e", [Source(torch.tensor([1.0], dtype=F64)),
-                                      Conductance(torch.tensor([1.0], dtype=F64), kind="r"),
-                                      cap], boundary=["gnd"])
-    model = Model(net, [layer], closures=[feedback], coupling="iterate",
-                  iterate_tol={"e": 1e-10}, iterate_max=60)
+    layer = KirchhoffLayer(
+        net,
+        "e",
+        [
+            Source(torch.tensor([1.0], dtype=F64)),
+            Conductance(torch.tensor([1.0], dtype=F64), kind="r"),
+            cap,
+        ],
+        boundary=["gnd"],
+    )
+    model = Model(
+        net,
+        [layer],
+        closures=[feedback],
+        coupling="iterate",
+        iterate_tol={"e": 1e-10},
+        iterate_max=60,
+    )
     drivers = {"e.phi_boundary": ground, "e.sources": torch.zeros(3, dtype=F64)}
     phi, q = layer.solve(ground, drivers, mode="initial", differentiable=False)
     state = {"e.phi": phi, "e.q": q}
@@ -654,13 +760,23 @@ def _rlc_phasor_model(**kw):
     from noodl.elements import Conductance
     from tests._circuit_laws import Cap, DrivenSource, Ind
 
-    net = _mna_net(["gnd", "a", "b", "c"], [("a", "gnd", "source"), ("a", "b", "r"),
-                                            ("b", "c", "ind"), ("c", "gnd", "cap")])
+    net = _mna_net(
+        ["gnd", "a", "b", "c"],
+        [("a", "gnd", "source"), ("a", "b", "r"), ("b", "c", "ind"), ("c", "gnd", "cap")],
+    )
     ind = Ind(torch.tensor([1e-3], dtype=F64), learnable=True)
     layer = KirchhoffLayer(
-        net, "e", [DrivenSource(), Conductance(torch.tensor([0.5], dtype=F64), kind="r"), ind,
-                   Cap(torch.tensor([1e-6], dtype=F64))],
-        boundary=["gnd"], phasor=True)
+        net,
+        "e",
+        [
+            DrivenSource(),
+            Conductance(torch.tensor([0.5], dtype=F64), kind="r"),
+            ind,
+            Cap(torch.tensor([1e-6], dtype=F64)),
+        ],
+        boundary=["gnd"],
+        phasor=True,
+    )
     return net, layer, Model(net, [layer], **kw), ind
 
 
@@ -669,13 +785,17 @@ def case_mna_phasor_iterate():
     c = net.nodes.index("c")
 
     def feedback(state, drivers):
-        return {"V": (1.0 + 0.01 * state["e.phi"][..., c:c + 1]).to(torch.complex128)}
+        return {"V": (1.0 + 0.01 * state["e.phi"][..., c : c + 1]).to(torch.complex128)}
 
     ground = torch.zeros(1, dtype=F64)
     _, layer, model, ind = _rlc_phasor_model(
-        closures=[feedback], coupling="iterate", iterate_tol={"e": 1e-12}, iterate_max=60)
-    drivers = {"e.phi_boundary": ground, "e.frequency": torch.tensor(1000.0, dtype=F64),
-               "V": torch.ones(1, dtype=torch.complex128)}
+        closures=[feedback], coupling="iterate", iterate_tol={"e": 1e-12}, iterate_max=60
+    )
+    drivers = {
+        "e.phi_boundary": ground,
+        "e.frequency": torch.tensor(1000.0, dtype=F64),
+        "V": torch.ones(1, dtype=torch.complex128),
+    }
     phi0 = layer.solve(ground, drivers, differentiable=False)[0]
     diag: dict = {}
     out = model.steady({"e.phi": phi0}, drivers, diagnostics=diag, atol=1e-13)
@@ -685,8 +805,11 @@ def case_mna_phasor_iterate():
 def case_mna_phasor_pingpong():
     ground = torch.zeros(1, dtype=F64)
     _, layer, model, ind = _rlc_phasor_model()
-    drivers = {"e.phi_boundary": ground, "e.frequency": torch.tensor(1000.0, dtype=F64),
-               "V": torch.ones(1, dtype=torch.complex128)}
+    drivers = {
+        "e.phi_boundary": ground,
+        "e.frequency": torch.tensor(1000.0, dtype=F64),
+        "V": torch.ones(1, dtype=torch.complex128),
+    }
     phi0 = layer.solve(ground, drivers, differentiable=False)[0]
     diag: dict = {}
     out = model.steady({"e.phi": phi0}, drivers, diagnostics=diag, atol=1e-13)
@@ -702,17 +825,25 @@ def _street():
         net.add_node(n)
     net.add_edge("seg0", "atm", kind="vent")
     net.add_edge("seg1", "atm", kind="vent")
-    layer = TransportLayer(net, "street", capacity=torch.tensor([10.0, 10.0], dtype=F64),
-                           flow_kind="vent", boundary=["atm"], quantity="concentration",
-                           unit="kg/m3")
+    layer = TransportLayer(
+        net,
+        "street",
+        capacity=torch.tensor([10.0, 10.0], dtype=F64),
+        flow_kind="vent",
+        boundary=["atm"],
+        quantity="concentration",
+        unit="kg/m3",
+    )
 
     def closure(state, drivers):
         return {"street.q": torch.tensor([1.0, 1.0], dtype=F64)}
 
     model = Model(net, {"street": layer}, closures=[closure])
     state = {"street.x": torch.tensor([3.0, 4.0], dtype=F64)}
-    drivers = {"street.x_boundary": torch.zeros(1, dtype=F64),
-               "street.sources": torch.zeros(3, dtype=F64)}
+    drivers = {
+        "street.x_boundary": torch.zeros(1, dtype=F64),
+        "street.sources": torch.zeros(3, dtype=F64),
+    }
     return model, state, drivers
 
 
@@ -721,25 +852,39 @@ def _building():
     net.add_node("ambient")
     net.add_node("z0")
     net.add_edge("z0", "ambient", kind="airpath")
-    layer = TransportLayer(net, "species", capacity=torch.tensor([5.0], dtype=F64),
-                           flow_kind="airpath", boundary=["ambient"],
-                           quantity="mass_fraction", unit="kg/kg")
+    layer = TransportLayer(
+        net,
+        "species",
+        capacity=torch.tensor([5.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        quantity="mass_fraction",
+        unit="kg/kg",
+    )
 
     def closure(state, drivers):
         return {"species.q": torch.tensor([-0.5], dtype=F64)}
 
     model = Model(net, {"species": layer}, closures=[closure])
     state = {"species.x": torch.tensor([0.1], dtype=F64)}
-    drivers = {"species.x_boundary": torch.zeros(1, dtype=F64),
-               "rho_amb": torch.tensor(1.2, dtype=F64)}
+    drivers = {
+        "species.x_boundary": torch.zeros(1, dtype=F64),
+        "rho_amb": torch.tensor(1.2, dtype=F64),
+    }
     return model, state, drivers
 
 
 def _link(two_way):
     return ValueLink(
-        from_model="street", from_key="street.x", from_index=0,
-        to_model="building", to_key="species.x_boundary", to_index=0,
-        convert="concentration_to_mass_fraction", two_way=two_way)
+        from_model="street",
+        from_key="street.x",
+        from_index=0,
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
+        convert="concentration_to_mass_fraction",
+        two_way=two_way,
+    )
 
 
 def _coupled(two_way, *, grad=False, **kw):
@@ -750,7 +895,8 @@ def _coupled(two_way, *, grad=False, **kw):
         leaf = torch.tensor([0.0, 0.0, 0.5], dtype=F64, requires_grad=True)
         sd = dict(sd, **{"street.sources": leaf})
     coupled, state, drivers = union(
-        {"street": (sm, ss, sd), "building": (bm, bs, bd)}, [_link(two_way)], **kw)
+        {"street": (sm, ss, sd), "building": (bm, bs, bd)}, [_link(two_way)], **kw
+    )
     return coupled, state, drivers, leaf
 
 
@@ -759,11 +905,15 @@ def _coupled_record(coupled, state, drivers, leaf, *, dt=1.0, **kw):
     out = coupled.step(state, drivers, dt, diagnostics=diag, **kw)
     grads = None
     if leaf is not None:
-        grads = grads_of(out["building"]["species.x"].sum() + out["street"]["street.x"].sum(),
-                         {"sources": leaf})
-    return {"state": ser(out), "state_order": {k: list(v) for k, v in out.items()},
-            "diagnostics": ser(diag), "diagnostics_order": list(diag)} | (
-        {"grads": ser(grads)} if grads is not None else {})
+        grads = grads_of(
+            out["building"]["species.x"].sum() + out["street"]["street.x"].sum(), {"sources": leaf}
+        )
+    return {
+        "state": ser(out),
+        "state_order": {k: list(v) for k, v in out.items()},
+        "diagnostics": ser(diag),
+        "diagnostics_order": list(diag),
+    } | ({"grads": ser(grads)} if grads is not None else {})
 
 
 def case_coupled_one_way():
@@ -776,8 +926,8 @@ def case_coupled_two_way():
 
 def case_coupled_two_way_substeps_and_clock():
     return _coupled_record(
-        *_coupled(True, grad=True, substeps={"building": 6}, iterate_max=100),
-        dt=60.0, t=30.0)
+        *_coupled(True, grad=True, substeps={"building": 6}, iterate_max=100), dt=60.0, t=30.0
+    )
 
 
 def case_coupled_two_way_batch():
@@ -785,8 +935,11 @@ def case_coupled_two_way_batch():
     bm, bs, bd = _building()
     ss = {"street.x": torch.tensor([[3.0, 4.0], [30.0, 4.0]], dtype=F64)}
     coupled, state, drivers = union(
-        {"street": (sm, ss, sd), "building": (bm, bs, bd)}, [_link(True)],
-        iterate_rtol=3e-11, iterate_max=100)
+        {"street": (sm, ss, sd), "building": (bm, bs, bd)},
+        [_link(True)],
+        iterate_rtol=3e-11,
+        iterate_max=100,
+    )
     return _coupled_record(coupled, state, drivers, None)
 
 
@@ -795,8 +948,12 @@ def case_coupled_two_way_batch_mixed_convergence():
     bm, bs, bd = _building()
     ss = {"street.x": torch.tensor([[3.0, 4.0], [30.0, 4.0]], dtype=F64)}
     coupled, state, drivers = union(
-        {"street": (sm, ss, sd), "building": (bm, bs, bd)}, [_link(True)],
-        iterate_rtol=0.0, iterate_atol=0.05, iterate_max=6)
+        {"street": (sm, ss, sd), "building": (bm, bs, bd)},
+        [_link(True)],
+        iterate_rtol=0.0,
+        iterate_atol=0.05,
+        iterate_max=6,
+    )
     return _coupled_record(coupled, state, drivers, None)
 
 
@@ -816,8 +973,9 @@ def case_coupled_electrical_union_time_dependent_law():
     )
 
     cap = Capacitor("C1", "b", "0", 0.1)
-    circuit = Circuit([VoltageSource("V1", "a", "0", 1.0, Ramp(1.0)),
-                       Resistor("R1", "a", "b", 1.0), cap])
+    circuit = Circuit(
+        [VoltageSource("V1", "a", "0", 1.0, Ramp(1.0)), Resistor("R1", "a", "b", 1.0), cap]
+    )
     model, _, drivers = build_model(circuit)
     state = initial_state(model, drivers, t=0.0)
     out = []
@@ -829,12 +987,19 @@ def case_coupled_electrical_union_time_dependent_law():
     return out
 
 
-CASES: dict[str, Callable[[], Any]] = dict(sorted({
-    **{name[len("case_"):]: fn for name, fn in globals().items()
-       if name.startswith("case_") and callable(fn)},
-    # one KirchhoffLayer, solved directly (tests/_potential_layer_cases.py)
-    **_POTENTIAL_CASES,
-}.items()))
+CASES: dict[str, Callable[[], Any]] = dict(
+    sorted(
+        {
+            **{
+                name[len("case_") :]: fn
+                for name, fn in globals().items()
+                if name.startswith("case_") and callable(fn)
+            },
+            # one KirchhoffLayer, solved directly (tests/_potential_layer_cases.py)
+            **_POTENTIAL_CASES,
+        }.items()
+    )
+)
 
 
 def build_all() -> dict[str, Any]:

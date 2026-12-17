@@ -25,8 +25,13 @@ from noodl.apps.building_physics.modelica.run import extrapolate, simulate, step
 from noodl.apps.building_physics.modelica.schema import ModelicaImportError
 
 
-def read_modelica(path: str | Path, *, return_names: bool = False, substeps: int = 1,
-                  mass_storage: bool | None = None):
+def read_modelica(
+    path: str | Path,
+    *,
+    return_names: bool = False,
+    substeps: int = 1,
+    mass_storage: bool | None = None,
+):
     """Read one `noodl-modelica/1` JSON file into `(model, state, drivers)`.
 
     The drivers are evaluated on `assemble.driver_grid`: the experiment's output grid with
@@ -43,12 +48,19 @@ def read_modelica(path: str | Path, *, return_names: bool = False, substeps: int
     returned too. Raises `ModelicaImportError` naming every unsupported instance.
     """
     doc = expand.expand(schema.load(path))
-    model, state, drivers, names = assemble.build(graph.build(doc), doc, substeps=substeps,
-                                                  mass_storage=mass_storage)
+    model, state, drivers, names = assemble.build(
+        graph.build(doc), doc, substeps=substeps, mass_storage=mass_storage
+    )
     if return_names:
         return model, state, drivers, names
     return model, state, drivers
 
 
-__all__ = ["ModelicaImportError", "ModelicaNames", "extrapolate", "read_modelica", "simulate",
-           "step_drivers"]
+__all__ = [
+    "ModelicaImportError",
+    "ModelicaNames",
+    "extrapolate",
+    "read_modelica",
+    "simulate",
+    "step_drivers",
+]

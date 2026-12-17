@@ -75,8 +75,7 @@ def photostationary_for_streets(
     preset = "sirane" if preset is None else preset
     if preset not in PRESETS:
         raise ValueError(
-            f"photostationary_for_streets: preset must be one of {CLOSURES}, got "
-            f"{preset!r}"
+            f"photostationary_for_streets: preset must be one of {CLOSURES}, got {preset!r}"
         )
     settings = preset_options(preset)["chemistry"]
     chosen = settings["no_o3_rate"] if no_o3_rate is None else no_o3_rate
@@ -100,8 +99,13 @@ def photostationary_for_streets(
             )
         columns.append(lowered.index(wanted))
     return Photostationary(
-        columns[0], columns[1], columns[2], j_key=j_key, rate=rate,
-        temperature_key=temperature_key, molar_volume_key=molar_volume_key,
+        columns[0],
+        columns[1],
+        columns[2],
+        j_key=j_key,
+        rate=rate,
+        temperature_key=temperature_key,
+        molar_volume_key=molar_volume_key,
         floor_ppb=default_floor if floor_ppb is None else floor_ppb,
     )
 
@@ -151,7 +155,11 @@ def street_steady(
         return {**solved, key: reaction.apply(solved[key], None, drivers)}
 
     return model.fixed_point(
-        transport_then_chemistry, state, watch=[key], tol=tol, max_passes=int(max_iter),
+        transport_then_chemistry,
+        state,
+        watch=[key],
+        tol=tol,
+        max_passes=int(max_iter),
         where="street_steady",
     )
 
@@ -161,8 +169,17 @@ J_NO2_ZENITH_DEG = (0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 78.0, 86.0, 9
 `include/modules/chemistry/Leighton/reactions`, `SET TABULATION 11 DEGREES ...`."""
 
 J_NO2_CLEAR_SKY = (
-    9.31026e-3, 9.21901e-3, 8.90995e-3, 8.37928e-3, 7.60031e-3, 6.52988e-3,
-    5.10803e-3, 3.29332e-3, 1.74121e-3, 5.11393e-4, 1.63208e-4,
+    9.31026e-3,
+    9.21901e-3,
+    8.90995e-3,
+    8.37928e-3,
+    7.60031e-3,
+    6.52988e-3,
+    5.10803e-3,
+    3.29332e-3,
+    1.74121e-3,
+    5.11393e-4,
+    1.63208e-4,
 )
 """Clear-sky `J_NO2` [1/s] at those angles, from the same file's `KINETIC PHOTOLYSIS`
 line (a RACM tabulation, per the comment there)."""
@@ -185,8 +202,7 @@ def j_no2_zenith_table(zenith_deg, attenuation=1.0) -> torch.Tensor:
     angles = torch.tensor(J_NO2_ZENITH_DEG, dtype=torch.float64)
     values = torch.tensor(J_NO2_CLEAR_SKY, dtype=torch.float64)
     clamped = torch.clamp(zenith, min=float(angles[0]), max=float(angles[-1]))
-    upper = torch.clamp(torch.searchsorted(angles, clamped, right=True), 1,
-                        len(angles) - 1)
+    upper = torch.clamp(torch.searchsorted(angles, clamped, right=True), 1, len(angles) - 1)
     lower = upper - 1
     span = angles[upper] - angles[lower]
     weight = (clamped - angles[lower]) / span
@@ -239,8 +255,9 @@ def solar_elevation(latitude_deg, day_of_year, hour) -> torch.Tensor:
     h = torch.as_tensor(hour, dtype=torch.float64)
     declination = torch.deg2rad(23.45 * torch.sin(torch.deg2rad(360.0 * (284.0 + n) / 365.0)))
     omega = torch.deg2rad(15.0 * (h - 12.0))
-    sin_a = (torch.sin(lat) * torch.sin(declination)
-             + torch.cos(lat) * torch.cos(declination) * torch.cos(omega))
+    sin_a = torch.sin(lat) * torch.sin(declination) + torch.cos(lat) * torch.cos(
+        declination
+    ) * torch.cos(omega)
     return torch.rad2deg(torch.asin(torch.clamp(sin_a, -1.0, 1.0)))
 
 

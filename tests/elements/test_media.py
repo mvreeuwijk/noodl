@@ -191,8 +191,9 @@ def test_perfectgas_and_simpleair_density_are_ideal_gas():
     assert float(got) == pytest.approx(expected, rel=1e-15)
     sa = media.medium("Modelica.Media.Air.SimpleAir")
     got = sa.density(torch.tensor(101000.0, dtype=torch.float64), 300.0, 0.5)
-    assert float(got) == pytest.approx(101000.0 / (_MODELICA_CONSTANTS_R / _MM_AIR * 300.0),
-                                       rel=1e-15)
+    assert float(got) == pytest.approx(
+        101000.0 / (_MODELICA_CONSTANTS_R / _MM_AIR * 300.0), rel=1e-15
+    )
 
 
 def test_specific_heat_capacity_cp():

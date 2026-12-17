@@ -40,15 +40,22 @@ def _new(model, state, drivers, grid):
 
 def main(rounds: int = ROUNDS) -> None:
     torch.set_default_dtype(torch.float64)
-    model, _, drivers = build_model(Circuit([
-        VoltageSource("V1", "in", "0", 1.0), Resistor("R1", "in", "a", 1e3),
-        Capacitor("C1", "a", "0", 1e-6), Resistor("R2", "a", "b", 1e3),
-        Capacitor("C2", "b", "0", 1e-6)]))
+    model, _, drivers = build_model(
+        Circuit(
+            [
+                VoltageSource("V1", "in", "0", 1.0),
+                Resistor("R1", "in", "a", 1e3),
+                Capacitor("C1", "a", "0", 1e-6),
+                Resistor("R2", "a", "b", 1e3),
+                Capacitor("C2", "b", "0", 1e-6),
+            ]
+        )
+    )
     state = initial_state(model, drivers)
     grid = [k * DT for k in range(STEPS + 1)]
     loops = {"hand loop": _old, "Model.march": _new}
     for run in loops.values():
-        run(model, state, drivers, grid)            # warm-up, not timed
+        run(model, state, drivers, grid)  # warm-up, not timed
     times: dict[str, list[float]] = {name: [] for name in loops}
     order = list(loops)
     for _ in range(rounds):
@@ -58,8 +65,10 @@ def main(rounds: int = ROUNDS) -> None:
             times[name].append(time.perf_counter() - t0)
         order.reverse()
     for name, t in times.items():
-        print(f"{name:12s} median {statistics.median(t):.3f} s  min {min(t):.3f} s  "
-              f"({1e3 * statistics.median(t) / STEPS:.2f} ms/step, {rounds} rounds)")
+        print(
+            f"{name:12s} median {statistics.median(t):.3f} s  min {min(t):.3f} s  "
+            f"({1e3 * statistics.median(t) / STEPS:.2f} ms/step, {rounds} rounds)"
+        )
     ratio = statistics.median(times["Model.march"]) / statistics.median(times["hand loop"])
     print(f"Model.march / hand loop: {ratio:.3f} (median)")
 

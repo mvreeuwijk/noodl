@@ -142,15 +142,37 @@ UH1 ALL LONG 0.15 3.0 3.0
 """
 
 
-def fixture(*, units="CMS", hydrographs=THREE, rdii="J1 UH1 5\nJ2 UH1 2", gage="VOLUME 0:05",
-            series=None, start=("01/01/2026", "00:00:00"), end=("01/01/2026", "06:00:00"),
-            wet="00:05:00", routing=30, options="", subs="", extra="", gages=None):
+def fixture(
+    *,
+    units="CMS",
+    hydrographs=THREE,
+    rdii="J1 UH1 5\nJ2 UH1 2",
+    gage="VOLUME 0:05",
+    series=None,
+    start=("01/01/2026", "00:00:00"),
+    end=("01/01/2026", "06:00:00"),
+    wet="00:05:00",
+    routing=30,
+    options="",
+    subs="",
+    extra="",
+    gages=None,
+):
     """The text of a fixture: the tree under `hydrographs` and `rdii` with rain `series` read by
     the gage `gage` (or by `gages`, the full [RAINGAGES] text)."""
     text = HEAD.format(
-        units=units, start_date=start[0], start_time=start[1], end_date=end[0],
-        end_time=end[1], wet=wet, routing=routing, options=options)
-    text += "[RAINGAGES]\n" + (gages or f"RG1              {gage}     1.0      TIMESERIES R1\n") + "\n"
+        units=units,
+        start_date=start[0],
+        start_time=start[1],
+        end_date=end[0],
+        end_time=end[1],
+        wet=wet,
+        routing=routing,
+        options=options,
+    )
+    text += (
+        "[RAINGAGES]\n" + (gages or f"RG1              {gage}     1.0      TIMESERIES R1\n") + "\n"
+    )
     text += subs + (NETWORK_US if units == "CFS" else NETWORK_SI)
     text += "[HYDROGRAPHS]\n" + hydrographs + "\n"
     if rdii:
@@ -172,11 +194,13 @@ def _rows(path):
         conn = {link.linkid: link.connections for link in pyswmm.Links(sim)}
         for _ in sim:
             nodes = list(pyswmm.Nodes(sim))
-            rows.append((
-                {n.nodeid: n.lateral_inflow * qf for n in nodes},
-                {link.linkid: link.flow * qf for link in pyswmm.Links(sim)},
-                {n.nodeid: n.depth * lf for n in nodes},
-            ))
+            rows.append(
+                (
+                    {n.nodeid: n.lateral_inflow * qf for n in nodes},
+                    {link.linkid: link.flow * qf for link in pyswmm.Links(sim)},
+                    {n.nodeid: n.depth * lf for n in nodes},
+                )
+            )
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text())
     assert m is not None and float(m.group(1)) == 0.0, "SWMM did not converge on every step"
     return rows, conn
@@ -190,7 +214,7 @@ def _check_inflows(path, rows, expect_flow=True, floor=1e-4):
     for k, (lateral, _, _) in enumerate(rows):
         flows = net.inflows.flows(k * step, step)
         for node, ref in lateral.items():
-            if node == "Outfall":           # SWMM reports an outfall's inflow; routing ignores it
+            if node == "Outfall":  # SWMM reports an outfall's inflow; routing ignores it
                 continue
             got = flows.get(node, 0.0)
             assert abs(got - ref) <= TOL_FLOW_ABS + TOL_FLOW_REL * abs(ref), (k, node, got, ref)
@@ -204,15 +228,18 @@ def _check_routed(path, rows, conn, steps):
     net, _, _ = read_swmm_inp(path)
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     assert model.inflow_schedule is net.inflows
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=steps,
-                                    record=("water.phi", "water.q"))
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=steps, record=("water.phi", "water.q")
+    )
     hyd = model.dynamic_wave
     nodes = list(hyd.junction_names) + list(hyd.outfall_names)
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
     invert = hyd.node_invert[idx]
     names = list(model.net.nodes)
-    ends = {name: (names[int(u)], names[int(v)])
-            for name, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)}
+    ends = {
+        name: (names[int(u)], names[int(v)])
+        for name, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)
+    }
     sign = {name: (1.0 if tuple(conn[name]) == pair else -1.0) for name, pair in ends.items()}
     worst_depth, worst_flow, flowing = 0.0, -TOL_FLOW_ABS, 0.0
     for k, (_, flows, depths) in enumerate(rows[:steps]):
@@ -222,8 +249,9 @@ def _check_routed(path, rows, conn, steps):
         for i, name in enumerate(model.link_names):
             ref = sign[name] * flows[name]
             flowing = max(flowing, abs(ref))
-            miss = abs(hist["water.q"][k, i].item() - ref) - (TOL_FLOW_REL * abs(ref)
-                                                             + TOL_FLOW_ABS)
+            miss = abs(hist["water.q"][k, i].item() - ref) - (
+                TOL_FLOW_REL * abs(ref) + TOL_FLOW_ABS
+            )
             worst_flow = max(worst_flow, miss)
     assert flowing > 0.001, "the RDII should load the pipes"
     assert worst_depth <= TOL_DEPTH, worst_depth
@@ -329,38 +357,70 @@ FEB = ("01/31/2026", "23:00:00"), ("02/01/2026", "03:00:00")
 CASES = {
     "three_responses": dict(),
     "month_boundary": dict(hydrographs=MONTHLY, series=MONTHLY_RAIN, start=FEB[0], end=FEB[1]),
-    "initial_abstraction": dict(hydrographs=ABSTRACTION, series=ABSTRACTION_RAIN,
-                                end=("01/01/2026", "05:00:00")),
-    "us_units": dict(units="CFS", routing=15, hydrographs=US_HYD, gage="INTENSITY 0:05", series=US_RAIN,
-                     rdii="J1 UH1 12\nJ2 UH1 5"),
+    "initial_abstraction": dict(
+        hydrographs=ABSTRACTION, series=ABSTRACTION_RAIN, end=("01/01/2026", "05:00:00")
+    ),
+    "us_units": dict(
+        units="CFS",
+        routing=15,
+        hydrographs=US_HYD,
+        gage="INTENSITY 0:05",
+        series=US_RAIN,
+        rdii="J1 UH1 12\nJ2 UH1 5",
+    ),
     "short_limb": dict(hydrographs=SHORT_LIMB, end=("01/01/2026", "03:00:00")),
-    "short_limb_off_grid": dict(hydrographs=SHORT_LIMB, series=OFF_GRID,
-                                end=("01/01/2026", "03:00:00")),
-    "two_sets_off_grid": dict(hydrographs=TWO_SETS, series=OFF_GRID, rdii="J1 UH1 5\nJ2 UH2 4",
-                              end=("01/01/2026", "03:00:00")),
-    "tails_below_the_zero_rdii_flow": dict(units="CFS", routing=15, hydrographs=US_HYD,
-                                           gage="INTENSITY 0:05", series=US_RAIN,
-                                           rdii="J1 UH1 0.5\nJ2 UH1 0.2"),
-    "two_sets_one_gage": dict(hydrographs=TWO_SETS, rdii="J1 UH1 5\nJ2 UH2 4",
-                              end=("01/01/2026", "03:00:00")),
-    "co_gages": dict(hydrographs=TWO_SETS.replace("UH2 RG1", "UH2 RG2"),
-                     rdii="J1 UH1 5\nJ2 UH2 4", end=("01/01/2026", "03:00:00"),
-                     gages=("RG1              VOLUME 0:05 1.0 TIMESERIES R1\n"
-                            "RG2              VOLUME 0:05 1.0 TIMESERIES R1\n")),
+    "short_limb_off_grid": dict(
+        hydrographs=SHORT_LIMB, series=OFF_GRID, end=("01/01/2026", "03:00:00")
+    ),
+    "two_sets_off_grid": dict(
+        hydrographs=TWO_SETS,
+        series=OFF_GRID,
+        rdii="J1 UH1 5\nJ2 UH2 4",
+        end=("01/01/2026", "03:00:00"),
+    ),
+    "tails_below_the_zero_rdii_flow": dict(
+        units="CFS",
+        routing=15,
+        hydrographs=US_HYD,
+        gage="INTENSITY 0:05",
+        series=US_RAIN,
+        rdii="J1 UH1 0.5\nJ2 UH1 0.2",
+    ),
+    "two_sets_one_gage": dict(
+        hydrographs=TWO_SETS, rdii="J1 UH1 5\nJ2 UH2 4", end=("01/01/2026", "03:00:00")
+    ),
+    "co_gages": dict(
+        hydrographs=TWO_SETS.replace("UH2 RG1", "UH2 RG2"),
+        rdii="J1 UH1 5\nJ2 UH2 4",
+        end=("01/01/2026", "03:00:00"),
+        gages=(
+            "RG1              VOLUME 0:05 1.0 TIMESERIES R1\n"
+            "RG2              VOLUME 0:05 1.0 TIMESERIES R1\n"
+        ),
+    ),
     "old_format": dict(hydrographs=OLD_FORMAT),
-    "fast_gage": dict(gage="VOLUME 0:02", series="R1 01/01/2026 00:02 1.0\nR1 00:04 3.0\n"
-                      "R1 00:06 2.0\nR1 00:08 0.0\nR1 00:12 5.0\nR1 00:14 0.0\n",
-                      end=("01/01/2026", "03:00:00")),
+    "fast_gage": dict(
+        gage="VOLUME 0:02",
+        series="R1 01/01/2026 00:02 1.0\nR1 00:04 3.0\n"
+        "R1 00:06 2.0\nR1 00:08 0.0\nR1 00:12 5.0\nR1 00:14 0.0\n",
+        end=("01/01/2026", "03:00:00"),
+    ),
     "wet_step_longer_than_the_gage_interval": dict(wet="00:10:00", end=("01/01/2026", "03:00:00")),
     "runoff_and_rdii": dict(subs=SUBS_SI),
     "rain_adjustment_left_for_the_runoff": dict(
-        hydrographs=MONTHLY, series=MONTHLY_RAIN, start=FEB[0], end=FEB[1],
-        subs=SUBS_SI, extra=RAIN_ADJUSTMENT),
+        hydrographs=MONTHLY,
+        series=MONTHLY_RAIN,
+        start=FEB[0],
+        end=FEB[1],
+        subs=SUBS_SI,
+        extra=RAIN_ADJUSTMENT,
+    ),
     "rain_adjustment_rdii_only": dict(
-        hydrographs=MONTHLY, series=MONTHLY_RAIN, start=FEB[0], end=FEB[1],
-        extra=RAIN_ADJUSTMENT),
+        hydrographs=MONTHLY, series=MONTHLY_RAIN, start=FEB[0], end=FEB[1], extra=RAIN_ADJUSTMENT
+    ),
     "a_set_without_nodes_still_advances_the_gage": dict(
-        hydrographs=TWO_SETS, rdii="J1 UH1 5", end=("01/01/2026", "03:00:00")),
+        hydrographs=TWO_SETS, rdii="J1 UH1 5", end=("01/01/2026", "03:00:00")
+    ),
     "later_line_replaces_the_node": dict(rdii="J1 UH1 50\nJ2 UH1 2\nJ1 UH1 5"),
     "rdii_at_the_outfall_is_dropped": dict(rdii="J1 UH1 5\nOutfall UH1 9"),
 }
@@ -388,9 +448,9 @@ def test_the_inflow_is_the_record_in_force_not_an_interpolation(tmp_path):
     path = _write(tmp_path, fixture())
     rows, _ = _rows(path)
     _check_inflows(path, rows)
-    per_record = 10                                                 # 300 s / 30 s
+    per_record = 10  # 300 s / 30 s
     flows = [row[0]["J1"] for row in rows]
-    assert flows[3 * per_record:4 * per_record] == [flows[3 * per_record]] * per_record
+    assert flows[3 * per_record : 4 * per_record] == [flows[3 * per_record]] * per_record
     assert flows[4 * per_record] != flows[3 * per_record]
 
 
@@ -417,8 +477,9 @@ def test_routed_state_with_runoff_and_rdii_matches_swmm(tmp_path):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("case", ["three_responses", "month_boundary", "us_units",
-                                  "short_limb", "runoff_and_rdii"])
+@pytest.mark.parametrize(
+    "case", ["three_responses", "month_boundary", "us_units", "short_limb", "runoff_and_rdii"]
+)
 def test_routed_state_matches_swmm_over_the_whole_window(tmp_path, case):
     """Selected fixtures over their whole window."""
     path = _write(tmp_path, fixture(**CASES[case]))

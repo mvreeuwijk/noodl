@@ -50,7 +50,7 @@ class _Context:
         self.qf = controls.flow_factor
         invert = hyd.node_invert.tolist()
         phi = state[f"{hyd.layer}.phi"].tolist()
-        self.depth = [max(h - z, 0.0) for h, z in zip(phi, invert, strict=True)]    # m
+        self.depth = [max(h - z, 0.0) for h, z in zip(phi, invert, strict=True)]  # m
         self.invert = invert
         self.q = state[f"{hyd.layer}.q"].tolist()
         self.setting = state["sewer.setting"].tolist()
@@ -69,13 +69,13 @@ class _Context:
             return (self.depth[i] + self.invert[i]) / self.lf
         if attribute == "inflow":
             return self.lateral[i] / self.qf
-        if self.volume is None:                      # volume
+        if self.volume is None:  # volume
             heads = self.state[f"{self.hyd.layer}.phi"]
             self.volume = self.hyd._node_volume_ft3(heads).tolist()
         j = int(self.hyd.junction_pos[i])
         if j < 0:
             return 0.0
-        return self.volume[j] * (1.0 if self.lf != 1.0 else QCF)    # ft3 -> the file volume unit
+        return self.volume[j] * (1.0 if self.lf != 1.0 else QCF)  # ft3 -> the file volume unit
 
     def link_flow(self, name: str) -> float:
         column = self.hyd.link_column[name]
@@ -97,7 +97,7 @@ class LinkControl:
     def __init__(self, hyd) -> None:
         self.hyd = hyd
         self.engine = ControlEngine(hyd.controls) if hyd.controls is not None else None
-        self.next_rule_ms = 0.0                                  # routing.c:127, NewRuleTime
+        self.next_rule_ms = 0.0  # routing.c:127, NewRuleTime
 
     def rule_step_limit(self, now_ms: float, step: float) -> float:
         """The routing `step` (s) from `now_ms` shortened to end at the next rule time when it
@@ -110,8 +110,9 @@ class LinkControl:
             return (next_rule - now_ms) / 1000.0
         return step
 
-    def apply(self, state: Mapping, now_ms: float, step: float, lateral: Tensor | None
-              ) -> dict[str, Tensor]:
+    def apply(
+        self, state: Mapping, now_ms: float, step: float, lateral: Tensor | None
+    ) -> dict[str, Tensor]:
         """The state at the start of the step that begins `now_ms` ms into the run and lasts
         `step` s, with its settings, targets, times last set and orifice holds updated.
         `lateral` is the full-node lateral inflow (m3/s) of the PREVIOUS step (None at the
@@ -119,54 +120,66 @@ class LinkControl:
         the new inflows are added, routing.c:271-276)."""
         hyd = self.hyd
         setting = state["sewer.setting"]
-        target = setting.clone()                  # link_setTargetSetting: target = setting
+        target = setting.clone()  # link_setTargetSetting: target = setting
         pumps = hyd.structures.get("pump")
         if pumps is not None:
             sl = slice(pumps.first, pumps.first + len(pumps.names))
             now = setting[..., sl]
-            depth = state["sewer.junction_depth"][..., hyd.pump_inlet] / LCF        # ft
+            depth = state["sewer.junction_depth"][..., hyd.pump_inlet] / LCF  # ft
             off, on = hyd.pump_off_ft, hyd.pump_on_ft
-            t = torch.where((off > 0.0) & (now > 0.0) & (depth < off),
-                            torch.zeros_like(now), now)                              # :617-619
-            t = torch.where((on > 0.0) & (now == 0.0) & (depth > on),
-                            torch.ones_like(now), t)                                 # :620-622
+            t = torch.where(
+                (off > 0.0) & (now > 0.0) & (depth < off), torch.zeros_like(now), now
+            )  # :617-619
+            t = torch.where(
+                (on > 0.0) & (now == 0.0) & (depth > on), torch.ones_like(now), t
+            )  # :620-622
             target[..., sl] = t
         controls = hyd.controls
         elapsed_ms = now_ms
-        current = swmm_datetime(controls.start, elapsed_ms) if controls is not None else (
-            elapsed_ms / 86400000.0)
-        if self.engine is not None and (controls.rule_step == 0.0
-                                        or abs(now_ms - self.next_rule_ms) < 1.0):
+        current = (
+            swmm_datetime(controls.start, elapsed_ms)
+            if controls is not None
+            else (elapsed_ms / 86400000.0)
+        )
+        if self.engine is not None and (
+            controls.rule_step == 0.0 or abs(now_ms - self.next_rule_ms) < 1.0
+        ):
             if setting.dim() != 1:
-                raise ValueError("simulate_dynamic_wave: control rules need an unbatched "
-                                 "state (each batch member would need its own settings)")
+                raise ValueError(
+                    "simulate_dynamic_wave: control rules need an unbatched "
+                    "state (each batch member would need its own settings)"
+                )
             zero = torch.zeros(hyd.node_invert.shape, dtype=F64)
             ctx = _Context(hyd, state, target, zero if lateral is None else lateral, controls)
             changed = self.engine.evaluate(
-                ctx, current, current - start_serial(controls.start), step / 86400.0)
+                ctx, current, current - start_serial(controls.start), step / 86400.0
+            )
             for link, value in changed.items():
                 target[hyd.setting_index[link]] = value
         out = dict(state)
         differs = target != setting
         if bool(differs.any()):
-            toggled = differs & (target * setting == 0.0)                           # :290-291
+            toggled = differs & (target * setting == 0.0)  # :290-291
             new = target.clone()
             orifices = hyd.structures.get("orifice")
             hold = state["sewer.orifice_hold"]
             if orifices is not None:
                 new, hold = self._orifices(state, orifices, setting, target, new, hold, step)
-            out.update({
-                "sewer.setting": new,
-                "sewer.target_setting": target,
-                "sewer.time_last_set": torch.where(
-                    toggled, torch.full_like(setting, current), state["sewer.time_last_set"]),
-                "sewer.orifice_hold": hold,
-            })
+            out.update(
+                {
+                    "sewer.setting": new,
+                    "sewer.target_setting": target,
+                    "sewer.time_last_set": torch.where(
+                        toggled, torch.full_like(setting, current), state["sewer.time_last_set"]
+                    ),
+                    "sewer.orifice_hold": hold,
+                }
+            )
         else:
             out["sewer.target_setting"] = target
         if controls is not None and controls.rule_step > 0.0:
             next_rule = self.next_rule_ms + 1000.0 * controls.rule_step
-            if abs(now_ms + 1000.0 * step - next_rule) < 1.0:                        # :305-306
+            if abs(now_ms + 1000.0 * step - next_rule) < 1.0:  # :305-306
                 self.next_rule_ms = next_rule
         return out
 
@@ -178,10 +191,12 @@ class LinkControl:
         rate = hyd.orifice_rate
         cur, tgt = setting[..., sl], target[..., sl]
         delta = tgt - cur
-        move = (rate > 0.0) & (step / torch.where(rate > 0.0, rate, torch.ones_like(rate))
-                               + 0.001 < delta.abs())
-        stepped = cur + torch.sign(delta) * step / torch.where(rate > 0.0, rate,
-                                                               torch.ones_like(rate))
+        move = (rate > 0.0) & (
+            step / torch.where(rate > 0.0, rate, torch.ones_like(rate)) + 0.001 < delta.abs()
+        )
+        stepped = cur + torch.sign(delta) * step / torch.where(
+            rate > 0.0, rate, torch.ones_like(rate)
+        )
         moved = torch.where(move, stepped, tgt)
         new = new.clone()
         new[..., sl] = moved

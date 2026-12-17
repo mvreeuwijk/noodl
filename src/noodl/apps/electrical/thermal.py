@@ -80,15 +80,22 @@ class JouleHeating:
 
     integrates = False
 
-    def __init__(self, heated: Sequence[HeatedEdge], thermal: TransportLayer, *,
-                 electrical: str = "electrical",
-                 base_temperatures: Mapping[str, Tensor]) -> None:
+    def __init__(
+        self,
+        heated: Sequence[HeatedEdge],
+        thermal: TransportLayer,
+        *,
+        electrical: str = "electrical",
+        base_temperatures: Mapping[str, Tensor],
+    ) -> None:
         self.heated = tuple(heated)
         if not self.heated:
             raise ValueError("JouleHeating: no heated device given")
         if thermal.n_species != 1:
-            raise ValueError(f"JouleHeating: the heat layer {thermal.name!r} must carry one "
-                             f"quantity (temperature), not {thermal.n_species}")
+            raise ValueError(
+                f"JouleHeating: the heat layer {thermal.name!r} must carry one "
+                f"quantity (temperature), not {thermal.n_species}"
+            )
         self.electrical = electrical
         self.thermal = thermal.name
         self.sources_key = f"{thermal.name}.sources"
@@ -97,30 +104,37 @@ class JouleHeating:
         self.base_temperatures = {k: torch.as_tensor(v) for k, v in base_temperatures.items()}
         unknown = sorted({h.temperature_key for h in self.heated} - set(self.base_temperatures))
         if unknown:
-            raise ValueError(f"JouleHeating: no base temperatures for {unknown}; give "
-                             f"base_temperatures for every temperature_key")
+            raise ValueError(
+                f"JouleHeating: no base temperatures for {unknown}; give "
+                f"base_temperatures for every temperature_key"
+            )
         for h in self.heated:
             size = self.base_temperatures[h.temperature_key].shape[-1:]
             if not size or not 0 <= h.slot < size[0]:
-                raise ValueError(f"JouleHeating: slot {h.slot} lies outside the "
-                                 f"{tuple(size)} base temperatures of {h.temperature_key!r}")
+                raise ValueError(
+                    f"JouleHeating: slot {h.slot} lies outside the "
+                    f"{tuple(size)} base temperatures of {h.temperature_key!r}"
+                )
         interior = {int(k): i for i, k in enumerate(thermal.interior_idx.tolist())}
         boundary = {int(k): i for i, k in enumerate(thermal.boundary_idx.tolist())}
-        outside = [thermal.net.nodes[h.heat_node] if 0 <= h.heat_node < self.n_nodes
-                   else h.heat_node for h in self.heated
-                   if h.heat_node not in interior and h.heat_node not in boundary]
+        outside = [
+            thermal.net.nodes[h.heat_node] if 0 <= h.heat_node < self.n_nodes else h.heat_node
+            for h in self.heated
+            if h.heat_node not in interior and h.heat_node not in boundary
+        ]
         if outside:
-            raise ValueError(f"JouleHeating: heat ports {outside} are not nodes of the heat "
-                             f"layer {thermal.name!r} (no conduction edge reaches them and "
-                             f"they are no boundary)")
+            raise ValueError(
+                f"JouleHeating: heat ports {outside} are not nodes of the heat "
+                f"layer {thermal.name!r} (no conduction edge reaches them and "
+                f"they are no boundary)"
+            )
         self._edge = torch.tensor([h.edge for h in self.heated])
         self._p = torch.tensor([h.p for h in self.heated])
         self._n = torch.tensor([h.n for h in self.heated])
         # the heated devices whose heat port is an interior node, and those nodes
         heats = [k for k, h in enumerate(self.heated) if h.heat_node in interior]
         self._heats = torch.tensor(heats, dtype=torch.long)
-        self._heat_nodes = torch.tensor([self.heated[k].heat_node for k in heats],
-                                        dtype=torch.long)
+        self._heat_nodes = torch.tensor([self.heated[k].heat_node for k in heats], dtype=torch.long)
         # temperature key -> (slots, positions in "<thermal>.x", slots, positions in
         # "<thermal>.x_boundary") of the heated devices in that driver
         self._slots: dict[str, tuple[Tensor, Tensor, Tensor, Tensor]] = {}
@@ -133,10 +147,17 @@ class JouleHeating:
                     torch.tensor([h.slot for h in inner], dtype=torch.long),
                     torch.tensor([interior[h.heat_node] for h in inner], dtype=torch.long),
                     torch.tensor([h.slot for h in fixed], dtype=torch.long),
-                    torch.tensor([boundary[h.heat_node] for h in fixed], dtype=torch.long))
+                    torch.tensor([boundary[h.heat_node] for h in fixed], dtype=torch.long),
+                )
+        self.outputs = (self.sources_key, *self._slots)
+        self.output_units = {
+            self.sources_key: thermal.source_unit or "W",
+            **dict.fromkeys(self._slots, "K"),
+        }
 
-    def __call__(self, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor]
-                 ) -> dict[str, Tensor]:
+    def __call__(
+        self, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor]
+    ) -> dict[str, Tensor]:
         phi = state[f"{self.electrical}.phi"]
         q = state[f"{self.electrical}.q"]
         temperature = state[f"{self.thermal}.x"]
@@ -144,7 +165,8 @@ class JouleHeating:
         power = torch.real(dp * torch.conj(q[..., self._edge]))
         heat = power.index_select(-1, self._heats.to(power.device))
         sources = heat.new_zeros(heat.shape[:-1] + (self.n_nodes,)).index_add(
-            -1, self._heat_nodes.to(heat.device), heat)
+            -1, self._heat_nodes.to(heat.device), heat
+        )
         out: dict[str, Tensor] = {self.sources_key: sources}
         for key, (slots, nodes, fixed_slots, fixed_nodes) in self._slots.items():
             base = drivers.get(key, self.base_temperatures[key])
@@ -152,7 +174,8 @@ class JouleHeating:
             values = [(slots, temperature.index_select(-1, nodes.to(temperature.device)))]
             if fixed_slots.numel():
                 bound = torch.as_tensor(drivers[f"{self.thermal}.x_boundary"]).to(
-                    dtype=temperature.dtype, device=temperature.device)
+                    dtype=temperature.dtype, device=temperature.device
+                )
                 values.append((fixed_slots, bound.index_select(-1, fixed_nodes.to(bound.device))))
             for at, heated in values:
                 _, (heated, base) = broadcast_batch((heated, 1), (base, 1))

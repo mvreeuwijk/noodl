@@ -82,14 +82,16 @@ def test_schulte_mixing_length_and_exchange_velocity():
     torch.testing.assert_close(
         same,
         exchange_velocity(_t(SIGMA_W), _t(10.0), _t(10.0), roof_exchange="turbulent_velocity"),
-        rtol=1e-15, atol=0,
+        rtol=1e-15,
+        atol=0,
     )
 
 
 def test_sigma_w_in_all_three_stability_branches():
     """`ComputeSigmaW`, `StreetNetworkTransport.cxx:3221-3260`; neither paper gives it."""
-    layer = BoundaryLayer(u_star=_t(U_STAR), h_abl=_t(PBLH), z_ref=_t(30.0),
-                          d=_t(4.6), z0=_t(0.69), kappa=KAPPA_041)
+    layer = BoundaryLayer(
+        u_star=_t(U_STAR), h_abl=_t(PBLH), z_ref=_t(30.0), d=_t(4.6), z0=_t(0.69), kappa=KAPPA_041
+    )
     neutral = layer.sigma_w(_t(H), lmo=_t(1.0e6), stability="monin_obukhov")
     assert abs(float(neutral) - 0.3856944) < 1e-13
     stable = layer.sigma_w(_t(H), lmo=_t(100.0), stability="monin_obukhov")
@@ -108,14 +110,21 @@ def test_exponential_canyon_wind_is_kim_2022_b14_and_not_kim_2018_9_to_11():
     aspect-ratio regimes with a `2/pi` prefactor integrated from 0 -- a different formula
     under the same name, and 37 % away for a narrow canyon.
     """
-    u_street = canyon_velocity(_t(W), _t(H), _t(0.0), u_h=_t(5.0),
-                               canyon_wind="exponential_profile", z0_s=Z0_S)
+    u_street = canyon_velocity(
+        _t(W), _t(H), _t(0.0), u_h=_t(5.0), canyon_wind="exponential_profile", z0_s=Z0_S
+    )
     assert abs(float(u_street) - 4.003210417532266) < 1e-12
     assert abs(float(u_street) / 5.0 - 0.8006420835064532) < 1e-13
     for angle, expected in ((30.0, 3.466882), (60.0, 2.001605)):
-        got = canyon_velocity(_t(W), _t(H), _t(math.radians(angle)), u_h=_t(5.0),
-                              canyon_wind="exponential_profile", z0_s=Z0_S)
-        assert abs(float(got) / expected - 1.0) < 1e-6      # quoted to seven figures
+        got = canyon_velocity(
+            _t(W),
+            _t(H),
+            _t(math.radians(angle)),
+            u_h=_t(5.0),
+            canyon_wind="exponential_profile",
+            z0_s=Z0_S,
+        )
+        assert abs(float(got) / expected - 1.0) < 1e-6  # quoted to seven figures
 
 
 def test_macdonald_displacement_roughness_and_roof_wind(record_property):
@@ -123,8 +132,9 @@ def test_macdonald_displacement_roughness_and_roof_wind(record_property):
     d_c, z0c = canopy_displacement_roughness(_t(H), _t(W))
     assert abs(float(d_c) - 4.617352498423888) < 1e-12
     assert abs(float(z0c) - 0.6614635677623194) < 1e-12
-    u_h = roof_wind(_t(U_STAR), _t(H), _t(W), roof_wind="canopy_log_law", h_mean=_t(H),
-                    w_mean=_t(W))
+    u_h = roof_wind(
+        _t(U_STAR), _t(H), _t(W), roof_wind="canopy_log_law", h_mean=_t(H), w_mean=_t(W)
+    )
     assert abs(float(u_h) - 0.9063192631810709) < 1e-12
     u_star_from_ref = 5.0 * KAPPA_041 / math.log((30.0 - float(d_c)) / float(z0c))
     assert abs(u_star_from_ref - 0.5620494130195227) < 1e-12
@@ -144,8 +154,9 @@ def test_soulhac_shape_parameter_and_bessel_roof_wind(record_property):
     # MUNICH searches a 0.01 grid and returns 0.62; this is the continuous root, and the
     # quantisation costs 4e-4 relative in u_M.
     assert abs(float(c) - 0.6198293039179747) < 1e-13
-    u_h = roof_wind(_t(U_STAR), _t(H), _t(W), roof_wind="bessel_canyon_mean", z0_s=Z0_S,
-                    kappa=KAPPA_041)
+    u_h = roof_wind(
+        _t(U_STAR), _t(H), _t(W), roof_wind="bessel_canyon_mean", z0_s=Z0_S, kappa=KAPPA_041
+    )
     # u_H/u* = (u_M/u*) * f_mean = 8.611791 * 0.880654, both quoted to seven figures.
     assert abs(float(u_h) / U_STAR / (8.611791 * 0.880654) - 1.0) < 2e-6
     record_property("check", "bessel_shape_parameter root c")
@@ -155,8 +166,17 @@ def test_soulhac_shape_parameter_and_bessel_roof_wind(record_property):
 
 @pytest.mark.parametrize(
     "n, total",
-    [(2, 0.431928), (3, 1.013848), (4, 0.995837), (5, 0.990866), (6, 0.986315),
-     (7, 0.982560), (8, 0.979509), (9, 0.977016), (10, 0.974953)],
+    [
+        (2, 0.431928),
+        (3, 1.013848),
+        (4, 0.995837),
+        (5, 0.990866),
+        (6, 0.986315),
+        (7, 0.982560),
+        (8, 0.979509),
+        (9, 0.977016),
+        (10, 0.974953),
+    ],
 )
 def test_the_nine_unnormalised_quadrature_weight_sums(n, total, record_property):
     """K22 Eq. (B16) p. 7388; `ComputeWindDirectionFluctuation` `:3562-3616`."""
@@ -164,7 +184,7 @@ def test_the_nine_unnormalised_quadrature_weight_sums(n, total, record_property)
     _offsets, weights = direction_offsets("rectangle_rule", sigma)
     assert weights.shape[-1] == n
     measured = float(weights.sum())
-    assert abs(measured - total) < 1e-6      # quoted to six decimal places
+    assert abs(measured - total) < 1e-6  # quoted to six decimal places
     # `measured` is recorded as the ABSOLUTE DIFFERENCE from the quoted K22 total, not the
     # raw sum -- the raw sum (e.g. 0.432 for n=2) reads, out of context in a results
     # table, as a failed check against some unstated target.
@@ -175,8 +195,9 @@ def test_the_nine_unnormalised_quadrature_weight_sums(n, total, record_property)
 
 def test_sigma_v_sigma_theta_and_the_sample_count():
     """`ComputeSigmaV` `:3194-3216`; the neutral branch collapses to exactly 1.2 u*."""
-    layer = BoundaryLayer(u_star=_t(U_STAR), h_abl=_t(PBLH), z_ref=_t(30.0),
-                          d=_t(4.6), z0=_t(0.69), kappa=KAPPA_041)
+    layer = BoundaryLayer(
+        u_star=_t(U_STAR), h_abl=_t(PBLH), z_ref=_t(30.0), d=_t(4.6), z0=_t(0.69), kappa=KAPPA_041
+    )
     sigma_v = layer.sigma_v()
     assert abs(float(sigma_v) - 1.2 * U_STAR) < 1e-15
     assert abs(float(sigma_v) - 0.36) < 1e-15
@@ -196,25 +217,24 @@ def test_the_non_crossing_routing_matrix_distinguishes_sirane_from_mixing():
     flux_out = torch.tensor([6.0, 8.0], dtype=DT)
     torch.testing.assert_close(
         routing_matrix(flux_in, flux_out, junction_routing="non_crossing_streamlines"),
-        torch.tensor([[6.0, 4.0], [0.0, 4.0]], dtype=DT), rtol=0, atol=1e-14,
+        torch.tensor([[6.0, 4.0], [0.0, 4.0]], dtype=DT),
+        rtol=0,
+        atol=1e-14,
     )
     torch.testing.assert_close(
         routing_matrix(flux_in, flux_out, junction_routing="perfect_mixing"),
         torch.tensor([[30.0 / 7.0, 40.0 / 7.0], [12.0 / 7.0, 16.0 / 7.0]], dtype=DT),
-        rtol=1e-14, atol=0,
+        rtol=1e-14,
+        atol=0,
     )
 
 
 def test_the_node_closure_both_ways():
     """`ComputeIntersectionFlux` `:2980-3014`."""
-    _p_in, _p_out, to_atm, _from_atm = node_closure(
-        torch.tensor([10.0, 4.0, -6.0, -5.0], dtype=DT)
-    )
+    _p_in, _p_out, to_atm, _from_atm = node_closure(torch.tensor([10.0, 4.0, -6.0, -5.0], dtype=DT))
     assert abs(float(to_atm[0]) - 2.142857142857143) < 1e-13
     assert abs(float(to_atm[1]) - 0.8571428571428571) < 1e-13
-    _p_in, _p_out, _to_atm, from_atm = node_closure(
-        torch.tensor([4.0, 2.0, -6.0, -5.0], dtype=DT)
-    )
+    _p_in, _p_out, _to_atm, from_atm = node_closure(torch.tensor([4.0, 2.0, -6.0, -5.0], dtype=DT))
     assert abs(float(from_atm[2]) - 2.727272727272727) < 1e-13
     assert abs(float(from_atm[3]) - 2.2727272727272725) < 1e-13
 
@@ -226,20 +246,20 @@ def test_the_steady_single_street():
     u_d = float(exchange_velocity(_t(SIGMA_W), _t(H), _t(W), roof_exchange="aspect_ratio_scaled"))
     roof = u_d * W * length
     outflow = H * W * 4.0
-    assert abs(roof - 67.82167214) < 1e-7          # quoted to ten figures
+    assert abs(roof - 67.82167214) < 1e-7  # quoted to ten figures
     assert abs(outflow - 207.0) < 1e-12
-    assert abs(1.0 / (roof + outflow) / 3.63872e-3 - 1.0) < 1e-5   # six figures
+    assert abs(1.0 / (roof + outflow) / 3.63872e-3 - 1.0) < 1e-5  # six figures
 
 
 def test_the_leighton_rate_constant_and_its_conversion():
     """`include/modules/chemistry/Leighton/reactions`; SPACK `ARR2 A B` = A exp(-B/T)."""
     assert abs(K_NO_O3_298 - 1.9546779094727322e-14) < 1e-29
-    assert abs(K_NO_O3_298 / 1.954678e-14 - 1.0) < 1e-6           # seven figures
+    assert abs(K_NO_O3_298 / 1.954678e-14 - 1.0) < 1e-6  # seven figures
     assert abs(3.0e-12 * math.exp(-1500.0 / 298.15) / 1.959634e-14 - 1.0) < 1e-6
     assert abs(3.0e-12 * math.exp(-1500.0 / 300.0) / 2.021384e-14 - 1.0) < 1e-6
     conversion = 6.02214076e23 / (1e6 * 48.0e-3)
     assert abs(conversion - 1.2546126583333333e19) < 1e4
-    assert abs(K_NO_O3 / 2.45236e5 - 1.0) < 2e-6                  # six figures
+    assert abs(K_NO_O3 / 2.45236e5 - 1.0) < 2e-6  # six figures
     # The temperature-dependent rate, in m3 mol^-1 s^-1, at the worked temperatures.
     n_a_cm3 = 6.02214076e23 * 1e-6
     assert abs(float(k_no_o3_jpl2003(298.15)) / (1.959634e-14 * n_a_cm3) - 1.0) < 1e-6
@@ -249,8 +269,9 @@ def test_the_leighton_rate_constant_and_its_conversion():
 def test_the_two_paper_versus_paper_divergences_are_pinned():
     """The two places a reader of one paper alone would implement the wrong thing."""
     # (i) the exchange coefficient: 1/(sqrt2 pi), not 1/sqrt(2 pi) -- a factor sqrt(pi).
-    assert abs((1.0 / math.sqrt(2.0 * math.pi)) / EXCHANGE_SIGMA_W_RATIO
-               - math.sqrt(math.pi)) < 1e-12
+    assert (
+        abs((1.0 / math.sqrt(2.0 * math.pi)) / EXCHANGE_SIGMA_W_RATIO - math.sqrt(math.pi)) < 1e-12
+    )
     # (ii) the exponential profile: K22 B14's 2/a_r prefactor, not K18 Eq. (9)'s 2/pi.
     a_r = H / W
     b14 = (2.0 / a_r) * (1.0 - math.exp(0.5 * a_r * (Z0_S / H - 1.0)))
@@ -261,6 +282,7 @@ def test_the_two_paper_versus_paper_divergences_are_pinned():
 
 # ------------------------------------------------------- the 12-street idealised case
 
+
 def _fixture():
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
@@ -270,21 +292,23 @@ def _run(fixture):
     geometry = fixture["fitted_geometry"]
     options = dict(fixture["options"])
     options.pop("comment")
-    net, names = twelve_street_grid(L=geometry["L_m"], W=geometry["W_m"],
-                                  H=geometry["H_m"])
+    net, names = twelve_street_grid(L=geometry["L_m"], W=geometry["W_m"], H=geometry["H_m"])
     model, state, _ = build_model(net, pblh_floor=True, **options)
     graph = model.net
     sources = torch.zeros(graph.n, dtype=DT)
     sources[graph.node_index(fixture["emitting_street"])] = 1.0
     out = {}
     for scenario in fixture["scenarios"]:
-        solved = model.steady(state, {
-            "street.x_boundary": torch.zeros(1, dtype=DT),
-            "street.sources": sources,
-            "U_ref": torch.tensor(scenario["speed_mps"], dtype=DT),
-            "theta_w": torch.tensor(scenario["theta_w_rad"], dtype=DT),
-            "h_abl": torch.tensor(geometry["h_abl_m"], dtype=DT),
-        })["street.x"]
+        solved = model.steady(
+            state,
+            {
+                "street.x_boundary": torch.zeros(1, dtype=DT),
+                "street.sources": sources,
+                "U_ref": torch.tensor(scenario["speed_mps"], dtype=DT),
+                "theta_w": torch.tensor(scenario["theta_w_rad"], dtype=DT),
+                "h_abl": torch.tensor(geometry["h_abl_m"], dtype=DT),
+            },
+        )["street.x"]
         out[scenario["panel"]] = {n: float(solved[i]) for i, n in enumerate(names)}
     return out, names
 
@@ -298,14 +322,21 @@ def test_the_fixture_options_are_the_reference_option_set():
     resolved = resolve(options.pop("preset"), options, "test")
     resolved.pop("chemistry")
     assert resolved == {
-        "canyon_wind": "exponential_profile", "roof_wind": "canopy_log_law",
+        "canyon_wind": "exponential_profile",
+        "roof_wind": "canopy_log_law",
         "roof_exchange": "aspect_ratio_scaled",
         "junction_routing": "non_crossing_streamlines",
-        "direction_averaging": "rectangle_rule", "direction_spread": "turbulence_intensity",
-        "stability": "neutral", "shape_constant": "grid_search", "kappa": 0.41,
-        "canyon_wind_min": 0.1, "u_d_min": 0.001,
-        "sigma_w_min": 0.0, "sigma_v_min": 0.0,
-        "sigma_w_height": "street_height", "h_canopy": 20.0,
+        "direction_averaging": "rectangle_rule",
+        "direction_spread": "turbulence_intensity",
+        "stability": "neutral",
+        "shape_constant": "grid_search",
+        "kappa": 0.41,
+        "canyon_wind_min": 0.1,
+        "u_d_min": 0.001,
+        "sigma_w_min": 0.0,
+        "sigma_v_min": 0.0,
+        "sigma_w_height": "street_height",
+        "h_canopy": 20.0,
     }
 
 
@@ -314,8 +345,7 @@ def test_the_fixture_matches_the_network_the_application_builds():
     net, names = twelve_street_grid()
     assert names == [s["id"] for s in fixture["streets"]]
     for street, record in zip(net.streets, fixture["streets"], strict=True):
-        assert (street.name, street.u, street.v) == (record["id"], record["u"],
-                                                     record["v"])
+        assert (street.name, street.u, street.v) == (record["id"], record["u"], record["v"])
     for scenario in fixture["scenarios"]:
         expected = math.radians((-90.0 - scenario["wind_from_deg"]) % 360.0)
         assert abs(scenario["theta_w_rad"] - expected) < 1e-15
@@ -429,13 +459,14 @@ def test_the_relative_pattern_is_compared_and_its_residual_recorded(capsys):
     with capsys.disabled():
         print("\nMUNICH Fig. 1, ratio to street 11 under the fitted uniform geometry:")
         for panel, street, ours, theirs, residual in rows:
-            print(f"  panel {panel} street {street:>2}: model {ours:.4e}  "
-                  f"paper {theirs:.4e}  residual {residual:+.1%}")
+            print(
+                f"  panel {panel} street {street:>2}: model {ours:.4e}  "
+                f"paper {theirs:.4e}  residual {residual:+.1%}"
+            )
     worst = max(abs(residual) for *_rest, residual in rows)
     inside_15 = sum(1 for *_rest, residual in rows if abs(residual) < 0.15)
     with capsys.disabled():
-        print(f"  worst residual {worst:.1%}; {inside_15} of {len(rows)} ratios "
-              f"inside 15 %")
+        print(f"  worst residual {worst:.1%}; {inside_15} of {len(rows)} ratios inside 15 %")
     # Measured 0.507 (seven of nineteen ratios inside 15 %); a
     # regression past 0.6 is a real change in the relative pattern, not noise. The bounds
     # are wide enough to be a regression guard and tight enough that a real change trips
@@ -458,21 +489,24 @@ def test_photostationary_chemistry_on_the_twelve_street_network():
     geometry = fixture["fitted_geometry"]
     options = dict(fixture["options"])
     options.pop("comment")
-    net, names = twelve_street_grid(L=geometry["L_m"], W=geometry["W_m"],
-                                  H=geometry["H_m"])
+    net, names = twelve_street_grid(L=geometry["L_m"], W=geometry["W_m"], H=geometry["H_m"])
     reaction = photostationary_for_streets(("no", "no2", "o3"), preset="munich")
     model, state, _ = build_model(
-        net, species=("no", "no2", "o3"), chemistry=reaction, pblh_floor=True, **options,
+        net,
+        species=("no", "no2", "o3"),
+        chemistry=reaction,
+        pblh_floor=True,
+        **options,
     )
     graph = model.net
     sources = torch.zeros(graph.n, 3, dtype=DT)
     emitter = graph.node_index(fixture["emitting_street"])
-    sources[emitter, 0] = 8.0e-4                  # NO,  kg/s
-    sources[emitter, 1] = 2.0e-4                  # NO2, kg/s
+    sources[emitter, 0] = 8.0e-4  # NO,  kg/s
+    sources[emitter, 1] = 2.0e-4  # NO2, kg/s
     background = torch.zeros(1, 3, dtype=DT)
-    background[0, 2] = 8.0e-8                     # O3 aloft, kg/m3
-    j = 5.0e-3                                    # 1/s, a mid-morning J_NO2
-    temperature = 293.15                          # K, MUNICH's default SurfaceTemperature
+    background[0, 2] = 8.0e-8  # O3 aloft, kg/m3
+    j = 5.0e-3  # 1/s, a mid-morning J_NO2
+    temperature = 293.15  # K, MUNICH's default SurfaceTemperature
     scenario = fixture["scenarios"][0]
     drivers = {
         "street.x_boundary": background,
@@ -488,8 +522,7 @@ def test_photostationary_chemistry_on_the_twelve_street_network():
     x = out["street.x"]
     assert x.shape == (len(names), 3)
     assert bool((x >= 0).all())
-    masses = torch.tensor([MOLAR_MASS["no"], MOLAR_MASS["no2"], MOLAR_MASS["o3"]],
-                          dtype=DT)
+    masses = torch.tensor([MOLAR_MASS["no"], MOLAR_MASS["no2"], MOLAR_MASS["o3"]], dtype=DT)
     c, c0 = x / masses, transport_only / masses
     # Molar NOx and Ox, street by street, against the transport-only state.
     torch.testing.assert_close(c[:, 0] + c[:, 1], c0[:, 0] + c0[:, 1], rtol=1e-12, atol=0)
@@ -517,5 +550,7 @@ def test_the_idealised_case_matches_its_golden():
         for street in names:
             torch.testing.assert_close(
                 torch.tensor(out[panel][street], dtype=DT),
-                torch.tensor(values[street], dtype=DT), rtol=1e-8, atol=1e-30,
+                torch.tensor(values[street], dtype=DT),
+                rtol=1e-8,
+                atol=1e-30,
             )

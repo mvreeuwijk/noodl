@@ -77,6 +77,7 @@ import torch
 
 from noodl._broadcast import broadcast_shapes
 from noodl.elements._band import power_law_band, power_law_band_coeffs, power_law_band_slope
+from noodl.elements._utils import _f64
 from noodl.elements.base import ConstitutiveLaw, band_edges, memo
 from noodl.elements.media import _R_AIR, AirMedium
 
@@ -89,12 +90,6 @@ _D_STP_AIR = 1.2  # Buildings/Media/Air.mo:45 (dStp)
 _CON_TP = _D_STP_AIR * _R_AIR
 
 _DIRECTIONS = ("ab", "ba")
-
-
-def _f64(value) -> Tensor:
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.as_tensor(value, dtype=torch.float64)
 
 
 def _power_law(C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float) -> Tensor:
@@ -115,8 +110,10 @@ def _slope_is_exact(dp: Tensor, *params: Tensor) -> bool:
     parameter broadcasting `dp` to a larger shape (autograd would sum the slope over it)."""
     if torch.is_grad_enabled():
         return False
-    return all(p.shape == dp.shape or p.numel() == 1 or
-               broadcast_shapes(p.shape, dp.shape) == dp.shape for p in params)
+    return all(
+        p.shape == dp.shape or p.numel() == 1 or broadcast_shapes(p.shape, dp.shape) == dp.shape
+        for p in params
+    )
 
 
 def _basic_flow_function_dp(dp: Tensor, k: Tensor, m_flow_turbulent: Tensor) -> Tensor:
@@ -239,8 +236,9 @@ class _Door(ConstitutiveLaw):
         differentiable at their edges, not three times."""
         self._check_width(dp)
         x, kT, m_flow_turbulent = self._buoyancy(drivers)
-        return torch.cat([band_edges(dp, self.dp_turbulent),
-                          band_edges(x, (m_flow_turbulent / kT) ** 2)], dim=-1)
+        return torch.cat(
+            [band_edges(dp, self.dp_turbulent), band_edges(x, (m_flow_turbulent / kT) ** 2)], dim=-1
+        )
 
     def linear_init(self, drivers=None) -> tuple[Tensor, Tensor]:
         """Tangent at ``dp = 0`` per edge: ``c`` is the pure-exchange flow ``+-mABt`` and
@@ -309,6 +307,7 @@ class OpenDoor(_Door):
 
     def _law(self) -> tuple:
         """`(CVal, a, b, c, d, CVal dp_turbulent^m)` of the pressure term (a memo)."""
+
         def law():
             CVal = self.CD * self.wOpe * self.hOpe * math.sqrt(2 / self.rho_default)  # :27
             return CVal, *power_law_band_coeffs(CVal, self.m, self.dp_turbulent)
@@ -318,9 +317,12 @@ class OpenDoor(_Door):
     def _terms(self, dp: Tensor, drivers) -> tuple[Tensor, Tensor]:
         CVal, *coeffs = self._law()
         V_p = power_law_band(CVal, dp, self.m, self.dp_turbulent, coeffs)  # DoorOpen.mo:39-59
-        m_t = memo(self, "m_t", (self._driver(drivers, self.T_key), self.CD, self.wOpe,
-                                 self.hOpe),
-                   lambda: _basic_flow_function_dp(*self._buoyancy(drivers)))  # :66-69
+        m_t = memo(
+            self,
+            "m_t",
+            (self._driver(drivers, self.T_key), self.CD, self.wOpe, self.hOpe),
+            lambda: _basic_flow_function_dp(*self._buoyancy(drivers)),
+        )  # :66-69
         return V_p, m_t
 
     def dflow(self, dp: Tensor, drivers=None) -> Tensor:
@@ -428,8 +430,16 @@ class OperableDoor(_Door):
         return _CON_TP * self._delta_T(drivers), kT, m_flow_turbulent  # :106-109
 
     def _terms(self, dp: Tensor, drivers) -> tuple[Tensor, Tensor]:
-        params = (self.wOpe, self.hOpe, self.CDOpe, self.mOpe, self.LClo, self.mClo,
-                  self.dpCloRat, self.CDCloRat)
+        params = (
+            self.wOpe,
+            self.hOpe,
+            self.CDOpe,
+            self.mOpe,
+            self.LClo,
+            self.mClo,
+            self.dpCloRat,
+            self.CDCloRat,
+        )
 
         def law():
             rho = self.rho_default
@@ -437,19 +447,24 @@ class OperableDoor(_Door):
             AClo = self.LClo * self.dpCloRat ** (0.5 - self.mClo)  # DoorOperable.mo:46-47
             CVal_ope = self.CDOpe * AOpe * math.sqrt(2 / rho)  # DoorOperable.mo:48-51
             CVal_clo = self.CDCloRat * AClo * math.sqrt(2 / rho)
-            return (CVal_ope, CVal_clo,
-                    *power_law_band_coeffs(CVal_ope, self.mOpe, self.dp_turbulent),
-                    *power_law_band_coeffs(CVal_clo, self.mClo, self.dp_turbulent))
+            return (
+                CVal_ope,
+                CVal_clo,
+                *power_law_band_coeffs(CVal_ope, self.mOpe, self.dp_turbulent),
+                *power_law_band_coeffs(CVal_clo, self.mClo, self.dp_turbulent),
+            )
 
         CVal_ope, CVal_clo, *coeffs = memo(self, "law", params, law)
         y = self._y(drivers)
-        V_ope = power_law_band(CVal_ope, dp, self.mOpe, self.dp_turbulent,
-                              coeffs[:5])  # :68-88
-        V_clo = power_law_band(CVal_clo, dp, self.mClo, self.dp_turbulent,
-                              coeffs[5:])  # :91-99
+        V_ope = power_law_band(CVal_ope, dp, self.mOpe, self.dp_turbulent, coeffs[:5])  # :68-88
+        V_clo = power_law_band(CVal_clo, dp, self.mClo, self.dp_turbulent, coeffs[5:])  # :91-99
         V_p = y * V_ope + (1 - y) * V_clo  # DoorOperable.mo:100
-        m_t = memo(self, "m_t", (y, self._driver(drivers, self.T_key), *params),
-                   lambda: y * _basic_flow_function_dp(*self._buoyancy(drivers)))  # :106-109
+        m_t = memo(
+            self,
+            "m_t",
+            (y, self._driver(drivers, self.T_key), *params),
+            lambda: y * _basic_flow_function_dp(*self._buoyancy(drivers)),
+        )  # :106-109
         return V_p, m_t
 
 
@@ -466,9 +481,7 @@ def open_door_pair(*, kind: str = "door", **kwargs) -> tuple[OpenDoor, OpenDoor]
     )
 
 
-def operable_door_pair(
-    *, kind: str = "door", **kwargs
-) -> tuple[OperableDoor, OperableDoor]:
+def operable_door_pair(*, kind: str = "door", **kwargs) -> tuple[OperableDoor, OperableDoor]:
     """Both edges of one ``DoorOperable``; see `open_door_pair`.
 
     Alias: `mbl_operable_door_pair` (MBL).
@@ -477,6 +490,7 @@ def operable_door_pair(
         OperableDoor(direction="ab", kind=f"{kind}_ab", **kwargs),
         OperableDoor(direction="ba", kind=f"{kind}_ba", **kwargs),
     )
+
 
 # Modelica Buildings Library (MBL) names, kept as aliases: they name the reference model
 # these laws are transcribed from.

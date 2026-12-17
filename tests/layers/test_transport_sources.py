@@ -20,8 +20,13 @@ def _chain(n_species: int = 1, scheme: str = "backward_euler"):
     net.add_edge("z1", "z2", kind="airpath")
     net.add_edge("z2", "ambient", kind="airpath")
     layer = TransportLayer(
-        net, "co2", capacity=torch.tensor([10.0, 20.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], n_species=n_species, scheme=scheme,
+        net,
+        "co2",
+        capacity=torch.tensor([10.0, 20.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=n_species,
+        scheme=scheme,
     )
     return net, layer
 
@@ -40,8 +45,11 @@ def test_interior_only_sources_are_rejected_naming_the_expected_shape():
     _, layer = _chain()
     with pytest.raises(ValueError, match=r"co2.*FULL node order.*\(3,\)"):
         layer.step(
-            torch.zeros(2, dtype=F64), torch.ones(3, dtype=F64), torch.zeros(2, dtype=F64),
-            torch.zeros(1, dtype=F64), dt=1.0,
+            torch.zeros(2, dtype=F64),
+            torch.ones(3, dtype=F64),
+            torch.zeros(2, dtype=F64),
+            torch.zeros(1, dtype=F64),
+            dt=1.0,
         )
 
 
@@ -55,7 +63,8 @@ def test_nonzero_source_on_a_boundary_node_raises_naming_layer_and_node():
 def test_steady_with_full_withdrawals_matches_the_hand_balance():
     _, layer = _chain()
     x = layer.steady(
-        torch.ones(3, dtype=F64), torch.tensor([0.0, 3.0, 0.0], dtype=F64),
+        torch.ones(3, dtype=F64),
+        torch.tensor([0.0, 3.0, 0.0], dtype=F64),
         torch.zeros(1, dtype=F64),
     )
     torch.testing.assert_close(x, torch.tensor([3.0, 3.0], dtype=F64))
@@ -67,8 +76,9 @@ def test_rate_is_zero_at_steady_state_and_matches_the_balance_elsewhere():
     s = torch.tensor([0.0, 3.0, 0.0], dtype=F64)
     xb = torch.zeros(1, dtype=F64)
     x_ss = layer.steady(q, s, xb)
-    torch.testing.assert_close(layer.rate(x_ss, q, s, xb), torch.zeros(2, dtype=F64),
-                               atol=1e-12, rtol=0.0)
+    torch.testing.assert_close(
+        layer.rate(x_ss, q, s, xb), torch.zeros(2, dtype=F64), atol=1e-12, rtol=0.0
+    )
     x = torch.tensor([1.0, 5.0], dtype=F64)
     expected = torch.tensor([(-1.0 + 3.0) / 10.0, (1.0 - 5.0) / 20.0], dtype=F64)
     torch.testing.assert_close(layer.rate(x, q, s, xb), expected)

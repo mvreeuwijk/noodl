@@ -100,9 +100,7 @@ class Headspace(ConstitutiveLaw):
         self.area_key = area_key
         self.dh_key = dh_key
         self.dp_transition = float(dp_transition)
-        self.register_buffer(
-            "pipe_positions", torch.as_tensor(pipe_positions, dtype=torch.long)
-        )
+        self.register_buffer("pipe_positions", torch.as_tensor(pipe_positions, dtype=torch.long))
 
     def resistance(self, drivers: Mapping | None) -> Tensor:
         # Name only the key(s) that are actually missing, not always both -- a
@@ -110,8 +108,7 @@ class Headspace(ConstitutiveLaw):
         # gets an error naming a driver it DID give, which reads as if the code were wrong
         # about its own requirement.
         missing = [
-            key for key in (self.area_key, self.dh_key)
-            if drivers is None or key not in drivers
+            key for key in (self.area_key, self.dh_key) if drivers is None or key not in drivers
         ]
         if missing:
             raise KeyError(
@@ -217,9 +214,7 @@ class Drag:
         v_w = drivers[self.v_key].index_select(-1, self.pipe_positions) * self.c_s
         width = drivers[self.width_key].index_select(-1, self.pipe_positions)
         a_air = drivers[self.area_key].index_select(-1, self.pipe_positions)
-        drag = (
-            0.5 * self.f_i * self.rho_air * v_w * v_w.abs() * width * self.length / a_air
-        )
+        drag = 0.5 * self.f_i * self.rho_air * v_w * v_w.abs() * width * self.length / a_air
         return self.mask * drag
 
 
@@ -253,7 +248,8 @@ def check_air_topology(net) -> None:
         if pipe.u in outfalls:
             raise ValueError(
                 f"build_model: air=True needs every outfall to be a conduit's downstream end, "
-                f"but outfall {pipe.u!r} is the upstream end of conduit {pipe.name!r}")
+                f"but outfall {pipe.u!r} is the upstream end of conduit {pipe.name!r}"
+            )
         if pipe.u in outgoing:
             outgoing[pipe.u].append(pipe.name)
     bad = {name: pipes for name, pipes in outgoing.items() if len(pipes) != 1}
@@ -263,9 +259,10 @@ def check_air_topology(net) -> None:
             f"(a dendritic sewer), but junction(s) {sorted(bad)} have "
             f"{[len(v) for v in bad.values()]} (conduits {list(bad.values())}): a loop, a "
             f"branch, an adverse conduit or a junction drained only by a regulator; build "
-            f"with air=False")
+            f"with air=False"
+        )
     drains = {pipe.u: pipe.v for pipe in net.pipes}
-    for name in outgoing:                  # one outgoing conduit each: follow it downstream
+    for name in outgoing:  # one outgoing conduit each: follow it downstream
         seen, node = set(), name
         while node in drains and node not in seen and node not in outfalls:
             seen.add(node)
@@ -274,7 +271,8 @@ def check_air_topology(net) -> None:
             raise ValueError(
                 f"build_model: air=True needs every junction to drain to an outfall, but "
                 f"junction {name!r} reaches none (a cycle, or a dead end: dynamic-wave "
-                f"routing allows these, the headspace air does not); build with air=False")
+                f"routing allows these, the headspace air does not); build with air=False"
+            )
 
 
 def add_air_edges(graph: Network, net, fans: tuple = ()) -> AirPlan:
@@ -295,14 +293,16 @@ def add_air_edges(graph: Network, net, fans: tuple = ()) -> AirPlan:
     candidates = [i for i, p in enumerate(net.pipes) if p.v in outfall_names]
     if not candidates:
         raise ValueError(
-            f"build_model: no pipe drains to an outfall; outfalls are {sorted(outfall_names)}")
+            f"build_model: no pipe drains to an outfall; outfalls are {sorted(outfall_names)}"
+        )
     drained = [net.pipes[i].v for i in candidates]
     if len(drained) != len(set(drained)):
         dupes = sorted({v for v in drained if drained.count(v) > 1})
         raise ValueError(
             f"build_model: outfall(s) {dupes} each have more than one pipe "
             f"draining into them; a dendritic sewer (or forest) gives each outfall "
-            f"exactly one")
+            f"exactly one"
+        )
     for pipe in net.pipes:
         graph.add_edge(pipe.u, pipe.v, kind="headspace", name=f"{pipe.name}.air")
     for i in candidates:
@@ -311,13 +311,25 @@ def add_air_edges(graph: Network, net, fans: tuple = ()) -> AirPlan:
         graph.add_edge(manhole.name, "ambient", kind="leak", name=f"{manhole.name}.leak")
     for name in fans:
         graph.add_edge(name, "ambient", kind="fan", name=f"{name}.fan")
-    return AirPlan(torch.tensor(list(range(n_pipes)) + candidates, dtype=torch.long),
-                   torch.tensor(candidates, dtype=torch.long), n_pipes)
+    return AirPlan(
+        torch.tensor(list(range(n_pipes)) + candidates, dtype=torch.long),
+        torch.tensor(candidates, dtype=torch.long),
+        n_pipes,
+    )
 
 
-def air_layer(graph: Network, net, plan: AirPlan, *, f_air=F_AIR_DEFAULT, f_i=F_I_DEFAULT,
-              c_s: float = 1.0, leak_area=8e-4, leak_cd=0.6,
-              fans: tuple = ()) -> KirchhoffLayer:
+def air_layer(
+    graph: Network,
+    net,
+    plan: AirPlan,
+    *,
+    f_air=F_AIR_DEFAULT,
+    f_i=F_I_DEFAULT,
+    c_s: float = 1.0,
+    leak_area=8e-4,
+    leak_cd=0.6,
+    fans: tuple = (),
+) -> KirchhoffLayer:
     """The ``"air"`` `KirchhoffLayer` (Pa; m3/s) over the edges `add_air_edges` added:
     `Headspace` and the leak `PowerLaw` (and `FixedFlow` fans). Its drag and stack heads
     are the `EdgeHeads` that `air_heads` builds. The laws read the per-pipe drivers
@@ -349,13 +361,19 @@ def air_layer(graph: Network, net, plan: AirPlan, *, f_air=F_AIR_DEFAULT, f_i=F_
     if fans:
         laws.append(FixedFlow(torch.zeros(len(fans), dtype=F64), kind="fan"))
     return KirchhoffLayer(
-        graph, "air", laws, boundary=["ambient"],
-        quantity="pressure", unit="Pa", flow_unit="m3/s",
+        graph,
+        "air",
+        laws,
+        boundary=["ambient"],
+        quantity="pressure",
+        unit="Pa",
+        flow_unit="m3/s",
     )
 
 
-def air_heads(layer: KirchhoffLayer, graph: Network, net, plan: AirPlan, *,
-              f_i=F_I_DEFAULT, c_s: float = 1.0) -> EdgeHeads:
+def air_heads(
+    layer: KirchhoffLayer, graph: Network, net, plan: AirPlan, *, f_i=F_I_DEFAULT, c_s: float = 1.0
+) -> EdgeHeads:
     """The `EdgeHeads` closure of the ``"air"`` layer `air_layer` built: the `Drag` of the
     moving water on the headspace edges and the `Stack` of the headspace and leak edges,
     written as the driver ``"air.edge_head"``.
@@ -371,7 +389,10 @@ def air_heads(layer: KirchhoffLayer, graph: Network, net, plan: AirPlan, *,
     crown = torch.cat([diameter, diameter.index_select(-1, plan.outfall_pipe_idx)])
     terms = [
         Drag(
-            air_lengths, plan.positions, f_i=f_i, c_s=c_s,
+            air_lengths,
+            plan.positions,
+            f_i=f_i,
+            c_s=c_s,
             zero_positions=tuple(range(n_pipes, n_pipes + n_outfall_edges)),
             kind="headspace",
         ),
@@ -394,9 +415,7 @@ def _ground_of(node_attrs) -> float:
     return 0.0 if invert is None else float(invert)
 
 
-def _stack_for(
-    kind: str, graph: Network, net, *, crown: Tensor | None = None
-) -> Stack:
+def _stack_for(kind: str, graph: Network, net, *, crown: Tensor | None = None) -> Stack:
     """The existing buoyancy head on one air kind.
 
     On `headspace` edges `z_path` is the pipe CROWN elevation: the mean of the two end
@@ -428,10 +447,7 @@ def _stack_for(
         )
     src, tgt = graph.endpoints(kind)
     invert = torch.tensor(
-        [
-            0.0 if (v := graph.graph.nodes[n].get("invert")) is None else v
-            for n in graph.nodes
-        ],
+        [0.0 if (v := graph.graph.nodes[n].get("invert")) is None else v for n in graph.nodes],
         dtype=F64,
     )
     ground = torch.tensor(
@@ -444,5 +460,6 @@ def _stack_for(
         z_path = 0.5 * (invert[src] + invert[tgt]) + crown
     else:
         z_path = ground[src]
-    return Stack(kind, src=src, tgt=tgt, z_path=z_path, z_ref=ground,
-                 rho_key="rho_air_nodes", g=9.80665)
+    return Stack(
+        kind, src=src, tgt=tgt, z_path=z_path, z_ref=ground, rho_key="rho_air_nodes", g=9.80665
+    )

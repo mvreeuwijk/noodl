@@ -47,18 +47,28 @@ US = "inflow_us_units_dynwave.inp"
 DWF_VARIANTS = {
     "friday_to_saturday": ([], "23:55 Friday (weekday hourly) to 00:05 Saturday (weekend)"),
     "month_and_weekend": (
-        [("01/30/2026", "01/31/2026"), ("END_DATE             01/31/2026",
-                                       "END_DATE             02/01/2026")],
-        "January to February and Saturday to Sunday"),
+        [
+            ("01/30/2026", "01/31/2026"),
+            ("END_DATE             01/31/2026", "END_DATE             02/01/2026"),
+        ],
+        "January to February and Saturday to Sunday",
+    ),
     "sunday_to_monday": (
-        [("START_DATE           01/30/2026", "START_DATE           02/01/2026"),
-         ("REPORT_START_DATE    01/30/2026", "REPORT_START_DATE    02/01/2026"),
-         ("END_DATE             01/31/2026", "END_DATE             02/02/2026")],
-        "Sunday to Monday (the weekend hourly pattern stops applying)"),
+        [
+            ("START_DATE           01/30/2026", "START_DATE           02/01/2026"),
+            ("REPORT_START_DATE    01/30/2026", "REPORT_START_DATE    02/01/2026"),
+            ("END_DATE             01/31/2026", "END_DATE             02/02/2026"),
+        ],
+        "Sunday to Monday (the weekend hourly pattern stops applying)",
+    ),
     "hour_boundary": (
-        [("23:55:00", "12:55:00"), ("00:05:00", "13:05:00"),
-         ("END_DATE             01/31/2026", "END_DATE             01/30/2026")],
-        "12:55 to 13:05 on a Friday (hourly pattern steps)"),
+        [
+            ("23:55:00", "12:55:00"),
+            ("00:05:00", "13:05:00"),
+            ("END_DATE             01/31/2026", "END_DATE             01/30/2026"),
+        ],
+        "12:55 to 13:05 on a Friday (hourly pattern steps)",
+    ),
 }
 
 
@@ -88,15 +98,16 @@ def _rows(path):
         conn = {link.linkid: link.connections for link in pyswmm.Links(sim)}
         for _ in sim:
             nodes = list(pyswmm.Nodes(sim))
-            rows.append((
-                {n.nodeid: n.lateral_inflow * qf for n in nodes},
-                {link.linkid: link.flow * qf for link in pyswmm.Links(sim)},
-                {n.nodeid: n.depth * lf for n in nodes},
-            ))
+            rows.append(
+                (
+                    {n.nodeid: n.lateral_inflow * qf for n in nodes},
+                    {link.linkid: link.flow * qf for link in pyswmm.Links(sim)},
+                    {n.nodeid: n.depth * lf for n in nodes},
+                )
+            )
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text())
     assert m is not None and float(m.group(1)) == 0.0, "SWMM did not converge on every step"
     return rows, conn
-
 
 
 def _check_lateral(path, rows):
@@ -110,7 +121,11 @@ def _check_lateral(path, rows):
         for node, ref in lateral.items():
             got = flows.get(node, 0.0)
             assert abs(got - ref) <= TOL_LATERAL_ABS + TOL_LATERAL_REL * abs(ref), (
-                k, node, got, ref)
+                k,
+                node,
+                got,
+                ref,
+            )
             biggest = max(biggest, abs(ref))
     assert biggest > 0.01
 
@@ -121,15 +136,18 @@ def _check_routed(path, rows, conn, steps):
     net, _, _ = read_swmm_inp(path)
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     assert model.inflow_schedule is net.inflows
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=steps,
-                                    record=("water.phi", "water.q"))
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=steps, record=("water.phi", "water.q")
+    )
     hyd = model.dynamic_wave
     nodes = list(hyd.junction_names) + list(hyd.outfall_names)
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
     invert = hyd.node_invert[idx]
     names = list(model.net.nodes)
-    ends = {name: (names[int(u)], names[int(v)])
-            for name, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)}
+    ends = {
+        name: (names[int(u)], names[int(v)])
+        for name, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)
+    }
     sign = {name: (1.0 if tuple(conn[name]) == pair else -1.0) for name, pair in ends.items()}
     worst_depth, worst_flow, wet = 0.0, -TOL_FLOW_ABS, 0.0
     for k, (_, flows, depths) in enumerate(rows[:steps]):
@@ -139,8 +157,9 @@ def _check_routed(path, rows, conn, steps):
             wet = max(wet, depths[n])
         for i, name in enumerate(model.link_names):
             ref = sign[name] * flows[name]
-            miss = abs(hist["water.q"][k, i].item() - ref) - (TOL_FLOW_REL * abs(ref)
-                                                             + TOL_FLOW_ABS)
+            miss = abs(hist["water.q"][k, i].item() - ref) - (
+                TOL_FLOW_REL * abs(ref) + TOL_FLOW_ABS
+            )
             worst_flow = max(worst_flow, miss)
     assert wet > 0.02, "the fixture should wet the pipes"
     assert worst_depth <= TOL_DEPTH, worst_depth

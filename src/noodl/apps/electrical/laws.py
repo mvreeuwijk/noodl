@@ -35,8 +35,7 @@ Tensor = torch.Tensor
 def _driver(drivers: Mapping[str, Tensor] | None, key: str, kind: str) -> Tensor:
     """`drivers[key]`, or a `KeyError` naming the law kind and the missing key."""
     if drivers is None or key not in drivers:
-        raise KeyError(f"law kind {kind!r} reads the driver {key!r}, which is missing from "
-                       f"drivers")
+        raise KeyError(f"law kind {kind!r} reads the driver {key!r}, which is missing from drivers")
     return torch.as_tensor(drivers[key])
 
 
@@ -88,9 +87,15 @@ def _phasor_factor(waveforms, ctx: LawContext, kind: str, dtype, device) -> Tens
     return torch.exp(1j * angle)
 
 
-def _source_value(amplitude: Tensor, offset: Tensor, waveforms,
-                  drivers: Mapping[str, Tensor] | None, ctx: LawContext | None,
-                  kind: str, dtype: torch.dtype) -> Tensor:
+def _source_value(
+    amplitude: Tensor,
+    offset: Tensor,
+    waveforms,
+    drivers: Mapping[str, Tensor] | None,
+    ctx: LawContext | None,
+    kind: str,
+    dtype: torch.dtype,
+) -> Tensor:
     """The source value per edge: `offset + amplitude * unit(t)` at the evaluation time
     `ctx.t`, with the waveform values computed in `dtype` (the real dtype of the layer);
     in phasor mode the peak-amplitude phasor `amplitude * exp(j (phase - omega start_time))`
@@ -111,8 +116,9 @@ def _source_value(amplitude: Tensor, offset: Tensor, waveforms,
             signal = _driver(drivers, w.key, kind)[..., w.index]
             values.append(signal.to(dtype=dtype, device=device))
         else:  # with t None only a time-independent waveform (Constant) gets here
-            values.append(torch.tensor(w.unit(0.0 if t is None else float(t)), dtype=dtype,
-                                       device=device))
+            values.append(
+                torch.tensor(w.unit(0.0 if t is None else float(t)), dtype=dtype, device=device)
+            )
     return offset + amplitude * _per_edge(values, isinstance(waveforms, _Waveform))
 
 
@@ -135,8 +141,9 @@ class _Source:
                 f"{dp.shape[-1]} edges; give one waveform per edge or a single one for all"
             )
         dtype = dp.real.dtype if dp.is_complex() else dp.dtype
-        return _source_value(self.amplitude, self.offset, self.waveforms, drivers, ctx,
-                             self.kind, dtype)
+        return _source_value(
+            self.amplitude, self.offset, self.waveforms, drivers, ctx, self.kind, dtype
+        )
 
 
 class PrescribedVoltage(_Source, ImplicitLaw):
@@ -152,8 +159,15 @@ class PrescribedVoltage(_Source, ImplicitLaw):
     phasor_capable = True
     linear = True
 
-    def __init__(self, amplitude, *, waveforms=None, offset=0.0,
-                 kind: str = "voltage_source", learnable: bool = False) -> None:
+    def __init__(
+        self,
+        amplitude,
+        *,
+        waveforms=None,
+        offset=0.0,
+        kind: str = "voltage_source",
+        learnable: bool = False,
+    ) -> None:
         super().__init__(kind)
         self._setup(amplitude, waveforms, offset, learnable)
 
@@ -175,8 +189,15 @@ class PrescribedCurrent(_Source, ConstitutiveLaw):
     phasor_capable = True
     linear = True
 
-    def __init__(self, amplitude, *, waveforms=None, offset=0.0,
-                 kind: str = "current_source", learnable: bool = False) -> None:
+    def __init__(
+        self,
+        amplitude,
+        *,
+        waveforms=None,
+        offset=0.0,
+        kind: str = "current_source",
+        learnable: bool = False,
+    ) -> None:
         super().__init__(kind)
         self._setup(amplitude, waveforms, offset, learnable)
 
@@ -203,9 +224,17 @@ class Resistance(ConstitutiveLaw):
     phasor_capable = True
     linear = True
 
-    def __init__(self, R, *, alpha=0.0, T_ref=300.15, temperature: str | None = None,
-                 scale: str | None = None, kind: str = "resistor",
-                 learnable: bool = False) -> None:
+    def __init__(
+        self,
+        R,
+        *,
+        alpha=0.0,
+        T_ref=300.15,
+        temperature: str | None = None,
+        scale: str | None = None,
+        kind: str = "resistor",
+        learnable: bool = False,
+    ) -> None:
         super().__init__(kind)
         self.R = self._param(R, learnable)
         self.alpha = self._param(alpha, False)
@@ -318,9 +347,9 @@ _ELEMENTARY_CHARGE = 1.602176634e-19
 def _exlin(x: Tensor, maxexp: Tensor) -> Tensor:
     """`exp(x)` up to `maxexp`, continued linearly above it (MSL `Semiconductors.exlin`)."""
     # the clamp keeps the unused exponential finite at large forward voltage
-    return torch.where(x > maxexp,
-                       torch.exp(maxexp) * (1.0 + x - maxexp),
-                       torch.exp(torch.clamp(x, max=maxexp)))
+    return torch.where(
+        x > maxexp, torch.exp(maxexp) * (1.0 + x - maxexp), torch.exp(torch.clamp(x, max=maxexp))
+    )
 
 
 def _exlin_slope(x: Tensor, maxexp: Tensor) -> Tensor:
@@ -344,9 +373,20 @@ class JunctionDiode(ConstitutiveLaw):
     saturation-current temperature exponent `XTI`, activation energy `EG`).
     """
 
-    def __init__(self, Ids=1e-6, Vt=0.04, Maxexp=15.0, R=1e8, *,
-                 temperature: str | None = None, N=1.0, TNOM=300.15, XTI=3.0, EG=1.11,
-                 kind: str = "diode") -> None:
+    def __init__(
+        self,
+        Ids=1e-6,
+        Vt=0.04,
+        Maxexp=15.0,
+        R=1e8,
+        *,
+        temperature: str | None = None,
+        N=1.0,
+        TNOM=300.15,
+        XTI=3.0,
+        EG=1.11,
+        kind: str = "diode",
+    ) -> None:
         super().__init__(kind)
         self.Ids = self._param(Ids, False)
         self.Vt = self._param(Vt, False)
@@ -369,17 +409,23 @@ class JunctionDiode(ConstitutiveLaw):
             return self.Ids * (_exlin(dp / self.Vt, self.Maxexp) - 1.0) + dp / self.R
         n_vt, ratio = self._thermal(drivers)
         junction = self.Ids * (_exlin(dp / n_vt, self.Maxexp) - 1.0)
-        return (junction * ratio ** (self.XTI / self.N)
-                * torch.exp((ratio - 1.0) * self.EG / n_vt) + dp / self.R)
+        return (
+            junction * ratio ** (self.XTI / self.N) * torch.exp((ratio - 1.0) * self.EG / n_vt)
+            + dp / self.R
+        )
 
     def dflow(self, dp, drivers=None):
         if self.temperature is None:
-            return (self.Ids * _exlin_slope(dp / self.Vt, self.Maxexp) / self.Vt
-                    + torch.ones_like(dp) / self.R)
+            return (
+                self.Ids * _exlin_slope(dp / self.Vt, self.Maxexp) / self.Vt
+                + torch.ones_like(dp) / self.R
+            )
         n_vt, ratio = self._thermal(drivers)
         junction = self.Ids * _exlin_slope(dp / n_vt, self.Maxexp) / n_vt
-        return (junction * ratio ** (self.XTI / self.N)
-                * torch.exp((ratio - 1.0) * self.EG / n_vt) + torch.ones_like(dp) / self.R)
+        return (
+            junction * ratio ** (self.XTI / self.N) * torch.exp((ratio - 1.0) * self.EG / n_vt)
+            + torch.ones_like(dp) / self.R
+        )
 
     def jacobian(self, dp, q, drivers, ctx):
         return (one_port_blocks(self.dflow(dp, drivers), dp),)
@@ -398,8 +444,12 @@ def _driver_entries(spec, drivers: Mapping[str, Tensor] | None, kind: str) -> Te
 
 def _is_entry(control) -> bool:
     """True for a lone `(key, index)` pair."""
-    return (isinstance(control, tuple) and len(control) == 2 and isinstance(control[0], str)
-            and isinstance(control[1], int))
+    return (
+        isinstance(control, tuple)
+        and len(control) == 2
+        and isinstance(control[0], str)
+        and isinstance(control[1], int)
+    )
 
 
 class SwitchedConductance(ConstitutiveLaw):
@@ -424,8 +474,7 @@ class SwitchedConductance(ConstitutiveLaw):
         self.Ron = self._param(Ron, False)
         self.Goff = self._param(Goff, False)
 
-    def closed(self, drivers: Mapping[str, Tensor] | None, n_edges: int | None = None
-               ) -> Tensor:
+    def closed(self, drivers: Mapping[str, Tensor] | None, n_edges: int | None = None) -> Tensor:
         """True per edge where the switch conducts; with `n_edges`, the control must hold
         one value per edge or one for all."""
         state = _driver_entries(self.control, drivers, self.kind)
@@ -442,8 +491,9 @@ class SwitchedConductance(ConstitutiveLaw):
     def _conductance(self, dp, drivers) -> Tensor:
         """`1/Ron` where closed, `Goff` where open, per edge."""
         one = torch.ones((), dtype=dp.real.dtype, device=dp.device)
-        return torch.where(self.closed(drivers, dp.shape[-1]), one / self.Ron,
-                           self.Goff.to(one.dtype))
+        return torch.where(
+            self.closed(drivers, dp.shape[-1]), one / self.Ron, self.Goff.to(one.dtype)
+        )
 
     def dflow(self, dp, drivers=None):
         return torch.ones_like(dp) * self._conductance(dp, drivers)
@@ -487,8 +537,10 @@ class TransformerRatio(ImplicitLaw):
     def jacobian(self, dp, q, drivers, ctx):
         shape = group_shape(2, dp, q)
         n = self.n
-        return (slope_blocks(stack_entries([[1.0, -n], [0.0, 0.0]], shape, dp), dp),
-                slope_blocks(stack_entries([[0.0, 0.0], [n, 1.0]], shape, dp), dp))
+        return (
+            slope_blocks(stack_entries([[1.0, -n], [0.0, 0.0]], shape, dp), dp),
+            slope_blocks(stack_entries([[0.0, 0.0], [n, 1.0]], shape, dp), dp),
+        )
 
 
 class MutualInductance(ImplicitLaw):
@@ -503,8 +555,9 @@ class MutualInductance(ImplicitLaw):
     phasor_capable = True
     linear = True
 
-    def __init__(self, L1, L2, M, *, i0=(0.0, 0.0), kind: str = "transformer",
-                 learnable: bool = False) -> None:
+    def __init__(
+        self, L1, L2, M, *, i0=(0.0, 0.0), kind: str = "transformer", learnable: bool = False
+    ) -> None:
         super().__init__(kind)
         self.L1 = self._param(L1, learnable)
         self.L2 = self._param(L2, learnable)
@@ -555,14 +608,13 @@ class DependentSource(ImplicitLaw):
     phasor_capable = True
     linear = True
 
-    def __init__(self, gain, *, control: str, output: str, kind: str | None = None,
-                 learnable: bool = False) -> None:
+    def __init__(
+        self, gain, *, control: str, output: str, kind: str | None = None, learnable: bool = False
+    ) -> None:
         if control not in _DEPENDENT:
-            raise ValueError(f"DependentSource: control={control!r}; expected one of "
-                             f"{_DEPENDENT}")
+            raise ValueError(f"DependentSource: control={control!r}; expected one of {_DEPENDENT}")
         if output not in _DEPENDENT:
-            raise ValueError(f"DependentSource: output={output!r}; expected one of "
-                             f"{_DEPENDENT}")
+            raise ValueError(f"DependentSource: output={output!r}; expected one of {_DEPENDENT}")
         super().__init__(kind or f"{control[0]}c{output[0]}s")
         self.control = control
         self.output = output
@@ -581,16 +633,29 @@ class DependentSource(ImplicitLaw):
         by_voltage = self.control == "voltage"
         g = -self.gain
         # rows: r1 (the control port), r2 (the output port); columns: port 1, port 2
-        d_dp = [[0.0 if by_voltage else 1.0, 0.0],
-                [g if by_voltage else 0.0, 1.0 if self.output == "voltage" else 0.0]]
-        d_q = [[1.0 if by_voltage else 0.0, 0.0],
-               [0.0 if by_voltage else g, 0.0 if self.output == "voltage" else 1.0]]
-        return (slope_blocks(stack_entries(d_dp, shape, dp), dp),
-                slope_blocks(stack_entries(d_q, shape, dp), dp))
+        d_dp = [
+            [0.0 if by_voltage else 1.0, 0.0],
+            [g if by_voltage else 0.0, 1.0 if self.output == "voltage" else 0.0],
+        ]
+        d_q = [
+            [1.0 if by_voltage else 0.0, 0.0],
+            [0.0 if by_voltage else g, 0.0 if self.output == "voltage" else 1.0],
+        ]
+        return (
+            slope_blocks(stack_entries(d_dp, shape, dp), dp),
+            slope_blocks(stack_entries(d_q, shape, dp), dp),
+        )
 
 
 __all__ = [
-    "Capacitance", "DependentSource", "Inductance", "JunctionDiode", "MutualInductance",
-    "PrescribedCurrent", "PrescribedVoltage", "Resistance", "SwitchedConductance",
+    "Capacitance",
+    "DependentSource",
+    "Inductance",
+    "JunctionDiode",
+    "MutualInductance",
+    "PrescribedCurrent",
+    "PrescribedVoltage",
+    "Resistance",
+    "SwitchedConductance",
     "TransformerRatio",
 ]

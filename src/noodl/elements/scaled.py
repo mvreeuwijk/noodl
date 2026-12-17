@@ -36,8 +36,7 @@ class Scaled(ConstitutiveLaw):
     """
 
     def __init__(self, law: ConstitutiveLaw, key: str) -> None:
-        if (isinstance(law, ImplicitLaw) or law.ports != 1 or law.dynamic
-                or law._takes_ctx):
+        if isinstance(law, ImplicitLaw) or law.ports != 1 or law.dynamic or law._takes_ctx:
             raise ValueError(
                 f"Scaled (kind {law.kind!r}): {type(law).__name__} is not an explicit "
                 f"single-edge law q = F(dp) (implicit={isinstance(law, ImplicitLaw)}, "

@@ -31,8 +31,13 @@ def _layer(scheme="exact", *, circulation=False, **kwargs):
     if circulation:
         net.add_edge("ambient", "zone", kind="flow")
     return TransportLayer(
-        net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-        scheme=scheme, **kwargs,
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        scheme=scheme,
+        **kwargs,
     )
 
 

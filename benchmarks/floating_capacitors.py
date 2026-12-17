@@ -89,17 +89,21 @@ def coupled_lines(n: int, form: str, *, diode: bool = False, learnable: bool = F
         net.add_edge(f"a{n - 1}", "gnd", kind="diode")
     n_r = 2 * (n + 1)
     r = torch.full((n_r,), 10.0, dtype=F64)
-    r[0] = r[n + 1] = 50.0                     # source and near-end terminations
-    r[n] = r[2 * n + 1] = 1e3                  # far-end loads
+    r[0] = r[n + 1] = 50.0  # source and near-end terminations
+    r[n] = r[2 * n + 1] = 1e3  # far-end loads
     C = torch.full((n,), 2e-5, dtype=F64)
-    cap = (Capacitance(C, kind="cap", learnable=learnable) if form == "relation"
-           else _FlowFormCap(C, kind="cap", learnable=learnable))
+    cap = (
+        Capacitance(C, kind="cap", learnable=learnable)
+        if form == "relation"
+        else _FlowFormCap(C, kind="cap", learnable=learnable)
+    )
     laws = [Resistance(r, kind="r"), cap]
     if diode:
         laws.append(JunctionDiode(Ids=1e-9, Vt=0.025, Maxexp=40.0, kind="diode"))
     storage = [LinearStorage(list(range(2, 2 + 2 * n)), torch.full((2 * n,), 1e-5, dtype=F64))]
-    layer = KirchhoffLayer(net, "e", laws, boundary=["gnd", "s"], storage=storage,
-                           scheme="backward_euler")
+    layer = KirchhoffLayer(
+        net, "e", laws, boundary=["gnd", "s"], storage=storage, scheme="backward_euler"
+    )
     pb = torch.tensor([0.0, 1.0], dtype=F64)
     start = (torch.zeros(2 + 2 * n, dtype=F64), torch.zeros(n_r + n + int(diode), dtype=F64))
     return layer, pb, start, cap
@@ -120,8 +124,15 @@ def _stepper(n, form, steps, *, diode, grad, warm, newton):
                 if implicit.numel():
                     kw["q0"] = q[..., implicit]
             diag: dict = {}
-            phi, q = layer.solve(pb, dt=DT, t=DT * (i + 1), history=(phi, q),
-                                 differentiable=grad, diagnostics=diag, **kw)
+            phi, q = layer.solve(
+                pb,
+                dt=DT,
+                t=DT * (i + 1),
+                history=(phi, q),
+                differentiable=grad,
+                diagnostics=diag,
+                **kw,
+            )
             iterations += diag["newton_iterations"]
         if grad:
             phi.sum().backward()
@@ -132,20 +143,26 @@ def _stepper(n, form, steps, *, diode, grad, warm, newton):
     return run
 
 
-def measure(n: int, steps: int, rounds: int, *, diode: bool, grad: bool, warm: bool,
-            newton: dict) -> dict:
-    runs = {form: _stepper(n, form, steps, diode=diode, grad=grad, warm=warm, newton=newton)
-            for form in FORMS}
+def measure(
+    n: int, steps: int, rounds: int, *, diode: bool, grad: bool, warm: bool, newton: dict
+) -> dict:
+    runs = {
+        form: _stepper(n, form, steps, diode=diode, grad=grad, warm=warm, newton=newton)
+        for form in FORMS
+    }
     phis = {form: run() for form, run in runs.items()}  # warm the caches
     walls = {form: [] for form in FORMS}
     for k in range(rounds):
-        for form in (FORMS if k % 2 == 0 else FORMS[::-1]):
+        for form in FORMS if k % 2 == 0 else FORMS[::-1]:
             t0 = time.perf_counter()
             runs[form]()
             walls[form].append(time.perf_counter() - t0)
     ms = {form: 1e3 * statistics.median(w) / steps for form, w in walls.items()}
     return {
-        "n": n, "diode": diode, "grad": grad, "steps": steps,
+        "n": n,
+        "diode": diode,
+        "grad": grad,
+        "steps": steps,
         "ms_per_step": ms,
         "iterations_per_step": {form: runs[form].iterations for form in FORMS},
         "speedup": 1.0 - ms["flow"] / ms["relation"],
@@ -155,35 +172,53 @@ def measure(n: int, steps: int, rounds: int, *, diode: bool, grad: bool, warm: b
 
 def main(argv: list[str] | None = None) -> list[dict]:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--quick", action="store_true",
-                        help="n = 4, 2 steps, 1 round (a smoke run)")
+    parser.add_argument(
+        "--quick", action="store_true", help="n = 4, 2 steps, 1 round (a smoke run)"
+    )
     parser.add_argument("--sizes", type=int, nargs="*", default=[10, 100, 500])
     parser.add_argument("--steps", type=int, default=50)
     parser.add_argument("--rounds", type=int, default=9)
     parser.add_argument("--start", choices=["warm", "cold"], default="warm")
-    parser.add_argument("--omega", type=float, default=None,
-                        help="Newton's first-step factor for both forms (default: the layer's)")
+    parser.add_argument(
+        "--omega",
+        type=float,
+        default=None,
+        help="Newton's first-step factor for both forms (default: the layer's)",
+    )
     args = parser.parse_args(argv)
     sizes, steps, rounds = ([4], 2, 1) if args.quick else (args.sizes, args.steps, args.rounds)
     newton = {} if args.omega is None else {"omega": args.omega}
-    print(f"- torch {torch.__version__}, threads {torch.get_num_threads()}, "
-          f"{platform.platform()}, {time.strftime('%Y-%m-%dT%H:%M:%S%z')}")
-    print(f"- {args.start} start, omega {args.omega or 'default'}, {steps} steps, "
-          f"{rounds} rounds")
-    print("\n| n | diode | grad | relation ms/step | flow form ms/step | speed-up | "
-          "Newton its/step (relation, flow) | max abs dphi |")
+    print(
+        f"- torch {torch.__version__}, threads {torch.get_num_threads()}, "
+        f"{platform.platform()}, {time.strftime('%Y-%m-%dT%H:%M:%S%z')}"
+    )
+    print(f"- {args.start} start, omega {args.omega or 'default'}, {steps} steps, {rounds} rounds")
+    print(
+        "\n| n | diode | grad | relation ms/step | flow form ms/step | speed-up | "
+        "Newton its/step (relation, flow) | max abs dphi |"
+    )
     print("|---|---|---|---|---|---|---|---|")
     results = []
     for diode in (False, True):
         for grad in (False, True):
             for n in sizes:
-                r = measure(n, steps, rounds, diode=diode, grad=grad,
-                            warm=args.start == "warm", newton=newton)
+                r = measure(
+                    n,
+                    steps,
+                    rounds,
+                    diode=diode,
+                    grad=grad,
+                    warm=args.start == "warm",
+                    newton=newton,
+                )
                 results.append(r)
                 ms, its = r["ms_per_step"], r["iterations_per_step"]
-                print(f"| {n} | {diode} | {grad} | {ms['relation']:.2f} | {ms['flow']:.2f} | "
-                      f"{100 * r['speedup']:+.0f} % | {its['relation']:.1f}, "
-                      f"{its['flow']:.1f} | {r['max_dphi']:.1e} |", flush=True)
+                print(
+                    f"| {n} | {diode} | {grad} | {ms['relation']:.2f} | {ms['flow']:.2f} | "
+                    f"{100 * r['speedup']:+.0f} % | {its['relation']:.1f}, "
+                    f"{its['flow']:.1f} | {r['max_dphi']:.1e} |",
+                    flush=True,
+                )
     return results
 
 

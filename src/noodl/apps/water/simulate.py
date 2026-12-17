@@ -145,31 +145,37 @@ class _Clock:
 
     def __init__(self, net, duration: float | None) -> None:
         def whole(value, name):
-            seconds = int(round(float(value)))
+            seconds = round(float(value))
             if seconds <= 0:
-                raise ValueError(f"water_run: {name} must be at least one second, got "
-                                 f"{value!r} s")
+                raise ValueError(f"water_run: {name} must be at least one second, got {value!r} s")
             return seconds
 
-        self.duration = int(round(float(net.duration if duration is None else duration)))
+        self.duration = round(float(net.duration if duration is None else duration))
         if self.duration < 0:
             raise ValueError(f"water_run: the duration must not be negative, got {duration!r}")
         self.pattern_step = whole(net.pattern_timestep, "PATTERN TIMESTEP")
         self.report_step = whole(net.report_timestep, "REPORT TIMESTEP")
-        self.hydraulic_step = min(whole(net.hydraulic_timestep, "HYDRAULIC TIMESTEP"),
-                                  self.pattern_step, self.report_step)
-        rule = (self.hydraulic_step // 10 if net.explicit_rule_timestep is None
-                else int(round(float(net.explicit_rule_timestep))))
+        self.hydraulic_step = min(
+            whole(net.hydraulic_timestep, "HYDRAULIC TIMESTEP"), self.pattern_step, self.report_step
+        )
+        rule = (
+            self.hydraulic_step // 10
+            if net.explicit_rule_timestep is None
+            else round(float(net.explicit_rule_timestep))
+        )
         self.rule_step = min(rule, self.hydraulic_step)
         if net.rules and self.rule_step <= 0:
-            raise ValueError(f"water_run: the rule time step is {self.rule_step} s; a run "
-                             f"with [RULES] needs a RULE TIMESTEP of at least one second")
-        self.pattern_start = int(round(float(net.pattern_start)))
-        self.report_start = int(round(float(net.report_start)))
+            raise ValueError(
+                f"water_run: the rule time step is {self.rule_step} s; a run "
+                f"with [RULES] needs a RULE TIMESTEP of at least one second"
+            )
+        self.pattern_start = round(float(net.pattern_start))
+        self.report_start = round(float(net.report_start))
         if self.report_start > self.duration:
             raise ValueError(
                 f"water_run: REPORT START ({self.report_start} s) is after the duration "
-                f"({self.duration} s), so nothing would be reported")
+                f"({self.duration} s), so nothing would be reported"
+            )
 
     def free_step(self, t: int, report_time: int) -> int:
         """EPANET's `timestep` before the tanks and controls: the hydraulic step, shortened
@@ -177,7 +183,7 @@ class _Clock:
         shorten it to the end of the run (`addenergy` takes the step whole)."""
         step = self.hydraulic_step
         n = (t + self.pattern_start) // self.pattern_step + 1
-        to_pattern = n * self.pattern_step - t     # EPANET's arithmetic, Pstart as it is
+        to_pattern = n * self.pattern_step - t  # EPANET's arithmetic, Pstart as it is
         if 0 < to_pattern < step:
             step = to_pattern
         to_report = report_time - t
@@ -202,13 +208,17 @@ class _Patterns:
         names = model.node_names
         default = _default_pattern(net)
         self.junction_nodes = [names.index(j.name) for j in net.junctions]
-        self.junction_patterns = [j.pattern if j.pattern is not None else default
-                                  for j in net.junctions]
+        self.junction_patterns = [
+            j.pattern if j.pattern is not None else default for j in net.junctions
+        ]
         layer = model.kirchhoff["water"]
         self.pda = any(isinstance(w, PressureDrivenDemand) for w in layer.withdrawals)
         self.reservoir_patterns = [r.pattern for r in net.reservoirs]
-        self.pumps = [(model.link_names.index(p.name), p.speed_pattern) for p in net.pumps
-                      if p.speed_pattern is not None]
+        self.pumps = [
+            (model.link_names.index(p.name), p.speed_pattern)
+            for p in net.pumps
+            if p.speed_pattern is not None
+        ]
         self.closure = model.control_closure
         self.has_time = TIME_KEY in model.driver_template
         self.demand_patterned = any(p is not None for p in self.junction_patterns)
@@ -248,7 +258,7 @@ class _Patterns:
                     d["water.sources"] = self.sources * scale
             if self.head_patterned:
                 d[self.head_key] = self.heads * self._factors(self.reservoir_patterns, p)
-            self._cache = {p: d}       # one period at a time: the run only moves forward
+            self._cache = {p: d}  # one period at a time: the run only moves forward
         d = self._cache[p]
         if self.has_time:
             d = {**d, TIME_KEY: torch.tensor(float(t), dtype=F64)}
@@ -268,9 +278,11 @@ class _Patterns:
             v = float(values[p % len(values)])
             setting[..., j] = v
             if v > 0:
-                status[..., j] = torch.where(status[..., j] <= CLOSED,
-                                             torch.full_like(status[..., j], float(OPEN)),
-                                             status[..., j])
+                status[..., j] = torch.where(
+                    status[..., j] <= CLOSED,
+                    torch.full_like(status[..., j], float(OPEN)),
+                    status[..., j],
+                )
             else:
                 status[..., j] = float(CLOSED)
         return {**state, "water.link_status": status, "water.link_setting": setting}
@@ -286,20 +298,29 @@ class _Recorder:
         self.scale = model.head_scale
         names = model.node_names
         self.elevation = torch.tensor(
-            [j.elevation for j in net.junctions] + [r.head for r in net.reservoirs]
-            + [t.elevation for t in net.tanks], dtype=F64)
+            [j.elevation for j in net.junctions]
+            + [r.head for r in net.reservoirs]
+            + [t.elevation for t in net.tanks],
+            dtype=F64,
+        )
         # the nodes in `build_model`'s order (`WaterNetwork.nodes`): junctions, reservoirs, tanks
-        self.junction_nodes = torch.tensor([names.index(j.name) for j in net.junctions],
-                                           dtype=torch.long)
+        self.junction_nodes = torch.tensor(
+            [names.index(j.name) for j in net.junctions], dtype=torch.long
+        )
         column = {n: k for k, n in enumerate(self.junction_nodes.tolist())}
         layer = model.kirchhoff["water"]
-        self.withdrawals = [(w, [column[int(i)] for i in w.nodes])
-                            for w in layer.withdrawals
-                            if isinstance(w, (PressureDrivenDemand, EmitterOutflow))]
+        self.withdrawals = [
+            (w, [column[int(i)] for i in w.nodes])
+            for w in layer.withdrawals
+            if isinstance(w, (PressureDrivenDemand, EmitterOutflow))
+        ]
         # the closure carries the build's per-link scale; without one it is derived once here
         self.setting_scale = torch.tensor(
-            self.closure.setting_scale if self.closure is not None
-            else link_setting_scale(net, model.head_scale), dtype=F64)
+            self.closure.setting_scale
+            if self.closure is not None
+            else link_setting_scale(net, model.head_scale),
+            dtype=F64,
+        )
         self.pumps = torch.tensor([isinstance(link, Pump) for link in net.links()])
         self.storage = layer.storage[0] if net.tanks else None
         self.rows: list[dict] = []
@@ -330,8 +351,7 @@ class _Recorder:
         phi = solved["water.phi"]
         n_j = self.junction_nodes.numel()
         sources = drivers.get("water.sources")
-        demand = (-sources[..., self.junction_nodes] if sources is not None
-                  else phi.new_zeros(n_j))
+        demand = -sources[..., self.junction_nodes] if sources is not None else phi.new_zeros(n_j)
         emitted = phi.new_zeros(n_j)
         for w, cols in self.withdrawals:
             flow = w.flow(phi[..., w.nodes], drivers)
@@ -343,8 +363,9 @@ class _Recorder:
                 emitted = emitted + full
         return demand, emitted
 
-    def record(self, solved, drivers, cut_off, levels, overflow, status=None, *,
-               demands=None, quality=None) -> None:
+    def record(
+        self, solved, drivers, cut_off, levels, overflow, status=None, *, demands=None, quality=None
+    ) -> None:
         """Keep a solve's row: `demands` (`demands`, when the caller has them already)
         and `quality` (`(node_quality, link_quality)` of the quality run) with it."""
         phi = solved["water.phi"]
@@ -353,12 +374,18 @@ class _Recorder:
         if levels is None:
             levels = phi.new_zeros(phi.shape[:-1] + (0,))
         row = dict(
-            head=head, pressure=head - self.elevation, flow=solved["water.q"],
-            status=(link_states_from_cut_off(self.model, solved, *cut_off)
-                    if status is None else status),
-            setting=self._setting(solved, drivers), tank_level=levels,
+            head=head,
+            pressure=head - self.elevation,
+            flow=solved["water.q"],
+            status=(
+                link_states_from_cut_off(self.model, solved, *cut_off) if status is None else status
+            ),
+            setting=self._setting(solved, drivers),
+            tank_level=levels,
             tank_overflow=overflow if overflow is not None else torch.zeros_like(levels),
-            demand=demand, emitter_flow=emitted)
+            demand=demand,
+            emitter_flow=emitted,
+        )
         if quality is not None:
             row["node_quality"], row["link_quality"] = quality
         self.rows.append(row)
@@ -368,17 +395,27 @@ class _Recorder:
         for key in self.rows[0]:
             values = [row[key] for row in self.rows]
             batch = torch.broadcast_shapes(*(v.shape[:-1] for v in values))
-            stacked[key] = torch.stack([v.expand(batch + v.shape[-1:]) for v in values],
-                                       dim=-2)
-        return WaterResults(time=torch.tensor([float(t) for t in times], dtype=F64),
-                            energy=energy, quality_units=quality_units,
-                            node_names=list(self.model.node_names),
-                            link_names=list(self.model.link_names), **stacked)
+            stacked[key] = torch.stack([v.expand(batch + v.shape[-1:]) for v in values], dim=-2)
+        return WaterResults(
+            time=torch.tensor([float(t) for t in times], dtype=F64),
+            energy=energy,
+            quality_units=quality_units,
+            node_names=list(self.model.node_names),
+            link_names=list(self.model.link_names),
+            **stacked,
+        )
 
 
-def water_run(model, state=None, drivers=None, *, duration: float | None = None,
-              quality: bool | None = None, diagnostics: dict | None = None,
-              **solve_kwargs) -> WaterResults:
+def water_run(
+    model,
+    state=None,
+    drivers=None,
+    *,
+    duration: float | None = None,
+    quality: bool | None = None,
+    diagnostics: dict | None = None,
+    **solve_kwargs,
+) -> WaterResults:
     """EPANET 2.2's extended-period hydraulic run of `model` (built with
     `tank_scheme="forward_euler"`, the default) from `state` (`initial_state(model)` when
     `None`) under `drivers` (`initial_drivers(model)` when `None`) for `duration` s (the
@@ -427,20 +464,24 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
         raise ValueError(
             f"water_run: the model's tanks are stepped inside the solve "
             f"(tank_scheme={model.tank_scheme!r}), which cannot follow EPANET's step rule; "
-            f"build it with tank_scheme='forward_euler', or step it with water_step")
+            f"build it with tank_scheme='forward_euler', or step it with water_step"
+        )
     clock = _Clock(net, duration)
     state = initial_state(model) if state is None else dict(state)
     drivers = initial_drivers(model) if drivers is None else dict(drivers)
     quality_inputs = {key: state.pop(key) for key in _QUALITY_STATE if key in state}
-    quality_inputs.update({key: drivers.pop(key) for key in _QUALITY_DRIVERS
-                           if key in drivers})
+    quality_inputs.update({key: drivers.pop(key) for key in _QUALITY_DRIVERS if key in drivers})
     defined = net.quality is not None and net.quality.mode != "NONE"
     if quality is True and not defined:
-        raise ValueError("water_run: quality=True, but the network defines no water quality "
-                         "([OPTIONS] QUALITY is NONE or absent)")
+        raise ValueError(
+            "water_run: quality=True, but the network defines no water quality "
+            "([OPTIONS] QUALITY is NONE or absent)"
+        )
     if quality is True and clock.duration == 0:
-        raise ValueError("water_run: quality=True, but the run's duration is 0 (`[TIMES] "
-                         "DURATION 0`, a steady state), which EPANET runs without quality")
+        raise ValueError(
+            "water_run: quality=True, but the run's duration is 0 (`[TIMES] "
+            "DURATION 0`, a steady state), which EPANET runs without quality"
+        )
     asked = quality
     quality = defined and clock.duration > 0 if quality is None else bool(quality)
     if quality_inputs and not quality:
@@ -453,13 +494,17 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
             advice = "; a positive duration is needed to use them"
         else:
             advice = "; drop the inputs or pass quality=True"
-        raise ValueError(f"water_run: the state or the drivers carry "
-                         f"{sorted(quality_inputs)}, but no water quality runs "
-                         f"({why}){advice}")
+        raise ValueError(
+            f"water_run: the state or the drivers carry "
+            f"{sorted(quality_inputs)}, but no water quality runs "
+            f"({why}){advice}"
+        )
     if quality and "quality" in model.layers:
-        raise ValueError("water_run: the model carries the steady tracer "
-                         "(`build_model(quality=...)`), which is not EPANET's quality; build it "
-                         "without, or pass quality=False")
+        raise ValueError(
+            "water_run: the model carries the steady tracer "
+            "(`build_model(quality=...)`), which is not EPANET's quality; build it "
+            "without, or pass quality=False"
+        )
     if quality and net.tanks:
         # the tanks' initial segments hold the run's initial volumes (`initsegs`)
         quality_inputs["quality.tank_level"] = model.control_closure.levels(state)
@@ -473,8 +518,8 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
         diagnostics["times"], diagnostics["newton_iterations"] = [], []
     meter = EnergyMeter(model, clock.duration) if net.pumps else None
     t = 0
-    hydraulic_report = clock.report_step      # EPANET's `Rtime` in the hydraulic run
-    next_report = clock.report_start          # ... and in the output (`runqual`)
+    hydraulic_report = clock.report_step  # EPANET's `Rtime` in the hydraulic run
+    next_report = clock.report_start  # ... and in the output (`runqual`)
     reported: list[int] = []
 
     def plan(to_end: bool, t: int, hydraulic_report: int, solved, levels, d):
@@ -503,10 +548,10 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
             if storage is None:
                 lv = rate = solved["water.phi"].new_zeros(0)
             ahead = closure.control_time(lv, rate, d, solved, inflow)
-            if ahead < step:                # `controltimestep`, rounded to whole seconds
+            if ahead < step:  # `controltimestep`, rounded to whole seconds
                 step = int(ahead)
 
-        if rules:                           # `ruletimestep`
+        if rules:  # `ruletimestep`
             links = solved_link_states(model, solved, d)
             dt = min(clock.rule_step, step)
             dt1 = min(clock.rule_step - t % clock.rule_step, step) or dt
@@ -514,10 +559,13 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
             while True:
                 elapsed += dt1
                 if storage is not None:
-                    current = {**current, "water.phi": _advance(
-                        model, current["water.phi"], inflow, dt1, d)}
+                    current = {
+                        **current,
+                        "water.phi": _advance(model, current["water.phi"], inflow, dt1, d),
+                    }
                 current, changed, acted = apply_rules_with_states(
-                    model, current, d, time=t + elapsed, step=float(dt1), solved=links)
+                    model, current, d, time=t + elapsed, step=float(dt1), solved=links
+                )
                 if bool(changed.any()):
                     break
                 dt = min(dt, step - elapsed)
@@ -526,8 +574,11 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
                     break
             return elapsed, current, acted
         if storage is not None:
-            return step, {**solved, "water.phi": _advance(model, solved["water.phi"], inflow,
-                                                          step, d)}, None
+            return (
+                step,
+                {**solved, "water.phi": _advance(model, solved["water.phi"], inflow, step, d)},
+                None,
+            )
         return step, solved, None
 
     def speeds_of(solved, d):
@@ -536,17 +587,19 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
     # past the last report time as well, to every time EPANET's whole steps reach within the
     # duration (module docstring); a step cut short by the duration ends the run unless the
     # duration is a report time
-    reached = True                            # `t` is where EPANET's whole step ends
+    reached = True  # `t` is where EPANET's whole step ends
     while next_report <= clock.duration or t < clock.duration or reached:
         d = patterns.drivers_at(t)
         state = patterns.speeds(state, t)
         if diagnostics is not None:
             solve = {}
-            solved, cut_off = water_steady_and_cut_off(model, state, d, diagnostics=solve,
-                                                       **solve_kwargs)
+            solved, cut_off = water_steady_and_cut_off(
+                model, state, d, diagnostics=solve, **solve_kwargs
+            )
             diagnostics["times"].append(float(t))
             diagnostics["newton_iterations"].append(
-                solve.get("layers", {}).get("water", {}).get("newton_iterations"))
+                solve.get("layers", {}).get("water", {}).get("newton_iterations")
+            )
         else:
             solved, cut_off = water_steady_and_cut_off(model, state, d, **solve_kwargs)
         # the drivers the solve took, the level controls' tank inflow margin among them
@@ -575,12 +628,24 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
             status = link_states_from_cut_off(model, solved, *cut_off, valves=False)
         if t >= clock.duration:
             if counted:
-                meter.add(pattern_period(net, t), 1.0, solved, status[..., meter.cols],
-                          speeds_of(solved, d))
+                meter.add(
+                    pattern_period(net, t),
+                    1.0,
+                    solved,
+                    status[..., meter.cols],
+                    speeds_of(solved, d),
+                )
             if report:
-                recorder.record(solved, d, cut_off, levels,
-                                _final_overflow(model, storage, solved, d), status,
-                                demands=demands, quality=quality_row)
+                recorder.record(
+                    solved,
+                    d,
+                    cut_off,
+                    levels,
+                    _final_overflow(model, storage, solved, d),
+                    status,
+                    demands=demands,
+                    quality=quality_row,
+                )
             break
         step, advanced, acted = plan(True, t, hydraulic_report, solved, levels, d)
         # `addenergy` takes the step as EPANET's `timestep` finds it, past the duration as
@@ -591,30 +656,48 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
         if t + clock.free_step(t, hydraulic_report) > clock.duration:
             whole, seen, taken = plan(False, t, hydraulic_report, solved, levels, d)
         if counted:
-            pumps_now, opened = _as_addenergy_sees(seen, taken, status[..., meter.cols],
-                                                   meter.cols)
-            meter.add(pattern_period(net, t), whole / 3600.0,
-                      {"water.phi": seen["water.phi"], "water.q": solved["water.q"]},
-                      pumps_now, speeds_of(seen, d), opened=opened)
+            pumps_now, opened = _as_addenergy_sees(seen, taken, status[..., meter.cols], meter.cols)
+            meter.add(
+                pattern_period(net, t),
+                whole / 3600.0,
+                {"water.phi": seen["water.phi"], "water.q": solved["water.q"]},
+                pumps_now,
+                speeds_of(seen, d),
+                opened=opened,
+            )
         if report:
-            recorder.record(solved, d, cut_off, levels,
-                            _overflow(model, storage, solved, advanced, step), status,
-                            demands=demands, quality=quality_row)
+            recorder.record(
+                solved,
+                d,
+                cut_off,
+                levels,
+                _overflow(model, storage, solved, advanced, step),
+                status,
+                demands=demands,
+                quality=quality_row,
+            )
         if routers is not None and t + whole <= clock.duration:
             # `nextqual`: transport only when the next hydraulic time `Htime = t + whole` is
             # within the duration (`whole` EPANET's step, not shortened to the duration)
-            states = (status if report
-                      else link_states_from_cut_off(model, solved, *cut_off))
+            states = status if report else link_states_from_cut_off(model, solved, *cut_off)
             with quiet():
-                routers.advance(t, whole, flow=solved["water.q"], closed=states == CLOSED,
-                                demand=demands[0] + demands[1])
+                routers.advance(
+                    t,
+                    whole,
+                    flow=solved["water.q"],
+                    closed=states == CLOSED,
+                    demand=demands[0] + demands[1],
+                )
         reached = step == whole
         t += step
         if t >= hydraulic_report:
             hydraulic_report += clock.report_step
         state = advanced
-    results = recorder.results(reported, None if meter is None else meter.result(),
-                               None if routers is None else net.quality.units)
+    results = recorder.results(
+        reported,
+        None if meter is None else meter.result(),
+        None if routers is None else net.quality.units,
+    )
     if routers is not None:
         results.mass_balance = routers.mass_balance()
     return results
@@ -623,8 +706,12 @@ def water_run(model, state=None, drivers=None, *, duration: float | None = None,
 #: The quality inputs `water_run` reads from the state.
 _QUALITY_STATE = ("quality.initial",)
 #: ... and from the drivers (`QualityRouter`: the reaction coefficients, SI per second).
-_QUALITY_DRIVERS = ("quality.bulk_coefficient", "quality.wall_coefficient",
-                    "quality.tank_coefficient", "quality.source_strength")
+_QUALITY_DRIVERS = (
+    "quality.bulk_coefficient",
+    "quality.wall_coefficient",
+    "quality.tank_coefficient",
+    "quality.source_strength",
+)
 
 
 class _Routers:
@@ -636,17 +723,25 @@ class _Routers:
     def __init__(self, model, inputs: dict, solved, clock: _Clock, diagnostics) -> None:
         net = model.water_network
         flow = solved["water.q"]
-        self.shape = torch.broadcast_shapes(flow.shape[:-1],
-                                            *(v.shape[:-1] for v in inputs.values()))
+        self.shape = torch.broadcast_shapes(
+            flow.shape[:-1], *(v.shape[:-1] for v in inputs.values())
+        )
         self.attached = torch.is_grad_enabled() and (
-            flow.requires_grad or any(v.requires_grad for v in inputs.values()))
+            flow.requires_grad or any(v.requires_grad for v in inputs.values())
+        )
         step = quality_step(net, clock.hydraulic_step)
         rows = {k: self.rows(v) for k, v in inputs.items()}
         self.routers = [
-            QualityRouter(model, net.quality,
-                          inputs={k: v[i] for k, v in rows.items()},
-                          quality_step=step, attached=self.attached, diagnostics=diagnostics)
-            for i in range(math.prod(self.shape))]
+            QualityRouter(
+                model,
+                net.quality,
+                inputs={k: v[i] for k, v in rows.items()},
+                quality_step=step,
+                attached=self.attached,
+                diagnostics=diagnostics,
+            )
+            for i in range(math.prod(self.shape))
+        ]
 
     def rows(self, value: Tensor) -> Tensor:
         """`value` (..., n) as (instances, n), row-major over the batch shape."""
@@ -658,20 +753,24 @@ class _Routers:
 
     def record(self, t: int, *, link: bool):
         rows = [r.record(t, link=link) for r in self.routers]
-        return (self._stack([n for n, _ in rows]),
-                self._stack([k for _, k in rows]) if link else None)
+        return (
+            self._stack([n for n, _ in rows]),
+            self._stack([k for _, k in rows]) if link else None,
+        )
 
-    def advance(self, t: int, step: int, *, flow: Tensor, closed: Tensor,
-                demand: Tensor) -> None:
+    def advance(self, t: int, step: int, *, flow: Tensor, closed: Tensor, demand: Tensor) -> None:
         flow, closed, demand = self.rows(flow), self.rows(closed), self.rows(demand)
         for i, router in enumerate(self.routers):
             router.advance(t, step, flow=flow[i], closed=closed[i], demand=demand[i])
 
     def mass_balance(self) -> QualityMassBalance:
         balances = [r.mass_balance() for r in self.routers]
-        return QualityMassBalance(**{
-            f.name: self._stack([torch.as_tensor(getattr(b, f.name)) for b in balances])
-            for f in dataclasses.fields(QualityMassBalance)})
+        return QualityMassBalance(
+            **{
+                f.name: self._stack([torch.as_tensor(getattr(b, f.name)) for b in balances])
+                for f in dataclasses.fields(QualityMassBalance)
+            }
+        )
 
 
 def _as_addenergy_sees(advanced, acted: Tensor | None, pump_states: Tensor, cols: Tensor):

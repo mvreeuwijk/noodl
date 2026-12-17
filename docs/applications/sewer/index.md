@@ -77,7 +77,7 @@ and read the result by manhole and species:
 ```python
 from noodl.apps.sewer import initial_state
 
-wq = model.refs.water_quality                  # species ("bod", "sulfide"), kg/m3
+wq = model.refs.water_quality  # species ("bod", "sulfide"), kg/m3
 start = initial_state(model, drivers=drivers, values={wq.concentration: {"J1": {"sulfide": 1e-3}}})
 model.check(start, drivers).raise_for_errors(strict=True)
 after = model.step(start, drivers, 60.0)

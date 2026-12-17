@@ -25,8 +25,11 @@ class PortRef:
     name: str
 
     def __eq__(self, other) -> bool:
-        return (isinstance(other, PortRef) and other.component is self.component
-                and other.name == self.name)
+        return (
+            isinstance(other, PortRef)
+            and other.component is self.component
+            and other.name == self.name
+        )
 
     def __hash__(self) -> int:
         return hash((id(self.component), self.name))
@@ -44,7 +47,7 @@ class OuterRef:
 
 @dataclass
 class _Local:
-    attrs: dict[str, Any] | None   # None: a terminal (a bare connection point)
+    attrs: dict[str, Any] | None  # None: a terminal (a bare connection point)
 
 
 @dataclass
@@ -99,8 +102,9 @@ class Ports:
 
 def _is_scalar_tensor(v) -> bool:
     """A 0-d real (not bool, not complex) torch tensor."""
-    return (isinstance(v, torch.Tensor) and v.ndim == 0 and not v.is_complex()
-            and v.dtype != torch.bool)
+    return (
+        isinstance(v, torch.Tensor) and v.ndim == 0 and not v.is_complex() and v.dtype != torch.bool
+    )
 
 
 class Component:
@@ -232,8 +236,11 @@ class Component:
             return
         if isinstance(end, str):
             if end not in self._local:
-                hint = (f" (a shared node is reached with outer({end!r}))"
-                        if end in self._inners else "")
+                hint = (
+                    f" (a shared node is reached with outer({end!r}))"
+                    if end in self._inners
+                    else ""
+                )
                 raise ComponentError(
                     f"{self.name}: unknown node {end!r}; this component's nodes are "
                     f"{list(self._local)}{hint}"
@@ -300,9 +307,10 @@ class Component:
         except TypeError:
             parts = ()
         parts = tuple(float(v) if _is_scalar_tensor(v) else v for v in parts)
-        if (len(parts) != 3
-                or not all(isinstance(v, numbers.Real) and not isinstance(v, bool)
-                           and math.isfinite(float(v)) for v in parts)):
+        if len(parts) != 3 or not all(
+            isinstance(v, numbers.Real) and not isinstance(v, bool) and math.isfinite(float(v))
+            for v in parts
+        ):
             raise ComponentError(f"{self.name}: at= must be (x, y, z) in m, got {at!r}")
         position = tuple(float(v) for v in parts)
         self._children[child.name] = (child, position)
@@ -339,11 +347,22 @@ class Component:
         """A reference to the shared node of the nearest enclosing `inner(name)`."""
         return OuterRef(name)
 
-    def flatten(self, *, dtype: torch.dtype = torch.float32, node_elevations=None,
-                edge_elevations=None, table_lookups=None):
+    def flatten(
+        self,
+        *,
+        dtype: torch.dtype = torch.float32,
+        node_elevations=None,
+        edge_elevations=None,
+        table_lookups=None,
+    ):
         """The ordinary `Network` this tree describes, and a `NameMap` to query it by
         component. See `noodl.components._flatten.flatten`."""
         from noodl.components._flatten import flatten
 
-        return flatten(self, dtype=dtype, node_elevations=node_elevations,
-                       edge_elevations=edge_elevations, table_lookups=table_lookups)
+        return flatten(
+            self,
+            dtype=dtype,
+            node_elevations=node_elevations,
+            edge_elevations=edge_elevations,
+            table_lookups=table_lookups,
+        )

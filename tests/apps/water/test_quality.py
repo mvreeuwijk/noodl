@@ -45,8 +45,9 @@ def _base(**changes):
 
 def _router(net, diagnostics=None):
     model, _, _ = build_model(net)
-    router = QualityRouter(model, net.quality, inputs={}, quality_step=300, attached=False,
-                           diagnostics=diagnostics)
+    router = QualityRouter(
+        model, net.quality, inputs={}, quality_step=300, attached=False, diagnostics=diagnostics
+    )
     return model, router
 
 
@@ -67,9 +68,9 @@ def test_the_segment_pool_adds_upstream_reverses_and_recycles():
     pool.remove_first(0)
     pool.close()
     assert pool.segments(0) == [1, 0] and pool.free == 3
-    for k in range(20):              # past the first capacity of 16
+    for k in range(20):  # past the first capacity of 16
         pool.add(1, float(k), 1.0)
-    assert pool.segments(1)[1] == 3   # the recycled one first
+    assert pool.segments(1)[1] == 3  # the recycled one first
     assert pool.capacity >= pool.size == 23
     assert pool.v[pool.segments(1)[-1]] == 19.0
 
@@ -104,8 +105,7 @@ def test_initial_segments():
     tank one at `V0 = Vmin + A (H0 - Hmin)`. TRACE at `J1`: the pipes that end at `J1`
     start at 100, every other at 0."""
     net = read_epanet_inp(BASE)
-    pipes = tuple(dataclasses.replace(p, status="CV") if p.name == "P2" else p
-                  for p in net.pipes)
+    pipes = tuple(dataclasses.replace(p, status="CV") if p.name == "P2" else p for p in net.pipes)
     model, router = _router(dataclasses.replace(net, pipes=pipes))
     pool = router.pool
     names = model.link_names
@@ -116,7 +116,7 @@ def test_initial_segments():
             continue
         assert len(segments) == 1
         assert float(pool.v[segments[0]]) == LINKVOL_FACTOR * pipe.length * pipe.diameter**2
-        assert float(pool.c[segments[0]]) == 0.0      # every end node starts at 0
+        assert float(pool.c[segments[0]]) == 0.0  # every end node starts at 0
     assert pool.segments(names.index("V1")) == pool.segments(names.index("PU1")) == []
     tank = net.tanks[0]
     area = torch.pi * tank.diameter**2 / 4
@@ -133,8 +133,13 @@ def test_initial_segments():
 def _advance(router, model, p6: float, t: int) -> None:
     flow = torch.full((len(model.link_names),), 0.01, dtype=F64)
     flow[model.link_names.index("P6")] = p6
-    router.advance(t, 300, flow=flow, closed=torch.zeros(flow.shape, dtype=torch.bool),
-                   demand=torch.zeros(len(model.water_network.junctions), dtype=F64))
+    router.advance(
+        t,
+        300,
+        flow=flow,
+        closed=torch.zeros(flow.shape, dtype=torch.bool),
+        demand=torch.zeros(len(model.water_network.junctions), dtype=F64),
+    )
 
 
 def test_segments_reverse_only_on_a_direct_sign_change():
@@ -146,7 +151,7 @@ def test_segments_reverse_only_on_a_direct_sign_change():
         _advance(router, model, q, 300 * t)
     record = diagnostics["quality"][0]
     assert record["reversals"] == []
-    assert len(record["node_order"]) == 3             # every direction change re-sorts
+    assert len(record["node_order"]) == 3  # every direction change re-sorts
     diagnostics = {}
     model, router = _router(_base(), diagnostics)
     for t, q in enumerate((0.01, -0.01)):
@@ -182,8 +187,9 @@ def test_an_attached_run_equals_a_detached_run():
     for grad in (False, True):
         state = initial_state(model)
         state["quality.initial"] = initial.clone().requires_grad_(grad)
-        runs.append((water_run(model, state, duration=3 * 3600, quality=True),
-                     state["quality.initial"]))
+        runs.append(
+            (water_run(model, state, duration=3 * 3600, quality=True), state["quality.initial"])
+        )
     (detached, _), (attached, leaf) = runs
     assert not detached.node_quality.requires_grad
     assert attached.node_quality.requires_grad
@@ -208,8 +214,9 @@ def test_every_mixing_model_runs_and_carries_a_gradient(model_name):
     for grad in (False, True):
         state = initial_state(model)
         state["quality.initial"] = initial.clone().requires_grad_(grad)
-        runs.append((water_run(model, state, duration=3 * 3600, quality=True),
-                     state["quality.initial"]))
+        runs.append(
+            (water_run(model, state, duration=3 * 3600, quality=True), state["quality.initial"])
+        )
     (detached, _), (attached, leaf) = runs
     assert torch.equal(detached.node_quality, attached.node_quality.detach())
     attached.node_quality[-1, model.node_names.index("T1")].backward()
@@ -217,6 +224,7 @@ def test_every_mixing_model_runs_and_carries_a_gradient(model_name):
 
 
 # ---- sources (`findsourcequal`, `sourcequal`; `quality.c`) ------------------------------------
+
 
 def _run(net, *, drivers=None, hours=3):
     model, _, _ = build_model(net)
@@ -247,27 +255,40 @@ def test_each_source_type_adds_its_concentration_by_hand():
     (volout LperFT3/ft3)` (c in mg/s), SETPOINT `max(c - quality, 0)`, FLOWPACED `c`, CONCEN
     at a junction `-c demand dt / volout` with a negative demand and 0 otherwise; at the
     reservoir CONCEN is `c`. Nothing for a zero base strength or at `Q_STAGNANT`."""
-    net = _base(sources=tuple(QualitySource(n, k, 2.0) for n, k in (
-        ("J1", "MASS"), ("J2", "SETPOINT"), ("J3", "FLOWPACED"), ("J4", "CONCEN"),
-        ("R1", "CONCEN"), ("J7", "MASS"))) + (QualitySource("J6", "MASS", 0.0),))
+    net = _base(
+        sources=tuple(
+            QualitySource(n, k, 2.0)
+            for n, k in (
+                ("J1", "MASS"),
+                ("J2", "SETPOINT"),
+                ("J3", "FLOWPACED"),
+                ("J4", "CONCEN"),
+                ("R1", "CONCEN"),
+                ("J7", "MASS"),
+            )
+        )
+        + (QualitySource("J6", "MASS", 0.0),)
+    )
     model, router = _router(net)
     index = {n: i for i, n in enumerate(model.node_names)}
-    router.source_c = {m: 2.0 * 3.0 for m in router.source_base}      # a factor of 3
+    router.source_c = dict.fromkeys(router.source_base, 2.0 * 3.0)  # a factor of 3
     dt, volout = 300, 0.019 * 300
     router.demand = [0.0] * len(model.node_names)
     router.node[index["J2"]] = 1.0
     assert router._source_quality(index["J1"], volout, dt) == pytest.approx(
-        6.0 * dt / (volout * EPANET_LITRES_PER_M3), rel=1e-15)
-    assert router._source_quality(index["J2"], volout, dt) == 5.0       # 6 - 1
+        6.0 * dt / (volout * EPANET_LITRES_PER_M3), rel=1e-15
+    )
+    assert router._source_quality(index["J2"], volout, dt) == 5.0  # 6 - 1
     router.node[index["J2"]] = 7.0
-    assert router._source_quality(index["J2"], volout, dt) == 0.0       # max(6 - 7, 0)
+    assert router._source_quality(index["J2"], volout, dt) == 0.0  # max(6 - 7, 0)
     assert router._source_quality(index["J3"], volout, dt) == 6.0
-    assert router._source_quality(index["J4"], volout, dt) == 0.0       # a positive demand
+    assert router._source_quality(index["J4"], volout, dt) == 0.0  # a positive demand
     router.demand[index["J4"]] = -0.003
     assert router._source_quality(index["J4"], volout, dt) == pytest.approx(
-        6.0 * 0.003 * dt / volout, rel=1e-15)
+        6.0 * 0.003 * dt / volout, rel=1e-15
+    )
     assert router._source_quality(index["R1"], volout, dt) == 6.0
-    assert router._source_quality(index["J6"], volout, dt) == 0.0       # base strength 0
+    assert router._source_quality(index["J6"], volout, dt) == 0.0  # base strength 0
     assert router._source_quality(index["J7"], router.q_stagnant * dt, dt) == 0.0
 
 
@@ -283,20 +304,30 @@ def test_the_source_strength_input_replaces_the_files_and_keeps_its_gradient():
     file = torch.zeros(n, dtype=F64)
     file[j1] = 0.5
     plain = water_run(model, duration=3 * 3600, quality=True)
-    same = water_run(model, drivers={**initial_drivers(model), "quality.source_strength": file},
-                     duration=3 * 3600, quality=True)
+    same = water_run(
+        model,
+        drivers={**initial_drivers(model), "quality.source_strength": file},
+        duration=3 * 3600,
+        quality=True,
+    )
     assert torch.equal(same.node_quality, plain.node_quality)
     leaf = file.clone().requires_grad_(True)
-    attached = water_run(model, drivers={**initial_drivers(model),
-                                         "quality.source_strength": leaf},
-                         duration=3 * 3600, quality=True)
+    attached = water_run(
+        model,
+        drivers={**initial_drivers(model), "quality.source_strength": leaf},
+        duration=3 * 3600,
+        quality=True,
+    )
     assert torch.equal(attached.node_quality.detach(), plain.node_quality)
     attached.node_quality[-1, model.node_names.index("J2")].backward()
     assert leaf.grad is not None and float(leaf.grad[j1]) > 0.0
     assert float(leaf.grad.abs().sum()) == pytest.approx(float(leaf.grad[j1]), rel=1e-12)
-    bigger = water_run(model, drivers={**initial_drivers(model),
-                                       "quality.source_strength": file * 2.0},
-                       duration=3 * 3600, quality=True)
+    bigger = water_run(
+        model,
+        drivers={**initial_drivers(model), "quality.source_strength": file * 2.0},
+        duration=3 * 3600,
+        quality=True,
+    )
     assert float((bigger.node_quality - plain.node_quality).abs().max()) > 0.1
 
 
@@ -304,9 +335,15 @@ def test_a_source_strength_of_the_wrong_shape_is_refused():
     net = _base(sources=(QualitySource("J1", "FLOWPACED", 0.5),))
     model, _, _ = build_model(net)
     with pytest.raises(ValueError, match="quality.source_strength"):
-        water_run(model, drivers={**initial_drivers(model),
-                                  "quality.source_strength": torch.zeros(3, dtype=F64)},
-                  duration=3600, quality=True)
+        water_run(
+            model,
+            drivers={
+                **initial_drivers(model),
+                "quality.source_strength": torch.zeros(3, dtype=F64),
+            },
+            duration=3600,
+            quality=True,
+        )
 
 
 def test_an_initial_quality_of_the_wrong_shape_is_refused():
@@ -350,12 +387,14 @@ def test_quality_false_runs_no_quality():
 def test_quality_none_on_a_network_without_quality_refuses_a_quality_input():
     """`quality=None` resolves off on a network with no mode: the error names the cause and the
     inputs, not `quality=False`, and does not advise `quality=True` (which would raise)."""
-    model, _, _ = build_model(read_epanet_inp(
-        BASE.with_name("twoloop_si.inp")))
+    model, _, _ = build_model(read_epanet_inp(BASE.with_name("twoloop_si.inp")))
     state = initial_state(model)
     state["quality.initial"] = torch.zeros(len(model.node_names), dtype=F64)
-    with pytest.raises(ValueError, match=r"quality\.initial.*quality=None, and the network "
-                                         r"defines no water quality") as info:
+    with pytest.raises(
+        ValueError,
+        match=r"quality\.initial.*quality=None, and the network "
+        r"defines no water quality",
+    ) as info:
         water_run(model, state, duration=3600)
     assert "quality=True" not in str(info.value)
     model, _, _ = build_model(read_epanet_inp(BASE))
@@ -367,8 +406,11 @@ def test_quality_none_on_a_network_without_quality_refuses_a_quality_input():
     model, _, _ = build_model(read_epanet_inp(BASE.with_name("twoloop_si.inp")))
     state = initial_state(model)
     state["quality.initial"] = torch.zeros(len(model.node_names), dtype=F64)
-    with pytest.raises(ValueError, match=r"quality=False, and the network defines no "
-                                         r"water quality") as info:
+    with pytest.raises(
+        ValueError,
+        match=r"quality=False, and the network defines no "
+        r"water quality",
+    ) as info:
         water_run(model, state, duration=3600, quality=False)
     assert "quality=True" not in str(info.value)
 
@@ -385,6 +427,7 @@ def test_a_quality_input_without_quality_is_refused():
 
 # ---- reactions and water age (`quality_react`; `qualreact.c`) -------------------------------
 
+
 def _t(*values):
     return torch.tensor(values, dtype=F64)
 
@@ -399,8 +442,7 @@ def test_bulk_rate_by_hand():
     assert torch.equal(bulk_rate(c, kb, 1.0, 0.0, BULK_TINY), kb * c)
     assert torch.equal(bulk_rate(c, kb, 0.0, 0.0, BULK_TINY), kb.expand(3))
     assert torch.equal(bulk_rate(c, kb, 2.0, 0.0, BULK_TINY), kb * c * c)
-    assert torch.allclose(bulk_rate(c, kb, 1.5, 0.0, BULK_TINY), kb * c**1.5, rtol=1e-15,
-                          atol=0.0)
+    assert torch.allclose(bulk_rate(c, kb, 1.5, 0.0, BULK_TINY), kb * c**1.5, rtol=1e-15, atol=0.0)
     growth = bulk_rate(_t(0.5, 3.0), torch.tensor(0.5, dtype=F64), 1.0, 2.0, BULK_TINY)
     assert growth.tolist() == [0.75, 0.0]
     decay = bulk_rate(_t(1.0, 0.1), torch.tensor(-0.5, dtype=F64), 1.0, 0.2, BULK_TINY)
@@ -409,13 +451,14 @@ def test_bulk_rate_by_hand():
     assert mm.tolist() == [-1.0]
     # |Climit + sgn(kb) c| < TINY: +TINY at 0 (SGN(0) = 1), -TINY below (then clamped at 0)
     assert BULK_TINY == 1e-6 / 28.317
-    edge = bulk_rate(_t(1.0, 1.0 + BULK_TINY / 2), torch.tensor(-1.0, dtype=F64), -1.0, 1.0,
-                     BULK_TINY)
+    edge = bulk_rate(
+        _t(1.0, 1.0 + BULK_TINY / 2), torch.tensor(-1.0, dtype=F64), -1.0, 1.0, BULK_TINY
+    )
     assert edge.tolist() == [-1.0 / BULK_TINY, 0.0]
 
 
-_NU = 1.1e-5 * 0.3048**2          # VISCOS, m2/s
-_DIFF = 1.3e-8 * 0.3048**2        # DIFFUS, m2/s
+_NU = 1.1e-5 * 0.3048**2  # VISCOS, m2/s
+_DIFF = 1.3e-8 * 0.3048**2  # DIFFUS, m2/s
 
 
 def _reynolds_flow(re, d):
@@ -433,24 +476,35 @@ def test_wall_coefficients_by_hand():
     diameter = _t(d, d, d, d)
     lengths = _t(length, length, length, length)
     walls = _t(kw, kw, kw, 0.0)
-    flow = torch.stack([-_reynolds_flow(0.5, d), _reynolds_flow(1000.0, d),
-                        _reynolds_flow(1e4, d), _reynolds_flow(1e4, d)])
+    flow = torch.stack(
+        [
+            -_reynolds_flow(0.5, d),
+            _reynolds_flow(1000.0, d),
+            _reynolds_flow(1e4, d),
+            _reynolds_flow(1e4, d),
+        ]
+    )
     y = d / length * 1000.0 * sc
     sh = [2.0, 3.65 + 0.0668 * y / (1 + 0.04 * y**0.667), 0.0149 * 1e4**0.88 * sc**0.333]
     kf = [s * _DIFF / d for s in sh]
-    order0 = wall_coefficients(flow, diameter, lengths, walls, order=0.0, viscosity=_NU,
-                               diffusivity=_DIFF)
+    order0 = wall_coefficients(
+        flow, diameter, lengths, walls, order=0.0, viscosity=_NU, diffusivity=_DIFF
+    )
     assert order0.tolist() == pytest.approx([*kf, 0.0], rel=1e-12)
-    order1 = wall_coefficients(flow, diameter, lengths, walls, order=1.0, viscosity=_NU,
-                               diffusivity=_DIFF)
+    order1 = wall_coefficients(
+        flow, diameter, lengths, walls, order=1.0, viscosity=_NU, diffusivity=_DIFF
+    )
     assert order1.tolist() == pytest.approx(
-        [4.0 / d * kw * k / (k + abs(kw)) for k in kf] + [0.0], rel=1e-12)
-    off0 = wall_coefficients(flow, diameter, lengths, walls, order=0.0, viscosity=_NU,
-                             diffusivity=0.0)
+        [4.0 / d * kw * k / (k + abs(kw)) for k in kf] + [0.0], rel=1e-12
+    )
+    off0 = wall_coefficients(
+        flow, diameter, lengths, walls, order=0.0, viscosity=_NU, diffusivity=0.0
+    )
     assert off0.tolist() == [WALL_BIG] * 3 + [0.0]
     assert WALL_BIG == pytest.approx(3.048e9, rel=1e-15)
-    off1 = wall_coefficients(flow, diameter, lengths, walls, order=1.0, viscosity=_NU,
-                             diffusivity=0.0)
+    off1 = wall_coefficients(
+        flow, diameter, lengths, walls, order=1.0, viscosity=_NU, diffusivity=0.0
+    )
     assert off1.tolist() == pytest.approx([4.0 * kw / d] * 3 + [0.0], rel=1e-15)
 
 
@@ -465,11 +519,11 @@ def test_wall_rate_is_mass_transfer_limited():
     kf = _t(1e-6, 1e-6, 1e-6)
     kw = _t(-1.0, -1e-6, 0.0)
     rate = wall_rate(c, d, kw, kf, order=0.0)
-    assert rate.tolist() == pytest.approx([-1e-6 * 40.0, -1e-6 / EPANET_LITRES_PER_M3 * 40.0,
-                                           0.0], rel=1e-15)
+    assert rate.tolist() == pytest.approx(
+        [-1e-6 * 40.0, -1e-6 / EPANET_LITRES_PER_M3 * 40.0, 0.0], rel=1e-15
+    )
     rc = _t(-3e-5, -3e-5, 0.0)
-    assert wall_rate(_t(0.5, 2.0, 1.0), d, kw, rc, order=1.0).tolist() == [-1.5e-5, -6e-5,
-                                                                          0.0]
+    assert wall_rate(_t(0.5, 2.0, 1.0), d, kw, rc, order=1.0).tolist() == [-1.5e-5, -6e-5, 0.0]
 
 
 def test_pipe_coefficients_with_a_roughness_correlation():
@@ -481,9 +535,14 @@ def test_pipe_coefficients_with_a_roughness_correlation():
     net = read_epanet_inp(BASE)
     names = [p.name for p in net.pipes]
     p2 = net.pipes[names.index("P2")]
-    quality = dataclasses.replace(net.quality, global_bulk=-1e-5, global_wall=-3e-6,
-                                  pipe_bulk={"P3": -2e-5}, pipe_wall={"P1": -4e-6},
-                                  roughness_correlation=-1.2e-4)
+    quality = dataclasses.replace(
+        net.quality,
+        global_bulk=-1e-5,
+        global_wall=-3e-6,
+        pipe_bulk={"P3": -2e-5},
+        pipe_wall={"P1": -4e-6},
+        roughness_correlation=-1.2e-4,
+    )
     kb, kw = pipe_coefficients(net, quality)
     assert kb.tolist() == [-2e-5 if n == "P3" else -1e-5 for n in names]
     assert kw[names.index("P1")] == -4e-6
@@ -495,12 +554,12 @@ def test_pipe_coefficients_with_a_roughness_correlation():
     dw = dataclasses.replace(net, headloss="D-W", pipes=pipes)
     _, kw = pipe_coefficients(dw, quality)
     ratio = 0.15e-3 / p2.diameter
-    assert float(kw[names.index("P2")]) == pytest.approx(
-        -1.2e-4 / abs(math.log(ratio)), rel=1e-14)
+    assert float(kw[names.index("P2")]) == pytest.approx(-1.2e-4 / abs(math.log(ratio)), rel=1e-14)
     us = dataclasses.replace(dw, options=dataclasses.replace(dw.options, flow_units="GPM"))
     _, kw = pipe_coefficients(us, quality)
     assert float(kw[names.index("P2")]) == pytest.approx(
-        -1.2e-4 / abs(math.log(ratio * 1000 * 0.0254 / 0.3048)), rel=1e-14)
+        -1.2e-4 / abs(math.log(ratio * 1000 * 0.0254 / 0.3048)), rel=1e-14
+    )
     assert 1000 * 0.0254 / 0.3048 == pytest.approx(83.333, rel=1e-5)
     pipes = tuple(dataclasses.replace(p, roughness=0.012) for p in net.pipes)
     cm = dataclasses.replace(net, headloss="C-M", pipes=pipes)
@@ -518,10 +577,14 @@ def test_a_check_valve_pipe_and_the_pumps_and_valves_never_react():
     segment put into the check-valve pipe `P5`, the pump `PU1` or the valve `V1` keeps its
     quality while `P1`'s and the tank's decay (`reacttanks`); the mass reacted is kept."""
     net = read_epanet_inp(BASE)
-    pipes = tuple(dataclasses.replace(p, status="CV") if p.name == "P5" else p
-                  for p in net.pipes)
-    net = dataclasses.replace(net, pipes=pipes, quality=dataclasses.replace(
-        net.quality, global_bulk=-1.0 / 86400, initial={"J1": 1.0, "T1": 1.0}))
+    pipes = tuple(dataclasses.replace(p, status="CV") if p.name == "P5" else p for p in net.pipes)
+    net = dataclasses.replace(
+        net,
+        pipes=pipes,
+        quality=dataclasses.replace(
+            net.quality, global_bulk=-1.0 / 86400, initial={"J1": 1.0, "T1": 1.0}
+        ),
+    )
     model, router = _router(net)
     names = model.link_names
     for name in ("P5", "PU1", "V1"):
@@ -532,12 +595,13 @@ def test_a_check_valve_pipe_and_the_pumps_and_valves_never_react():
     for name in ("P5", "PU1", "V1"):
         (seg,) = pool.segments(names.index(name))
         assert float(pool.c[seg]) == 1.0
-    (p1,) = pool.segments(names.index("P1"))        # at J1's quality, 1
+    (p1,) = pool.segments(names.index("P1"))  # at J1's quality, 1
     (tank,) = pool.segments(len(names))
     assert float(pool.c[p1]) == pytest.approx(1.0 - 300 / 86400, rel=1e-15)
     assert float(pool.c[tank]) == pytest.approx(1.0 - 300 / 86400, rel=1e-15)
     assert float(router.reacted) == pytest.approx(
-        float(((before - pool.c) * pool.v).sum()), rel=1e-12)
+        float(((before - pool.c) * pool.v).sum()), rel=1e-12
+    )
     assert float(router.reacted) > 300 / 86400 * float(pool.v[p1] + pool.v[tank])
 
 
@@ -556,13 +620,22 @@ def test_water_age_adds_the_step_to_every_pipe_and_tank_segment():
 
 
 def _reactive_base(**changes):
-    return _base(global_bulk=-1.0 / 86400, global_wall=-0.3 / 86400,
-                 initial={"R1": 1.0, "T1": 0.6}, **changes)
+    return _base(
+        global_bulk=-1.0 / 86400,
+        global_wall=-0.3 / 86400,
+        initial={"R1": 1.0, "T1": 0.6},
+        **changes,
+    )
 
 
-@pytest.mark.parametrize("key, count", [("quality.bulk_coefficient", "pipes"),
-                                        ("quality.wall_coefficient", "pipes"),
-                                        ("quality.tank_coefficient", "tanks")])
+@pytest.mark.parametrize(
+    "key, count",
+    [
+        ("quality.bulk_coefficient", "pipes"),
+        ("quality.wall_coefficient", "pipes"),
+        ("quality.tank_coefficient", "tanks"),
+    ],
+)
 def test_the_quality_has_the_gradient_of_each_reaction_coefficient(key, count):
     """d(J4's and T1's quality at 4 h)/d(the coefficients given as drivers) by autograd
     against a central difference (h = 1e-3 of each): the reaction coefficients are
@@ -571,8 +644,11 @@ def test_the_quality_has_the_gradient_of_each_reaction_coefficient(key, count):
     net = _reactive_base()
     model, _, _ = build_model(net)
     kb, kw = pipe_coefficients(net, net.quality)
-    base = {"quality.bulk_coefficient": kb, "quality.wall_coefficient": kw,
-            "quality.tank_coefficient": tank_coefficients(net, net.quality)}[key]
+    base = {
+        "quality.bulk_coefficient": kb,
+        "quality.wall_coefficient": kw,
+        "quality.tank_coefficient": tank_coefficients(net, net.quality),
+    }[key]
     assert base.shape == (len(getattr(net, count)),)
     nodes = [model.node_names.index(n) for n in ("J4", "T1")]
     weights = torch.tensor([1.0, 0.5], dtype=F64)
@@ -602,8 +678,7 @@ def test_a_reaction_coefficient_of_the_wrong_shape_or_without_quality_is_refused
     drivers["quality.bulk_coefficient"] = torch.zeros(3, dtype=F64)
     with pytest.raises(ValueError, match="quality.bulk_coefficient"):
         water_run(model, drivers=drivers, duration=3600, quality=True)
-    drivers["quality.bulk_coefficient"] = torch.zeros(len(model.water_network.pipes),
-                                                      dtype=F64)
+    drivers["quality.bulk_coefficient"] = torch.zeros(len(model.water_network.pipes), dtype=F64)
     with pytest.raises(ValueError, match="quality.bulk_coefficient"):
         water_run(model, drivers=drivers, duration=3600, quality=False)
 
@@ -611,15 +686,18 @@ def test_a_reaction_coefficient_of_the_wrong_shape_or_without_quality_is_refused
 def test_the_reaction_coefficients_are_declared_inputs():
     model, _, _ = build_model(_reactive_base())
     net = model.water_network
-    for key, over in (("quality.bulk_coefficient", [p.name for p in net.pipes]),
-                      ("quality.wall_coefficient", [p.name for p in net.pipes]),
-                      ("quality.tank_coefficient", [t.name for t in net.tanks])):
+    for key, over in (
+        ("quality.bulk_coefficient", [p.name for p in net.pipes]),
+        ("quality.wall_coefficient", [p.name for p in net.pipes]),
+        ("quality.tank_coefficient", [t.name for t in net.tanks]),
+    ):
         spec = model.input_specs[key]
         assert spec["over"] == over and spec["required"] is False
 
 
-@pytest.mark.parametrize("key", ["quality.bulk_coefficient", "quality.wall_coefficient",
-                                 "quality.tank_coefficient"])
+@pytest.mark.parametrize(
+    "key", ["quality.bulk_coefficient", "quality.wall_coefficient", "quality.tank_coefficient"]
+)
 def test_the_gradient_at_zero_coefficients_is_the_reactions(key):
     """The base network does not react (EPANET's `Reactflag` 0), but coefficients of 0 that
     require a gradient react (adding exactly 0: the same qualities) and carry the
@@ -652,8 +730,10 @@ def test_the_gradient_at_zero_coefficients_is_the_reactions(key):
     assert float(grad.sum()) == pytest.approx(float(central), rel=1e-5)
 
 
-@pytest.mark.parametrize("change, match", [(dict(bulk_order=0.5), "ORDER BULK 0.5"),
-                                           (dict(tank_order=0.5), "ORDER TANK 0.5")])
+@pytest.mark.parametrize(
+    "change, match",
+    [(dict(bulk_order=0.5), "ORDER BULK 0.5"), (dict(tank_order=0.5), "ORDER TANK 0.5")],
+)
 def test_a_reaction_order_between_0_and_1_is_refused(change, match):
     """Ruling Q20: EPANET 2.2's `bulkrate` takes `pow(max(0, c), n - 1) = inf` at zero
     concentration for `0 < n < 1` and returns NaN (MEASURED by the review, ORDER BULK 0.5 on
@@ -677,11 +757,13 @@ def test_a_zero_bulk_coefficient_rate_is_exactly_zero():
 def test_zero_coefficients_requiring_a_gradient_leave_a_reactive_run_unchanged():
     """Ruling Q19: on a reactive network (wall decay, bulk order 2), bulk coefficients of 0
     that require a gradient give the plain run's qualities bit for bit."""
-    model, _, _ = build_model(_base(global_wall=-0.3 / 86400, bulk_order=2.0,
-                                    initial={"R1": 1.0, "T1": 0.6}))
+    model, _, _ = build_model(
+        _base(global_wall=-0.3 / 86400, bulk_order=2.0, initial={"R1": 1.0, "T1": 0.6})
+    )
     drivers = initial_drivers(model)
-    drivers["quality.bulk_coefficient"] = torch.zeros(len(model.water_network.pipes),
-                                                      dtype=F64, requires_grad=True)
+    drivers["quality.bulk_coefficient"] = torch.zeros(
+        len(model.water_network.pipes), dtype=F64, requires_grad=True
+    )
     attached = water_run(model, drivers=drivers, duration=4 * 3600, quality=True)
     plain = water_run(model, duration=4 * 3600, quality=True)
     assert attached.node_quality.requires_grad
@@ -692,12 +774,16 @@ def test_zero_coefficients_requiring_a_gradient_leave_a_reactive_run_unchanged()
 def test_a_darcy_weisbach_roughness_not_below_the_diameter_is_refused_with_a_correlation():
     """`adjustdata` divides by `|log(e/d)|`, 0 at `e = d` (in the file's units)."""
     net = read_epanet_inp(BASE)
-    pipes = tuple(dataclasses.replace(p, roughness=p.diameter) if p.name == "P3" else
-                  dataclasses.replace(p, roughness=0.15e-3) for p in net.pipes)
+    pipes = tuple(
+        dataclasses.replace(p, roughness=p.diameter)
+        if p.name == "P3"
+        else dataclasses.replace(p, roughness=0.15e-3)
+        for p in net.pipes
+    )
     dw = dataclasses.replace(net, headloss="D-W", pipes=pipes)
     with pytest.raises(ValueError, match="'P3'"):
         pipe_coefficients(dw, dataclasses.replace(net.quality, roughness_correlation=-1e-5))
-    _, kw = pipe_coefficients(dw, net.quality)          # no correlation: no refusal
+    _, kw = pipe_coefficients(dw, net.quality)  # no correlation: no refusal
     assert float(kw.abs().max()) == 0.0
 
 
@@ -721,8 +807,9 @@ Quality {quality}
 """
 
 
-@pytest.mark.parametrize("quality, mass", [("Chlorine mg/L", 1000.0), ("Age", 1.0),
-                                            ("Trace J1", 100.0)])
+@pytest.mark.parametrize(
+    "quality, mass", [("Chlorine mg/L", 1000.0), ("Age", 1.0), ("Trace J1", 100.0)]
+)
 def test_mass_balance_units(tmp_path, quality, mass):
     """One pipe of 1 m3 (`0.785398 L D^2`) holding 1 of the quality's unit: a CHEMICAL's
     mass is `c v 1000` (1 m3 at 1 mg/L is 1000 mg; Ruling Q28), AGE's `c v` (hours x m3) and
@@ -753,7 +840,8 @@ def test_the_mass_balance_of_a_run_closes_and_follows_updatemassbalance():
     assert float(balance.reacted) == 0.0
     assert float(balance.ratio) == pytest.approx(1.0, abs=1e-6)
     assert float(balance.final) == pytest.approx(
-        float(balance.initial + balance.inflow - balance.outflow), rel=1e-6)
+        float(balance.initial + balance.inflow - balance.outflow), rel=1e-6
+    )
     assert water_run(model, quality=False).mass_balance is None
 
 

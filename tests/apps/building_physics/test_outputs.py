@@ -70,14 +70,19 @@ def test_exposure_splits_a_step_at_a_mid_step_move():
     `occupants_three_zone.prj` noodl physics matches ContamX's exposure file to 4.0e-7, its
     print precision (`test_occupant_exposure_age_of_air_and_air_change_rate_match_contamx`)."""
     model, pos = _three()
-    h = _history(model, pos, [0.0, 300.0, 600.0, 900.0],
-                 {"one": [1e-4, 3e-4, 5e-4, 7e-4], "two": [2e-4, 4e-4, 6e-4, 8e-4]})
+    h = _history(
+        model,
+        pos,
+        [0.0, 300.0, 600.0, 900.0],
+        {"one": [1e-4, 3e-4, 5e-4, 7e-4], "two": [2e-4, 4e-4, 6e-4, 8e-4]},
+    )
     e = occupant_exposure(h, _walker(), model, calendar=CAL)
     assert e.shape == (3, 1)
     # (0, 300]: one, mean 2e-4. (300, 450] one: 3.5e-4; (450, 600] two: 5.5e-4 -> 4.5e-4.
     # (600, 750] two: 6.5e-4; (750, 900] out -> 3.25e-4.
-    torch.testing.assert_close(e[:, 0], torch.tensor([2e-4, 4.5e-4, 3.25e-4], dtype=F64),
-                               rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        e[:, 0], torch.tensor([2e-4, 4.5e-4, 3.25e-4], dtype=F64), rtol=1e-14, atol=0
+    )
 
 
 def test_the_calendar_places_the_moves_and_is_required():
@@ -100,11 +105,16 @@ def test_an_absent_occupant_breathes_nothing():
 
 def test_cumulative_exposure_uses_the_actual_step_lengths():
     model, pos = _three()
-    split = _history(model, pos, [0.0, 300.0, 450.0, 600.0],
-                     {"one": [1e-4, 3e-4, 4e-4, 5e-4], "two": [2e-4, 4e-4, 5e-4, 6e-4]})
+    split = _history(
+        model,
+        pos,
+        [0.0, 300.0, 450.0, 600.0],
+        {"one": [1e-4, 3e-4, 4e-4, 5e-4], "two": [2e-4, 4e-4, 5e-4, 6e-4]},
+    )
     e = occupant_exposure(split, _walker(), model, calendar=CAL)
-    torch.testing.assert_close(e[:, 0], torch.tensor([2e-4, 3.5e-4, 5.5e-4], dtype=F64),
-                               rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        e[:, 0], torch.tensor([2e-4, 3.5e-4, 5.5e-4], dtype=F64), rtol=1e-14, atol=0
+    )
     c = cumulative_exposure(e, split["time"])
     assert c.shape == (4, 1) and c[0].item() == 0.0
     assert c[-1].item() == pytest.approx(2e-4 * 300 + 3.5e-4 * 150 + 5.5e-4 * 150, rel=1e-14)
@@ -113,12 +123,13 @@ def test_cumulative_exposure_uses_the_actual_step_lengths():
 def test_exposure_of_a_batched_history():
     model, pos = _three()
     h = _history(model, pos, [0.0, 300.0, 600.0], {"one": [1e-4, 3e-4, 5e-4]})
-    both = {"time": h["time"], "species.x": torch.stack([h["species.x"],
-                                                         2 * h["species.x"]], dim=1)}
+    both = {
+        "time": h["time"],
+        "species.x": torch.stack([h["species.x"], 2 * h["species.x"]], dim=1),
+    }
     e = occupant_exposure(both, _walker(), model, calendar=CAL)
     assert e.shape == (2, 2, 1)
-    torch.testing.assert_close(e[:, 1], 2 * occupant_exposure(h, _walker(), model,
-                                                               calendar=CAL))
+    torch.testing.assert_close(e[:, 1], 2 * occupant_exposure(h, _walker(), model, calendar=CAL))
 
 
 def test_exposure_is_differentiable_in_the_history():
@@ -128,16 +139,21 @@ def test_exposure_is_differentiable_in_the_history():
     e = occupant_exposure({"time": h["time"], "species.x": x}, _walker(), model, calendar=CAL)
     cumulative_exposure(e, h["time"])[-1].sum().backward()
     # zone one: (0, 300] trapezoid 150 + 150; (300, 450] in one, weights 112.5 and 37.5
-    torch.testing.assert_close(x.grad[:, pos["one"], 0],
-                               torch.tensor([150.0, 262.5, 37.5], dtype=F64))
+    torch.testing.assert_close(
+        x.grad[:, pos["one"], 0], torch.tensor([150.0, 262.5, 37.5], dtype=F64)
+    )
 
 
 def test_a_history_of_the_wrong_row_count_is_refused():
     model, pos = _three()
     h = _history(model, pos, [0.0, 300.0], {"one": [1.0, 1.0]})
     with pytest.raises(ValueError, match=r"'species.x'.*\(N, \.\.\., 3, 1\)"):
-        occupant_exposure({"time": h["time"], "species.x": h["species.x"][:, :2, 0]},
-                          _walker(), model, calendar=CAL)
+        occupant_exposure(
+            {"time": h["time"], "species.x": h["species.x"][:, :2, 0]},
+            _walker(),
+            model,
+            calendar=CAL,
+        )
 
 
 def _plenum_model():
@@ -152,26 +168,38 @@ def _plenum_model():
     net.add_edge("one", "plenum", kind="airpath")
     net.add_edge("plenum", "two", kind="airpath")
     net.add_edge("two", "ambient", kind="airpath")
-    layer = TransportLayer(net, "species", capacity=torch.tensor([360.0, 720.0, 1.0], dtype=F64),
-                           flow_kind="airpath", boundary=["ambient"], storage_free=["plenum"],
-                           scheme="backward_euler", species_names=("sarin",))
+    layer = TransportLayer(
+        net,
+        "species",
+        capacity=torch.tensor([360.0, 720.0, 1.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        storage_free=["plenum"],
+        scheme="backward_euler",
+        species_names=("sarin",),
+    )
     return Model(net, {"species": layer})
 
 
-@pytest.mark.parametrize(("zone", "error", "match"), [
-    ("ambient", ValueError, r"'smoker'.*boundary node 'ambient'.*no zone air to breathe"),
-    ("loft", ValueError, r"'smoker'.*node 'loft'.*no flow edge"),
-    ("plenum", ValueError, r"'smoker'.*storage-free node 'plenum'.*no air to breathe"),
-    ("kitchen", KeyError, r"'smoker'.*zone 'kitchen' is not a node"),
-])
+@pytest.mark.parametrize(
+    ("zone", "error", "match"),
+    [
+        ("ambient", ValueError, r"'smoker'.*boundary node 'ambient'.*no zone air to breathe"),
+        ("loft", ValueError, r"'smoker'.*node 'loft'.*no flow edge"),
+        ("plenum", ValueError, r"'smoker'.*storage-free node 'plenum'.*no air to breathe"),
+        ("kitchen", KeyError, r"'smoker'.*zone 'kitchen' is not a node"),
+    ],
+)
 def test_an_occupant_where_the_layer_holds_no_air_is_refused_by_name(zone, error, match):
     """The same refusal as for generation: the layer holds no mass fraction to breathe
     there. Every zone of any of the occupant's day schedules is checked, also one of a day
     type the run does not reach."""
     model = _plenum_model()
     lay = model.transport["species"]
-    h = {"time": torch.tensor([0.0, 300.0], dtype=F64),
-         "species.x": torch.zeros(2, lay.n_i, 1, dtype=F64)}
+    h = {
+        "time": torch.tensor([0.0, 300.0], dtype=F64),
+        "species.x": torch.zeros(2, lay.n_i, 1, dtype=F64),
+    }
     days = [OccupancyDay([0.0, DAY], ["one", "one"]), OccupancyDay([0.0, DAY], [zone, zone])]
     smoker = Occupant(Occupancy(days, day_types=[1] * 11 + [2]), name="smoker")
     with pytest.raises(error, match=match):
@@ -180,8 +208,9 @@ def test_an_occupant_where_the_layer_holds_no_air_is_refused_by_name(zone, error
 
 def test_dose_and_infection_probability():
     E = torch.tensor([0.0, 10.0], dtype=F64)
-    torch.testing.assert_close(inhaled_dose(E, 1e-4, density=1.2),
-                               torch.tensor([0.0, 1.2e-3], dtype=F64))
+    torch.testing.assert_close(
+        inhaled_dose(E, 1e-4, density=1.2), torch.tensor([0.0, 1.2e-3], dtype=F64)
+    )
     assert infection_probability(torch.tensor(1e-20, dtype=F64)).item() == 1e-20
     p = wells_riley(2, 10 / 3600, 0.5 / 3600, 0.1, 8 * 3600.0)
     assert p.item() == pytest.approx(1 - math.exp(-2 * 10 * 0.5 * 8 / 360), rel=1e-14)
@@ -190,8 +219,8 @@ def test_dose_and_infection_probability():
 def test_wells_riley_in_quanta_concentration_form_matches_the_classic_steady_form():
     """One well-mixed room with an infector at steady state: the susceptible occupant's
     inhaled quanta p rho int x dt give P = 1 - exp(-I q p t / Q) exactly."""
-    rho, V, Q = 1.2041, 100.0, 0.1                     # kg/m3, m3, m3/s
-    q = rho * Q                                        # kg/s
+    rho, V, Q = 1.2041, 100.0, 0.1  # kg/m3, m3, m3/s
+    q = rho * Q  # kg/s
     quanta, p, hours = 10 / 3600, 0.5 / 3600, 8
     net = Network(dtype=F64)
     net.add_node("ambient", volume=0.0)
@@ -211,10 +240,12 @@ def test_wells_riley_in_quanta_concentration_form_matches_the_classic_steady_for
     state = {"species.x": torch.full((1, 1), quanta / q, dtype=F64)}
     drivers = {"species.x_boundary": torch.zeros(1, 1, dtype=F64)}
     times = torch.arange(hours * 6 + 1, dtype=F64) * 600.0
-    out = simulate(model, state, drivers, times, inputs=occupant_inputs([infector], net),
-                   calendar=CAL)
-    E = cumulative_exposure(occupant_exposure(out, susceptible, model, calendar=CAL),
-                            out["time"])[-1, 0]
+    out = simulate(
+        model, state, drivers, times, inputs=occupant_inputs([infector], net), calendar=CAL
+    )
+    E = cumulative_exposure(occupant_exposure(out, susceptible, model, calendar=CAL), out["time"])[
+        -1, 0
+    ]
     P = infection_probability(inhaled_dose(E, p, density=rho))
     classic = wells_riley(1, quanta, p, Q, hours * 3600.0)
     assert P.item() == pytest.approx(classic.item(), rel=1e-12)
@@ -230,8 +261,8 @@ def test_cumulative_exposure_of_a_filling_zone_against_the_analytic_solution():
     this order), and the terms dropped are below x_s tau r^N < 1e-11 x_s tau here: the
     residual must be -x_s h / 2 to 1e-9 of the integral."""
     rho, V, h, hours = 1.2041, 100.0, 300.0, 8
-    q = 0.12041                                        # kg/s: tau = rho V / q = 1000 s
-    G = 1e-6                                           # kg/s
+    q = 0.12041  # kg/s: tau = rho V / q = 1000 s
+    G = 1e-6  # kg/s
     net = Network(dtype=F64)
     net.add_node("ambient", volume=0.0)
     net.add_node("room", volume=V)
@@ -245,15 +276,18 @@ def test_cumulative_exposure_of_a_filling_zone_against_the_analytic_solution():
     def through(state, drivers):
         return {"species.q": torch.tensor([q, q], dtype=F64)}
 
-    model = Model(net, {"species": layer},
-                  closures=[through, OccupantGeneration([emitter], layer=layer)])
+    model = Model(
+        net, {"species": layer}, closures=[through, OccupantGeneration([emitter], layer=layer)]
+    )
     state = {"species.x": torch.zeros(1, 1, dtype=F64)}
     drivers = {"species.x_boundary": torch.zeros(1, 1, dtype=F64)}
     times = torch.arange(hours * 12 + 1, dtype=F64) * h
-    out = simulate(model, state, drivers, times, inputs=occupant_inputs([emitter], net),
-                   calendar=CAL)
-    E = cumulative_exposure(occupant_exposure(out, resident, model, calendar=CAL),
-                            out["time"])[-1, 0].item()
+    out = simulate(
+        model, state, drivers, times, inputs=occupant_inputs([emitter], net), calendar=CAL
+    )
+    E = cumulative_exposure(occupant_exposure(out, resident, model, calendar=CAL), out["time"])[
+        -1, 0
+    ].item()
     x_s, tau, T = G / q, rho * V / q, hours * 3600.0
     exact = x_s * (T - tau * (1 - math.exp(-T / tau)))
     assert abs(E - exact) <= x_s * h / 2 * (1 + 1e-9)
@@ -316,8 +350,11 @@ def _inflow_from(model, f, node):
     """The flow from `node` into the rest, summed over the layer's edges (inflow direction)."""
     i = model.net.node_index(node)
     src, tgt = _edges(model)
-    return sum(torch.relu(f[..., j]) if src[j] == i else torch.relu(-f[..., j])
-               for j in range(len(src)) if i in (src[j], tgt[j]))
+    return sum(
+        torch.relu(f[..., j]) if src[j] == i else torch.relu(-f[..., j])
+        for j in range(len(src))
+        if i in (src[j], tgt[j])
+    )
 
 
 def test_one_zone_age_is_its_air_mass_over_the_flow():
@@ -328,47 +365,62 @@ def test_one_zone_age_is_its_air_mass_over_the_flow():
     assert zones == ["room"]
     assert rate.item() == pytest.approx(0.12 / 60 * 3600, rel=1e-14)
     assert building_air_change_rate(h, model).item() == pytest.approx(
-        0.12 / (1.2041 * 50) * 3600, rel=1e-14)
+        0.12 / (1.2041 * 50) * 3600, rel=1e-14
+    )
     assert building_air_change_rate(h, model, density=1.2).item() == pytest.approx(7.2)
 
 
 def test_ages_add_up_along_zones_in_series():
-    model = _flow_model({"a": 100.0, "b": 200.0, "c": 300.0},
-                        [("ambient", "a"), ("a", "b"), ("b", "c"), ("c", "ambient")])
-    torch.testing.assert_close(local_mean_age(_q(0.1, 0.1, 0.1, 0.1), model),
-                               _f(1200.0, 3600.0, 7200.0), rtol=1e-12, atol=0)
+    model = _flow_model(
+        {"a": 100.0, "b": 200.0, "c": 300.0},
+        [("ambient", "a"), ("a", "b"), ("b", "c"), ("c", "ambient")],
+    )
+    torch.testing.assert_close(
+        local_mean_age(_q(0.1, 0.1, 0.1, 0.1), model),
+        _f(1200.0, 3600.0, 7200.0),
+        rtol=1e-12,
+        atol=0,
+    )
 
 
 def test_age_with_recirculation_and_reversed_edges():
     """Closed form: tau_a = (M_a + r M_b / (q + r)) / q, tau_b = tau_a + M_b / (q + r)."""
     q, r = 0.1, 0.05
-    model = _flow_model({"a": 100.0, "b": 200.0},
-                        [("ambient", "a"), ("a", "b"), ("b", "a"), ("b", "ambient")])
+    model = _flow_model(
+        {"a": 100.0, "b": 200.0}, [("ambient", "a"), ("a", "b"), ("b", "a"), ("b", "ambient")]
+    )
     expected = _f(2000.0, 3600.0)
-    torch.testing.assert_close(local_mean_age(_q(q, q + r, r, q), model), expected,
-                               rtol=1e-12, atol=0)
-    flipped = _flow_model({"a": 100.0, "b": 200.0},
-                          [("a", "ambient"), ("a", "b"), ("b", "a"), ("ambient", "b")])
-    torch.testing.assert_close(local_mean_age(_q(-q, q + r, r, -q), flipped), expected,
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        local_mean_age(_q(q, q + r, r, q), model), expected, rtol=1e-12, atol=0
+    )
+    flipped = _flow_model(
+        {"a": 100.0, "b": 200.0}, [("a", "ambient"), ("a", "b"), ("b", "a"), ("ambient", "b")]
+    )
+    torch.testing.assert_close(
+        local_mean_age(_q(-q, q + r, r, -q), flipped), expected, rtol=1e-12, atol=0
+    )
 
 
 def test_zone_air_change_rate_counts_air_from_other_zones_too():
     """Each zone's inflow from any node over its air mass: all of zone b's comes from a."""
     q, r = 0.1, 0.05
-    model = _flow_model({"a": 100.0, "b": 200.0},
-                        [("ambient", "a"), ("a", "b"), ("b", "a"), ("b", "ambient")])
+    model = _flow_model(
+        {"a": 100.0, "b": 200.0}, [("ambient", "a"), ("a", "b"), ("b", "a"), ("b", "ambient")]
+    )
     rate, zones = zone_air_change_rate(_q(q, q + r, r, q), model)
     assert zones == ["a", "b"]
-    torch.testing.assert_close(rate, _f((q + r) / 120 * 3600, (q + r) / 240 * 3600),
-                               rtol=1e-14, atol=0)
+    torch.testing.assert_close(
+        rate, _f((q + r) / 120 * 3600, (q + r) / 240 * 3600), rtol=1e-14, atol=0
+    )
 
 
 def test_building_air_change_rate_counts_what_crosses_into_the_building():
     """ContamX: every flow into the conditioned space from outside it -- the ambient or a
     zone left out of it -- over 1.2041 kg/m3 times its volume."""
-    model = _flow_model({"a": 100.0, "b": 200.0, "c": 300.0},
-                        [("ambient", "a"), ("a", "b"), ("b", "c"), ("c", "ambient")])
+    model = _flow_model(
+        {"a": 100.0, "b": 200.0, "c": 300.0},
+        [("ambient", "a"), ("a", "b"), ("b", "c"), ("c", "ambient")],
+    )
     h = _q(0.1, 0.1, 0.1, 0.1)
     everything = building_air_change_rate(h, model)
     assert everything.item() == pytest.approx(0.1 / (1.2041 * 600) * 3600, rel=1e-14)
@@ -408,25 +460,26 @@ def test_the_three_zone_projects_outputs_from_its_steady_flows():
     with pytest.raises(ValueError, match=r"'species.capacity'"):
         zone_air_change_rate({"air.q": st["air.q"]}, model)
     cap = st["species.capacity"]
-    torch.testing.assert_close(cap, model.initial_capacities(st, drivers)["species.capacity"],
-                               rtol=0, atol=0)
-    f = project.path_flows(st["air.q"])        # ambient -> one -> two -> three -> ambient
+    torch.testing.assert_close(
+        cap, model.initial_capacities(st, drivers)["species.capacity"], rtol=0, atol=0
+    )
+    f = project.path_flows(st["air.q"])  # ambient -> one -> two -> three -> ambient
     lay = model.transport["species"]
     interior = lay.interior_idx.tolist()
-    M = {z: cap[interior.index(model.net.node_index(z))].item()
-         for z in ("one", "two", "three")}
+    M = {z: cap[interior.index(model.net.node_index(z))].item() for z in ("one", "two", "three")}
     age = local_mean_age(st, model, capacity=cap)
     tau1 = M["one"] / f[0].item()
     tau2 = tau1 + M["two"] / f[1].item()
     tau3 = tau2 + M["three"] / -f[2].item()
     for z, tau in (("one", tau1), ("two", tau2), ("three", tau3)):
-        assert age[interior.index(model.net.node_index(z))].item() == pytest.approx(tau,
-                                                                                     rel=1e-10)
+        assert age[interior.index(model.net.node_index(z))].item() == pytest.approx(tau, rel=1e-10)
     rate, zones = zone_air_change_rate(st, model, capacity=cap)
-    assert rate[zones.index("one")].item() == pytest.approx(f[0].item() / M["one"] * 3600,
-                                                            rel=1e-12)
+    assert rate[zones.index("one")].item() == pytest.approx(
+        f[0].item() / M["one"] * 3600, rel=1e-12
+    )
     assert building_air_change_rate(st, model).item() == pytest.approx(
-        f[0].item() / (1.2041 * 1800) * 3600, rel=1e-12)
+        f[0].item() / (1.2041 * 1800) * 3600, rel=1e-12
+    )
 
 
 def test_age_and_zone_rate_use_each_rows_air_mass_when_the_temperature_varies():
@@ -447,23 +500,32 @@ def test_age_and_zone_rate_use_each_rows_air_mass_when_the_temperature_varies():
     age = local_mean_age(out, model)
     rate, zones = zone_air_change_rate(out, model)
     for k in range(len(times)):
-        torch.testing.assert_close(age[k], _dense_age(model, f[k], out["species.capacity"][k]),
-                                   rtol=1e-10, atol=0)
+        torch.testing.assert_close(
+            age[k], _dense_age(model, f[k], out["species.capacity"][k]), rtol=1e-10, atol=0
+        )
         fixed = _dense_age(model, f[k], lay.capacity)
         if k > 0:
             assert (age[k, one] - fixed[one]).abs().item() > 1e-3 * fixed[one].item()
     assert rate[-1, zones.index("one")].item() == pytest.approx(
-        _inflow_into(model, f[-1], "one").item() / mass_one[-1].item() * 3600, rel=1e-12)
-    torch.testing.assert_close(local_mean_age(out, model, capacity=lay.capacity)[-1],
-                               _dense_age(model, f[-1], lay.capacity), rtol=1e-10, atol=0)
+        _inflow_into(model, f[-1], "one").item() / mass_one[-1].item() * 3600, rel=1e-12
+    )
+    torch.testing.assert_close(
+        local_mean_age(out, model, capacity=lay.capacity)[-1],
+        _dense_age(model, f[-1], lay.capacity),
+        rtol=1e-10,
+        atol=0,
+    )
 
 
 def _inflow_into(model, f, node):
     """The flow into `node` from any node, summed over the layer's edges."""
     i = model.net.node_index(node)
     src, tgt = _edges(model)
-    return sum(torch.relu(f[..., j]) if tgt[j] == i else torch.relu(-f[..., j])
-               for j in range(len(src)) if i in (src[j], tgt[j]))
+    return sum(
+        torch.relu(f[..., j]) if tgt[j] == i else torch.relu(-f[..., j])
+        for j in range(len(src))
+        if i in (src[j], tgt[j])
+    )
 
 
 def test_age_on_an_air_handler_with_a_storage_free_plenum():
@@ -481,20 +543,24 @@ def test_age_on_an_air_handler_with_a_storage_free_plenum():
     f = _layer_q(model, out["air.q"])
     age = local_mean_age(out, model)
     for k in range(out["time"].numel()):
-        torch.testing.assert_close(age[k], _dense_age(model, f[k], out["species.capacity"][k]),
-                                   rtol=1e-10, atol=0)
-    torch.testing.assert_close(age[:, row["ahs(Ret)"]], age[:, row["three"]], rtol=1e-12,
-                               atol=0)
+        torch.testing.assert_close(
+            age[k], _dense_age(model, f[k], out["species.capacity"][k]), rtol=1e-10, atol=0
+        )
+    torch.testing.assert_close(age[:, row["ahs(Ret)"]], age[:, row["three"]], rtol=1e-12, atol=0)
     stand_in = local_mean_age(out, model, capacity=lay.capacity)
-    torch.testing.assert_close(stand_in[:, row["ahs(Ret)"]], stand_in[:, row["three"]],
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        stand_in[:, row["ahs(Ret)"]], stand_in[:, row["three"]], rtol=1e-12, atol=0
+    )
     rate, zones = zone_air_change_rate(out, model)
     assert "ahs(Ret)" not in zones and "ahs(Sup)" in zones and rate.shape[-1] == len(zones)
     assert bool(torch.isfinite(rate).all())
     sup = zones.index("ahs(Sup)")
     torch.testing.assert_close(
-        rate[:, sup], _inflow_into(model, f, "ahs(Sup)") / out["species.capacity"][:, row[
-            "ahs(Sup)"]] * 3600, rtol=1e-14, atol=0)
+        rate[:, sup],
+        _inflow_into(model, f, "ahs(Sup)") / out["species.capacity"][:, row["ahs(Sup)"]] * 3600,
+        rtol=1e-14,
+        atol=0,
+    )
 
 
 def test_building_air_change_rate_counts_the_air_handler_and_its_outdoor_air():
@@ -505,9 +571,12 @@ def test_building_air_change_rate_counts_the_air_handler_and_its_outdoor_air():
     out = simulate_project(project)
     model, _, _ = project_to_model(project)
     f = _layer_q(model, out["air.q"])
-    torch.testing.assert_close(building_air_change_rate(out, model),
-                               _inflow_from(model, f, "ambient") / (1.2041 * 1802.0) * 3600,
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        building_air_change_rate(out, model),
+        _inflow_from(model, f, "ambient") / (1.2041 * 1802.0) * 3600,
+        rtol=1e-12,
+        atol=0,
+    )
     with pytest.raises(ValueError, match=r"storage-free node.*'ahs\(Ret\)'"):
         building_air_change_rate(out, model, conditioned=["one", "two", "three", "ahs(Sup)"])
 
@@ -525,11 +594,15 @@ def test_building_air_change_rate_counts_the_duct_system_inside_the_building():
     ducts = 0.0314159 * (4 + 1 + 0.7 + 5 + 1 + 6) + 0.0176715 * 3
     vol = net.node_attr("volume", default=0.0)
     assert sum(vol[net.node_index(j)].item() for j in project.junctions) == pytest.approx(
-        ducts, rel=1e-12)
+        ducts, rel=1e-12
+    )
     f = _layer_q(model, out["air.q"])
-    torch.testing.assert_close(building_air_change_rate(out, model),
-                               _inflow_from(model, f, "ambient") / (1.2041 * (1800.0 + ducts))
-                               * 3600, rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        building_air_change_rate(out, model),
+        _inflow_from(model, f, "ambient") / (1.2041 * (1800.0 + ducts)) * 3600,
+        rtol=1e-12,
+        atol=0,
+    )
 
 
 def _zone_two_outside(base, tmp_path):
@@ -538,8 +611,9 @@ def _zone_two_outside(base, tmp_path):
     old = "   2  3   0   0   0   1   0.000   600 293.15 0 two"
     assert text.count(old) == 1
     variant = tmp_path / f"{base.stem}_two_outside.prj"
-    variant.write_bytes(text.replace(old, "   2 19   0   0   0   1   0.000   600 293.15 0 two")
-                        .encode())
+    variant.write_bytes(
+        text.replace(old, "   2 19   0   0   0   1   0.000   600 293.15 0 two").encode()
+    )
     return read_prj(variant)
 
 
@@ -552,18 +626,23 @@ def test_a_zone_outside_the_building_volume_is_left_out_by_default(tmp_path):
     project = _zone_two_outside(AHS, tmp_path)
     assert "two" not in project.building_zones
     assert project.building_zones == [z for z in project.zones if z != "two"] + list(
-        project.junctions)
+        project.junctions
+    )
     out = simulate_project(project)
     model, _, _ = project_to_model(project)
     net = model.net
     assert net.node_attr("in_building_volume", default=1.0)[net.node_index("two")] == 0.0
     vol = net.node_attr("volume", default=0.0)
     assert sum(vol[net.node_index(z)].item() for z in project.building_zones) == pytest.approx(
-        volume, rel=1e-12)
+        volume, rel=1e-12
+    )
     rate = building_air_change_rate(out, model)
     torch.testing.assert_close(
-        rate, building_air_change_rate(out, model, conditioned=project.building_zones),
-        rtol=0, atol=0)
+        rate,
+        building_air_change_rate(out, model, conditioned=project.building_zones),
+        rtol=0,
+        atol=0,
+    )
     f = _layer_q(model, out["air.q"])
     into = _inflow_from(model, f, "ambient") + _inflow_from(model, f, "two")
     torch.testing.assert_close(rate, into / (1.2041 * volume) * 3600, rtol=1e-12, atol=0)
@@ -577,8 +656,7 @@ def test_without_the_flag_every_zone_is_in_the_building():
 
 
 def test_a_capacity_of_the_wrong_shape_is_refused_by_name():
-    model = _flow_model({"a": 100.0, "b": 200.0},
-                        [("ambient", "a"), ("a", "b"), ("b", "ambient")])
+    model = _flow_model({"a": 100.0, "b": 200.0}, [("ambient", "a"), ("a", "b"), ("b", "ambient")])
     h = _q(0.1, 0.1, 0.1)
     for fn in (local_mean_age, zone_air_change_rate):
         with pytest.raises(ValueError, match=r"capacity has shape \(3,\).*2 interior rows"):
@@ -596,8 +674,7 @@ def _two_rooms_one_species(layout):
         net.add_edge(s, t, kind="airpath")
     layer = species_layer(net, n_species=1, rho=1.2)
     q = torch.full((3,), 0.01, dtype=F64)
-    model = Model(net, {"species": layer},
-                  closures=[lambda state, drivers: {"species.q": q}])
+    model = Model(net, {"species": layer}, closures=[lambda state, drivers: {"species.q": q}])
     x0 = torch.tensor([1e-4, 0.0], dtype=F64)
     state = {"species.x": x0 if layout == "reduced" else x0.unsqueeze(-1)}
     boundary = torch.zeros(1, dtype=F64)
@@ -620,18 +697,19 @@ def test_exposure_accepts_the_reduced_single_species_layout_of_the_standard_buil
     e_r = occupant_exposure(out_r, occ, model_r, calendar=CAL)
     e_s = occupant_exposure(out_s, occ, model_s, calendar=CAL)
     assert e_s.shape == (3, 1)
-    assert e_r.shape == (3,)                      # the layer's convention: no species axis
+    assert e_r.shape == (3,)  # the layer's convention: no species axis
     torch.testing.assert_close(e_r, e_s[:, 0], rtol=1e-13, atol=0.0)
-    torch.testing.assert_close(cumulative_exposure(e_r, out_r["time"])[-1],
-                               cumulative_exposure(e_s, out_s["time"])[-1, 0])
+    torch.testing.assert_close(
+        cumulative_exposure(e_r, out_r["time"])[-1], cumulative_exposure(e_s, out_s["time"])[-1, 0]
+    )
 
 
 def test_exposure_of_a_batched_reduced_history_matches_row_by_row():
     occ = _walker_ab()
     model, out = _two_rooms_one_species("reduced")
-    x = out["species.x"]                                       # (N, 2)
+    x = out["species.x"]  # (N, 2)
     batched = {"time": out["time"], "species.x": torch.stack([x, 3 * x, 5 * x], dim=1)}
-    e = occupant_exposure(batched, occ, model, calendar=CAL)   # (N, B=3, n_i=2) reduced
+    e = occupant_exposure(batched, occ, model, calendar=CAL)  # (N, B=3, n_i=2) reduced
     assert e.shape == (3, 3)
     single = occupant_exposure(out, occ, model, calendar=CAL)
     for j, f in enumerate((1.0, 3.0, 5.0)):
@@ -641,5 +719,9 @@ def test_exposure_of_a_batched_reduced_history_matches_row_by_row():
 def test_exposure_refuses_a_layout_that_is_neither_reduced_nor_stacked():
     model, out = _two_rooms_one_species("reduced")
     with pytest.raises(ValueError, match=r"'species.x'.*\(N, \.\.\., 2, 1\).*\(N, \.\.\., 2\)"):
-        occupant_exposure({"time": out["time"], "species.x": out["species.x"][:, :1]},
-                          _walker_ab(), model, calendar=CAL)
+        occupant_exposure(
+            {"time": out["time"], "species.x": out["species.x"][:, :1]},
+            _walker_ab(),
+            model,
+            calendar=CAL,
+        )

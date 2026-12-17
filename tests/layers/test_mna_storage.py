@@ -33,13 +33,14 @@ def _net(with_cap: bool) -> Network:
 
 
 def _laws(learnable=False):
-    return [PrescribedVoltage(V, kind="voltage_source"),
-            Resistance(R, kind="resistor", learnable=learnable)]
+    return [
+        PrescribedVoltage(V, kind="voltage_source"),
+        Resistance(R, kind="resistor", learnable=learnable),
+    ]
 
 
 def _cap_layer():
-    return KirchhoffLayer(_net(True), "el", [*_laws(), Capacitance(C, v0=V0)],
-                          boundary=["gnd"])
+    return KirchhoffLayer(_net(True), "el", [*_laws(), Capacitance(C, v0=V0)], boundary=["gnd"])
 
 
 def _storage_layer(learnable=False, initial=V0):
@@ -86,10 +87,10 @@ def test_rc_storage_matches_a_capacitance_edge(differentiable):
     for scheme in ["backward_euler"] + ["trapezoidal"] * 3:
         dt = 0.2
         cap_new = cap.solve(PB, dt=dt, scheme=scheme, history=cap_prev, **kw)
-        st_new = layer.solve(PB, dt=dt, scheme=scheme, history=st_prev, storage_flow=w,
-                             **kw)
-        w = layer.storage_flows(st_new[0], {}, dt=dt, scheme=scheme, history=st_prev,
-                                storage_flow=w)
+        st_new = layer.solve(PB, dt=dt, scheme=scheme, history=st_prev, storage_flow=w, **kw)
+        w = layer.storage_flows(
+            st_new[0], {}, dt=dt, scheme=scheme, history=st_prev, storage_flow=w
+        )
         _compare(cap_new, st_new, w)
         cap_prev, st_prev = cap_new, st_new
 
@@ -110,8 +111,7 @@ def test_without_an_initial_value_the_initial_point_is_the_steady_point():
     layer, _ = _storage_layer(initial=None)
     phi, q = layer.solve(PB, mode="initial")
     torch.testing.assert_close(phi[2], torch.tensor(V))
-    assert torch.equal(layer.storage_flows(phi, {}, dt=None, mode="initial", q=q),
-                       torch.zeros(1))
+    assert torch.equal(layer.storage_flows(phi, {}, dt=None, mode="initial", q=q), torch.zeros(1))
 
 
 def test_initial_flows_split_by_capacity_among_a_nodes_entries():
@@ -121,8 +121,9 @@ def test_initial_flows_split_by_capacity_among_a_nodes_entries():
     torch.testing.assert_close(phi[2], torch.tensor(V0), rtol=0, atol=1e-12)
     flows = layer.storage_flows(phi, {}, dt=None, mode="initial", q=q)
     total = (V - V0) / R
-    torch.testing.assert_close(flows, torch.tensor([total / 3, 2 * total / 3, 0.0]),
-                               rtol=0, atol=1e-12)
+    torch.testing.assert_close(
+        flows, torch.tensor([total / 3, 2 * total / 3, 0.0]), rtol=0, atol=1e-12
+    )
     with pytest.raises(ValueError, match="needs q"):
         layer.storage_flows(phi, {}, dt=None, mode="initial")
 
@@ -145,8 +146,14 @@ def test_conflicting_initial_values_are_refused():
 
 def test_a_phasor_layer_refuses_storage():
     with pytest.raises(ValueError, match="phasor layer takes no storage"):
-        KirchhoffLayer(_net(False), "el", _laws(), boundary=["gnd"], phasor=True,
-                       storage=[LinearStorage([2], C)])
+        KirchhoffLayer(
+            _net(False),
+            "el",
+            _laws(),
+            boundary=["gnd"],
+            phasor=True,
+            storage=[LinearStorage([2], C)],
+        )
 
 
 def test_gradcheck_through_two_steps():
@@ -160,10 +167,10 @@ def test_gradcheck_through_two_steps():
         w = w0
         out = []
         for _ in range(2):
-            phi, q = layer.solve(PB, dt=0.25, scheme="trapezoidal", history=history,
-                                 storage_flow=w)
-            w = layer.storage_flows(phi, {}, dt=0.25, scheme="trapezoidal",
-                                    history=history, storage_flow=w)
+            phi, q = layer.solve(PB, dt=0.25, scheme="trapezoidal", history=history, storage_flow=w)
+            w = layer.storage_flows(
+                phi, {}, dt=0.25, scheme="trapezoidal", history=history, storage_flow=w
+            )
             history = (phi, q)
             out += [phi, q, w]
         return torch.cat(out)
@@ -179,14 +186,16 @@ def test_model_initial_point_then_steps():
     drivers = {"el.phi_boundary": PB}
     state = model.steady({}, drivers, mode="initial")
     cap_state = cap_model.steady({}, drivers, mode="initial")
-    torch.testing.assert_close(state["el.storage_flow"], cap_state["el.q"][..., 2:3],
-                               rtol=0, atol=1e-12)
+    torch.testing.assert_close(
+        state["el.storage_flow"], cap_state["el.q"][..., 2:3], rtol=0, atol=1e-12
+    )
     for scheme in ("backward_euler", "trapezoidal", "trapezoidal"):
         state = model.step(state, drivers, 0.2, scheme=scheme)
         cap_state = cap_model.step(cap_state, drivers, 0.2, scheme=scheme)
         torch.testing.assert_close(state["el.phi"], cap_state["el.phi"], rtol=0, atol=1e-12)
-        torch.testing.assert_close(state["el.storage_flow"], cap_state["el.q"][..., 2:3],
-                                   rtol=0, atol=1e-12)
+        torch.testing.assert_close(
+            state["el.storage_flow"], cap_state["el.q"][..., 2:3], rtol=0, atol=1e-12
+        )
 
 
 # ------------------------------------------------------------------ fix round 1
@@ -208,19 +217,21 @@ def test_an_inexact_rate_slope_does_not_reach_the_gradients():
     phi_start = torch.tensor([0.0, V, V0], requires_grad=True)
 
     def step(lay, phi0, cap):
-        phi, _ = lay.solve(PB, dt=0.25, scheme="backward_euler",
-                           history=(phi0, torch.zeros(2)))
+        phi, _ = lay.solve(PB, dt=0.25, scheme="backward_euler", history=(phi0, torch.zeros(2)))
         return phi
 
     # the primal is the same root; the gradients are exact
-    torch.testing.assert_close(step(layer, phi_start, storage.C),
-                               step(exact, phi_start, exact.storage[0].C),
-                               rtol=0, atol=1e-12)
-    assert torch.autograd.gradcheck(lambda p, c: step(layer, p, c),
-                                    (phi_start, storage.C))
+    torch.testing.assert_close(
+        step(layer, phi_start, storage.C),
+        step(exact, phi_start, exact.storage[0].C),
+        rtol=0,
+        atol=1e-12,
+    )
+    assert torch.autograd.gradcheck(lambda p, c: step(layer, p, c), (phi_start, storage.C))
     g = torch.autograd.grad(step(layer, phi_start, storage.C)[2], (phi_start, storage.C))
-    g_exact = torch.autograd.grad(step(exact, phi_start, exact.storage[0].C)[2],
-                                  (phi_start, exact.storage[0].C))
+    g_exact = torch.autograd.grad(
+        step(exact, phi_start, exact.storage[0].C)[2], (phi_start, exact.storage[0].C)
+    )
     for a, b in zip(g, g_exact, strict=True):
         torch.testing.assert_close(a, b, rtol=1e-12, atol=1e-12)
 
@@ -244,10 +255,12 @@ def test_gradcheck_through_the_initial_point_and_a_step():
     def initial_then_step(s, v0, cap):
         phi0, q0 = layer.solve(PB, sources=s, mode="initial")
         w0 = layer.storage_flows(phi0, {}, dt=None, mode="initial", q=q0, sources=s)
-        phi1, q1 = layer.solve(PB, sources=s, dt=0.2, scheme="trapezoidal",
-                               history=(phi0, q0), storage_flow=w0)
-        w1 = layer.storage_flows(phi1, {}, dt=0.2, scheme="trapezoidal",
-                                 history=(phi0, q0), storage_flow=w0)
+        phi1, q1 = layer.solve(
+            PB, sources=s, dt=0.2, scheme="trapezoidal", history=(phi0, q0), storage_flow=w0
+        )
+        w1 = layer.storage_flows(
+            phi1, {}, dt=0.2, scheme="trapezoidal", history=(phi0, q0), storage_flow=w0
+        )
         return torch.cat([phi0, w0, phi1, w1])
 
     out = initial_then_step(src, storage.v0, storage.C)
@@ -273,12 +286,23 @@ def _mixed_net(cap_at_b: bool) -> Network:
 @pytest.mark.parametrize("differentiable", [False, True])
 def test_storage_beside_a_capacitance_edge_on_one_layer(differentiable):
     C_a, C_b = 0.4, 0.3
-    laws = lambda: [PrescribedVoltage(V, kind="voltage_source"),  # noqa: E731
-                    Resistance(torch.tensor([R, 1.5]), kind="resistor")]
-    ref = KirchhoffLayer(_mixed_net(True), "el",
-                         [*laws(), Capacitance(torch.tensor([C_a, C_b]))], boundary=["gnd"])
-    mixed = KirchhoffLayer(_mixed_net(False), "el", [*laws(), Capacitance(C_a)],
-                           boundary=["gnd"], storage=[LinearStorage([3], C_b)])
+
+    def laws():
+        return [
+            PrescribedVoltage(V, kind="voltage_source"),
+            Resistance(torch.tensor([R, 1.5]), kind="resistor"),
+        ]
+
+    ref = KirchhoffLayer(
+        _mixed_net(True), "el", [*laws(), Capacitance(torch.tensor([C_a, C_b]))], boundary=["gnd"]
+    )
+    mixed = KirchhoffLayer(
+        _mixed_net(False),
+        "el",
+        [*laws(), Capacitance(C_a)],
+        boundary=["gnd"],
+        storage=[LinearStorage([3], C_b)],
+    )
     caps_ref, caps_mixed = ref.kind_slice("capacitor"), mixed.kind_slice("capacitor")
     phi_prev = torch.tensor([0.0, V, 1.0, 2.0])
     q_ref = torch.zeros(len(ref.cols))
@@ -288,14 +312,21 @@ def test_storage_beside_a_capacitance_edge_on_one_layer(differentiable):
     w = torch.tensor([-0.2])
     h_ref, h_mixed = (phi_prev, q_ref), (phi_prev, q_mixed)
     for scheme in ("backward_euler", "trapezoidal", "trapezoidal"):
-        out_ref = ref.solve(PB, dt=0.2, scheme=scheme, history=h_ref,
-                            differentiable=differentiable)
-        out_mixed = mixed.solve(PB, dt=0.2, scheme=scheme, history=h_mixed,
-                                storage_flow=w, differentiable=differentiable)
-        w = mixed.storage_flows(out_mixed[0], {}, dt=0.2, scheme=scheme, history=h_mixed,
-                                storage_flow=w)
+        out_ref = ref.solve(PB, dt=0.2, scheme=scheme, history=h_ref, differentiable=differentiable)
+        out_mixed = mixed.solve(
+            PB,
+            dt=0.2,
+            scheme=scheme,
+            history=h_mixed,
+            storage_flow=w,
+            differentiable=differentiable,
+        )
+        w = mixed.storage_flows(
+            out_mixed[0], {}, dt=0.2, scheme=scheme, history=h_mixed, storage_flow=w
+        )
         torch.testing.assert_close(out_mixed[0], out_ref[0], rtol=0, atol=1e-12)
-        torch.testing.assert_close(out_mixed[1][caps_mixed], out_ref[1][caps_ref][:1],
-                                   rtol=0, atol=1e-12)
+        torch.testing.assert_close(
+            out_mixed[1][caps_mixed], out_ref[1][caps_ref][:1], rtol=0, atol=1e-12
+        )
         torch.testing.assert_close(w, out_ref[1][caps_ref][1:], rtol=0, atol=1e-12)
         h_ref, h_mixed = out_ref, out_mixed

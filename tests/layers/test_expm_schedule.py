@@ -104,8 +104,9 @@ def _chain(n_nodes=4, *, removal=None, capacity=None):
         net.add_edge(a, b, kind="flow")
     net.add_edge(names[-1], "ambient", kind="flow")
     cap = torch.ones(n_nodes, dtype=F64) if capacity is None else capacity
-    return TransportLayer(net, "c", capacity=cap, flow_kind="flow", boundary=["ambient"],
-                          removal=removal)
+    return TransportLayer(
+        net, "c", capacity=cap, flow_kind="flow", boundary=["ambient"], removal=removal
+    )
 
 
 def _dense_reference(op, x, b0, dt):
@@ -116,10 +117,10 @@ def _dense_reference(op, x, b0, dt):
     eye = torch.eye(m, dtype=F64)
     Z = torch.zeros(*M.shape[:-2], 3 * m, 3 * m, dtype=F64)
     Z[..., :m, :m] = M * dt
-    Z[..., :m, m:2 * m] = eye * dt
-    Z[..., m:2 * m, 2 * m:] = eye * dt
+    Z[..., :m, m : 2 * m] = eye * dt
+    Z[..., m : 2 * m, 2 * m :] = eye * dt
     E = torch.linalg.matrix_exp(Z)
-    Ed, Phi, Psi = E[..., :m, :m], E[..., :m, m:2 * m], E[..., :m, 2 * m:]
+    Ed, Phi, Psi = E[..., :m, :m], E[..., :m, m : 2 * m], E[..., :m, 2 * m :]
     x_next = (Ed @ x.unsqueeze(-1)).squeeze(-1) + (Phi @ b0.unsqueeze(-1)).squeeze(-1)
     # integral of x(tau) = e^{tau M} x + int_0^tau e^{s M} b0 ds  over tau in (0, dt):
     integral = (Phi @ x.unsqueeze(-1)).squeeze(-1) + (Psi @ b0.unsqueeze(-1)).squeeze(-1)
@@ -160,8 +161,15 @@ def test_a_nonzero_nilpotent_operator_is_advanced_exactly_with_its_derivative():
     net.add_edge("zone", "ambient", kind="flow")
     k = torch.tensor(0.8, dtype=F64, requires_grad=True)
     kinetics = torch.stack([torch.stack([0 * k, 0 * k]), torch.stack([k, 0 * k])])
-    layer = TransportLayer(net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-                           n_species=2, kinetics=kinetics)
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        n_species=2,
+        kinetics=kinetics,
+    )
     x0 = _t([[1.0, 0.0]])
     y = layer.step(x0, _t([0.0]), torch.zeros(2, 2, dtype=F64), torch.zeros(1, 2, dtype=F64), 3.0)
     torch.testing.assert_close(y, _t([[1.0, 2.4]]), rtol=1e-12, atol=1e-12)
@@ -236,7 +244,12 @@ def _one_node_forced(r_val: float, *, requires_grad: bool = True):
     net.add_edge("zone", "ambient", kind="flow")
     r = torch.tensor([r_val], dtype=F64, requires_grad=requires_grad)
     layer = TransportLayer(
-        net, "c", capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"], removal=r,
+        net,
+        "c",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        removal=r,
         scheme="exact",
     )
     x = layer.step(_t([0.0]), _t([0.0]), _t([0.0, 1.0]), _t([0.0]), 1.0)

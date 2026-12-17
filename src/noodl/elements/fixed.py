@@ -50,16 +50,26 @@ class FixedVolumeFlow(ConstitutiveLaw):
 
     dp_independent = True
 
-    def __init__(self, volume_flow, *, src, tgt, rho_key: str = "rho", kind: str = "fan",
-                 learnable: bool = False) -> None:
+    def __init__(
+        self,
+        volume_flow,
+        *,
+        src,
+        tgt,
+        rho_key: str = "rho",
+        kind: str = "fan",
+        learnable: bool = False,
+    ) -> None:
         super().__init__(kind)
         src_t = torch.as_tensor(src).to(torch.long).reshape(-1)
         tgt_t = torch.as_tensor(tgt).to(torch.long).reshape(-1)
         if src_t.shape != tgt_t.shape:
-            raise ValueError(f"FixedVolumeFlow (kind {kind!r}): src and tgt must give one "
-                             f"node position per edge, got {tuple(src_t.shape)} and "
-                             f"{tuple(tgt_t.shape)}")
-        if not isinstance(volume_flow, torch.Tensor):     # never the float32 default
+            raise ValueError(
+                f"FixedVolumeFlow (kind {kind!r}): src and tgt must give one "
+                f"node position per edge, got {tuple(src_t.shape)} and "
+                f"{tuple(tgt_t.shape)}"
+            )
+        if not isinstance(volume_flow, torch.Tensor):  # never the float32 default
             volume_flow = torch.as_tensor(volume_flow, dtype=torch.float64)
         self.volume_flow = self._param(volume_flow, learnable)
         self.register_buffer("src", src_t)
@@ -68,8 +78,10 @@ class FixedVolumeFlow(ConstitutiveLaw):
 
     def _mass_flow(self, drivers) -> Tensor:
         if drivers is None or self.rho_key not in drivers:
-            raise KeyError(f"FixedVolumeFlow (kind {self.kind!r}): driver {self.rho_key!r} "
-                           f"not found; it needs the full-node air density")
+            raise KeyError(
+                f"FixedVolumeFlow (kind {self.kind!r}): driver {self.rho_key!r} "
+                f"not found; it needs the full-node air density"
+            )
         rho = torch.as_tensor(drivers[self.rho_key])
         Q = self.volume_flow.to(rho.dtype)
         return Q * torch.where(Q >= 0, rho[..., self.src], rho[..., self.tgt])
@@ -99,8 +111,10 @@ class PrescribedFlow(ConstitutiveLaw):
 
     def _q(self, drivers) -> Tensor:
         if drivers is None or self.key not in drivers:
-            raise KeyError(f"PrescribedFlow (kind {self.kind!r}): driver {self.key!r} not "
-                           f"found; the closure that prescribes these flows must run first")
+            raise KeyError(
+                f"PrescribedFlow (kind {self.kind!r}): driver {self.key!r} not "
+                f"found; the closure that prescribes these flows must run first"
+            )
         return torch.as_tensor(drivers[self.key])
 
     def flow(self, dp: Tensor, drivers=None) -> Tensor:

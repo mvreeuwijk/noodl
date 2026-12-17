@@ -35,10 +35,13 @@ def test_dc_resistor_example_hand_values():
     model, state, drivers, names = read_modelica_circuit(DATA / "DC.Loads.Examples.Resistor.json")
     assert not names.dynamic and not names.phasor
     out = model.steady(state, step_drivers(drivers, names.grid, 0.0), t=0.0)
-    val = {c: float(names.value({k: v.unsqueeze(0) for k, v in out.items()}, c)[0])
-           for c in ("res1.terminal.i[1]", "res2.terminal.i[1]", "res2.terminal.v[1]")}
-    assert val == pytest.approx({"res1.terminal.i[1]": 6.0, "res2.terminal.i[1]": 3.0,
-                                 "res2.terminal.v[1]": 6.0}, rel=1e-13)
+    val = {
+        c: float(names.value({k: v.unsqueeze(0) for k, v in out.items()}, c)[0])
+        for c in ("res1.terminal.i[1]", "res2.terminal.i[1]", "res2.terminal.v[1]")
+    }
+    assert val == pytest.approx(
+        {"res1.terminal.i[1]": 6.0, "res2.terminal.i[1]": 3.0, "res2.terminal.v[1]": 6.0}, rel=1e-13
+    )
 
 
 def test_terminal_current_is_the_current_into_the_device():
@@ -52,7 +55,8 @@ def test_terminal_current_is_the_current_into_the_device():
 
 def test_test_impedance_hand_values():
     model, state, drivers, names = read_modelica_circuit(
-        DATA / "AC.OnePhase.Loads.Examples.TestImpedance.json")
+        DATA / "AC.OnePhase.Loads.Examples.TestImpedance.json"
+    )
     out = model.steady(state, step_drivers(drivers, names.grid, 0.0), t=0.0)
     hist = {k: v.unsqueeze(0) for k, v in out.items()}
     expect = {"Z1": -120j, "Z2": 120j, "Z3": 120.0, "Z4": 60 - 60j, "Z5": 60 + 60j}
@@ -64,11 +68,12 @@ def test_test_impedance_hand_values():
 
 def test_cauer_history_reproduces_the_capacitor_voltages():
     model, state, drivers, names = read_modelica_circuit(
-        DATA / "Analog.Examples.CauerLowPassAnalog.json")
+        DATA / "Analog.Examples.CauerLowPassAnalog.json"
+    )
     assert names.dynamic and 0 in names.restarts
-    assert any(abs(t - 1.0) <= 1e-12 for t in names.grid.tolist())   # the step at t = 1 s
+    assert any(abs(t - 1.0) <= 1e-12 for t in names.grid.tolist())  # the step at t = 1 s
     k = min(range(len(names.grid)), key=lambda j: abs(float(names.grid[j]) - 1.0))
-    assert k in names.restarts                                         # BE after the jump
+    assert k in names.restarts  # BE after the jump
     hist = {k: v.unsqueeze(0) for k, v in state.items()}
     for c in ("C1", "C2", "C3", "C4", "C5"):
         assert float(names.value(hist, f"{c}.v")[0]) == pytest.approx(0.0, abs=1e-15)
@@ -80,10 +85,18 @@ def test_variable_frequency_phase_is_the_exact_integral():
     series = drivers["series:electrical.voltage_source.value"]
     t = names.grid
     # cumulated interval means: round-off grows with the phase (up to 628 rad), hence 1e-10
-    torch.testing.assert_close(series[:, names.sources["sineVoltage"]],
-                               torch.sin(2 * math.pi * 100.0 * t ** 2), rtol=0, atol=1e-10)
-    torch.testing.assert_close(series[:, names.sources["cosineVoltage"]],
-                               torch.cos(2 * math.pi * 100.0 * t ** 2), rtol=0, atol=1e-10)
+    torch.testing.assert_close(
+        series[:, names.sources["sineVoltage"]],
+        torch.sin(2 * math.pi * 100.0 * t**2),
+        rtol=0,
+        atol=1e-10,
+    )
+    torch.testing.assert_close(
+        series[:, names.sources["cosineVoltage"]],
+        torch.cos(2 * math.pi * 100.0 * t**2),
+        rtol=0,
+        atol=1e-10,
+    )
 
 
 def test_grid_halves_with_twice_the_substeps():
@@ -104,11 +117,16 @@ def test_every_compared_column_maps():
 # ------------------------------------------------------------------ further behaviour
 def _doc(tmp_path, components, connections, signals=(), compared=(), experiment=None):
     doc = {
-        "format": "noodl-modelica-electrical/1", "model": "M", "mbl_commit": "x",
-        "openmodelica": "omc", "msl": "4.1.0",
+        "format": "noodl-modelica-electrical/1",
+        "model": "M",
+        "mbl_commit": "x",
+        "openmodelica": "omc",
+        "msl": "4.1.0",
         "experiment": experiment or {"StartTime": 0.0, "StopTime": 1.0, "Interval": 0.1},
-        "components": list(components), "connections": [list(c) for c in connections],
-        "signals": list(signals), "compared": list(compared),
+        "components": list(components),
+        "connections": [list(c) for c in connections],
+        "signals": list(signals),
+        "compared": list(compared),
     }
     path = tmp_path / "model.json"
     path.write_text(json.dumps(doc), encoding="utf-8")
@@ -127,8 +145,16 @@ def _at(grid, t):
 
 
 def _resistor(name, R=1.0, **extra):
-    return _c(name, MSL + "Basic.Resistor", R=R, T_ref=300.15, alpha=0.0, useHeatPort=False,
-              T=300.15, **extra)
+    return _c(
+        name,
+        MSL + "Basic.Resistor",
+        R=R,
+        T_ref=300.15,
+        alpha=0.0,
+        useHeatPort=False,
+        T=300.15,
+        **extra,
+    )
 
 
 def test_msl_sources_become_signal_series_with_their_phase_and_offset():
@@ -138,28 +164,62 @@ def test_msl_sources_become_signal_series_with_their_phase_and_offset():
     t = names.grid
     expect = 0.1 + 0.1 * torch.sin(2 * math.pi * 10.0 * t + math.pi / 2)
     for source in ("sineVoltage1", "sineVoltage2"):
-        torch.testing.assert_close(series[:, names.sources[source]], expect, rtol=0,
-                                   atol=1e-15)
+        torch.testing.assert_close(series[:, names.sources[source]], expect, rtol=0, atol=1e-15)
     assert names.devices["basicTransformer"][0] == "transformer"
     assert len(names.devices["basicTransformer"][1]) == 2
 
 
 def test_step_and_ramp_sources_and_a_signal_voltage(tmp_path):
-    path = _doc(tmp_path, [
-        _c("g", MSL + "Basic.Ground"),
-        _c("st", MSL + "Sources.StepVoltage", V=2.0, offset=1.0, startTime=0.35),
-        _c("ra", MSL + "Sources.RampVoltage", V=4.0, duration=0.5, offset=0.0, startTime=0.15),
-        _c("sv", MSL + "Sources.SignalVoltage"),
-        _c("pu", MSL + "Sources.PulseVoltage", V=1.0, width=50.0, period=0.4, offset=0.0,
-           startTime=0.0),
-        _resistor("r1"), _resistor("r2"), _resistor("r3"), _resistor("r4"),
-    ], [["st.p", "r1.p"], ["r1.n", "g.p"], ["st.n", "g.p"], ["ra.p", "r2.p"], ["r2.n", "g.p"],
-        ["ra.n", "g.p"], ["sv.p", "r3.p"], ["r3.n", "g.p"], ["sv.n", "g.p"],
-        ["pu.p", "r4.p"], ["r4.n", "g.p"], ["pu.n", "g.p"]],
-        signals=[{"name": "k", "class": "Modelica.Blocks.Sources.Constant",
-                  "parameters": {"k": 3.0}, "drives": "gain.u"},
-                 {"name": "gain", "class": "Modelica.Blocks.Math.Gain",
-                  "parameters": {"k": 2.0}, "drives": "sv.v"}])
+    path = _doc(
+        tmp_path,
+        [
+            _c("g", MSL + "Basic.Ground"),
+            _c("st", MSL + "Sources.StepVoltage", V=2.0, offset=1.0, startTime=0.35),
+            _c("ra", MSL + "Sources.RampVoltage", V=4.0, duration=0.5, offset=0.0, startTime=0.15),
+            _c("sv", MSL + "Sources.SignalVoltage"),
+            _c(
+                "pu",
+                MSL + "Sources.PulseVoltage",
+                V=1.0,
+                width=50.0,
+                period=0.4,
+                offset=0.0,
+                startTime=0.0,
+            ),
+            _resistor("r1"),
+            _resistor("r2"),
+            _resistor("r3"),
+            _resistor("r4"),
+        ],
+        [
+            ["st.p", "r1.p"],
+            ["r1.n", "g.p"],
+            ["st.n", "g.p"],
+            ["ra.p", "r2.p"],
+            ["r2.n", "g.p"],
+            ["ra.n", "g.p"],
+            ["sv.p", "r3.p"],
+            ["r3.n", "g.p"],
+            ["sv.n", "g.p"],
+            ["pu.p", "r4.p"],
+            ["r4.n", "g.p"],
+            ["pu.n", "g.p"],
+        ],
+        signals=[
+            {
+                "name": "k",
+                "class": "Modelica.Blocks.Sources.Constant",
+                "parameters": {"k": 3.0},
+                "drives": "gain.u",
+            },
+            {
+                "name": "gain",
+                "class": "Modelica.Blocks.Math.Gain",
+                "parameters": {"k": 2.0},
+                "drives": "sv.v",
+            },
+        ],
+    )
     _, _, drivers, names = read_modelica_circuit(path)
     grid = names.grid.tolist()
     for event in (0.35, 0.15, 0.65):
@@ -167,10 +227,10 @@ def test_step_and_ramp_sources_and_a_signal_voltage(tmp_path):
     jump = min(range(len(grid)), key=lambda j: abs(grid[j] - 0.35))
     assert jump in names.restarts
     kink = min(range(len(grid)), key=lambda j: abs(grid[j] - 0.15))
-    assert kink not in names.restarts                 # a ramp's corner is no restart
+    assert kink not in names.restarts  # a ramp's corner is no restart
     series = drivers["series:electrical.voltage_source.value"]
     step = series[:, names.sources["st"]]
-    assert float(step[jump]) == 1.0 and float(step[jump + 1]) == 3.0   # left limit at 0.35
+    assert float(step[jump]) == 1.0 and float(step[jump + 1]) == 3.0  # left limit at 0.35
     ramp = series[:, names.sources["ra"]]
     assert float(ramp[_at(grid, 0.5)]) == pytest.approx(4.0 * 0.35 / 0.5, rel=1e-14)
     assert torch.all(series[:, names.sources["sv"]] == 6.0)
@@ -179,8 +239,7 @@ def test_step_and_ramp_sources_and_a_signal_voltage(tmp_path):
 
 
 def test_variable_resistor_scale_series():
-    _, _, drivers, names = read_modelica_circuit(
-        DATA / "Analog.Examples.ShowVariableResistor.json")
+    _, _, drivers, names = read_modelica_circuit(DATA / "Analog.Examples.ShowVariableResistor.json")
     scale = drivers["series:electrical.resistor.scale"]
     first = min(edges[0] for kind, edges in names.devices.values() if kind == "resistor")
     k = names.devices["VariableResistor"][1][0] - first
@@ -198,17 +257,16 @@ def test_load_scales_follow_the_mbl_modes():
     t = names.grid
     y = torch.clamp((t - 0.3) / 0.5, 0.0, 1.0) * 0.8
     torch.testing.assert_close(scale[:, col["loa1"]], torch.ones_like(t), rtol=0, atol=0)
-    torch.testing.assert_close(scale[:, col["loa2"]], 1e-10 + (1 - 1e-10) * y, rtol=0,
-                               atol=1e-15)
-    torch.testing.assert_close(scale[:, col["loa3"]], -20.0 + 120.0 * y / 0.8, rtol=0,
-                               atol=1e-13)
+    torch.testing.assert_close(scale[:, col["loa2"]], 1e-10 + (1 - 1e-10) * y, rtol=0, atol=1e-15)
+    torch.testing.assert_close(scale[:, col["loa3"]], -20.0 + 120.0 * y / 0.8, rtol=0, atol=1e-13)
 
 
 def test_variable_load_is_solved_with_the_mbl_power_sign():
     # At t = 0: loa1 consumes 50 W behind its line, loa2 50 W scaled by 1e-10, and loa3
     # 20 W (its input Pow = -20: MBL counts consumption negative).
     model, state, drivers, names = read_modelica_circuit(
-        DATA / "DC.Loads.Examples.VariableLoad.json")
+        DATA / "DC.Loads.Examples.VariableLoad.json"
+    )
     out = model.steady(state, step_drivers(drivers, names.grid, 0.0), t=0.0)
     h = _hist(out)
     v3 = float(names.value(h, "loa3.terminal.v[1]")[0])
@@ -219,12 +277,25 @@ def test_variable_load_is_solved_with_the_mbl_power_sign():
 
 
 def test_phasor_source_carries_its_angle_and_the_frequency(tmp_path):
-    path = _doc(tmp_path, [
-        _c("V", AC + "Sources.FixedVoltage", f=50.0, V=230.0, phiSou=0.5),
-        _c("Z", AC + "Loads.Impedance", R=10.0, L=0.0, C=0.0, inductive=True,
-           use_R_in=False, use_L_in=False, use_C_in=False),
-    ], [["V.terminal", "Z.terminal"]], compared=["Z.terminal.v[1]", "Z.terminal.v[2]",
-                                                  "Z.terminal.i[1]", "Z.terminal.i[2]"])
+    path = _doc(
+        tmp_path,
+        [
+            _c("V", AC + "Sources.FixedVoltage", f=50.0, V=230.0, phiSou=0.5),
+            _c(
+                "Z",
+                AC + "Loads.Impedance",
+                R=10.0,
+                L=0.0,
+                C=0.0,
+                inductive=True,
+                use_R_in=False,
+                use_L_in=False,
+                use_C_in=False,
+            ),
+        ],
+        [["V.terminal", "Z.terminal"]],
+        compared=["Z.terminal.v[1]", "Z.terminal.v[2]", "Z.terminal.i[1]", "Z.terminal.i[2]"],
+    )
     model, state, drivers, names = read_modelica_circuit(path)
     assert names.phasor and not names.dynamic
     assert float(drivers["electrical.frequency"]) == 50.0
@@ -232,10 +303,12 @@ def test_phasor_source_carries_its_angle_and_the_frequency(tmp_path):
     assert state["electrical.phi"].dtype == torch.complex128
     out = model.steady(state, step_drivers(drivers, names.grid, 0.0), t=0.0)
     h = _hist(out)
-    v = complex(float(names.value(h, "Z.terminal.v[1]")[0]),
-                float(names.value(h, "Z.terminal.v[2]")[0]))
-    i = complex(float(names.value(h, "Z.terminal.i[1]")[0]),
-                float(names.value(h, "Z.terminal.i[2]")[0]))
+    v = complex(
+        float(names.value(h, "Z.terminal.v[1]")[0]), float(names.value(h, "Z.terminal.v[2]")[0])
+    )
+    i = complex(
+        float(names.value(h, "Z.terminal.i[1]")[0]), float(names.value(h, "Z.terminal.i[2]")[0])
+    )
     expect = 230.0 * complex(math.cos(0.5), math.sin(0.5))
     assert abs(v - expect) <= 1e-12 and abs(i - expect / 10.0) <= 1e-13
 
@@ -253,19 +326,34 @@ def test_initial_state_propagates_capacitor_voltages_and_inductor_currents(tmp_p
     # V -- r -- C1 (v = 2) -- C2 (v = -0.5) -- ground, an inductor at 0.25 A, and a
     # capacitor C3 (v = 4) whose group does not reach node 0 (grounded through r3 and r4):
     # rooted at 0 V on its first node.
-    path = _doc(tmp_path, [
-        _c("g", MSL + "Basic.Ground"),
-        _c("V", MSL + "Sources.ConstantVoltage", V=1.0),
-        _resistor("r"),
-        _c("C1", MSL + "Basic.Capacitor", {"v": 2.0}, C=1.0),
-        _c("C2", MSL + "Basic.Capacitor", {"v": -0.5}, C=1.0),
-        _c("L", MSL + "Basic.Inductor", {"i": 0.25}, L=1.0),
-        _c("C3", MSL + "Basic.Capacitor", {"v": 4.0}, C=1.0),
-        _resistor("r3"), _resistor("r4"),
-    ], [["V.p", "r.p"], ["V.n", "g.p"], ["r.n", "C1.p"], ["C1.n", "C2.p"], ["C2.n", "g.p"],
-        ["L.p", "C1.n"], ["L.n", "g.p"], ["C3.p", "r3.p"], ["r3.n", "g.p"], ["C3.n", "r4.p"],
-        ["r4.n", "g.p"]],
-        compared=["C1.v", "C2.v", "L.i", "C3.v"])
+    path = _doc(
+        tmp_path,
+        [
+            _c("g", MSL + "Basic.Ground"),
+            _c("V", MSL + "Sources.ConstantVoltage", V=1.0),
+            _resistor("r"),
+            _c("C1", MSL + "Basic.Capacitor", {"v": 2.0}, C=1.0),
+            _c("C2", MSL + "Basic.Capacitor", {"v": -0.5}, C=1.0),
+            _c("L", MSL + "Basic.Inductor", {"i": 0.25}, L=1.0),
+            _c("C3", MSL + "Basic.Capacitor", {"v": 4.0}, C=1.0),
+            _resistor("r3"),
+            _resistor("r4"),
+        ],
+        [
+            ["V.p", "r.p"],
+            ["V.n", "g.p"],
+            ["r.n", "C1.p"],
+            ["C1.n", "C2.p"],
+            ["C2.n", "g.p"],
+            ["L.p", "C1.n"],
+            ["L.n", "g.p"],
+            ["C3.p", "r3.p"],
+            ["r3.n", "g.p"],
+            ["C3.n", "r4.p"],
+            ["r4.n", "g.p"],
+        ],
+        compared=["C1.v", "C2.v", "L.i", "C3.v"],
+    )
     _, state, _, names = read_modelica_circuit(path)
     h = _hist(state)
     for column, value in (("C1.v", 2.0), ("C2.v", -0.5), ("L.i", 0.25), ("C3.v", 4.0)):
@@ -292,7 +380,8 @@ def test_heat_port_columns_map_to_the_thermal_nodes():
     assert col.key == "thermal.x"
     assert col.terms == ((names.thermal_nodes["HeatingDiode1.heatPort"], 1.0),)
     assert names.columns["HeatCapacitor1.T"].terms == (
-        (names.thermal_nodes["HeatCapacitor1.port"], 1.0),)
+        (names.thermal_nodes["HeatCapacitor1.port"], 1.0),
+    )
     # positions in the heat layer's state, in thermal-node order
     assert names.thermal_nodes == {"HeatingDiode1.heatPort": 0, "HeatCapacitor1.port": 1}
 
@@ -307,8 +396,9 @@ def test_resistor_example_has_a_heat_layer_coupled_by_iteration():
     assert (thermal.quantity, thermal.unit, thermal.source_unit) == ("temperature", "K", "W")
     assert not names.dynamic
     # the fixed temperature (20 degC) is the one boundary; the heat port holds no heat
-    torch.testing.assert_close(drivers["thermal.x_boundary"],
-                               torch.tensor([293.15], dtype=torch.float64))
+    torch.testing.assert_close(
+        drivers["thermal.x_boundary"], torch.tensor([293.15], dtype=torch.float64)
+    )
     assert thermal.storage_free_mask.tolist() == [True]
     assert thermal.folded_mask.tolist() == [True]
     heat_port = names.thermal_nodes["resistor.heatPort"]
@@ -319,14 +409,16 @@ def test_resistor_example_has_a_heat_layer_coupled_by_iteration():
     t = float(names.grid[25])
     assert t == pytest.approx(0.25)
     out = model.steady(state, step_drivers(drivers, names.grid, t), t=t)
-    assert abs(float(names.value(_hist(out), "resistor.T_heatPort")[0])
-               - 302.73806893411466) <= 1e-9
+    assert (
+        abs(float(names.value(_hist(out), "resistor.T_heatPort")[0]) - 302.73806893411466) <= 1e-9
+    )
     assert abs(float(names.value(_hist(out), "resistor.i")[0]) - 2.179106575935151) <= 1e-11
 
 
 def test_heating_rectifier_thermal_start_and_temperature_drivers():
     model, state, drivers, names = read_modelica_circuit(
-        DATA / "Analog.Examples.HeatingRectifier.json")
+        DATA / "Analog.Examples.HeatingRectifier.json"
+    )
     thermal = model.transport["thermal"]
     assert thermal.conduction_kinds == ("conductor",)
     assert names.dynamic
@@ -338,7 +430,7 @@ def test_heating_rectifier_thermal_start_and_temperature_drivers():
     port = names.thermal_nodes["HeatingDiode1.heatPort"]
     capacitor = names.thermal_nodes["HeatCapacitor1.port"]
     assert float(state["thermal.x"][capacitor]) == 293.15
-    assert float(state["thermal.x"][port]) == 293.15      # the mean of the known ones
+    assert float(state["thermal.x"][port]) == 293.15  # the mean of the known ones
     assert state["thermal.x"].shape == (2,)
     # the heated diode reads its heat port; the resistor without one keeps its T
     assert drivers["electrical.diode.T"].tolist() == [293.15]
@@ -352,18 +444,44 @@ def test_heating_rectifier_thermal_start_and_temperature_drivers():
 def test_a_heat_port_on_a_fixed_temperature_reads_it_and_hands_it_its_heat(tmp_path):
     # r's heat port directly on a FixedTemperature (no conductor): the port is the boundary,
     # its column the fixed temperature, and its heat goes to the boundary (no source).
-    path = _doc(tmp_path, [
-        _c("V", MSL + "Sources.ConstantVoltage", V=2.0),
-        _c("r", MSL + "Basic.Resistor", R=1.0, T_ref=300.15, alpha=0.01, useHeatPort=True,
-           T=300.15),
-        _c("G", MSL + "Basic.Ground"),
-        _c("ft", "Modelica.Thermal.HeatTransfer.Sources.FixedTemperature", T=310.0),
-        _c("r2", MSL + "Basic.Resistor", R=1.0, T_ref=300.15, alpha=0.01, useHeatPort=True,
-           T=300.15),
-        _c("k", "Modelica.Thermal.HeatTransfer.Components.ThermalConductor", G=2.0),
-    ], [["V.p", "r.p"], ["V.n", "G.p"], ["r.n", "G.p"], ["r.heatPort", "ft.port"],
-        ["V.p", "r2.p"], ["r2.n", "G.p"], ["r2.heatPort", "k.port_a"], ["k.port_b", "ft.port"]],
-        compared=["r.T_heatPort", "r2.T_heatPort"])
+    path = _doc(
+        tmp_path,
+        [
+            _c("V", MSL + "Sources.ConstantVoltage", V=2.0),
+            _c(
+                "r",
+                MSL + "Basic.Resistor",
+                R=1.0,
+                T_ref=300.15,
+                alpha=0.01,
+                useHeatPort=True,
+                T=300.15,
+            ),
+            _c("G", MSL + "Basic.Ground"),
+            _c("ft", "Modelica.Thermal.HeatTransfer.Sources.FixedTemperature", T=310.0),
+            _c(
+                "r2",
+                MSL + "Basic.Resistor",
+                R=1.0,
+                T_ref=300.15,
+                alpha=0.01,
+                useHeatPort=True,
+                T=300.15,
+            ),
+            _c("k", "Modelica.Thermal.HeatTransfer.Components.ThermalConductor", G=2.0),
+        ],
+        [
+            ["V.p", "r.p"],
+            ["V.n", "G.p"],
+            ["r.n", "G.p"],
+            ["r.heatPort", "ft.port"],
+            ["V.p", "r2.p"],
+            ["r2.n", "G.p"],
+            ["r2.heatPort", "k.port_a"],
+            ["k.port_b", "ft.port"],
+        ],
+        compared=["r.T_heatPort", "r2.T_heatPort"],
+    )
     model, state, drivers, names = read_modelica_circuit(path)
     assert names.columns["r.T_heatPort"].offset == 310.0
     assert names.columns["r.T_heatPort"].terms == ()
@@ -373,8 +491,7 @@ def test_a_heat_port_on_a_fixed_temperature_reads_it_and_hands_it_its_heat(tmp_p
     T = float(names.value(out, "r2.T_heatPort")[0])
     assert abs(2.0 * (T - 310.0) - 4.0 / (1.0 + 0.01 * (T - 300.15))) <= 1e-9
     # only r2's heat port is a source; r's heat goes to the fixed temperature
-    heat = model.closures[0](
-        {**state, **{k: v[0] for k, v in out.items() if k != "time"}}, drivers)
+    heat = model.closures[0]({**state, **{k: v[0] for k, v in out.items() if k != "time"}}, drivers)
     sources = heat["thermal.sources"]
     port = model.net.nodes.index("r2.heatPort")
     assert sources.shape == (len(model.net.nodes),)
@@ -382,144 +499,282 @@ def test_a_heat_port_on_a_fixed_temperature_reads_it_and_hands_it_its_heat(tmp_p
 
 
 def test_a_heat_capacitor_no_conductor_reaches_is_refused(tmp_path):
-    path = _doc(tmp_path, [
-        _c("V", MSL + "Sources.ConstantVoltage", V=1.0),
-        _c("r", MSL + "Basic.Resistor", R=1.0, T_ref=300.15, alpha=0.0, useHeatPort=True,
-           T=300.15),
-        _c("G", MSL + "Basic.Ground"),
-        _c("hc", "Modelica.Thermal.HeatTransfer.Components.HeatCapacitor", {"T": 300.0},
-           C=1.0),
-    ], [["V.p", "r.p"], ["V.n", "G.p"], ["r.n", "G.p"], ["r.heatPort", "hc.port"]])
+    path = _doc(
+        tmp_path,
+        [
+            _c("V", MSL + "Sources.ConstantVoltage", V=1.0),
+            _c(
+                "r",
+                MSL + "Basic.Resistor",
+                R=1.0,
+                T_ref=300.15,
+                alpha=0.0,
+                useHeatPort=True,
+                T=300.15,
+            ),
+            _c("G", MSL + "Basic.Ground"),
+            _c("hc", "Modelica.Thermal.HeatTransfer.Components.HeatCapacitor", {"T": 300.0}, C=1.0),
+        ],
+        [["V.p", "r.p"], ["V.n", "G.p"], ["r.n", "G.p"], ["r.heatPort", "hc.port"]],
+    )
     with pytest.raises(ModelicaImportError, match="reached by no ThermalConductor"):
         read_modelica_circuit(path)
 
 
 def test_thermal_components_without_a_heated_device_are_refused(tmp_path):
-    path = _doc(tmp_path, [
-        _c("V", MSL + "Sources.ConstantVoltage", V=1.0),
-        _resistor("r"),
-        _c("G", MSL + "Basic.Ground"),
-        _c("hc", "Modelica.Thermal.HeatTransfer.Components.HeatCapacitor", {"T": 300.0},
-           C=1.0),
-    ], [["V.p", "r.p"], ["V.n", "G.p"], ["r.n", "G.p"]])
-    with pytest.raises(ModelicaImportError, match="the thermal components heat no circuit "
-                                                  "device"):
+    path = _doc(
+        tmp_path,
+        [
+            _c("V", MSL + "Sources.ConstantVoltage", V=1.0),
+            _resistor("r"),
+            _c("G", MSL + "Basic.Ground"),
+            _c("hc", "Modelica.Thermal.HeatTransfer.Components.HeatCapacitor", {"T": 300.0}, C=1.0),
+        ],
+        [["V.p", "r.p"], ["V.n", "G.p"], ["r.n", "G.p"]],
+    )
+    with pytest.raises(ModelicaImportError, match="the thermal components heat no circuit device"):
         read_modelica_circuit(path)
 
 
 def test_column_value_takes_the_part_and_the_weighted_sum():
     names = CircuitNames(
-        model="M", times=torch.zeros(1), grid=torch.zeros(1), restarts=frozenset({0}),
-        dynamic=False, phasor=True, nodes={}, thermal_nodes={}, devices={}, sources={},
-        columns={"v": Column("electrical.phi", ((1, 1.0), (2, -1.0)), "imag")})
-    hist = {"electrical.phi": torch.tensor([[0, 3 + 4j, 1 + 1j], [0, 1j, 0]],
-                                           dtype=torch.complex128)}
-    torch.testing.assert_close(names.value(hist, "v"), torch.tensor([3.0, 1.0],
-                                                                    dtype=torch.float64))
+        model="M",
+        times=torch.zeros(1),
+        grid=torch.zeros(1),
+        restarts=frozenset({0}),
+        dynamic=False,
+        phasor=True,
+        nodes={},
+        thermal_nodes={},
+        devices={},
+        sources={},
+        columns={"v": Column("electrical.phi", ((1, 1.0), (2, -1.0)), "imag")},
+    )
+    hist = {
+        "electrical.phi": torch.tensor([[0, 3 + 4j, 1 + 1j], [0, 1j, 0]], dtype=torch.complex128)
+    }
+    torch.testing.assert_close(
+        names.value(hist, "v"), torch.tensor([3.0, 1.0], dtype=torch.float64)
+    )
 
 
 def test_unmapped_column_and_unsupported_settings_are_named_together(tmp_path):
-    path = _doc(tmp_path, [
-        _c("g", MSL + "Basic.Ground"),
-        _c("V", MSL + "Sources.ConstantVoltage", V=1.0),
-        _c("r", MSL + "Basic.Resistor", useHeatPort=False),
-        _c("d1", MSL + "Semiconductors.Diode", Ids=1e-6, Vt=0.04, Maxexp=15.0, R=1e8,
-           useTemperatureDependency=False, useHeatPort=False, T=300.15),
-    ], [["V.p", "r.p"], ["V.n", "g.p"], ["r.n", "d1.p"], ["d1.n", "g.p"]],
-        signals=[{"name": "k", "class": "Modelica.Blocks.Sources.Constant",
-                  "parameters": {"k": 1.0}, "drives": "r.R"}],
-        compared=["r.i", "r.bogus", "nobody.i"])
+    path = _doc(
+        tmp_path,
+        [
+            _c("g", MSL + "Basic.Ground"),
+            _c("V", MSL + "Sources.ConstantVoltage", V=1.0),
+            _c("r", MSL + "Basic.Resistor", useHeatPort=False),
+            _c(
+                "d1",
+                MSL + "Semiconductors.Diode",
+                Ids=1e-6,
+                Vt=0.04,
+                Maxexp=15.0,
+                R=1e8,
+                useTemperatureDependency=False,
+                useHeatPort=False,
+                T=300.15,
+            ),
+        ],
+        [["V.p", "r.p"], ["V.n", "g.p"], ["r.n", "d1.p"], ["d1.n", "g.p"]],
+        signals=[
+            {
+                "name": "k",
+                "class": "Modelica.Blocks.Sources.Constant",
+                "parameters": {"k": 1.0},
+                "drives": "r.R",
+            }
+        ],
+        compared=["r.i", "r.bogus", "nobody.i"],
+    )
     with pytest.raises(ModelicaImportError) as exc:
         read_modelica_circuit(path)
     msg = str(exc.value)
     assert "r.bogus" in msg and "nobody.i" in msg
-    assert "parameter R" in msg              # a fixed resistor needs its R
-    assert "drives r.R" in msg               # a fixed resistor reads no input R
+    assert "parameter R" in msg  # a fixed resistor needs its R
+    assert "drives r.R" in msg  # a fixed resistor reads no input R
 
 
 def test_ac_load_near_the_smoothing_band_and_power_factor_input_are_refused(tmp_path):
-    path = _doc(tmp_path, [
-        _c("V", AC + "Sources.FixedVoltage", f=50.0, V=230.0, phiSou=0.0),
-        _c("a", AC + "Loads.Inductive", P_nominal=-100.0, V_nominal=230.0, pf=0.99999,
-           linearized=False, use_pf_in=False,
-           mode="Buildings.Electrical.Types.Load.FixedZ_steady_state"),
-        _c("b", AC + "Loads.Inductive", P_nominal=-100.0, V_nominal=230.0, pf=0.9,
-           linearized=False, use_pf_in=True,
-           mode="Buildings.Electrical.Types.Load.FixedZ_steady_state"),
-        _c("z", AC + "Loads.Impedance", R=1.0, L=0.0, C=0.0, inductive=False,
-           use_R_in=False, use_L_in=False, use_C_in=False),
-    ], [["V.terminal", "a.terminal"], ["V.terminal", "b.terminal"],
-        ["V.terminal", "z.terminal"]])
+    path = _doc(
+        tmp_path,
+        [
+            _c("V", AC + "Sources.FixedVoltage", f=50.0, V=230.0, phiSou=0.0),
+            _c(
+                "a",
+                AC + "Loads.Inductive",
+                P_nominal=-100.0,
+                V_nominal=230.0,
+                pf=0.99999,
+                linearized=False,
+                use_pf_in=False,
+                mode="Buildings.Electrical.Types.Load.FixedZ_steady_state",
+            ),
+            _c(
+                "b",
+                AC + "Loads.Inductive",
+                P_nominal=-100.0,
+                V_nominal=230.0,
+                pf=0.9,
+                linearized=False,
+                use_pf_in=True,
+                mode="Buildings.Electrical.Types.Load.FixedZ_steady_state",
+            ),
+            _c(
+                "z",
+                AC + "Loads.Impedance",
+                R=1.0,
+                L=0.0,
+                C=0.0,
+                inductive=False,
+                use_R_in=False,
+                use_L_in=False,
+                use_C_in=False,
+            ),
+        ],
+        [["V.terminal", "a.terminal"], ["V.terminal", "b.terminal"], ["V.terminal", "z.terminal"]],
+    )
     with pytest.raises(ModelicaImportError) as exc:
         read_modelica_circuit(path)
     msg = str(exc.value)
     assert "a (Buildings.Electrical.AC.OnePhase.Loads.Inductive): pf = 0.99999" in msg
     assert "b (Buildings.Electrical.AC.OnePhase.Loads.Inductive): use_pf_in = True" in msg
-    assert ("z (Buildings.Electrical.AC.OnePhase.Loads.Impedance): a capacitive impedance "
-            "needs C > 0") in msg
+    assert (
+        "z (Buildings.Electrical.AC.OnePhase.Loads.Impedance): a capacitive impedance needs C > 0"
+    ) in msg
 
 
 def test_algebraic_phasor_model_with_a_converter_and_zero_demand_converges():
     model, state, drivers, names = read_modelica_circuit(
-        DATA / "AC.OnePhase.Conversion.Examples.ACACTransformer.json")
+        DATA / "AC.OnePhase.Conversion.Examples.ACACTransformer.json"
+    )
     out = model.steady(state, step_drivers(drivers, names.grid, 0.0), t=0.0)
     assert torch.isfinite(out["electrical.q"]).all()
     model, state, drivers, names = read_modelica_circuit(
-        DATA / "AC.OnePhase.Conversion.Examples.ACDCConverter.json")
+        DATA / "AC.OnePhase.Conversion.Examples.ACDCConverter.json"
+    )
     out = model.steady(state, step_drivers(drivers, names.grid, 0.0), t=0.0)
     v_dc = float(names.value(_hist(out), "conversion.terminal_p.v[1]")[0])
     assert v_dc == pytest.approx(0.5 * 120.0, rel=1e-9)
 
 
 def test_signal_wiring_and_start_value_problems_are_named(tmp_path):
-    path = _doc(tmp_path, [
-        _c("g", MSL + "Basic.Ground"),
-        _c("sv", MSL + "Sources.SignalVoltage"),
-        _c("vr", MSL + "Basic.VariableResistor", T_ref=300.15, alpha=0.0, useHeatPort=False,
-           T=300.15),
-        _c("C", MSL + "Basic.Capacitor", C=1.0),
-    ], [["sv.p", "vr.p"], ["vr.n", "C.p"], ["C.n", "g.p"], ["sv.n", "g.p"]],
-        signals=[{"name": "add", "class": "Modelica.Blocks.Math.Add", "parameters": {},
-                  "drives": "sv.v"},
-                 {"name": "one", "class": "Modelica.Blocks.Sources.Constant",
-                  "parameters": {"k": 1.0}, "drives": ["add.u1", "add.u1"]},
-                 {"name": "fb", "class": "Modelica.Blocks.Math.Gain",
-                  "parameters": {"k": 1.0}, "drives": ["vr.R"]},
-                 {"name": "fb2", "class": "Modelica.Blocks.Math.Gain",
-                  "parameters": {"k": 1.0}, "drives": ["fb.u"]},
-                 {"name": "fb3", "class": "Modelica.Blocks.Math.Gain",
-                  "parameters": {"k": 1.0}, "drives": ["fb2.u"]}])
+    path = _doc(
+        tmp_path,
+        [
+            _c("g", MSL + "Basic.Ground"),
+            _c("sv", MSL + "Sources.SignalVoltage"),
+            _c(
+                "vr",
+                MSL + "Basic.VariableResistor",
+                T_ref=300.15,
+                alpha=0.0,
+                useHeatPort=False,
+                T=300.15,
+            ),
+            _c("C", MSL + "Basic.Capacitor", C=1.0),
+        ],
+        [["sv.p", "vr.p"], ["vr.n", "C.p"], ["C.n", "g.p"], ["sv.n", "g.p"]],
+        signals=[
+            {
+                "name": "add",
+                "class": "Modelica.Blocks.Math.Add",
+                "parameters": {},
+                "drives": "sv.v",
+            },
+            {
+                "name": "one",
+                "class": "Modelica.Blocks.Sources.Constant",
+                "parameters": {"k": 1.0},
+                "drives": ["add.u1", "add.u1"],
+            },
+            {
+                "name": "fb",
+                "class": "Modelica.Blocks.Math.Gain",
+                "parameters": {"k": 1.0},
+                "drives": ["vr.R"],
+            },
+            {
+                "name": "fb2",
+                "class": "Modelica.Blocks.Math.Gain",
+                "parameters": {"k": 1.0},
+                "drives": ["fb.u"],
+            },
+            {
+                "name": "fb3",
+                "class": "Modelica.Blocks.Math.Gain",
+                "parameters": {"k": 1.0},
+                "drives": ["fb2.u"],
+            },
+        ],
+    )
     with pytest.raises(ModelicaImportError) as exc:
         read_modelica_circuit(path)
     msg = str(exc.value)
-    assert "already drives" in msg                 # add.u1 driven twice
-    assert "input u2 is not driven" in msg         # add.u2 undriven
-    assert "input u is not driven" in msg          # fb3.u undriven
-    assert "start value of v" in msg               # C has no recorded start value
+    assert "already drives" in msg  # add.u1 driven twice
+    assert "input u2 is not driven" in msg  # add.u2 undriven
+    assert "input u is not driven" in msg  # fb3.u undriven
+    assert "start value of v" in msg  # C has no recorded start value
 
 
 def test_transformer_ratings_and_power_factors_are_checked(tmp_path):
     rating = {"Zperc": 0.03, "XoverR": 8.0, "ground_1": False, "ground_2": True}
-    load = {"P_nominal": -100.0, "V_nominal": 60.0, "linearized": False, "use_pf_in": False,
-            "mode": "Buildings.Electrical.Types.Load.FixedZ_steady_state"}
-    path = _doc(tmp_path, [
-        _c("V", AC + "Sources.FixedVoltage", f=60.0, V=120.0, phiSou=0.0),
-        _c("t1", AC + "Conversion.ACACTransformer", VHigh=120.0, VLow=0.0, **rating),
-        _c("t2", AC + "Conversion.ACACTransformer", VHigh=120.0, VLow=60.0, **rating),
-        _c("t3", AC + "Conversion.ACACTransformer", VHigh=-1.0, VLow=60.0, VABase=4000.0,
-           **rating),
-        _c("t4", AC + "Conversion.ACACTransformer", VHigh=120.0, VLow=60.0, VABase=1e400,
-           **rating),
-        _c("t5", AC + "Conversion.ACACTransformer", VHigh=120.0, VLow=60.0, VABase=10 ** 400,
-           Zperc=10 ** 400, XoverR=8.0, ground_1=False, ground_2=True),
-        _c("l1", AC + "Loads.Inductive", pf=-2.0, **load),
-        _c("l2", AC + "Loads.Inductive", pf=0.0, **load),
-        _c("l3", AC + "Loads.Inductive", pf=1.5, **load),
-    ], [["V.terminal", "t1.terminal_n"], ["V.terminal", "t2.terminal_n"],
-        ["V.terminal", "t3.terminal_n"], ["V.terminal", "t4.terminal_n"],
-        ["V.terminal", "t5.terminal_n"],
-        ["t1.terminal_p", "l1.terminal"],
-        ["t2.terminal_p", "l2.terminal"], ["t3.terminal_p", "l3.terminal"]])
+    load = {
+        "P_nominal": -100.0,
+        "V_nominal": 60.0,
+        "linearized": False,
+        "use_pf_in": False,
+        "mode": "Buildings.Electrical.Types.Load.FixedZ_steady_state",
+    }
+    path = _doc(
+        tmp_path,
+        [
+            _c("V", AC + "Sources.FixedVoltage", f=60.0, V=120.0, phiSou=0.0),
+            _c("t1", AC + "Conversion.ACACTransformer", VHigh=120.0, VLow=0.0, **rating),
+            _c("t2", AC + "Conversion.ACACTransformer", VHigh=120.0, VLow=60.0, **rating),
+            _c(
+                "t3",
+                AC + "Conversion.ACACTransformer",
+                VHigh=-1.0,
+                VLow=60.0,
+                VABase=4000.0,
+                **rating,
+            ),
+            _c(
+                "t4",
+                AC + "Conversion.ACACTransformer",
+                VHigh=120.0,
+                VLow=60.0,
+                VABase=1e400,
+                **rating,
+            ),
+            _c(
+                "t5",
+                AC + "Conversion.ACACTransformer",
+                VHigh=120.0,
+                VLow=60.0,
+                VABase=10**400,
+                Zperc=10**400,
+                XoverR=8.0,
+                ground_1=False,
+                ground_2=True,
+            ),
+            _c("l1", AC + "Loads.Inductive", pf=-2.0, **load),
+            _c("l2", AC + "Loads.Inductive", pf=0.0, **load),
+            _c("l3", AC + "Loads.Inductive", pf=1.5, **load),
+        ],
+        [
+            ["V.terminal", "t1.terminal_n"],
+            ["V.terminal", "t2.terminal_n"],
+            ["V.terminal", "t3.terminal_n"],
+            ["V.terminal", "t4.terminal_n"],
+            ["V.terminal", "t5.terminal_n"],
+            ["t1.terminal_p", "l1.terminal"],
+            ["t2.terminal_p", "l2.terminal"],
+            ["t3.terminal_p", "l3.terminal"],
+        ],
+    )
     with pytest.raises(ModelicaImportError) as exc:
         read_modelica_circuit(path)
     msg = str(exc.value)
@@ -533,20 +788,31 @@ def test_transformer_ratings_and_power_factors_are_checked(tmp_path):
     assert f"t5 ({tra}): parameter VABase must be a finite number > 0, found 1000000" in msg
     assert f"t5 ({tra}): parameter Zperc must be a finite number, found 1000000" in msg
     for name, pf in (("l1", -2.0), ("l2", 0.0), ("l3", 1.5)):
-        assert (f"{name} (Buildings.Electrical.AC.OnePhase.Loads.Inductive): pf = {pf!r}: a "
-                f"power factor must lie in (0, 1]") in msg
+        assert (
+            f"{name} (Buildings.Electrical.AC.OnePhase.Loads.Inductive): pf = {pf!r}: a "
+            f"power factor must lie in (0, 1]"
+        ) in msg
 
 
 def test_a_signal_the_evaluator_cannot_read_is_named(tmp_path):
     # A table column out of range raises IndexError inside the evaluator.
-    path = _doc(tmp_path, [
-        _c("g", MSL + "Basic.Ground"),
-        _c("sv", MSL + "Sources.SignalVoltage"),
-        _resistor("r"),
-    ], [["sv.p", "r.p"], ["r.n", "g.p"], ["sv.n", "g.p"]],
-        signals=[{"name": "tab", "class": "Modelica.Blocks.Sources.CombiTimeTable",
-                  "parameters": {"table": [[0.0, 1.0], [1.0, 2.0]], "columns": [5]},
-                  "drives": "sv.v"}])
+    path = _doc(
+        tmp_path,
+        [
+            _c("g", MSL + "Basic.Ground"),
+            _c("sv", MSL + "Sources.SignalVoltage"),
+            _resistor("r"),
+        ],
+        [["sv.p", "r.p"], ["r.n", "g.p"], ["sv.n", "g.p"]],
+        signals=[
+            {
+                "name": "tab",
+                "class": "Modelica.Blocks.Sources.CombiTimeTable",
+                "parameters": {"table": [[0.0, 1.0], [1.0, 2.0]], "columns": [5]},
+                "drives": "sv.v",
+            }
+        ],
+    )
     with pytest.raises(ModelicaImportError) as exc:
         read_modelica_circuit(path)
     expected = "tab (Modelica.Blocks.Sources.CombiTimeTable): cannot be evaluated (IndexError"

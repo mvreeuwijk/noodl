@@ -1,5 +1,6 @@
 """Street cases: the format-neutral `StreetCase`, and MUNICH's files read into and written
 from it."""
+
 import dataclasses
 import math
 from datetime import datetime
@@ -31,14 +32,20 @@ MUNICH = dict(preset="munich", canyon_wind_min=0.0, u_d_min=0.0)
 START = datetime(2014, 3, 16)
 
 
-def _case(net, n_hours, *, wind_dir_from_deg=200.0, species=("NO2",), meteo_junction=None,
-          **meteo):
-    base = dict(wind_dir_from_deg=wind_dir_from_deg, wind_speed=5.0, h_abl=1000.0,
-                u_star=0.5, lmo=1e6)
+def _case(net, n_hours, *, wind_dir_from_deg=200.0, species=("NO2",), meteo_junction=None, **meteo):
+    base = dict(
+        wind_dir_from_deg=wind_dir_from_deg, wind_speed=5.0, h_abl=1000.0, u_star=0.5, lmo=1e6
+    )
     base.update(meteo)
     return StreetCase.synthetic(
-        net, species=species, times=[3600.0 * i for i in range(n_hours)], meteo=base,
-        emissions=5e-6, background=2e-8, meteo_junction=meteo_junction, start=START,
+        net,
+        species=species,
+        times=[3600.0 * i for i in range(n_hours)],
+        meteo=base,
+        emissions=5e-6,
+        background=2e-8,
+        meteo_junction=meteo_junction,
+        start=START,
     )
 
 
@@ -57,6 +64,7 @@ def _set_data_cfg(root, section, key, value):
 
 # ------------------------------------------------------------------------- conventions
 
+
 def test_direction_is_toward_in_munich_and_from_in_noodl():
     # preprocessing/meteo.py:386 "0 for the wind to north": a north wind (FROM 0) blows
     # TOWARD 180, i.e. pi radians in MUNICH's file.
@@ -65,6 +73,7 @@ def test_direction_is_toward_in_munich_and_from_in_noodl():
 
 
 # ------------------------------------------------------------------------------ reading
+
 
 def test_excerpt_reads_per_street_arrays():
     case = read_case(DATA / "munich_paris_excerpt")
@@ -79,7 +88,7 @@ def test_mixed_constant_and_binary_fields():
     # munich_case_excerpt: WindDirection is a binary, every other field an is_num constant.
     case = read_case(DATA / "munich_case_excerpt")
     assert case.meteo["wind_dir_from_deg"].shape == (2, 4)
-    np.testing.assert_allclose(case.meteo["wind_dir_from_deg"][0], 180.0)     # toward N
+    np.testing.assert_allclose(case.meteo["wind_dir_from_deg"][0], 180.0)  # toward N
     np.testing.assert_allclose(case.meteo["wind_dir_from_deg"][1], 270.0, atol=1e-5)
     np.testing.assert_array_equal(case.meteo["wind_speed"], np.full((2, 4), 5.0))
     np.testing.assert_array_equal(case.meteo["u_star"], np.full((2, 4), 0.4327))
@@ -97,7 +106,7 @@ def test_more_meteo_rows_than_nt_keeps_the_first_nt_rows(tmp_path):
     case = read_case(tmp_path)
     assert len(case.times) == 2
     np.testing.assert_array_equal(case.meteo["wind_speed"], rows[:2])
-    np.testing.assert_array_equal(case.meteo["h_abl"], np.full((2, n), 1000.0))   # constant
+    np.testing.assert_array_equal(case.meteo["h_abl"], np.full((2, n), 1000.0))  # constant
 
 
 def test_a_data_section_starting_earlier_is_read_from_the_domain_start(tmp_path):
@@ -106,7 +115,7 @@ def test_a_data_section_starting_earlier_is_read_from_the_domain_start(tmp_path)
     write_case(tmp_path, _case(net, 2, wind_speed=np.array([5.0, 6.0])))
     rows = np.repeat(np.arange(10.0, 14.0)[:, None], n, axis=1)
     rows.astype("<f4").tofile(tmp_path / "meteo_WindSpeed.bin")
-    _set_data_cfg(tmp_path, "meteo", "Date_min", "2014-03-15-23")     # one step earlier
+    _set_data_cfg(tmp_path, "meteo", "Date_min", "2014-03-15-23")  # one step earlier
     case = read_case(tmp_path)
     np.testing.assert_array_equal(case.meteo["wind_speed"], rows[1:3])
 
@@ -118,7 +127,7 @@ def test_a_data_section_on_another_time_grid_is_refused(tmp_path):
     with pytest.raises(ValueError, match=r"\[meteo\].*'WindSpeed'.*Delta_t 1800.0"):
         read_case(tmp_path)
     _set_data_cfg(tmp_path, "meteo", "Delta_t", "3600.0")
-    _set_data_cfg(tmp_path, "meteo", "Date_min", "2014-03-16-01")     # starts too late
+    _set_data_cfg(tmp_path, "meteo", "Date_min", "2014-03-16-01")  # starts too late
     with pytest.raises(ValueError, match="at or before the domain's start"):
         read_case(tmp_path)
 
@@ -137,17 +146,19 @@ def test_a_short_data_section_is_refused_not_cycled(tmp_path):
     np.full((1, n), 4.0, dtype="<f4").tofile(tmp_path / "meteo_WindSpeed.bin")
     np.full((1, n_j), 4.0, dtype="<f4").tofile(tmp_path / "meteo_WindSpeedInter.bin")
     _set_data_cfg(tmp_path, "meteo", "Nt", "1")
-    np.testing.assert_array_equal(read_case(tmp_path).meteo["wind_speed"],
-                                  np.full((3, n), 4.0))
+    np.testing.assert_array_equal(read_case(tmp_path).meteo["wind_speed"], np.full((3, n), 4.0))
 
 
 def test_malformed_files_are_named(tmp_path):
     net, _ = twelve_street_grid()
     write_case(tmp_path, _case(net, 1))
     lines = (tmp_path / "munich-data.cfg").read_text().splitlines()
-    head = lines.index("[background_concentration]")         # drop [emission]'s Filename
-    lines[:head] = [ln for ln in lines[:head]                 # and its NO2 override
-                    if not ln.startswith(("Filename", "NO2 "))]
+    head = lines.index("[background_concentration]")  # drop [emission]'s Filename
+    lines[:head] = [
+        ln
+        for ln in lines[:head]  # and its NO2 override
+        if not ln.startswith(("Filename", "NO2 "))
+    ]
     (tmp_path / "munich-data.cfg").write_text("\n".join(lines) + "\n")
     with pytest.raises(ValueError, match=r"\[emission\] has no 'Filename'"):
         read_case(tmp_path)
@@ -161,13 +172,15 @@ def test_malformed_files_are_named(tmp_path):
 
 # ------------------------------------------------------------------------------ writing
 
+
 def test_round_trip_through_the_writer(tmp_path):
     net, _ = twelve_street_grid()
-    series = np.repeat([10.0, 250.0], 2)                         # degrees FROM
+    series = np.repeat([10.0, 250.0], 2)  # degrees FROM
     write_case(tmp_path, _case(net, 4, wind_dir_from_deg=series))
     case = read_case(tmp_path)
-    np.testing.assert_allclose(case.meteo["wind_dir_from_deg"][:, 0], series,
-                               atol=1e-4)                         # float32 files
+    np.testing.assert_allclose(
+        case.meteo["wind_dir_from_deg"][:, 0], series, atol=1e-4
+    )  # float32 files
     np.testing.assert_allclose(case.emissions[..., 0], 5e-6, rtol=1e-6)
     np.testing.assert_allclose(case.background[..., 0], 2e-8, rtol=1e-6)
     assert case.start == START and case.times == [0.0, 3600.0, 7200.0, 10800.0]
@@ -204,8 +217,12 @@ def test_writer_always_lists_the_six_mandatory_meteo_fields(tmp_path):
     meteo_section = text.split("[meteo]", 1)[1]
     fields_line = next(ln for ln in meteo_section.splitlines() if ln.startswith("Fields:"))
     expected = {
-        "Rain": 0.0, "SolarRadiation": 0.0, "SpecificHumidity": 0.01,
-        "SurfacePressure": 101325.0, "SurfaceTemperature": 293.15, "Attenuation": 1.0,
+        "Rain": 0.0,
+        "SolarRadiation": 0.0,
+        "SpecificHumidity": 0.01,
+        "SurfacePressure": 101325.0,
+        "SurfaceTemperature": 293.15,
+        "Attenuation": 1.0,
     }
     for name in expected:
         assert name in fields_line.split()
@@ -234,8 +251,7 @@ def test_case_with_temperature_writes_its_own_surface_temperature(tmp_path):
 
 def test_options_override_wins_over_a_value_the_case_already_supplies(tmp_path):
     net, _ = twelve_street_grid()
-    write_case(tmp_path, _case(net, 1, temperature=310.0),
-               options={"SurfaceTemperature": 250.0})
+    write_case(tmp_path, _case(net, 1, temperature=310.0), options={"SurfaceTemperature": 250.0})
     meteo_section = (tmp_path / "munich-data.cfg").read_text().split("[meteo]", 1)[1]
     line = next(ln for ln in meteo_section.splitlines() if ln.startswith("SurfaceTemperature "))
     assert float(line.split()[1]) == pytest.approx(250.0)
@@ -243,8 +259,11 @@ def test_options_override_wins_over_a_value_the_case_already_supplies(tmp_path):
 
 def test_a_non_numeric_meteo_override_is_named(tmp_path):
     net, _ = twelve_street_grid()
-    with pytest.raises(ValueError, match=r"write_case: options\['SurfacePressure'\] = "
-                                        r"'abc' is not a number"):
+    with pytest.raises(
+        ValueError,
+        match=r"write_case: options\['SurfacePressure'\] = "
+        r"'abc' is not a number",
+    ):
         write_case(tmp_path, _case(net, 1), options={"SurfacePressure": "abc"})
 
 
@@ -269,10 +288,19 @@ def test_missing_meteo_junction_is_derived_from_the_streets_touching_it(tmp_path
     for name, value in (("1", 50.0), ("3", -25.0), ("4", 100.0), ("6", -10.0)):
         lmo[col[name]] = value
     case = StreetCase.synthetic(
-        net, species=("NO2",), times=[0.0],
-        meteo=dict(wind_dir_from_deg=wind_dir[None, :], wind_speed=5.0, h_abl=1000.0,
-                  u_star=0.5, lmo=lmo[None, :]),
-        emissions=5e-6, background=2e-8, start=START,
+        net,
+        species=("NO2",),
+        times=[0.0],
+        meteo=dict(
+            wind_dir_from_deg=wind_dir[None, :],
+            wind_speed=5.0,
+            h_abl=1000.0,
+            u_star=0.5,
+            lmo=lmo[None, :],
+        ),
+        emissions=5e-6,
+        background=2e-8,
+        start=START,
     )
     write_case(tmp_path, case)
     meteo_section = (tmp_path / "munich-data.cfg").read_text().split("[meteo]", 1)[1]
@@ -317,20 +345,32 @@ def test_write_case_refuses_missing_transport_meteo(tmp_path):
     # they come from must be refused up front, not written as a case MUNICH itself refuses.
     net, _ = twelve_street_grid()
     case = StreetCase.synthetic(
-        net, species=("NO2",), times=[0.0],
+        net,
+        species=("NO2",),
+        times=[0.0],
         meteo=dict(wind_dir_from_deg=200.0, wind_speed=5.0, u_star=0.5),
-        emissions=5e-6, background=2e-8, start=START,
+        emissions=5e-6,
+        background=2e-8,
+        start=START,
     )
-    with pytest.raises(ValueError, match=r"format='munich' needs meteo keys.*"
-                                        r"missing \['h_abl', 'lmo'\]"):
+    with pytest.raises(
+        ValueError,
+        match=r"format='munich' needs meteo keys.*"
+        r"missing \['h_abl', 'lmo'\]",
+    ):
         write_case(tmp_path, case)
 
 
 def test_write_case_needs_a_start_date(tmp_path):
     net, _ = twelve_street_grid()
-    case = StreetCase.synthetic(net, species=("NO2",), times=[0.0],
-                                meteo=dict(wind_dir_from_deg=0.0, wind_speed=5.0),
-                                emissions=0.0, background=0.0)
+    case = StreetCase.synthetic(
+        net,
+        species=("NO2",),
+        times=[0.0],
+        meteo=dict(wind_dir_from_deg=0.0, wind_speed=5.0),
+        emissions=0.0,
+        background=0.0,
+    )
     with pytest.raises(ValueError, match="case.start"):
         write_case(tmp_path, case)
 
@@ -341,11 +381,11 @@ def test_synthetic_case_names_bad_inputs():
     with pytest.raises(ValueError, match="missing.*wind_speed"):
         StreetCase.synthetic(net, meteo=dict(wind_dir_from_deg=0.0), **kw)
     with pytest.raises(ValueError, match="WindSpeed"):
-        StreetCase.synthetic(net, meteo=dict(wind_dir_from_deg=0.0, wind_speed=5.0,
-                                             WindSpeed=5.0), **kw)
+        StreetCase.synthetic(
+            net, meteo=dict(wind_dir_from_deg=0.0, wind_speed=5.0, WindSpeed=5.0), **kw
+        )
     with pytest.raises(ValueError, match=r"meteo\['wind_speed'\].*\(2, 12\)"):
-        StreetCase.synthetic(net, meteo=dict(wind_dir_from_deg=0.0,
-                                             wind_speed=np.ones(3)), **kw)
+        StreetCase.synthetic(net, meteo=dict(wind_dir_from_deg=0.0, wind_speed=np.ones(3)), **kw)
 
 
 def test_inter_meteo_uses_the_junction_count_not_the_street_count(tmp_path):
@@ -377,10 +417,8 @@ def test_meteo_junction_survives_a_permuted_intersection_file(tmp_path):
     lines = (tmp_path / "intersection.dat").read_text().splitlines()
     header, rows = lines[0], lines[1:]
     assert len(rows) == n
-    perm = list(reversed(range(n)))                     # a non-trivial reordering
-    (tmp_path / "intersection.dat").write_text(
-        "\n".join([header] + [rows[i] for i in perm]) + "\n"
-    )
+    perm = list(reversed(range(n)))  # a non-trivial reordering
+    (tmp_path / "intersection.dat").write_text("\n".join([header] + [rows[i] for i in perm]) + "\n")
     raw = np.fromfile(tmp_path / "meteo_WindSpeedInter.bin", dtype="<f4").reshape(-1, n)
     raw[:, perm].astype("<f4").tofile(tmp_path / "meteo_WindSpeedInter.bin")
 
@@ -390,12 +428,19 @@ def test_meteo_junction_survives_a_permuted_intersection_file(tmp_path):
 
 # ------------------------------------------------------------------------ model options
 
+
 def test_model_options_reads_the_case_own_closure_settings():
     case = read_case(DATA / "munich_paris_excerpt")
     assert case.model_options() == dict(
-        preset="munich", kappa=0.41, canyon_wind="exponential_profile",
-        roof_exchange="aspect_ratio_scaled", roof_wind="bessel_canyon_mean",
-        direction_averaging="rectangle_rule", z_ref=30.0, canyon_wind_min=0.1, z0_s=0.01,
+        preset="munich",
+        kappa=0.41,
+        canyon_wind="exponential_profile",
+        roof_exchange="aspect_ratio_scaled",
+        roof_wind="bessel_canyon_mean",
+        direction_averaging="rectangle_rule",
+        z_ref=30.0,
+        canyon_wind_min=0.1,
+        z0_s=0.01,
     )
     # MUNICH's one in-canyon roughness, z0_surface (default 0.01 m), is every street's z0_b.
     assert {s.z0_b for s in case.network.streets} == {0.01}
@@ -403,21 +448,34 @@ def test_model_options_reads_the_case_own_closure_settings():
 
 def test_model_options_follow_non_default_keys(tmp_path):
     net, _ = twelve_street_grid()
-    write_case(tmp_path, _case(net, 1), options={
-        "Mean_wind_speed_parameterization": "Sirane", "Transfer_parameterization": "Sirane",
-        "Building_height_wind_speed_parameterization": "Macdonald",
-        "With_horizontal_fluctuation": "no", "Zref": "20.0",
-        "Minimum_Street_Wind_Speed": "0.25", "z0_surface": "0.02",
-    })
+    write_case(
+        tmp_path,
+        _case(net, 1),
+        options={
+            "Mean_wind_speed_parameterization": "Sirane",
+            "Transfer_parameterization": "Sirane",
+            "Building_height_wind_speed_parameterization": "Macdonald",
+            "With_horizontal_fluctuation": "no",
+            "Zref": "20.0",
+            "Minimum_Street_Wind_Speed": "0.25",
+            "z0_surface": "0.02",
+        },
+    )
     case = read_case(tmp_path)
     options = case.model_options()
     assert options == dict(
-        preset="munich", kappa=0.41, canyon_wind="bessel_profile",
-        roof_exchange="turbulent_velocity", roof_wind="canopy_log_law",
-        direction_averaging="none", z_ref=20.0, canyon_wind_min=0.25, z0_s=0.02,
+        preset="munich",
+        kappa=0.41,
+        canyon_wind="bessel_profile",
+        roof_exchange="turbulent_velocity",
+        roof_wind="canopy_log_law",
+        direction_averaging="none",
+        z_ref=20.0,
+        canyon_wind_min=0.25,
+        z0_s=0.02,
     )
     assert {s.z0_b for s in case.network.streets} == {0.02}
-    build_model(case.network, species=("NO2",), **options)       # every keyword is valid
+    build_model(case.network, species=("NO2",), **options)  # every keyword is valid
 
 
 def test_model_options_defaults_a_missing_minimum_street_wind_speed(tmp_path):
@@ -425,8 +483,11 @@ def test_model_options_defaults_a_missing_minimum_street_wind_speed(tmp_path):
     # (StreetNetworkTransport.cxx:164-168), not an error.
     net, _ = twelve_street_grid()
     write_case(tmp_path, _case(net, 1))
-    lines = [ln for ln in (tmp_path / "munich.cfg").read_text().splitlines()
-             if not ln.startswith("Minimum_Street_Wind_Speed")]
+    lines = [
+        ln
+        for ln in (tmp_path / "munich.cfg").read_text().splitlines()
+        if not ln.startswith("Minimum_Street_Wind_Speed")
+    ]
     (tmp_path / "munich.cfg").write_text("\n".join(lines) + "\n")
     case = read_case(tmp_path)
     assert case.model_options()["canyon_wind_min"] == pytest.approx(0.1)
@@ -455,13 +516,15 @@ def test_read_case_names_its_expectation_for_an_unknown_path(tmp_path):
 
 # ------------------------------------------------------------------------------ drivers
 
+
 def test_drivers_follow_the_model_mode(tmp_path):
     net, _ = twelve_street_grid()
     rows = np.tile(np.linspace(10.0, 40.0, len(net.streets)), (3, 1))
     write_case(tmp_path, _case(net, 3, wind_dir_from_deg=rows))
     case = read_case(tmp_path)
-    per, _, _ = build_model(case.network, species=("NO2",), meteo="per_street",
-                            background="per_street", **MUNICH)
+    per, _, _ = build_model(
+        case.network, species=("NO2",), meteo="per_street", background="per_street", **MUNICH
+    )
     d = drivers_at(case, per, 0)
     assert d["theta_w"].shape == (len(net.streets),)
     assert d["street.x_boundary"].shape == (len(net.streets),)
@@ -483,8 +546,9 @@ def test_drivers_at_supplies_the_temperature_the_chemistry_reads(tmp_path):
     d = drivers_at(case, per, 1)
     np.testing.assert_allclose(d["temperature"].numpy(), temps[1], rtol=1e-12)
     uni, _, _ = build_model(case.network, species=("NO2",), **MUNICH)
-    assert float(drivers_at(case, uni, 1)["temperature"]) == pytest.approx(float(temps[1].mean()),
-                                                                  rel=1e-12)
+    assert float(drivers_at(case, uni, 1)["temperature"]) == pytest.approx(
+        float(temps[1].mean()), rel=1e-12
+    )
     assert "temperature" not in drivers_at(_case(net, 1), uni, 0)
 
 
@@ -494,8 +558,9 @@ def test_drivers_at_names_its_mismatches():
     model, _, _ = build_model(net, species=("NO2",), **MUNICH)
     with pytest.raises(ValueError, match="species \\['O3'\\]"):
         drivers_at(case, model, 0, species=("O3",))
-    no_wind = StreetCase(**{**case.__dict__, "meteo": {"wind_dir_from_deg":
-                                                       case.meteo["wind_dir_from_deg"]}})
+    no_wind = StreetCase(
+        **{**case.__dict__, "meteo": {"wind_dir_from_deg": case.meteo["wind_dir_from_deg"]}}
+    )
     with pytest.raises(KeyError, match="wind_speed"):
         drivers_at(no_wind, model, 0)
     reordered = StreetNetwork(streets=list(reversed(net.streets)), x=net.x, y=net.y)
@@ -538,19 +603,25 @@ def test_direction_exactly_on_the_wrap(tmp_path):
     assert abs(math.remainder(theta - math.pi / 2, 2 * math.pi)) < 1e-6
     per, _, _ = build_model(case.network, species=("NO2",), meteo="per_street", **MUNICH)
     junction = drivers_at(case, per, 0)["theta_w_junction"]
-    assert max(abs(math.remainder(float(t) - math.pi / 2, 2 * math.pi)) for t in junction) \
-        < 1e-6
+    assert max(abs(math.remainder(float(t) - math.pi / 2, 2 * math.pi)) for t in junction) < 1e-6
 
 
 def _two_species_case(net):
     n = len(net.streets)
     emissions = np.zeros((1, n, 2))
-    emissions[..., 0], emissions[..., 1] = 1e-6, 2e-6          # NO, NO2
+    emissions[..., 0], emissions[..., 1] = 1e-6, 2e-6  # NO, NO2
     background = np.zeros((1, n, 2))
     background[..., 0], background[..., 1] = 1e-8, 3e-8
     base = dict(wind_dir_from_deg=200.0, wind_speed=5.0, h_abl=1000.0, u_star=0.5, lmo=1e6)
-    return StreetCase.synthetic(net, species=("NO", "NO2"), times=[0.0], meteo=base,
-                                emissions=emissions, background=background, start=START)
+    return StreetCase.synthetic(
+        net,
+        species=("NO", "NO2"),
+        times=[0.0],
+        meteo=base,
+        emissions=emissions,
+        background=background,
+        start=START,
+    )
 
 
 def test_drivers_follow_the_models_species_order_by_name():
@@ -595,7 +666,9 @@ def test_emission_scale_is_applied_once_end_to_end():
     def solve(scale):
         scaled = StreetNetwork(
             streets=[dataclasses.replace(s, emission_scale=scale) for s in net.streets],
-            x=net.x, y=net.y)
+            x=net.x,
+            y=net.y,
+        )
         case = _case(scaled, 1)
         model, state, _ = build_model(scaled, species=("NO2",), **MUNICH)
         d = drivers_at(case, model, 0)
@@ -618,30 +691,41 @@ def test_emission_scale_is_applied_once_end_to_end():
 def _scaled(net, scales):
     """`net` with `scales` (street name -> factor; others 1) as `emission_scale`."""
     return StreetNetwork(
-        streets=[dataclasses.replace(s, emission_scale=scales.get(s.name, 1.0))
-                 for s in net.streets], x=net.x, y=net.y)
+        streets=[
+            dataclasses.replace(s, emission_scale=scales.get(s.name, 1.0)) for s in net.streets
+        ],
+        x=net.x,
+        y=net.y,
+    )
 
 
 def _met(model):
     from noodl.apps.street_aq.network import initial_drivers
+
     d = initial_drivers(model)
-    d.update({k: torch.tensor(v, dtype=torch.float64) for k, v in
-              dict(theta_w=1.0, U_ref=5.0, u_star=0.5, h_abl=1000.0, lmo=1e6).items()})
+    d.update(
+        {
+            k: torch.tensor(v, dtype=torch.float64)
+            for k, v in dict(theta_w=1.0, U_ref=5.0, u_star=0.5, h_abl=1000.0, lmo=1e6).items()
+        }
+    )
     return d
 
 
 @pytest.mark.parametrize("scale", [0.0, 2.0])
 def test_emission_scale_applies_once_to_hand_supplied_sources(scale):
     from noodl.apps.street_aq.network import initial_drivers
+
     net, _ = twelve_street_grid()
     name = net.streets[0].name
     x = {}
     for tag, n in (("one", net), ("scaled", _scaled(net, {s.name: scale for s in net.streets}))):
         model, state, _ = build_model(n, species=("NO2",), **MUNICH)
         d = _met(model)
-        d["street.sources"] = initial_drivers(
-            model, values={"street.sources": {name: 1e-6}})["street.sources"]
-        assert d["street.sources"].max().item() == 1e-6   # the driver stays unscaled
+        d["street.sources"] = initial_drivers(model, values={"street.sources": {name: 1e-6}})[
+            "street.sources"
+        ]
+        assert d["street.sources"].max().item() == 1e-6  # the driver stays unscaled
         x[tag] = model.steady(state, d)["street.x"]
     assert float(x["one"].abs().max()) > 0.0
     torch.testing.assert_close(x["scaled"], scale * x["one"], rtol=1e-9, atol=0)
@@ -653,10 +737,12 @@ def test_emission_scale_is_paired_by_street_name_not_position():
     target = names[3]
     scaled = _scaled(net, {target: 3.0})
     case = _case(scaled, 1)
-    order = list(reversed(names))             # a street axis not in network order
+    order = list(reversed(names))  # a street axis not in network order
     reordered = dataclasses.replace(
-        case, street_ids=order,
-        emissions=np.arange(1, len(order) + 1, dtype=np.float64)[None, :, None] * 1e-6)
+        case,
+        street_ids=order,
+        emissions=np.arange(1, len(order) + 1, dtype=np.float64)[None, :, None] * 1e-6,
+    )
     want = {n: (i + 1) * 1e-6 * (3.0 if n == target else 1.0) for i, n in enumerate(order)}
     got = _scaled_emissions(reordered)[0, :, 0]
     for i, n in enumerate(order):
@@ -670,9 +756,14 @@ def test_write_case_writes_the_scaled_emissions(tmp_path, fmt):
     scaled = _scaled(net, {target: 2.0, zeroed: 0.0})
     if fmt == "sirane":
         case = StreetCase.synthetic(
-            scaled, species=("NO2",), times=[0.0, 3600.0],
+            scaled,
+            species=("NO2",),
+            times=[0.0, 3600.0],
             meteo=dict(wind_dir_from_deg=45.0, wind_speed=5.0),
-            emissions=5e-6, background=2e-8, start=START)
+            emissions=5e-6,
+            background=2e-8,
+            start=START,
+        )
         write_case(tmp_path / "deck", case, format="sirane")
         back = read_case(tmp_path / "deck" / "Donnees.dat")
     else:
@@ -683,16 +774,16 @@ def test_write_case_writes_the_scaled_emissions(tmp_path, fmt):
     want[case.street_ids.index(target)] = 1e-5
     want[case.street_ids.index(zeroed)] = 0.0
     np.testing.assert_allclose(back.emissions[0, :, 0], want, rtol=1e-6, atol=1e-18)
-    assert np.all(case.emissions == 5e-6)    # the case itself keeps the unscaled inventory
+    assert np.all(case.emissions == 5e-6)  # the case itself keeps the unscaled inventory
 
 
 def test_the_models_network_scales_are_applied_whatever_the_cases_network_says():
-    net, _ = twelve_street_grid()            # the case's network: every scale 1
+    net, _ = twelve_street_grid()  # the case's network: every scale 1
     case = _case(net, 1)
     zero = _scaled(net, {s.name: 0.0 for s in net.streets})
     model, state, _ = build_model(zero, species=("NO2",), **MUNICH)
     d = drivers_at(case, model, 0)
-    assert float(d["street.sources"].sum()) > 0.0       # the driver is the inventory
+    assert float(d["street.sources"].sum()) > 0.0  # the driver is the inventory
     got = model.steady(state, d)["street.x"]
     quiet = dict(d, **{"street.sources": torch.zeros_like(d["street.sources"])})
     torch.testing.assert_close(got, model.steady(state, quiet)["street.x"])

@@ -18,9 +18,7 @@ from noodl.topology import Network
 def validate_modes(coupling: str, reaction_order: str) -> None:
     """Refuse an unknown `coupling` or `reaction_order` (checked first, before the layers)."""
     if coupling not in ("pingpong", "iterate"):
-        raise ValueError(
-            f"Model: coupling must be 'pingpong' or 'iterate', got {coupling!r}"
-        )
+        raise ValueError(f"Model: coupling must be 'pingpong' or 'iterate', got {coupling!r}")
     # WHERE in the operator split the reactions sit, and so where the returned state is
     # SAMPLED. Both orders take the same `... R T R T ...` sequence; they differ only in
     # which half-step the returned `"<layer>.x"` follows. `"after_transport"` (T then R,
@@ -119,12 +117,8 @@ def flow_owners(
             flow_layer_of[tname] = None
             continue
         owners = [
-            pn for pn, pl in kirchhoff.items()
-            if all(k in pl.kinds for k in tl.flow_kinds)
-        ] + [
-            cn for cn, cl in allocation.items()
-            if all(k in cl.kinds for k in tl.flow_kinds)
-        ]
+            pn for pn, pl in kirchhoff.items() if all(k in pl.kinds for k in tl.flow_kinds)
+        ] + [cn for cn, cl in allocation.items() if all(k in cl.kinds for k in tl.flow_kinds)]
         # Driver-prescribed flows. Two Kirchhoff layers both
         # providing a transport layer's kinds is ambiguous and refused here.
         # ZERO owners is not an error: the flows are then read from the driver
@@ -177,11 +171,19 @@ class CouplingOptions:
 
     @classmethod
     def validate(
-        cls, *, coupling: str, iterate_tol: Mapping[str, float] | None, iterate_max: int,
-        iterate_relaxation: float, iterate_acceleration: str | None, iterate_memory: int,
-        iterate_on_limit: str, adjoint_rtol: float,
+        cls,
+        *,
+        coupling: str,
+        iterate_tol: Mapping[str, float] | None,
+        iterate_max: int,
+        iterate_relaxation: float,
+        iterate_acceleration: str | None,
+        iterate_memory: int,
+        iterate_on_limit: str,
+        adjoint_rtol: float,
         iterate_flow_tol: Mapping[str, float] | None,
-        kirchhoff: Mapping[str, KirchhoffLayer], transport: Mapping[str, TransportLayer],
+        kirchhoff: Mapping[str, KirchhoffLayer],
+        transport: Mapping[str, TransportLayer],
     ) -> CouplingOptions:
         """The options, checked in the model's order. The checks that combine
         `iterate_acceleration` with the layers come after the closures' coupling check and
@@ -207,8 +209,11 @@ class CouplingOptions:
                 f"Model: iterate_acceleration must be None, 'anderson', 'newton' or 'auto', "
                 f"got {iterate_acceleration!r}"
             )
-        if (isinstance(iterate_memory, bool) or not isinstance(iterate_memory, int)
-                or iterate_memory < 1):
+        if (
+            isinstance(iterate_memory, bool)
+            or not isinstance(iterate_memory, int)
+            or iterate_memory < 1
+        ):
             raise ValueError(
                 f"Model: iterate_memory must be an integer >= 1 (the number of previous "
                 f"passes Anderson mixing combines), got {iterate_memory!r}"
@@ -268,10 +273,15 @@ class CouplingOptions:
         if bad:
             raise ValueError(f"Model: iterate_flow_tol must be positive, got {bad}")
         return cls(
-            coupling=coupling, iterate_tol=tol, iterate_max=max_passes,
-            iterate_relaxation=relaxation, iterate_acceleration=iterate_acceleration,
-            iterate_memory=iterate_memory, iterate_on_limit=iterate_on_limit,
-            adjoint_rtol=rtol, iterate_flow_tol=flow_tol,
+            coupling=coupling,
+            iterate_tol=tol,
+            iterate_max=max_passes,
+            iterate_relaxation=relaxation,
+            iterate_acceleration=iterate_acceleration,
+            iterate_memory=iterate_memory,
+            iterate_on_limit=iterate_on_limit,
+            adjoint_rtol=rtol,
+            iterate_flow_tol=flow_tol,
         )
 
     def check_acceleration(self, kirchhoff: Mapping[str, KirchhoffLayer]) -> None:
@@ -287,8 +297,7 @@ class CouplingOptions:
         if iterate_acceleration in ("newton", "auto"):
             # Newton's unknowns are the named layers' states, real-valued: a phasor layer's
             # complex potential has no real Jacobian to factor.
-            phasor = sorted(k for k in self.iterate_tol
-                            if k in kirchhoff and kirchhoff[k].phasor)
+            phasor = sorted(k for k in self.iterate_tol if k in kirchhoff and kirchhoff[k].phasor)
             if phasor:
                 raise ValueError(
                     f"Model: iterate_acceleration={iterate_acceleration!r} cannot take "
@@ -302,16 +311,16 @@ class CouplingOptions:
                 f"of a Kirchhoff layer named in iterate_tol, and iterate_tol names none "
                 f"({sorted(self.iterate_tol)}; Kirchhoff layers: {sorted(kirchhoff)})"
             )
-        phasor = sorted(k for k in self.iterate_tol
-                        if k in kirchhoff and kirchhoff[k].phasor)
+        phasor = sorted(k for k in self.iterate_tol if k in kirchhoff and kirchhoff[k].phasor)
         if phasor:
             raise ValueError(
                 f"Model: iterate_acceleration={iterate_acceleration!r} cannot mix the "
                 f"complex potentials of the phasor layer(s) {phasor}; Anderson mixing is "
                 f"real-valued -- use the relaxation (iterate_acceleration=None)"
             )
-        unset = sorted(k for k in self.iterate_tol
-                       if k in kirchhoff and k not in self.iterate_flow_tol)
+        unset = sorted(
+            k for k in self.iterate_tol if k in kirchhoff and k not in self.iterate_flow_tol
+        )
         if unset:
             raise ValueError(
                 f"Model: iterate_acceleration={iterate_acceleration!r} needs "
@@ -322,10 +331,11 @@ class CouplingOptions:
 
 
 def validate_substeps(
-    transport: Mapping[str, TransportLayer], substeps: Mapping[str, int] | None,
+    transport: Mapping[str, TransportLayer],
+    substeps: Mapping[str, int] | None,
 ) -> dict[str, int]:
     """The substep count of every transport layer: 1 unless `substeps` names it."""
-    out = {name: 1 for name in transport}
+    out = dict.fromkeys(transport, 1)
     for name, k in (substeps or {}).items():
         if name not in transport:
             raise KeyError(
@@ -338,12 +348,9 @@ def validate_substeps(
             # Without this, a substeps value that is not a number at all fails as a bare
             # "invalid literal for int()" naming neither the model nor the layer.
             raise TypeError(
-                f"Model: substeps[{name!r}] must be an integer, got {k!r} "
-                f"({type(k).__name__})"
+                f"Model: substeps[{name!r}] must be an integer, got {k!r} ({type(k).__name__})"
             ) from exc
         if k_int < 1:
-            raise ValueError(
-                f"Model: substeps[{name!r}] must be >= 1, got {k!r}"
-            )
+            raise ValueError(f"Model: substeps[{name!r}] must be >= 1, got {k!r}")
         out[name] = k_int
     return out

@@ -57,24 +57,28 @@ class ConstantEfficiencyFilter:
 
     def __init__(self, efficiencies: Mapping[str, float | Tensor], *, name: str = "") -> None:
         self.efficiencies = {s: torch.as_tensor(e, dtype=F64) for s, e in efficiencies.items()}
-        bad = {s: e.item() for s, e in self.efficiencies.items()
-               if not 0.0 <= e.detach().item() <= 1.0}
+        bad = {
+            s: e.item() for s, e in self.efficiencies.items() if not 0.0 <= e.detach().item() <= 1.0
+        }
         if bad:
-            raise ValueError(f"ConstantEfficiencyFilter {name!r}: efficiencies must be "
-                             f"between 0 and 1, got {bad}")
+            raise ValueError(
+                f"ConstantEfficiencyFilter {name!r}: efficiencies must be "
+                f"between 0 and 1, got {bad}"
+            )
         self.name = name
 
     #: The efficiency does not depend on the air passing.
     depends_on_flow = False
 
-    def efficiency(self, species: Sequence[Species], air: AirThroughFilter | None = None
-                   ) -> Tensor:
+    def efficiency(self, species: Sequence[Species], air: AirThroughFilter | None = None) -> Tensor:
         """`(K,)`: each species' removed fraction, in `species` order. `air` is not read."""
         names = [s.name for s in species]
         unknown = sorted(set(self.efficiencies) - set(names))
         if unknown:
-            raise KeyError(f"ConstantEfficiencyFilter {self.name!r}: species {unknown} are not "
-                           f"among the model's species {names}")
+            raise KeyError(
+                f"ConstantEfficiencyFilter {self.name!r}: species {unknown} are not "
+                f"among the model's species {names}"
+            )
         zero = torch.zeros((), dtype=F64)
         return torch.stack([self.efficiencies.get(n, zero) for n in names])
 
@@ -85,8 +89,10 @@ def _points(values, label: str) -> Tensor:
     if isinstance(values, (list, tuple)) and any(isinstance(v, Tensor) for v in values):
         parts = [torch.as_tensor(v, dtype=F64) for v in values]
         if any(p.dim() != 0 for p in parts):
-            raise ValueError(f"{label}: a list of curve values must hold scalars, got shapes "
-                             f"{[tuple(p.shape) for p in parts]}")
+            raise ValueError(
+                f"{label}: a list of curve values must hold scalars, got shapes "
+                f"{[tuple(p.shape) for p in parts]}"
+            )
         return torch.stack(parts)
     return torch.as_tensor(values, dtype=F64).reshape(-1)
 
@@ -106,19 +112,23 @@ class ParticleFilter:
         label = f"ParticleFilter {name!r}"
         d, e = _points(diameters, label), _points(efficiencies, label)
         if d.shape != e.shape or d.numel() < 2:
-            raise ValueError(f"{label}: diameters and efficiencies must be two lists of "
-                             f"equal length, at least 2 points")
+            raise ValueError(
+                f"{label}: diameters and efficiencies must be two lists of "
+                f"equal length, at least 2 points"
+            )
         dd, ee = d.detach(), e.detach()
         if bool((dd <= 0).any()) or bool((dd[1:] <= dd[:-1]).any()):
-            raise ValueError(f"{label}: diameters must be positive and increasing, "
-                             f"got {dd.tolist()}")
+            raise ValueError(
+                f"{label}: diameters must be positive and increasing, got {dd.tolist()}"
+            )
         if bool((ee < 0).any()) or bool((ee > 1).any()):
-            raise ValueError(f"{label}: efficiencies must be between 0 and 1, "
-                             f"got {ee.tolist()}")
+            raise ValueError(f"{label}: efficiencies must be between 0 and 1, got {ee.tolist()}")
         if ee[0] != ee[1] or ee[-2] != ee[-1]:
-            raise ValueError(f"{label}: the first two and the last two efficiencies must be "
-                             f"equal (the curve is flat at both ends; ContamX refuses this "
-                             f"curve), got {ee.tolist()}")
+            raise ValueError(
+                f"{label}: the first two and the last two efficiencies must be "
+                f"equal (the curve is flat at both ends; ContamX refuses this "
+                f"curve), got {ee.tolist()}"
+            )
         self.diameters, self.efficiencies, self.name = d, e, name
         self._curve = SplineCurve(torch.log10(d), e, name=name)
 
@@ -131,13 +141,11 @@ class ParticleFilter:
     #: The efficiency does not depend on the air passing.
     depends_on_flow = False
 
-    def efficiency(self, species: Sequence[Species], air: AirThroughFilter | None = None
-                   ) -> Tensor:
+    def efficiency(self, species: Sequence[Species], air: AirThroughFilter | None = None) -> Tensor:
         """`(K,)`: the curve at each particle species' mean diameter, 0 for a gas. `air` is
         not read."""
         zero = torch.zeros((), dtype=F64)
-        return torch.stack([self.at(s.mean_diameter) if s.is_particle else zero
-                            for s in species])
+        return torch.stack([self.at(s.mean_diameter) if s.is_particle else zero for s in species])
 
 
 def _scalar(value, label: str) -> Tensor:
@@ -191,35 +199,47 @@ class UVGIFilter:
     #: The efficiency depends on the air passing.
     depends_on_flow = True
 
-    def __init__(self, *, design_survival, design_velocity, design_mass_flow,
-                 design_rate_constant, output_coefficients, age_coefficients=None,
-                 name: str = "") -> None:
+    def __init__(
+        self,
+        *,
+        design_survival,
+        design_velocity,
+        design_mass_flow,
+        design_rate_constant,
+        output_coefficients,
+        age_coefficients=None,
+        name: str = "",
+    ) -> None:
         label = f"UVGIFilter {name!r}"
         self.design_survival = _scalar(design_survival, f"{label}: design_survival")
         self.design_velocity = _scalar(design_velocity, f"{label}: design_velocity")
         self.design_mass_flow = _scalar(design_mass_flow, f"{label}: design_mass_flow")
-        self.design_rate_constant = _scalar(design_rate_constant,
-                                            f"{label}: design_rate_constant")
+        self.design_rate_constant = _scalar(design_rate_constant, f"{label}: design_rate_constant")
         s = self.design_survival.detach().item()
         if not 0.0 < s < 1.0:
-            raise ValueError(f"{label}: design_survival must be between 0 and 1 (exclusive), "
-                             f"got {s}")
-        for what, v in (("design_velocity", self.design_velocity),
-                        ("design_mass_flow", self.design_mass_flow),
-                        ("design_rate_constant", self.design_rate_constant)):
+            raise ValueError(
+                f"{label}: design_survival must be between 0 and 1 (exclusive), got {s}"
+            )
+        for what, v in (
+            ("design_velocity", self.design_velocity),
+            ("design_mass_flow", self.design_mass_flow),
+            ("design_rate_constant", self.design_rate_constant),
+        ):
             if not v.detach().item() > 0.0:
                 raise ValueError(f"{label}: {what} must be positive, got {v.detach().item()}")
         c = _points(output_coefficients, label)
         if c.numel() != 5:
-            raise ValueError(f"{label}: output_coefficients must be the five C0..C4, got "
-                             f"{c.numel()}")
+            raise ValueError(
+                f"{label}: output_coefficients must be the five C0..C4, got {c.numel()}"
+            )
         self.output_coefficients = c
         self.age_coefficients = None
         if age_coefficients is not None:
             k = _points(age_coefficients, label)
             if k.numel() != 2:
-                raise ValueError(f"{label}: age_coefficients must be the pair (K0, K1), got "
-                                 f"{k.numel()} values")
+                raise ValueError(
+                    f"{label}: age_coefficients must be the pair (K0, K1), got {k.numel()} values"
+                )
             self.age_coefficients = k
         self.name = name
 
@@ -234,8 +254,9 @@ class UVGIFilter:
         F = torch.as_tensor(air.mass_flow, dtype=F64)
         rho = torch.as_tensor(air.density, dtype=F64)
         flow = torch.where(F > 0, F, torch.ones_like(F))
-        velocity = (flow * STANDARD_AIR_DENSITY * self.design_velocity
-                    / (rho * self.design_mass_flow))
+        velocity = (
+            flow * STANDARD_AIR_DENSITY * self.design_velocity / (rho * self.design_mass_flow)
+        )
         T = torch.as_tensor(air.temperature, dtype=F64) - 273.15
         c0, c1, c2, c3, c4 = self.output_coefficients.unbind()
         tu = c0 + c1 * T + c2 * velocity + c3 * T * T + c4 * velocity * velocity
@@ -256,8 +277,13 @@ class UVGIFilter:
         log_t = torch.log(torch.where(later, hours, torch.ones_like(hours)))
         a = (k0 + k1 * log_t) / 100.0
         slope = k1.detach().item()
-        limit = (torch.ones((), dtype=F64) if slope < 0 else
-                 -torch.ones((), dtype=F64) if slope > 0 else k0 / 100.0)
+        limit = (
+            torch.ones((), dtype=F64)
+            if slope < 0
+            else -torch.ones((), dtype=F64)
+            if slope > 0
+            else k0 / 100.0
+        )
         a = torch.where(later, a, limit)
         return torch.where(a < 0, torch.full_like(a, 0.1), a.clamp(max=1.0))
 
@@ -268,19 +294,26 @@ class UVGIFilter:
         rho = torch.as_tensor(air.density, dtype=F64)
         forward = F > 0
         flow = torch.where(forward, F, torch.ones_like(F))
-        along = (self.design_dose * self.output(air) * (rho / STANDARD_AIR_DENSITY)
-                 * self.design_mass_flow / flow)
-        other = torch.where(F < 0, torch.full_like(along, REVERSE_FLOW_DOSE),
-                            torch.full_like(along, math.inf))
+        along = (
+            self.design_dose
+            * self.output(air)
+            * (rho / STANDARD_AIR_DENSITY)
+            * self.design_mass_flow
+            / flow
+        )
+        other = torch.where(
+            F < 0, torch.full_like(along, REVERSE_FLOW_DOSE), torch.full_like(along, math.inf)
+        )
         return torch.where(forward, along, other)
 
-    def efficiency(self, species: Sequence[Species], air: AirThroughFilter | None = None
-                   ) -> Tensor:
+    def efficiency(self, species: Sequence[Species], air: AirThroughFilter | None = None) -> Tensor:
         """`(..., K)`: 1 - exp(-k_k I_t) for each species, in `species` order (0 for a
         species whose UV susceptibility is 0)."""
         if air is None:
-            raise ValueError(f"UVGIFilter {self.name!r}: its efficiency depends on the air "
-                             f"passing (mass flow, temperature, density, time); pass `air`")
+            raise ValueError(
+                f"UVGIFilter {self.name!r}: its efficiency depends on the air "
+                f"passing (mass flow, temperature, density, time); pass `air`"
+            )
         k = torch.tensor([s.uv_susceptibility for s in species], dtype=F64)
         dose = self.dose(air).unsqueeze(-1)
         # exp(-k inf) = 0 for k > 0; a species with k = 0 passes untouched (k inf would be
@@ -303,8 +336,7 @@ class FilterSeries:
         #: True when a stage's efficiency depends on the air passing (a `UVGIFilter`).
         self.depends_on_flow = any(s.depends_on_flow for s in self.stages)
 
-    def efficiency(self, species: Sequence[Species], air: AirThroughFilter | None = None
-                   ) -> Tensor:
+    def efficiency(self, species: Sequence[Species], air: AirThroughFilter | None = None) -> Tensor:
         """`(..., K)`: 1 minus the product of the stages' pass fractions; `air` is handed to
         every stage (a flow-dependent stage needs it)."""
         passed = torch.ones(len(species), dtype=F64)
@@ -323,8 +355,9 @@ class FilterSeries:
         return out
 
 
-def _filtered_rows(net: Network, flow_kinds: Sequence[str], filters: Mapping[EdgeKey, object],
-                   where: str) -> tuple[int, list[tuple[int, int, object]]]:
+def _filtered_rows(
+    net: Network, flow_kinds: Sequence[str], filters: Mapping[EdgeKey, object], where: str
+) -> tuple[int, list[tuple[int, int, object]]]:
     """`(b_flow, [(row, column, filter)])`: each filtered edge's row in the species layer's
     flow order and its network column."""
     order: list[int] = []
@@ -339,14 +372,20 @@ def _filtered_rows(net: Network, flow_kinds: Sequence[str], filters: Mapping[Edg
         except ValueError as exc:
             raise KeyError(f"{where}: edge {edge!r} is not in the network") from exc
         if col not in position:
-            raise KeyError(f"{where}: edge {edge!r} is of kind {kinds[col]!r}, "
-                           f"not one of the species layer's flow kinds {tuple(flow_kinds)}")
+            raise KeyError(
+                f"{where}: edge {edge!r} is of kind {kinds[col]!r}, "
+                f"not one of the species layer's flow kinds {tuple(flow_kinds)}"
+            )
         found.append((position[col], col, flt))
     return len(order), found
 
 
-def filter_transmission(net: Network, flow_kinds: Sequence[str], species: Sequence[Species],
-                        filters: Mapping[EdgeKey, object]) -> Tensor:
+def filter_transmission(
+    net: Network,
+    flow_kinds: Sequence[str],
+    species: Sequence[Species],
+    filters: Mapping[EdgeKey, object],
+) -> Tensor:
     """The species layer's `transmission`, `(b_flow, K)`: 1 - efficiency on each filtered
     edge, 1 elsewhere. Rows follow the layer's flow order: the edges of each kind in
     `flow_kinds`, kind by kind, each kind in network order; pass the layer's own
@@ -358,9 +397,11 @@ def filter_transmission(net: Network, flow_kinds: Sequence[str], species: Sequen
     rows = [torch.ones(len(species), dtype=F64) for _ in range(n)]
     for row, _, flt in found:
         if flt.depends_on_flow:
-            raise ValueError(f"filter_transmission: filter {flt.name!r} has an efficiency "
-                             f"that depends on the air passing, so no fixed transmission; "
-                             f"use the FilterTransmission closure")
+            raise ValueError(
+                f"filter_transmission: filter {flt.name!r} has an efficiency "
+                f"that depends on the air passing, so no fixed transmission; "
+                f"use the FilterTransmission closure"
+            )
         rows[row] = 1.0 - flt.efficiency(species)
     return torch.stack(rows) if rows else torch.ones(0, len(species), dtype=F64)
 
@@ -395,9 +436,17 @@ class FilterTransmission:
     #: The flows this closure reads must be the pass's own at convergence (`Model`).
     requires_coupling = "iterate"
 
-    def __init__(self, net: Network, flow_kinds: Sequence[str], species: Sequence[Species],
-                 filters: Mapping[EdgeKey, object], *, airflow, layer: str = "species",
-                 on_reverse=None) -> None:
+    def __init__(
+        self,
+        net: Network,
+        flow_kinds: Sequence[str],
+        species: Sequence[Species],
+        filters: Mapping[EdgeKey, object],
+        *,
+        airflow,
+        layer: str = "species",
+        on_reverse=None,
+    ) -> None:
         self.flow_kinds = tuple(flow_kinds)
         self.species = list(species)
         self.airflow = airflow
@@ -407,7 +456,7 @@ class FilterTransmission:
         self.reads_flows_of = airflow.name
         self.key = f"{layer}.transmission"
         self.outputs = (self.key,)
-        self.output_units = {self.key: "1"}     # transmission: a fraction of the amount
+        self.output_units = {self.key: "1"}  # transmission: a fraction of the amount
         self.inputs = ("T", "rho", "time")
         n, found = _filtered_rows(net, flow_kinds, filters, "FilterTransmission")
         K = len(self.species)
@@ -420,10 +469,16 @@ class FilterTransmission:
                 fixed[row] = 1.0 - flt.efficiency(self.species)
         self.fixed = fixed
         # The flow-dependent filters themselves (a series' UVGI stages), per varying row.
-        self._stages = [flt.flow_dependent_stages() if isinstance(flt, FilterSeries)
-                        else [flt] for _, _, flt in self.varying]
-        self._aged = [s.name for stages in self._stages for s in stages
-                      if getattr(s, "age_coefficients", None) is not None]
+        self._stages = [
+            flt.flow_dependent_stages() if isinstance(flt, FilterSeries) else [flt]
+            for _, _, flt in self.varying
+        ]
+        self._aged = [
+            s.name
+            for stages in self._stages
+            for s in stages
+            if getattr(s, "age_coefficients", None) is not None
+        ]
         self.on_reverse = on_reverse
         self._reversed: set[int] = set()
 
@@ -432,10 +487,10 @@ class FilterTransmission:
         """The temperatures, densities and time the flow-dependent filters read."""
         return {
             "T": dict(description="air temperature at every node", unit="K", over="nodes"),
-            "rho": dict(description="air density at every node", unit="kg/m3",
-                        over="nodes"),
-            "time": dict(description="time since the start of the run (a UVGI lamp's age)",
-                         unit="s"),
+            "rho": dict(description="air density at every node", unit="kg/m3", over="nodes"),
+            "time": dict(
+                description="time since the start of the run (a UVGI lamp's age)", unit="s"
+            ),
         }
 
     def __call__(self, state, drivers):
@@ -445,14 +500,18 @@ class FilterTransmission:
         f = self.airflow.flows_of_kind(q, self.flow_kinds)
         for key in ("T", "rho"):
             if key not in drivers:
-                raise KeyError(f"FilterTransmission: driver {key!r} is missing; the UVGI "
-                               f"filters' dose needs the air's temperature and density at "
-                               f"every node (a density closure writes 'rho' and must run "
-                               f"first)")
+                raise KeyError(
+                    f"FilterTransmission: driver {key!r} is missing; the UVGI "
+                    f"filters' dose needs the air's temperature and density at "
+                    f"every node (a density closure writes 'rho' and must run "
+                    f"first)"
+                )
         if self._aged and "time" not in drivers:
-            raise KeyError(f"FilterTransmission: driver 'time' is missing; the UVGI "
-                           f"filter(s) {self._aged} have a lamp-age model, which needs the "
-                           f"time since the start of the run")
+            raise KeyError(
+                f"FilterTransmission: driver 'time' is missing; the UVGI "
+                f"filter(s) {self._aged} have a lamp-age model, which needs the "
+                f"time since the start of the run"
+            )
         T, rho = drivers["T"], drivers["rho"]
         time = drivers.get("time", 0.0)
         rows = list(self.fixed)

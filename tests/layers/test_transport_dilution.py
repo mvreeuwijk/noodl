@@ -30,9 +30,17 @@ def _tank(*, dilution, scheme="exact", carrier=1.0, n_species=1):
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("ambient", "zone", kind="flow")
-    return TransportLayer(net, "c", capacity=_t([2.0]), flow_kind="flow",
-                          boundary=["ambient"], carrier=carrier, dilution=dilution,
-                          scheme=scheme, n_species=n_species)
+    return TransportLayer(
+        net,
+        "c",
+        capacity=_t([2.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        carrier=carrier,
+        dilution=dilution,
+        scheme=scheme,
+        n_species=n_species,
+    )
 
 
 def test_advective_form_relaxes_to_the_inflow_exponentially():
@@ -43,8 +51,7 @@ def test_advective_form_relaxes_to_the_inflow_exponentially():
     x = layer.step(_t([1.0]), _t([q]), _t([0.0, 0.0]), _t([4.0]), dt)
     assert float(x) == pytest.approx(4.0 + (1.0 - 4.0) * math.exp(-c * q * dt / V), rel=1e-13)
     # The plain flux form, for contrast: V dx/dt = c q x_b.
-    flux = _tank(dilution=None, carrier=c).step(_t([1.0]), _t([q]), _t([0.0, 0.0]), _t([4.0]),
-                                                dt)
+    flux = _tank(dilution=None, carrier=c).step(_t([1.0]), _t([q]), _t([0.0, 0.0]), _t([4.0]), dt)
     assert float(flux) == pytest.approx(1.0 + c * q * 4.0 * dt / V, rel=1e-13)
 
 
@@ -54,10 +61,12 @@ def test_partial_dilution_is_an_amount_whose_capacity_grows_by_dilution_times_ne
     x0 e^{-lam q t/V}; the implicit scheme gives x0 / (1 + lam q dt/V)."""
     lam, q, V, dt = 0.4, 0.5, 2.0, 1.3
     x_exact = _tank(dilution=lam, carrier=1.0).step(
-        _t([1.0]), _t([q]), _t([0.0, 0.0]), _t([0.0]), dt)
+        _t([1.0]), _t([q]), _t([0.0, 0.0]), _t([0.0]), dt
+    )
     assert float(x_exact) == pytest.approx(math.exp(-lam * q * dt / V), rel=1e-13)
     x_impl = _tank(dilution=lam, scheme="backward_euler").step(
-        _t([1.0]), _t([q]), _t([0.0, 0.0]), _t([0.0]), dt)
+        _t([1.0]), _t([q]), _t([0.0, 0.0]), _t([0.0]), dt
+    )
     assert float(x_impl) == pytest.approx(1.0 / (1.0 + lam * q * dt / V), rel=1e-13)
 
 
@@ -93,8 +102,7 @@ def test_dilution_is_per_species():
     """dilution (K,): species 0 advective (relaxes to x_b), species 1 flux form."""
     q, V, dt = 0.5, 2.0, 1.0
     layer = _tank(dilution=_t([1.0, 0.0]), n_species=2)
-    x = layer.step(_t([[1.0, 1.0]]), _t([q]), _t([[0.0, 0.0], [0.0, 0.0]]), _t([[4.0, 4.0]]),
-                   dt)
+    x = layer.step(_t([[1.0, 1.0]]), _t([q]), _t([[0.0, 0.0], [0.0, 0.0]]), _t([[4.0, 4.0]]), dt)
     assert float(x[0, 0]) == pytest.approx(4.0 - 3.0 * math.exp(-q * dt / V), rel=1e-13)
     assert float(x[0, 1]) == pytest.approx(1.0 + q * 4.0 * dt / V, rel=1e-13)
     with pytest.raises(ValueError, match="dilution must be"):
@@ -109,9 +117,16 @@ def test_dense_operator_matches_the_sparse_one():
     net.add_edge("b", "z1", kind="flow")
     net.add_edge("z1", "z2", kind="flow")
     net.add_edge("z2", "b", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.5, 0.7]), flow_kind="flow",
-                           boundary=["b"], carrier=1.2, dilution=0.8)
-    q = _t([0.9, 0.4, -0.2])      # unbalanced: net(z1) = 0.5, net(z2) = 0.6
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.5, 0.7]),
+        flow_kind="flow",
+        boundary=["b"],
+        carrier=1.2,
+        dilution=0.8,
+    )
+    q = _t([0.9, 0.4, -0.2])  # unbalanced: net(z1) = 0.5, net(z2) = 0.6
     M, _ = layer.operator(q)
     op = layer._advection_operator(q)
     eye = torch.eye(2, dtype=F64)
@@ -130,8 +145,16 @@ def test_step_gradcheck_through_the_flows(scheme):
     net.add_edge("b", "z1", kind="flow")
     net.add_edge("z1", "z2", kind="flow")
     net.add_edge("b", "z2", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.5, 0.7]), flow_kind="flow",
-                           boundary=["b"], carrier=1.2, dilution=0.8, scheme=scheme)
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.5, 0.7]),
+        flow_kind="flow",
+        boundary=["b"],
+        carrier=1.2,
+        dilution=0.8,
+        scheme=scheme,
+    )
 
     def f(q):
         return layer.step(_t([1.0, 2.0]), q, _t([0.0, 0.1, 0.0]), _t([3.0]), 0.9)
@@ -148,8 +171,9 @@ def _injected(**kw):
         net.add_node(nm)
     net.add_edge("in", "a", kind="flow")
     net.add_edge("a", "out", kind="flow")
-    return TransportLayer(net, "c", capacity=_t([2.0]), flow_kind="flow",
-                          boundary=["in", "out"], **kw)
+    return TransportLayer(
+        net, "c", capacity=_t([2.0]), flow_kind="flow", boundary=["in", "out"], **kw
+    )
 
 
 def test_withdrawal_mode_is_no_sink_where_the_flows_take_more_than_they_bring():
@@ -163,8 +187,7 @@ def test_withdrawal_mode_is_no_sink_where_the_flows_take_more_than_they_bring():
     x = withdrawal.steady(q, src, xb)
     assert float(x) == pytest.approx((0.5 * 100.0 + 20.0) / 1.0, rel=1e-12)
     assert torch.equal(x, plain.steady(q, src, xb))
-    assert float(signed.steady(q, src, xb)) == pytest.approx((0.5 * 100.0 + 20.0) / 0.5,
-                                                             rel=1e-12)
+    assert float(signed.steady(q, src, xb)) == pytest.approx((0.5 * 100.0 + 20.0) / 0.5, rel=1e-12)
     step = withdrawal.step(_t([1.0]), q, src, xb, 0.7)
     assert torch.equal(step, plain.step(_t([1.0]), q, src, xb, 0.7))
 
@@ -178,15 +201,23 @@ def test_withdrawal_mode_equals_the_signed_form_where_the_flows_bring_more(schem
     net.add_node("ambient")
     net.add_node("zone")
     net.add_edge("ambient", "zone", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([2.0]), flow_kind="flow",
-                           boundary=["ambient"], dilution=1.0, dilution_mode="withdrawal",
-                           scheme=scheme)
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([2.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        dilution=1.0,
+        dilution_mode="withdrawal",
+        scheme=scheme,
+    )
     assert torch.equal(layer.step(*args), signed)
 
 
 def test_withdrawal_mode_keeps_the_withdrawal_side_derivative_at_zero_net_inflow():
     """At net(q) = 0 the sink's derivative is the withdrawal side's: the same gradient as
     the signed form."""
+
     def grad(mode):
         layer = _injected(dilution=1.0, dilution_mode=mode, scheme="backward_euler")
         q = _t([0.5, 0.5]).requires_grad_(True)
@@ -205,9 +236,16 @@ def test_withdrawal_mode_gradcheck_across_an_injection_and_a_withdrawal():
     net.add_edge("b", "z1", kind="flow")
     net.add_edge("z1", "z2", kind="flow")
     net.add_edge("z2", "o", kind="flow")
-    layer = TransportLayer(net, "c", capacity=_t([1.5, 0.7]), flow_kind="flow",
-                           boundary=["b", "o"], dilution=1.0, dilution_mode="withdrawal",
-                           scheme="backward_euler")
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=_t([1.5, 0.7]),
+        flow_kind="flow",
+        boundary=["b", "o"],
+        dilution=1.0,
+        dilution_mode="withdrawal",
+        scheme="backward_euler",
+    )
 
     def f(q):
         return layer.steady(q, _t([0.0, 0.1, 0.0, 0.0]), _t([3.0, 0.0]))

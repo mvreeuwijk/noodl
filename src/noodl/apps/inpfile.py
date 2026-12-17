@@ -50,8 +50,10 @@ def read_sections(
             # surfacing later as a confusing "unknown section" instead of naming the
             # malformed header itself).
             if (
-                not text.endswith("]") or len(text) < 3
-                or text.count("[") != 1 or text.count("]") != 1
+                not text.endswith("]")
+                or len(text) < 3
+                or text.count("[") != 1
+                or text.count("]") != 1
             ):
                 raise ValueError(
                     f"{path}: line {number}: a section header must read '[NAME]' (exactly "
@@ -92,6 +94,5 @@ def as_float(line: InpLine, i: int, what: str, path) -> float:
     except (IndexError, ValueError) as exc:
         got = line.fields[i] if i < len(line.fields) else "<missing>"
         raise ValueError(
-            f"{path}: line {line.number} of [{line.section}]: {what} must be a number, "
-            f"got {got!r}"
+            f"{path}: line {line.number} of [{line.section}]: {what} must be a number, got {got!r}"
         ) from exc

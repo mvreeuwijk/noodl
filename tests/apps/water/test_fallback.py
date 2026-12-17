@@ -22,7 +22,7 @@ def test_a_failed_warm_start_converges_through_the_storage_ramp(monkeypatch):
     reference = water_steady(model, state, drivers)
     layer = model.kirchhoff["water"]
     n_kcl = len(layer.interior)
-    warm = {**state, "water.q": state["water.q"] * 30.0}     # far from the operating point
+    warm = {**state, "water.q": state["water.q"] * 30.0}  # far from the operating point
     with pytest.raises(ConvergenceError):
         model.steady(warm, drivers, max_iter=4, fallback=(), **TOL)
 
@@ -35,8 +35,9 @@ def test_a_failed_warm_start_converges_through_the_storage_ramp(monkeypatch):
 
     monkeypatch.setattr(continuation, "shift_diagonal", spy)
     diagnostics: dict = {}
-    out = model.steady(warm, drivers, max_iter=4, fallback=("storage_ramp",),
-                       diagnostics=diagnostics, **TOL)
+    out = model.steady(
+        warm, drivers, max_iter=4, fallback=("storage_ramp",), diagnostics=diagnostics, **TOL
+    )
     assert diagnostics["layers"]["water"]["fallback"] == "storage_ramp"
     torch.testing.assert_close(out["water.phi"], reference["water.phi"], rtol=0, atol=1e-9)
     torch.testing.assert_close(out["water.q"], reference["water.q"], rtol=0, atol=1e-12)
@@ -82,8 +83,9 @@ def test_net1s_linear_guess_starts_from_epanets_first_iterate(monkeypatch):
     monkeypatch.setattr(KirchhoffLayer, "_linear_guess", spy)
     warm = {**state, "water.q": state["water.q"] * 30.0}
     diagnostics: dict = {}
-    out = model.steady(warm, drivers, max_iter=4, fallback=("linear_guess",),
-                       diagnostics=diagnostics, **TOL)
+    out = model.steady(
+        warm, drivers, max_iter=4, fallback=("linear_guess",), diagnostics=diagnostics, **TOL
+    )
     _, q_f = split(layer._unknowns, guesses[0])
     ratio = q_f / reference["water.q"][..., layer.implicit_edges]
     assert bool((ratio > 0.5).all()) and bool((ratio < 2.0).all())
@@ -101,17 +103,17 @@ def test_a_warm_start_ramp_converges_from_the_linear_guess(monkeypatch):
     starts = _ramp_starts(monkeypatch, len(layer.interior))
     warm = {**state, "water.q": state["water.q"] * 30.0}
     diagnostics: dict = {}
-    out = model.steady(warm, drivers, max_iter=4, fallback=("storage_ramp",),
-                       diagnostics=diagnostics, **TOL)
+    out = model.steady(
+        warm, drivers, max_iter=4, fallback=("storage_ramp",), diagnostics=diagnostics, **TOL
+    )
     assert len(starts) == 1
-    assert float(starts[0].abs().max()) < 1.0                    # the linear guess's flows
+    assert float(starts[0].abs().max()) < 1.0  # the linear guess's flows
     assert diagnostics["layers"]["water"]["fallback"] == "storage_ramp"
     torch.testing.assert_close(out["water.phi"], reference["water.phi"], rtol=0, atol=1e-9)
     torch.testing.assert_close(out["water.q"], reference["water.q"], rtol=0, atol=1e-12)
 
 
-def test_the_ramp_runs_again_from_the_warm_start_when_the_linear_guess_settles_nowhere(
-        monkeypatch):
+def test_the_ramp_runs_again_from_the_warm_start_when_the_linear_guess_settles_nowhere(monkeypatch):
     """Net1's laws taken back to zero start flow: the linear guess carries the 52 m between
     the reservoir and the tank over the pipes' `RQtol` floor, a flow of 1e7 m3/s; the
     storage ramp settles nowhere from it, and runs again from the failed solve's own start,
@@ -124,12 +126,13 @@ def test_the_ramp_runs_again_from_the_warm_start_when_the_linear_guess_settles_n
     warm = {**state, "water.q": state["water.q"] * 30.0}
     starts = _ramp_starts(monkeypatch, len(layer.interior))
     diagnostics: dict = {}
-    out = model.steady(warm, drivers, max_iter=4, fallback=("storage_ramp",),
-                       diagnostics=diagnostics, **TOL)
+    out = model.steady(
+        warm, drivers, max_iter=4, fallback=("storage_ramp",), diagnostics=diagnostics, **TOL
+    )
     assert len(starts) == 2
-    assert float(starts[0].abs().max()) > 1e6                    # the linear guess's flows
+    assert float(starts[0].abs().max()) > 1e6  # the linear guess's flows
     torch.testing.assert_close(starts[1], warm["water.q"][..., layer.implicit_edges])
     assert diagnostics["layers"]["water"]["fallback"] == "storage_ramp"
-    assert diagnostics["layers"]["water"]["fallback_iterations"] > 16   # both ramps' stages
+    assert diagnostics["layers"]["water"]["fallback_iterations"] > 16  # both ramps' stages
     torch.testing.assert_close(out["water.phi"], reference["water.phi"], rtol=0, atol=1e-9)
     torch.testing.assert_close(out["water.q"], reference["water.q"], rtol=0, atol=1e-12)

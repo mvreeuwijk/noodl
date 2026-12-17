@@ -23,8 +23,13 @@ class InfeasibleConstraints(ValueError):
         self.rows = rows
 
 
-def solve_qp(g: Tensor, a: Tensor, c: Tensor, b: Tensor, tol: float,
-             ) -> tuple[Tensor, list[int], list[float]]:
+def solve_qp(
+    g: Tensor,
+    a: Tensor,
+    c: Tensor,
+    b: Tensor,
+    tol: float,
+) -> tuple[Tensor, list[int], list[float]]:
     """`(x, active, multipliers)` of the strictly convex quadratic program
     ``minimise 1/2 x' g x + a' x subject to c x >= b`` (`g` symmetric positive definite,
     `c` one constraint per row): the dual active-set method of Goldfarb and Idnani
@@ -62,8 +67,8 @@ def solve_qp(g: Tensor, a: Tensor, c: Tensor, b: Tensor, tol: float,
         u_p = 0.0
         while True:
             if active:
-                big_n = c[active].T                           # (n, k)
-                m = big_n.T @ g_inv @ big_n                    # (k, k), positive definite
+                big_n = c[active].T  # (n, k)
+                m = big_n.T @ g_inv @ big_n  # (k, k), positive definite
                 n_star = torch.linalg.solve(m, big_n.T @ g_inv)
                 h = g_inv - g_inv @ big_n @ n_star
                 r = (n_star @ n_p).tolist()

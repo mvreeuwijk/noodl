@@ -22,15 +22,15 @@ from torch import Tensor
 from noodl._broadcast import broadcast_shapes
 
 __all__ = [
+    "as_layout",
+    "as_stacked",
     "batch_shape",
     "broadcast_batch",
-    "per_instance",
     "is_stacked",
-    "as_stacked",
-    "as_layout",
+    "per_instance",
     "reduced_single",
-    "write_at",
     "species_columns",
+    "write_at",
 ]
 
 
@@ -60,7 +60,7 @@ def broadcast_batch(*items: tuple[Tensor, int]) -> tuple[torch.Size, list[Tensor
             f"trailing physical dims {[n for _, n in items]} (batch shapes "
             f"{[tuple(b) for b in batches]})"
         ) from None
-    out = [x.expand(*batch, *x.shape[x.dim() - n:]) for x, n in items]
+    out = [x.expand(*batch, *x.shape[x.dim() - n :]) for x, n in items]
     return batch, out
 
 
@@ -83,7 +83,13 @@ def is_stacked(x: Tensor, n: int, K: int = 1, *, min_dim: int = 2) -> bool:
 
 
 def as_stacked(
-    x: Tensor, n: int, K: int, *, name: str, where: str, min_dim: int = 2,
+    x: Tensor,
+    n: int,
+    K: int,
+    *,
+    name: str,
+    where: str,
+    min_dim: int = 2,
 ) -> tuple[Tensor, bool]:
     """`(x as (..., n, K), reduced?)` by the one rule: stacked `(..., n, K)` first; for
     `K == 1` also reduced `(..., n)`, returned with a trailing axis and `reduced=True`.
@@ -122,7 +128,12 @@ def reduced_single(x: Tensor, n: int, *, where: str) -> Tensor:
 
 
 def write_at(
-    target: Tensor, n: int, position: int, value: Tensor, *, add: bool = False,
+    target: Tensor,
+    n: int,
+    position: int,
+    value: Tensor,
+    *,
+    add: bool = False,
     where: str = "layout.write_at",
 ) -> Tensor:
     """`target` with `value` written (`add=True`: ADDED) at node `position`, in the caller's

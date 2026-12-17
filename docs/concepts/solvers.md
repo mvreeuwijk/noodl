@@ -111,8 +111,18 @@ its status and residual, and returns `self` when all converged, so it chains.
 ```py
 from noodl.solvers.newton import newton
 
-result = newton(residual, operator, x0, atol=None, rtol=None, max_iter=50,
-                omega=0.75, switch_ratio=0.5, method="auto", where="my solve")
+result = newton(
+    residual,
+    operator,
+    x0,
+    atol=None,
+    rtol=None,
+    max_iter=50,
+    omega=0.75,
+    switch_ratio=0.5,
+    method="auto",
+    where="my solve",
+)
 ```
 
 Damped, batched Newton. `NewtonResult` carries `x`, `converged` (per instance), `iterations`,
@@ -158,8 +168,9 @@ given one) climbs a short ladder when, and only when, Newton did not converge, a
 first rung that does:
 
 ```py
-air = KirchhoffLayer(net, "air", laws, boundary=["ambient"],
-                     fallback=("linear_guess", "storage_ramp"))
+air = KirchhoffLayer(
+    net, "air", laws, boundary=["ambient"], fallback=("linear_guess", "storage_ramp")
+)
 ```
 
 - **`"linear_guess"`: start again from the linear guess.** The network linearised at zero

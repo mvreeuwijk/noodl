@@ -24,7 +24,7 @@ For a single step rather than a steady state:
 
 ```python
 new = model.step(state, drivers, 60.0)
-residuals = model.residuals(new, drivers)     # per-layer nodal balance
+residuals = model.residuals(new, drivers)  # per-layer nodal balance
 ```
 
 ## Building a network
@@ -81,13 +81,19 @@ flow solve valid.
 ```py
 model, state, drivers = build_model(
     net,
-    storage=False,          # implicit-Euler manhole storage sweep
-    air=True,               # the headspace layer
-    quality=True,           # the two quality layers
+    storage=False,  # implicit-Euler manhole storage sweep
+    air=True,  # the headspace layer
+    quality=True,  # the two quality layers
     species=("bod", "sulfide"),
-    f_air=0.02, f_i=7.49e-4, c_s=1.0,
-    leak_area=8e-4, leak_cd=0.6, fans=(),
-    coupling="pingpong", scheme="backward_euler", dt_storage=None,
+    f_air=0.02,
+    f_i=7.49e-4,
+    c_s=1.0,
+    leak_area=8e-4,
+    leak_cd=0.6,
+    fans=(),
+    coupling="pingpong",
+    scheme="backward_euler",
+    dt_storage=None,
 )
 ```
 

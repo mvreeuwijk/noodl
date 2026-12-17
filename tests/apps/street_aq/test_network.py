@@ -24,8 +24,10 @@ DT = torch.float64
 def _line_network():
     """Two streets end to end along +x, with one real junction and two dead ends."""
     return StreetNetwork(
-        streets=[Street("s1", "a", "b", 100.0, 20.0, 20.0),
-                 Street("s2", "b", "c", 100.0, 20.0, 20.0)],
+        streets=[
+            Street("s1", "a", "b", 100.0, 20.0, 20.0),
+            Street("s2", "b", "c", 100.0, 20.0, 20.0),
+        ],
         x={"a": 0.0, "b": 100.0, "c": 200.0},
         y={"a": 0.0, "b": 0.0, "c": 0.0},
     )
@@ -50,17 +52,21 @@ def test_from_test_network_has_the_four_junction_geometry():
     assert [s.name for s in net.streets] == ["r1", "r2", "r3"]
     lengths = torch.tensor([s.length for s in net.streets], dtype=DT)
     torch.testing.assert_close(
-        lengths, torch.tensor([316.227766, 316.227766, 300.0], dtype=DT),
-        rtol=1e-6, atol=0,
+        lengths,
+        torch.tensor([316.227766, 316.227766, 300.0], dtype=DT),
+        rtol=1e-6,
+        atol=0,
     )
     assert [s.width for s in net.streets] == [20.0, 10.0, 20.0]
     assert [s.height for s in net.streets] == [20.0, 20.0, 30.0]
     assert [s.z0_b for s in net.streets] == [0.15, 0.15, 0.15]
     torch.testing.assert_close(
         torch.tensor(net.azimuth, dtype=DT),
-        torch.tensor([math.atan2(-100.0, 300.0), math.atan2(100.0, 300.0), 0.5 * math.pi],
-                     dtype=DT),
-        rtol=1e-13, atol=0,
+        torch.tensor(
+            [math.atan2(-100.0, 300.0), math.atan2(100.0, 300.0), 0.5 * math.pi], dtype=DT
+        ),
+        rtol=1e-13,
+        atol=0,
     )
 
 
@@ -87,7 +93,7 @@ def test_build_model_wires_the_layer_and_the_three_edge_kinds():
     sn = _line_network()
     model, state, drivers = build_model(sn, pblh_floor=False)
     net = model.net
-    assert net.n == 3                      # two streets and the atmosphere
+    assert net.n == 3  # two streets and the atmosphere
     assert model.flow_layer_of["street"] is None
     layer = model.transport["street"]
     assert layer.flow_kinds == ("route", "vent", "exchange")
@@ -99,8 +105,10 @@ def test_build_model_wires_the_layer_and_the_three_edge_kinds():
     assert len(net.edge_index("vent")) == 8
     assert len(net.edge_index("exchange")) == 4
     torch.testing.assert_close(
-        layer.capacity, torch.tensor([100.0 * 20.0 * 20.0] * 2, dtype=DT),
-        rtol=0, atol=0,
+        layer.capacity,
+        torch.tensor([100.0 * 20.0 * 20.0] * 2, dtype=DT),
+        rtol=0,
+        atol=0,
     )
     assert state["street.x"].shape == (2,) and state["street.x"].dtype is torch.float64
     assert street_index(model) == {"s1": 0, "s2": 1}
@@ -150,19 +158,47 @@ def test_build_model_accepts_every_documented_option_combination():
     sn = from_test_network()
     for canyon_wind, exchange, routing, averaging, spread in (
         ("bessel_profile", "turbulent_velocity", "perfect_mixing", "none", "driver"),
-        ("bessel_profile", "aspect_ratio_scaled", "non_crossing_streamlines",
-         "gauss_hermite", "driver"),
-        ("bessel_profile", "turbulent_velocity", "non_crossing_streamlines",
-         "exact_gaussian", "driver"),
-        ("exponential_profile", "aspect_ratio_scaled", "non_crossing_streamlines",
-         "rectangle_rule", "turbulence_intensity"),
-        ("exponential_profile", "turbulent_velocity", "perfect_mixing",
-         "exact_gaussian", "turbulence_intensity"),
+        (
+            "bessel_profile",
+            "aspect_ratio_scaled",
+            "non_crossing_streamlines",
+            "gauss_hermite",
+            "driver",
+        ),
+        (
+            "bessel_profile",
+            "turbulent_velocity",
+            "non_crossing_streamlines",
+            "exact_gaussian",
+            "driver",
+        ),
+        (
+            "exponential_profile",
+            "aspect_ratio_scaled",
+            "non_crossing_streamlines",
+            "rectangle_rule",
+            "turbulence_intensity",
+        ),
+        (
+            "exponential_profile",
+            "turbulent_velocity",
+            "perfect_mixing",
+            "exact_gaussian",
+            "turbulence_intensity",
+        ),
     ):
         model, state, _ = build_model(
-            sn, canyon_wind=canyon_wind, roof_exchange=exchange, junction_routing=routing,
-            direction_averaging=averaging, direction_spread=spread, n_theta=3,
-            sigma_theta=0.05, kappa=0.41, canyon_wind_min=0.1, roof_wind="canopy_log_law",
+            sn,
+            canyon_wind=canyon_wind,
+            roof_exchange=exchange,
+            junction_routing=routing,
+            direction_averaging=averaging,
+            direction_spread=spread,
+            n_theta=3,
+            sigma_theta=0.05,
+            kappa=0.41,
+            canyon_wind_min=0.1,
+            roof_wind="canopy_log_law",
         )
         out = model.steady(state, _wind(model, 5.0, 0.3, 500.0, {"r1": 1.0}))
         assert torch.isfinite(out["street.x"]).all()
@@ -177,18 +213,23 @@ def test_build_model_names_every_bad_input():
     with pytest.raises(ValueError, match=r"StreetNetwork.*duplicate street name.*'s1'"):
         StreetNetwork(streets=[good.streets[0], good.streets[0]], x=good.x, y=good.y)
     with pytest.raises(ValueError, match=r"StreetNetwork.*'s1'.*u and v are the same"):
-        StreetNetwork(streets=[Street("s1", "a", "a", 1.0, 1.0, 1.0)], x={"a": 0.0},
-                      y={"a": 0.0})
+        StreetNetwork(streets=[Street("s1", "a", "a", 1.0, 1.0, 1.0)], x={"a": 0.0}, y={"a": 0.0})
     with pytest.raises(KeyError, match=r"StreetNetwork.*'z'"):
-        StreetNetwork(streets=[Street("s1", "a", "z", 1.0, 1.0, 1.0)],
-                      x={"a": 0.0}, y={"a": 0.0})
+        StreetNetwork(streets=[Street("s1", "a", "z", 1.0, 1.0, 1.0)], x={"a": 0.0}, y={"a": 0.0})
     with pytest.raises(ValueError, match=r"StreetNetwork.*'s1'.*width.*-1"):
-        StreetNetwork(streets=[Street("s1", "a", "b", 1.0, -1.0, 1.0)],
-                      x={"a": 0.0, "b": 1.0}, y={"a": 0.0, "b": 0.0})
+        StreetNetwork(
+            streets=[Street("s1", "a", "b", 1.0, -1.0, 1.0)],
+            x={"a": 0.0, "b": 1.0},
+            y={"a": 0.0, "b": 0.0},
+        )
     with pytest.raises(ValueError, match=r"build_model.*'atmosphere'"):
-        build_model(StreetNetwork(
-            streets=[Street("atmosphere", "a", "b", 1.0, 1.0, 1.0)],
-            x={"a": 0.0, "b": 1.0}, y={"a": 0.0, "b": 0.0}))
+        build_model(
+            StreetNetwork(
+                streets=[Street("atmosphere", "a", "b", 1.0, 1.0, 1.0)],
+                x={"a": 0.0, "b": 1.0},
+                y={"a": 0.0, "b": 0.0},
+            )
+        )
 
 
 def test_street_geometry_carries_the_azimuth_and_the_per_street_roughness():
@@ -196,8 +237,13 @@ def test_street_geometry_carries_the_azimuth_and_the_per_street_roughness():
     geometry = street_geometry(sn)
     assert geometry.names == ["r1", "r2", "r3"]
     assert geometry.u == ["n0", "n1", "n3"] and geometry.v == ["n1", "n2", "n1"]
-    for tensor in (geometry.length, geometry.width, geometry.height, geometry.z0_b,
-                   geometry.azimuth):
+    for tensor in (
+        geometry.length,
+        geometry.width,
+        geometry.height,
+        geometry.z0_b,
+        geometry.azimuth,
+    ):
         assert tensor.dtype is torch.float64 and tensor.shape == (3,)
 
 
@@ -209,11 +255,11 @@ def test_initial_state_is_zero_and_shaped_by_the_species_count():
     assert state3["street.x"].shape == (2, 3)
     assert drivers3["street.sources"].shape == (3, 3)
     assert drivers3["street.x_boundary"].shape == (1, 3)
-    torch.testing.assert_close(initial_state(model)["street.x"], state3["street.x"],
-                               rtol=0, atol=0)
+    torch.testing.assert_close(initial_state(model)["street.x"], state3["street.x"], rtol=0, atol=0)
 
 
 # ------------------------------------------------------- street directions from lon/lat
+
 
 def test_midlatitude_bearing_is_munich_s_street_angle():
     """MUNICH's `ComputeStreetAngle` (`StreetNetworkTransport.cxx:3088-3178`) by hand:
@@ -223,10 +269,10 @@ def test_midlatitude_bearing_is_munich_s_street_angle():
 
     hub = (2.35, 48.85)
     pinned = {
-        (2.351, 48.851): 0.5819967466492452,   # NE
-        (2.36, 48.84): 2.5595454693942177,     # SE
-        (2.349, 48.849): 3.7235985712626887,   # SW
-        (2.34, 48.86): 5.7012298332532385,     # NW
+        (2.351, 48.851): 0.5819967466492452,  # NE
+        (2.36, 48.84): 2.5595454693942177,  # SE
+        (2.349, 48.849): 3.7235985712626887,  # SW
+        (2.34, 48.86): 5.7012298332532385,  # NW
     }
     for (lon, lat), want in pinned.items():
         got = midlatitude_bearing(*hub, lon, lat)
@@ -234,8 +280,12 @@ def test_midlatitude_bearing_is_munich_s_street_angle():
         by_hand = math.atan2(math.cos(mid) * (lon - hub[0]), lat - hub[1]) % (2 * math.pi)
         assert got == pytest.approx(want, rel=0, abs=1e-15)
         assert got == pytest.approx(by_hand, rel=0, abs=1e-15)
-    compass = {(2.35, 48.86): 0.0, (2.36, 48.85): 0.5 * math.pi,
-               (2.35, 48.84): math.pi, (2.34, 48.85): 1.5 * math.pi}
+    compass = {
+        (2.35, 48.86): 0.0,
+        (2.36, 48.85): 0.5 * math.pi,
+        (2.35, 48.84): math.pi,
+        (2.34, 48.85): 1.5 * math.pi,
+    }
     for (lon, lat), want in compass.items():
         assert midlatitude_bearing(*hub, lon, lat) == pytest.approx(want, rel=0, abs=1e-15)
     with pytest.raises(ValueError, match="coincide"):
@@ -247,16 +297,20 @@ def _geographic_t_junction(street_direction):
     them (one `cos` at the network's mean latitude) and lon/lat kept alongside."""
     from noodl.apps.street_aq.network import EARTH_RADIUS_M
 
-    lonlat = {"hub": (2.35, 48.85), "a": (2.351, 48.851), "b": (2.35, 48.84),
-              "c": (2.34, 48.85)}
+    lonlat = {"hub": (2.35, 48.85), "a": (2.351, 48.851), "b": (2.35, 48.84), "c": (2.34, 48.85)}
     lat0 = math.radians(sum(lat for _, lat in lonlat.values()) / len(lonlat))
     x = {k: EARTH_RADIUS_M * math.cos(lat0) * math.radians(lon) for k, (lon, _) in lonlat.items()}
     y = {k: EARTH_RADIUS_M * math.radians(lat) for k, (_, lat) in lonlat.items()}
-    streets = [Street(n, "hub", n.lower(), 100.0, w, 10.0)
-               for n, w in (("A", 1.0), ("B", 2.0), ("C", 3.0))]
+    streets = [
+        Street(n, "hub", n.lower(), 100.0, w, 10.0) for n, w in (("A", 1.0), ("B", 2.0), ("C", 3.0))
+    ]
     return StreetNetwork(
-        streets=streets, x=x, y=y, street_direction=street_direction,
-        lon={k: v[0] for k, v in lonlat.items()}, lat={k: v[1] for k, v in lonlat.items()},
+        streets=streets,
+        x=x,
+        y=y,
+        street_direction=street_direction,
+        lon={k: v[0] for k, v in lonlat.items()},
+        lat={k: v[1] for k, v in lonlat.items()},
     )
 
 
@@ -273,8 +327,9 @@ def test_street_direction_options_and_azimuths():
     with pytest.raises(ValueError, match="street_direction"):
         _geographic_t_junction("spherical")
     with pytest.raises(ValueError, match="lon and lat"):
-        StreetNetwork(streets=planar.streets, x=planar.x, y=planar.y,
-                      street_direction="midlatitude_bearing")
+        StreetNetwork(
+            streets=planar.streets, x=planar.x, y=planar.y, street_direction="midlatitude_bearing"
+        )
 
 
 def test_wind_just_past_munich_s_switch_routes_street_a_as_munich_does():
@@ -292,13 +347,17 @@ def test_wind_just_past_munich_s_switch_routes_street_a_as_munich_does():
     a_is_inflow = 0.5 * math.pi < dangle < 1.5 * math.pi
 
     def a_is_inflow_in(net):
-        model, state, _ = build_model(net, preset="munich", direction_averaging="none",
-                                      canyon_wind_min=5.0)
-        out = model.closures[0](state, {
-            "U_ref": torch.tensor(0.01, dtype=DT),
-            "theta_w": torch.tensor(0.5 * math.pi - toward, dtype=DT),
-            "h_abl": torch.tensor(1000.0, dtype=DT),
-        })
+        model, state, _ = build_model(
+            net, preset="munich", direction_averaging="none", canyon_wind_min=5.0
+        )
+        out = model.closures[0](
+            state,
+            {
+                "U_ref": torch.tensor(0.01, dtype=DT),
+                "theta_w": torch.tensor(0.5 * math.pi - toward, dtype=DT),
+                "h_abl": torch.tensor(1000.0, dtype=DT),
+            },
+        )
         route = model.net.edge_index("route").tolist()
         q = out["street.q"][: len(route)].tolist()
         from_a = sum(v for col, v in zip(route, q, strict=True) if model.net.edges[col][0] == "A")

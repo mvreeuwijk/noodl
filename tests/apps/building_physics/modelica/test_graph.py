@@ -94,23 +94,35 @@ def test_two_elements_in_series_meet_at_a_junction() -> None:
     (chain,) = g.series
     assert (chain.src, chain.tgt, chain.junctions) == ("volA", "volB", (j,))
     assert [(p.element.name, s) for p, s in zip(chain.paths, chain.signs, strict=True)] == [
-        ("oriA", 1), ("oriB", 1)]
+        ("oriA", 1),
+        ("oriB", 1),
+    ]
 
 
 def test_a_series_chain_takes_the_orientation_of_its_first_element_by_name() -> None:
     """oriB turned round (`volA - oriA - oriB.port_b ... oriB.port_a - volB`): the chain
     runs along oriA, oriB against it."""
     doc = load(FIXTURES / "two_elements_in_chain.json")
-    doc = dataclasses.replace(doc, connections=(
-        ("volA.ports[1]", "oriA.port_a"), ("oriA.port_b", "oriB.port_b"),
-        ("oriB.port_a", "volB.ports[1]")))
+    doc = dataclasses.replace(
+        doc,
+        connections=(
+            ("volA.ports[1]", "oriA.port_a"),
+            ("oriA.port_b", "oriB.port_b"),
+            ("oriB.port_a", "volB.ports[1]"),
+        ),
+    )
     g = build(doc)
     (chain,) = g.series
     assert (chain.src, chain.tgt) == ("volA", "volB")
-    assert [s for s in chain.signs] == [1, -1]
-    doc = dataclasses.replace(doc, connections=(
-        ("volB.ports[1]", "oriA.port_a"), ("oriA.port_b", "oriB.port_b"),
-        ("oriB.port_a", "volA.ports[1]")))
+    assert list(chain.signs) == [1, -1]
+    doc = dataclasses.replace(
+        doc,
+        connections=(
+            ("volB.ports[1]", "oriA.port_a"),
+            ("oriA.port_b", "oriB.port_b"),
+            ("oriB.port_a", "volA.ports[1]"),
+        ),
+    )
     (chain,) = build(doc).series
     assert (chain.src, chain.tgt) == ("volB", "volA")
     assert [p.element.name for p in chain.paths] == ["oriA", "oriB"]
@@ -118,9 +130,14 @@ def test_a_series_chain_takes_the_orientation_of_its_first_element_by_name() -> 
 
 def test_a_ring_of_flow_elements_with_no_volume_is_refused() -> None:
     doc = load(FIXTURES / "two_elements_in_chain.json")
-    doc = dataclasses.replace(doc, connections=(
-        ("oriA.port_b", "oriB.port_a"), ("oriB.port_b", "oriA.port_a"),
-        ("volA.ports[1]", "volB.ports[1]")))
+    doc = dataclasses.replace(
+        doc,
+        connections=(
+            ("oriA.port_b", "oriB.port_a"),
+            ("oriB.port_b", "oriA.port_a"),
+            ("volA.ports[1]", "volB.ports[1]"),
+        ),
+    )
     with pytest.raises(ModelicaImportError) as excinfo:
         build(doc)
     message = str(excinfo.value)
@@ -131,14 +148,24 @@ def test_a_ring_of_flow_elements_with_no_volume_is_refused() -> None:
 def test_a_door_in_a_column_chain_is_refused() -> None:
     doc = load(FIXTURES / "door_wiring.json")
     comps = {c.name: c for c in doc.components}
-    ori = dataclasses.replace(comps["dooOpeClo"], name="ori",
-                              cls="Buildings.Airflow.Multizone.Orifice",
-                              parameters={"A": 0.01, "m": 0.5})
-    doc = dataclasses.replace(doc, components=(*doc.components, ori), connections=(
-        *[c for c in doc.connections if "dooOpeClo.port_a1" not in c],
-        ("dooOpeClo.port_a1", "ori.port_b"), ("ori.port_a", "volWes.ports[3]")))
-    with pytest.raises(ModelicaImportError,
-                       match="ori .*a door or zonal flow in a hydrostatic-column chain"):
+    ori = dataclasses.replace(
+        comps["dooOpeClo"],
+        name="ori",
+        cls="Buildings.Airflow.Multizone.Orifice",
+        parameters={"A": 0.01, "m": 0.5},
+    )
+    doc = dataclasses.replace(
+        doc,
+        components=(*doc.components, ori),
+        connections=(
+            *[c for c in doc.connections if "dooOpeClo.port_a1" not in c],
+            ("dooOpeClo.port_a1", "ori.port_b"),
+            ("ori.port_a", "volWes.ports[3]"),
+        ),
+    )
+    with pytest.raises(
+        ModelicaImportError, match="ori .*a door or zonal flow in a hydrostatic-column chain"
+    ):
         build(doc)
 
 
@@ -332,8 +359,11 @@ def test_inline_sensor_without_flow_reversal_is_refused(tmp_path) -> None:
             c["parameters"]["allowFlowReversal"] = False
     path = tmp_path / "m.json"
     path.write_text(json.dumps(doc))
-    with pytest.raises(ModelicaImportError, match=r"senOri \(Buildings.Fluid.Sensors.MassFlowRate\)"
-                       r": allowFlowReversal = false"):
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"senOri \(Buildings.Fluid.Sensors.MassFlowRate\)"
+        r": allowFlowReversal = false",
+    ):
         build(load(path))
 
 
@@ -350,8 +380,11 @@ def test_prescribed_heat_flow_not_into_a_zone_is_refused(tmp_path) -> None:
     doc["connections"][-1] = ["preHea.port", "bou.heatPort"]
     path = tmp_path / "m.json"
     path.write_text(json.dumps(doc))
-    with pytest.raises(ModelicaImportError, match=r"preHea \(Modelica.Thermal.HeatTransfer"
-                       r".Sources.PrescribedHeatFlow\): unsupported heat-port wiring"):
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"preHea \(Modelica.Thermal.HeatTransfer"
+        r".Sources.PrescribedHeatFlow\): unsupported heat-port wiring",
+    ):
         build(load(path))
 
 
@@ -391,8 +424,9 @@ def test_attached_boundary_with_further_connected_ports_is_refused(tmp_path) -> 
             c["parameters"]["nPorts"] = 2
         if c["name"] == "volB":
             c["parameters"]["nPorts"] = 3
-    doc["components"].append({"name": "ori", "class": "Buildings.Airflow.Multizone.Orifice",
-                              "parameters": {"A": 0.01}})
+    doc["components"].append(
+        {"name": "ori", "class": "Buildings.Airflow.Multizone.Orifice", "parameters": {"A": 0.01}}
+    )
     doc["connections"] += [["bou.ports[2]", "ori.port_a"], ["ori.port_b", "volB.ports[3]"]]
     path = tmp_path / "m.json"
     path.write_text(json.dumps(doc))
@@ -400,8 +434,10 @@ def test_attached_boundary_with_further_connected_ports_is_refused(tmp_path) -> 
         build(load(path))
     msg = str(exc.value)
     assert "refused 1 item" in msg
-    assert ("bou (Buildings.Fluid.Sources.Boundary_pT): wired straight to volume volA and "
-            "also through bou.ports[1], bou.ports[2]") in msg
+    assert (
+        "bou (Buildings.Fluid.Sources.Boundary_pT): wired straight to volume volA and "
+        "also through bou.ports[1], bou.ports[2]"
+    ) in msg
 
 
 def test_ports_beside_a_refused_component_add_no_follow_on_message(tmp_path) -> None:
@@ -430,12 +466,18 @@ def test_a_temperature_sensor_on_a_volume_is_wired_into_its_controller():
 
 def test_a_temperature_sensor_wired_to_anything_but_a_block_input_is_refused():
     doc = schema.load(DATA / "ChimneyShaftWithVolume.json")
-    rewired = dataclasses.replace(doc, connections=tuple(
-        ("temSen.T", "gain.y") if tuple(c) == ("temSen.T", "con.u_m") else c
-        for c in doc.connections))
-    with pytest.raises(ModelicaImportError,
-                       match=r"temSen\.T -> gain\.y: y is not an input of gain "
-                             r"\(Modelica\.Blocks\.Math\.Gain\); its inputs are u"):
+    rewired = dataclasses.replace(
+        doc,
+        connections=tuple(
+            ("temSen.T", "gain.y") if tuple(c) == ("temSen.T", "con.u_m") else c
+            for c in doc.connections
+        ),
+    )
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"temSen\.T -> gain\.y: y is not an input of gain "
+        r"\(Modelica\.Blocks\.Math\.Gain\); its inputs are u",
+    ):
         graph.build(expand.expand(rewired))
 
 
@@ -448,8 +490,12 @@ def test_a_component_output_into_a_signal_must_come_from_a_temperature_sensor():
 
 def test_a_temperature_sensor_must_sit_on_a_volume_heat_port():
     doc = schema.load(DATA / "ChimneyShaftWithVolume.json")
-    loose = dataclasses.replace(doc, connections=tuple(
-        c for c in doc.connections if "temSen.port" not in c))
-    with pytest.raises(ModelicaImportError, match=r"temSen \(.*TemperatureSensor\): "
-                                                  r"unsupported heat-port wiring"):
+    loose = dataclasses.replace(
+        doc, connections=tuple(c for c in doc.connections if "temSen.port" not in c)
+    )
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"temSen \(.*TemperatureSensor\): "
+        r"unsupported heat-port wiring",
+    ):
         graph.build(expand.expand(loose))

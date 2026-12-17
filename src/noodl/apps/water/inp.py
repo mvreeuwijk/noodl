@@ -80,15 +80,38 @@ PSI_TO_M = M_PER_FT / 0.4333
 
 _IGNORED = frozenset(
     {
-        "TITLE", "REPORT", "COORDINATES", "VERTICES", "LABELS", "BACKDROP", "TAGS",
+        "TITLE",
+        "REPORT",
+        "COORDINATES",
+        "VERTICES",
+        "LABELS",
+        "BACKDROP",
+        "TAGS",
         "END",
     }
 )
 _READ = frozenset(
     {
-        "JUNCTIONS", "RESERVOIRS", "TANKS", "PIPES", "PUMPS", "VALVES", "DEMANDS",
-        "PATTERNS", "CURVES", "CONTROLS", "RULES", "STATUS", "EMITTERS", "ENERGY", "OPTIONS",
-        "TIMES", "QUALITY", "SOURCES", "REACTIONS", "MIXING",
+        "JUNCTIONS",
+        "RESERVOIRS",
+        "TANKS",
+        "PIPES",
+        "PUMPS",
+        "VALVES",
+        "DEMANDS",
+        "PATTERNS",
+        "CURVES",
+        "CONTROLS",
+        "RULES",
+        "STATUS",
+        "EMITTERS",
+        "ENERGY",
+        "OPTIONS",
+        "TIMES",
+        "QUALITY",
+        "SOURCES",
+        "REACTIONS",
+        "MIXING",
     }
 )
 #: Horsepower in kW (`wntr`'s `HydParam.Power`, 745.699872 W per hp).
@@ -135,8 +158,7 @@ def read_epanet_inp(path) -> WaterNetwork:
             headloss = line.fields[1].upper()
             if headloss not in ("H-W", "D-W", "C-M"):
                 raise ValueError(
-                    f"{path}: line {line.number}: HEADLOSS {headloss!r} is not H-W, D-W "
-                    f"or C-M"
+                    f"{path}: line {line.number}: HEADLOSS {headloss!r} is not H-W, D-W or C-M"
                 )
         elif key == "PATTERN":
             demand_pattern = line.fields[1] if len(line.fields) > 1 else None
@@ -164,7 +186,7 @@ def read_epanet_inp(path) -> WaterNetwork:
             require_fields(line, 2, "VISCOSITY", path)
             viscosity = as_float(line, 1, "VISCOSITY", path)
         elif is_quality_option(line):
-            pass            # read by `read_quality`
+            pass  # read by `read_quality`
         else:
             unrecognised.append(line.raw.strip())
 
@@ -186,8 +208,7 @@ def read_epanet_inp(path) -> WaterNetwork:
     for line in sections.get("PATTERNS", []):
         require_fields(line, 2, "a pattern", path)
         values = tuple(
-            as_float(line, i, "a pattern multiplier", path)
-            for i in range(1, len(line.fields))
+            as_float(line, i, "a pattern multiplier", path) for i in range(1, len(line.fields))
         )
         patterns[line.fields[0]] = patterns.get(line.fields[0], ()) + values
 
@@ -208,8 +229,9 @@ def read_epanet_inp(path) -> WaterNetwork:
         if name is None:
             return
         if name not in curves:
-            raise ValueError(f"{path}: line {line.number}: names curve {name!r}, which has "
-                             f"no [CURVES] entry")
+            raise ValueError(
+                f"{path}: line {line.number}: names curve {name!r}, which has no [CURVES] entry"
+            )
         curve_roles.setdefault(name, set()).add(role)
 
     junctions: list[Junction] = []
@@ -233,7 +255,7 @@ def read_epanet_inp(path) -> WaterNetwork:
     # named "1" if one exists, else a constant 1.0), so categories are compared by EFFECTIVE
     # pattern: "no pattern" and an explicit naming of the default are the same.
     default_pattern = demand_pattern or "1"
-    if default_pattern not in patterns:      # EPANET: no such pattern, a constant 1
+    if default_pattern not in patterns:  # EPANET: no such pattern, a constant 1
         default_pattern = None
 
     def effective(name: str | None) -> str | None:
@@ -283,9 +305,7 @@ def read_epanet_inp(path) -> WaterNetwork:
     tanks: list[Tank] = []
     for line in sections.get("TANKS", []):
         require_fields(line, 6, "a tank", path)
-        volume_curve = (
-            line.fields[7] if len(line.fields) > 7 and line.fields[7] != "*" else None
-        )
+        volume_curve = line.fields[7] if len(line.fields) > 7 and line.fields[7] != "*" else None
         use_curve(volume_curve, "volume", line)
         overflow = False
         if len(line.fields) > 8:
@@ -313,7 +333,8 @@ def read_epanet_inp(path) -> WaterNetwork:
                 overflow,
                 # MinVol (column 7), a volume: ft3 in a US file, m3 in an SI one
                 as_float(line, 6, "the minimum volume", path) * length_scale**3
-                if len(line.fields) > 6 else 0.0,
+                if len(line.fields) > 6
+                else 0.0,
             )
         )
 
@@ -328,7 +349,9 @@ def read_epanet_inp(path) -> WaterNetwork:
             roughness = roughness * (M_PER_FT * 1e-3 if us else 1e-3)
         pipes.append(
             WaterPipe(
-                line.fields[0], line.fields[1], line.fields[2],
+                line.fields[0],
+                line.fields[1],
+                line.fields[2],
                 as_float(line, 3, "the length", path) * length_scale,
                 as_float(line, 4, "the diameter", path) * diameter_scale,
                 roughness,
@@ -374,8 +397,7 @@ def read_epanet_inp(path) -> WaterNetwork:
                 )
         use_curve(curve, "head", line)
         pumps.append(
-            Pump(line.fields[0], line.fields[1], line.fields[2], curve, power, speed,
-                 speed_pattern)
+            Pump(line.fields[0], line.fields[1], line.fields[2], curve, power, speed, speed_pattern)
         )
 
     valves: list[Valve] = []
@@ -394,9 +416,12 @@ def read_epanet_inp(path) -> WaterNetwork:
             use_curve(curve, "head", line)
         valves.append(
             Valve(
-                line.fields[0], line.fields[1], line.fields[2],
+                line.fields[0],
+                line.fields[1],
+                line.fields[2],
                 as_float(line, 3, "the diameter", path) * diameter_scale,
-                kind, setting,
+                kind,
+                setting,
                 as_float(line, 6, "the minor loss", path) if len(line.fields) > 6 else 0.0,
                 curve=curve,
             )
@@ -415,16 +440,19 @@ def read_epanet_inp(path) -> WaterNetwork:
         C.2.9; `wntr` `_read_status`). A pipe or a GPV takes none."""
         kind = link_kinds.get(link)
         if kind is None:
-            raise ValueError(f"{path}: line {line.number}: names link {link!r}, which is "
-                             f"not a link of this network")
+            raise ValueError(
+                f"{path}: line {line.number}: names link {link!r}, which is "
+                f"not a link of this network"
+            )
         if kind in ("PUMP", "TCV"):
             return value
         if kind in ("PRV", "PSV", "PBV"):
             return value * pressure_scale
         if kind == "FCV":
             return value * flow
-        raise ValueError(f"{path}: line {line.number}: a numeric setting for the {kind} "
-                         f"{link!r} has no meaning")
+        raise ValueError(
+            f"{path}: line {line.number}: a numeric setting for the {kind} {link!r} has no meaning"
+        )
 
     def node_trigger_scale(node: str, line) -> float:
         """Metres per file unit of a node trigger: a tank's LEVEL and a reservoir's HEAD are
@@ -433,8 +461,9 @@ def read_epanet_inp(path) -> WaterNetwork:
             return pressure_scale
         if node in tank_names or node in reservoir_names:
             return length_scale
-        raise ValueError(f"{path}: line {line.number}: names node {node!r}, which is not a "
-                         f"node of this network")
+        raise ValueError(
+            f"{path}: line {line.number}: names node {node!r}, which is not a node of this network"
+        )
 
     controls: list[Control] = []
     for line in sections.get("CONTROLS", []):
@@ -459,12 +488,22 @@ def read_epanet_inp(path) -> WaterNetwork:
                 ) from exc
             setting = link_setting(link, number, line)
         if upper[3] == "AT" and upper[4] == "TIME":
-            controls.append(Control(link, status, setting, "time",
-                                    value=time_with_unit(line.fields, 5, path, line)))
+            controls.append(
+                Control(
+                    link, status, setting, "time", value=time_with_unit(line.fields, 5, path, line)
+                )
+            )
         elif upper[3] == "AT" and upper[4] == "CLOCKTIME":
             meridiem = line.fields[6] if len(line.fields) > 6 else None
-            controls.append(Control(link, status, setting, "clocktime",
-                                    value=clock_time(line.fields[5], meridiem, path, line)))
+            controls.append(
+                Control(
+                    link,
+                    status,
+                    setting,
+                    "clocktime",
+                    value=clock_time(line.fields[5], meridiem, path, line),
+                )
+            )
         elif upper[3] == "IF" and upper[4] == "NODE":
             if len(upper) < 8:
                 raise ValueError(form)
@@ -473,12 +512,18 @@ def read_epanet_inp(path) -> WaterNetwork:
                     f"{path}: line {line.number}: a control's test must be BELOW or ABOVE, "
                     f"got {line.fields[6]!r}"
                 )
-            controls.append(Control(
-                link, status, setting, "node", node=line.fields[5],
-                above=upper[6] == "ABOVE",
-                value=as_float(line, 7, "the trigger level", path)
-                * node_trigger_scale(line.fields[5], line),
-            ))
+            controls.append(
+                Control(
+                    link,
+                    status,
+                    setting,
+                    "node",
+                    node=line.fields[5],
+                    above=upper[6] == "ABOVE",
+                    value=as_float(line, 7, "the trigger level", path)
+                    * node_trigger_scale(line.fields[5], line),
+                )
+            )
         else:
             raise ValueError(form)
 
@@ -513,10 +558,17 @@ def read_epanet_inp(path) -> WaterNetwork:
         emitters.append(Emitter(line.fields[0], coefficient))
 
     rules = read_rules(
-        sections.get("RULES", []), path, flow=flow, length=length_scale,
-        pressure=pressure_scale, power=HP_TO_KW if us else 1.0,
-        junctions=junction_names, tanks=tank_names, reservoirs=reservoir_names,
-        link_kinds=link_kinds, link_setting=link_setting,
+        sections.get("RULES", []),
+        path,
+        flow=flow,
+        length=length_scale,
+        pressure=pressure_scale,
+        power=HP_TO_KW if us else 1.0,
+        junctions=junction_names,
+        tanks=tank_names,
+        reservoirs=reservoir_names,
+        link_kinds=link_kinds,
+        link_setting=link_setting,
     )
 
     # `[ENERGY]` (Appendix C.2.5): the global defaults and a per-pump price, price pattern
@@ -543,8 +595,10 @@ def read_epanet_inp(path) -> WaterNetwork:
             demand_charge = as_float(line, 2, "the demand charge", path)
         elif upper[0] == "PUMP" and len(upper) >= 4:
             if line.fields[1] not in pump_names:
-                raise ValueError(f"{path}: line {line.number}: [ENERGY] names pump "
-                                 f"{line.fields[1]!r}, which is not a pump of this network")
+                raise ValueError(
+                    f"{path}: line {line.number}: [ENERGY] names pump "
+                    f"{line.fields[1]!r}, which is not a pump of this network"
+                )
             entry = pump_energy.setdefault(line.fields[1], {})
             if upper[2].startswith("EFFIC"):
                 use_curve(line.fields[3], "efficiency", line)
@@ -558,13 +612,15 @@ def read_epanet_inp(path) -> WaterNetwork:
         else:
             raise unknown
     if pump_energy:
-        pumps = [replace(p, **pump_energy[p.name]) if p.name in pump_energy else p
-                 for p in pumps]
+        pumps = [replace(p, **pump_energy[p.name]) if p.name in pump_energy else p for p in pumps]
 
     # Each curve is converted by its role: head (flow, length), efficiency (flow, percent),
     # volume (length, volume). A curve two roles share must mean the same thing in both.
-    curve_units = {"head": "flow and length", "efficiency": "flow and percent",
-                   "volume": "length and volume"}
+    curve_units = {
+        "head": "flow and length",
+        "efficiency": "flow and percent",
+        "volume": "length and volume",
+    }
     converted: dict[str, tuple[tuple[float, float], ...]] = {}
     for name, points in curves.items():
         roles = sorted(curve_roles.get(name, {"head"}))
@@ -580,9 +636,7 @@ def read_epanet_inp(path) -> WaterNetwork:
         elif role == "efficiency":
             converted[name] = tuple((x * flow, y) for x, y in points)
         else:
-            converted[name] = tuple(
-                (x * length_scale, y * length_scale**3) for x, y in points
-            )
+            converted[name] = tuple((x * length_scale, y * length_scale**3) for x, y in points)
 
     duration = 0.0
     hydraulic = 3600.0
@@ -615,13 +669,21 @@ def read_epanet_inp(path) -> WaterNetwork:
                 line.fields[2], line.fields[3] if len(line.fields) > 3 else None, path, line
             )
         elif is_quality_time(line):
-            pass            # read by `read_quality`
+            pass  # read by `read_quality`
         else:
             unrecognised_times.append(line.raw.strip())
 
     quality, ignored_quality = read_quality(
-        sections, path, us=us, junctions=junctions, reservoirs=reservoirs, tanks=tanks,
-        pipes=pipes, pumps=pumps, valves=valves, patterns=patterns,
+        sections,
+        path,
+        us=us,
+        junctions=junctions,
+        reservoirs=reservoirs,
+        tanks=tanks,
+        pipes=pipes,
+        pumps=pumps,
+        valves=valves,
+        patterns=patterns,
     )
 
     network = WaterNetwork(
@@ -663,8 +725,7 @@ def read_epanet_inp(path) -> WaterNetwork:
             "flow_units": flow_unit,
             **({"ignored_quality": "; ".join(ignored_quality)} if ignored_quality else {}),
             **({"unrecognised_options": "; ".join(unrecognised)} if unrecognised else {}),
-            **({"unrecognised_times": "; ".join(unrecognised_times)}
-               if unrecognised_times else {}),
+            **({"unrecognised_times": "; ".join(unrecognised_times)} if unrecognised_times else {}),
         },
     )
     network.check()

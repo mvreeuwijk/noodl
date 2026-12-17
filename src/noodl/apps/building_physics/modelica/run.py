@@ -119,14 +119,18 @@ def _start_mover_flows(air, store: StorageClosure, phi: Tensor, drv: Drivers) ->
     n_i, n_f = len(interior), int(F.numel())
     # A zone whose initial equation is der(p) = 0 (solved by `init_layer`) has no storage
     # rate at t = StartTime: like a junction, C = 0 there.
-    free = (set(store.init_layer.interior.tolist()) if store.init_layer is not None
-            else set())
+    free = set(store.init_layer.interior.tolist()) if store.init_layer is not None else set()
     k = store.th.k(drv["T"], drv["X_w"]).expand(store.V.shape)
     a = store.gain(drv)
     a = torch.zeros(a.shape[:-1] + store.V.shape, dtype=F64).index_copy(-1, store.air_nodes, a)
     c_s = store.V * k / (1.0 + a)
-    cap = torch.stack([c_s[..., n] if n in storing and n not in free
-                       else torch.zeros_like(c_s[..., n]) for n in interior], dim=-1)
+    cap = torch.stack(
+        [
+            c_s[..., n] if n in storing and n not in free else torch.zeros_like(c_s[..., n])
+            for n in interior
+        ],
+        dim=-1,
+    )
     M = torch.zeros(cap.shape[:-1] + (n_i + n_f, n_i + n_f), dtype=F64)
     M[..., range(n_i), range(n_i)] = cap
     for j, e in enumerate(F.tolist()):
@@ -137,8 +141,7 @@ def _start_mover_flows(air, store: StorageClosure, phi: Tensor, drv: Drivers) ->
         if t in pos:  # ... and enters port_b
             M[..., pos[t], n_i + j] = -1.0
             M[..., n_i + j, pos[t]] = -1.0
-    rhs = torch.cat([b[..., interior], torch.zeros(b.shape[:-1] + (n_f,), dtype=F64)],
-                    dim=-1)
+    rhs = torch.cat([b[..., interior], torch.zeros(b.shape[:-1] + (n_f,), dtype=F64)], dim=-1)
     x = torch.linalg.solve(M, rhs.expand(M.shape[:-1]))
     return q_p.index_copy(-1, F, x[..., n_i:])
 
@@ -149,12 +152,13 @@ def _carry_held_movers(layer, q: Tensor, carried: Tensor) -> Tensor:
     for kind in dict.fromkeys(layer.kinds):
         law, sl = layer.law_for(kind)
         if isinstance(law, _HeldMover):
-            q = torch.cat([q[..., :sl.start], carried[..., sl], q[..., sl.stop:]], dim=-1)
+            q = torch.cat([q[..., : sl.start], carried[..., sl], q[..., sl.stop :]], dim=-1)
     return q
 
 
-def _initial_air(model: Model, store: StorageClosure, state: State, drivers: Drivers,
-                 **solve_kwargs) -> State:
+def _initial_air(
+    model: Model, store: StorageClosure, state: State, drivers: Drivers, **solve_kwargs
+) -> State:
     """The t = StartTime airflow of a model with volume mass storage (`storage` module
     docstring, "Initial state"): every storing zone at its start pressure (the state's own
     `"air.phi"`) and the flows the elements give there, or, when some zone's initial
@@ -172,8 +176,9 @@ def _initial_air(model: Model, store: StorageClosure, state: State, drivers: Dri
         else:
             init = store.init_layer
             phi_b = state["air.phi"][..., init.bound]
-            new["air.phi"], new["air.q"] = init.solve(phi_b, drv, drv.get("air.sources"),
-                                                      phi0=None, **solve_kwargs)
+            new["air.phi"], new["air.q"] = init.solve(
+                phi_b, drv, drv.get("air.sources"), phi0=None, **solve_kwargs
+            )
             if air.implicit_edges.numel():
                 # the movers' flows of the whole layer, at the solved pressures
                 new["air.q"] = _start_mover_flows(air, store, new["air.phi"], drv)
@@ -192,8 +197,9 @@ def _initial_air(model: Model, store: StorageClosure, state: State, drivers: Dri
 _DIRECTION_PASSES = 4
 
 
-def _changed(closure: _ZoneStateClosure, before: Tensor | None, after: Tensor,
-             at_switch: float | None = None) -> list[str]:
+def _changed(
+    closure: _ZoneStateClosure, before: Tensor | None, after: Tensor, at_switch: float | None = None
+) -> list[str]:
     """The elements whose flow `after` has another direction than `before` had, among those
     whose direction an `actual` column's density reads (none without such a column). With
     `at_switch`, only those where `|before|` is within it (a reversal at the start of a
@@ -213,18 +219,19 @@ def _changed(closure: _ZoneStateClosure, before: Tensor | None, after: Tensor,
     return names
 
 
-def _same_directions(closure: _ZoneStateClosure, before: Tensor | None, after: Tensor,
-                     at_switch: float | None = None) -> bool:
+def _same_directions(
+    closure: _ZoneStateClosure, before: Tensor | None, after: Tensor, at_switch: float | None = None
+) -> bool:
     """Whether no direction an `actual` column reads changed (`_changed`)."""
     return not _changed(closure, before, after, at_switch)
 
 
-def _unsettled(closure: _ZoneStateClosure, before: Tensor | None, after: Tensor,
-               where: str) -> None:
+def _unsettled(
+    closure: _ZoneStateClosure, before: Tensor | None, after: Tensor, where: str
+) -> None:
     """Raise `ConvergenceError` naming the elements whose flow direction did not settle in
     `_DIRECTION_PASSES` solves: each direction's density drives the flow the other way."""
-    names = _changed(closure, before, after) or [h.kind.split(":", 1)[1]
-                                                 for h in closure.heads]
+    names = _changed(closure, before, after) or [h.kind.split(":", 1)[1] for h in closure.heads]
     raise ConvergenceError(
         f"simulate: the flow direction of {', '.join(names)} does not settle at {where} "
         f"(densitySelection = actual): with the density of the air coming from either end, "
@@ -266,8 +273,9 @@ GRADING_H0, GRADING_RATIO = 1e-5, 1.02
 GRADING_WINDOW = round(1.0 / (GRADING_RATIO - 1.0))
 
 
-def _graded(t_start: float, t0: float, t1: float, h0: float, grading: bool,
-            h_last: float | None) -> list[float]:
+def _graded(
+    t_start: float, t0: float, t1: float, h0: float, grading: bool, h_last: float | None
+) -> list[float]:
     """Sub-step ends in `(t0, t1]` (offsets from `t0`, the last exactly `t1 - t0`): inside
     the grading window (`grading`) `h = max(h0, (GRADING_RATIO - 1)(t - t_start))`; after
     it, `h` doubles from the last sub-step (`h_last`) until it is the grid step, so that the
@@ -289,8 +297,9 @@ def _graded(t_start: float, t0: float, t1: float, h0: float, grading: bool,
         ends.append(t - t0)
 
 
-def _cell_mean(v0: Tensor | None, m: Tensor, v2: Tensor | None, a: float, b: float,
-               first: bool) -> Tensor:
+def _cell_mean(
+    v0: Tensor | None, m: Tensor, v2: Tensor | None, a: float, b: float, first: bool
+) -> Tensor:
     """Mean over `(a, b)` (fractions of the step) of `s(x) = m + c1 (x - 1/2) +
     c2 ((x - 1/2)^2 - 1/12)`, whose mean over the step is `m`, fitted to the mean `v2` of the
     next step and either the mean `v0` of the step before or (`first`) the point value `v0`
@@ -305,7 +314,7 @@ def _cell_mean(v0: Tensor | None, m: Tensor, v2: Tensor | None, a: float, b: flo
     elif first:  # s(0) = v0, mean over (1, 2) = v2
         c2 = 1.5 * (v0 - m) + 0.75 * (v2 - m)
         c1 = v2 - m - c2
-    else:        # means over (-1, 0) and (1, 2)
+    else:  # means over (-1, 0) and (1, 2)
         c1, c2 = 0.5 * (v2 - v0), 0.5 * (v2 - 2.0 * m + v0)
     sq = ((b - 0.5) ** 3 - (a - 0.5) ** 3) / (3.0 * (b - a))
     return m + c1 * (0.5 * (a + b) - 0.5) + c2 * (sq - 1.0 / 12.0)
@@ -336,8 +345,9 @@ class _StepDrivers:
         jumps, kinks = _event_indices(drivers, grid)
         if jumps is None:
             h = [b - a for a, b in zip(self.g, self.g[1:], strict=False)]
-            jumps = {i for i in range(1, len(h))
-                     if abs(h[i] - h[i - 1]) > 1e-9 * max(h[i], h[i - 1])}
+            jumps = {
+                i for i in range(1, len(h)) if abs(h[i] - h[i - 1]) > 1e-9 * max(h[i], h[i - 1])
+            }
         self.jumps, self.kinks = jumps, kinks
         self._at: dict[int, Drivers] = {}
 
@@ -358,8 +368,12 @@ class _StepDrivers:
         g = self.g
         h = g[j] - g[j - 1]
         d2 = None
-        if (j + 1 < len(g) and abs((g[j + 1] - g[j]) - h) <= 1e-9 * h
-                and j not in self.jumps and j not in self.kinks):
+        if (
+            j + 1 < len(g)
+            and abs((g[j + 1] - g[j]) - h) <= 1e-9 * h
+            and j not in self.jumps
+            and j not in self.kinks
+        ):
             d2 = self.at(j + 1)
         return self.at(j - 1), self.at(j), d2, (j - 1) in self.jumps, (j - 1) in self.kinks
 
@@ -372,9 +386,13 @@ class _StepDrivers:
         a = (t - self.g[j - 1]) / h
         for key, v1 in d1.items():
             v0 = d0.get(key)
-            if (key.endswith(".sources") or is_boundary_rate_key(key)
-                    or not isinstance(v1, Tensor)
-                    or not isinstance(v0, Tensor) or v0.shape != v1.shape):
+            if (
+                key.endswith(".sources")
+                or is_boundary_rate_key(key)
+                or not isinstance(v1, Tensor)
+                or not isinstance(v0, Tensor)
+                or v0.shape != v1.shape
+            ):
                 continue
             r0 = d0.get(boundary_rate_key(key, "right"))
             r1 = d1.get(boundary_rate_key(key, "left"))
@@ -394,8 +412,8 @@ class _StepDrivers:
         if ku is not None and kv == ku + 1:
             return self.at(ku), self.at(kv)
         g = self.g
-        ju = bisect.bisect_right(g, u + self.tol)       # the grid step holding u's right
-        jv = bisect.bisect_left(g, v - self.tol)        # ... and v's left
+        ju = bisect.bisect_right(g, u + self.tol)  # the grid step holding u's right
+        jv = bisect.bisect_left(g, v - self.tol)  # ... and v's left
         du, dv = dict(self.at(ju)), dict(self.at(jv))
         self._point(u, ju, du)
         self._point(v, jv, dv)
@@ -412,8 +430,7 @@ class _StepDrivers:
                     mean = v1
                 else:
                     v2 = None if d2 is None else d2.get(key)
-                    mean = _cell_mean(None if kink else v0, v1, v2, a, b,
-                                      j - 1 == self.start)
+                    mean = _cell_mean(None if kink else v0, v1, v2, a, b, j - 1 == self.start)
                 piece = mean * ((b - a) * h)
                 sums[key] = piece if key not in sums else sums[key] + piece
         for key, total in sums.items():
@@ -426,14 +443,23 @@ class _StepDrivers:
 # value itself (`_hermite`), not on their own (`is_boundary_rate_key`).
 
 
-def _hermite(v0: Tensor, v1: Tensor, r0: Tensor, r1: Tensor, h: float,
-             a: float) -> tuple[Tensor, Tensor]:
+def _hermite(
+    v0: Tensor, v1: Tensor, r0: Tensor, r1: Tensor, h: float, a: float
+) -> tuple[Tensor, Tensor]:
     """The cubic Hermite through `(0, v0)` with slope `r0` and `(h, v1)` with slope `r1`,
     and its slope, at `a h`."""
-    h00, h10, h01, h11 = (2 * a**3 - 3 * a**2 + 1, a**3 - 2 * a**2 + a, -2 * a**3 + 3 * a**2,
-                          a**3 - a**2)
-    d00, d10, d01, d11 = (6 * a**2 - 6 * a, 3 * a**2 - 4 * a + 1, -6 * a**2 + 6 * a,
-                          3 * a**2 - 2 * a)
+    h00, h10, h01, h11 = (
+        2 * a**3 - 3 * a**2 + 1,
+        a**3 - 2 * a**2 + a,
+        -2 * a**3 + 3 * a**2,
+        a**3 - a**2,
+    )
+    d00, d10, d01, d11 = (
+        6 * a**2 - 6 * a,
+        3 * a**2 - 4 * a + 1,
+        -6 * a**2 + 6 * a,
+        3 * a**2 - 2 * a,
+    )
     value = h00 * v0 + h10 * h * r0 + h01 * v1 + h11 * h * r1
     rate = (d00 * v0 + d01 * v1) / h + d10 * r0 + d11 * r1
     return value, rate
@@ -454,8 +480,7 @@ def _event_indices(drivers: Drivers, grid: Tensor) -> tuple[set[int] | None, set
     return where(drivers["series:jumps"]), where(drivers.get("series:kinks", ()))
 
 
-def _resync_storage(model: Model, store: StorageClosure, state: State,
-                    drivers: Drivers) -> State:
+def _resync_storage(model: Model, store: StorageClosure, state: State, drivers: Drivers) -> State:
     """`"air.storage"` re-evaluated at the returned state itself. The model carries the
     last coupling pass's INPUT state (`StorageClosure`), equal to the returned one to the
     coupling tolerance; the difference, `V k dphi` per step, would otherwise accumulate as a
@@ -482,8 +507,13 @@ def _solve_air(model: Model, state: State, drivers: Drivers, **solve_kwargs) -> 
             drv.update(c(new, drv))
         before = new.get("air.q")
         for name, layer in model.kirchhoff.items():
-            phi, q = layer.solve(drv[f"{name}.phi_boundary"], drv, drv.get(f"{name}.sources"),
-                                 phi0=None, **solve_kwargs)
+            phi, q = layer.solve(
+                drv[f"{name}.phi_boundary"],
+                drv,
+                drv.get(f"{name}.sources"),
+                phi0=None,
+                **solve_kwargs,
+            )
             new[f"{name}.phi"], new[f"{name}.q"] = phi, q
         if closure is None or _same_directions(closure, before, new["air.q"]):
             break
@@ -492,8 +522,15 @@ def _solve_air(model: Model, state: State, drivers: Drivers, **solve_kwargs) -> 
     return new
 
 
-def simulate(model: Model, state: State, drivers: Drivers, times, *,
-             scheme: str = "backward_euler", **step_kwargs) -> dict[str, Tensor]:
+def simulate(
+    model: Model,
+    state: State,
+    drivers: Drivers,
+    times,
+    *,
+    scheme: str = "backward_euler",
+    **step_kwargs,
+) -> dict[str, Tensor]:
     """Time histories at `times` (increasing times of the driver grid `"series:time"`).
 
     Returns `"time"` `(N,)`, `"air.q"` `(N, b)` in the air layer's edge order (see
@@ -575,11 +612,13 @@ def simulate(model: Model, state: State, drivers: Drivers, times, *,
     else:
         sd = _StepDrivers(drivers, grid, idx[0])
         d = sd.at(idx[0])
-        state = (_solve_air(model, state, d, **step_kwargs) if store is None
-                 else _initial_air(model, store, state, d, **step_kwargs))
+        state = (
+            _solve_air(model, state, d, **step_kwargs)
+            if store is None
+            else _initial_air(model, store, state, d, **step_kwargs)
+        )
         record(state, d)
-        mid = (_Midpoint(model, closure, step_kwargs, store) if scheme == "midpoint"
-               else None)
+        mid = _Midpoint(model, closure, step_kwargs, store) if scheme == "midpoint" else None
         switches = _Switches(model, closure, SWITCH_FLOW) if mid is not None else None
         g = sd.g
         # The steps: the base grid's (`assemble.driver_grid` at one substep: the output
@@ -636,10 +675,13 @@ def simulate(model: Model, state: State, drivers: Drivers, times, *,
             # proportion to its length (h0 3.6e-5 s, growing 50 times more slowly), the pulse
             # left 6e-14 kg/kg (2.1e-5 of the floor) in the trace substance after it at 1 and
             # at 2 substeps alike, against 1.1e-15 kg/kg graded in absolute time (measured).
-            cuts = (_graded(t_start, p0, p1, h0, grading, h_last)
-                    if store is not None and (grading or ramp) else [H])
+            cuts = (
+                _graded(t_start, p0, p1, h0, grading, h_last)
+                if store is not None and (grading or ramp)
+                else [H]
+            )
             if len(cuts) == 1:
-                pieces = [g[k0:k1 + 1]]
+                pieces = [g[k0 : k1 + 1]]
             else:
                 ends = [p0, *(p0 + c for c in cuts[:-1]), p1]
                 pieces = [_split(a, b, n) for a, b in zip(ends, ends[1:], strict=False)]
@@ -741,11 +783,13 @@ class _Switches:
         # (step means, which differ from step to step) do not enter the switches.
         point = {k: v for k, v in d.items() if "sources" not in k}
         last = self._last
-        if (last is not None and last[0].keys() == state.keys()
-                and all(state[k] is v and _version(v) == ver
-                        for k, (v, ver) in last[0].items())
-                and last[1].keys() == point.keys()
-                and all(_same(point[k], v) for k, v in last[1].items())):
+        if (
+            last is not None
+            and last[0].keys() == state.keys()
+            and all(state[k] is v and _version(v) == ver for k, (v, ver) in last[0].items())
+            and last[1].keys() == point.keys()
+            and all(_same(point[k], v) for k, v in last[1].items())
+        ):
             return last[2]
         vals = self._values(state, d)
         self._last = ({k: (v, _version(v)) for k, v in state.items()}, point, vals)
@@ -797,8 +841,15 @@ def _first(g0: Tensor, g1: Tensor, mask: Tensor) -> int:
     return int(torch.argmin(theta))
 
 
-def _advance_located(state: State, pts: list[float], advance, switches: _Switches,
-                     mid: _Midpoint, sd: _StepDrivers, min_step: float) -> State:
+def _advance_located(
+    state: State,
+    pts: list[float],
+    advance,
+    switches: _Switches,
+    mid: _Midpoint,
+    sd: _StepDrivers,
+    min_step: float,
+) -> State:
     """`advance(state, pts)` (steps of the midpoint scheme over the times `pts`), split at
     every switch crossed (`_Switches`): the crossing time is located by the Illinois
     variant of regula falsi on the switch's value at the end of trial runs from `pts[0]`,
@@ -852,8 +903,7 @@ def _advance_located(state: State, pts: list[float], advance, switches: _Switche
         best = before_k = None
         for _ in range(SWITCH_MAX_ITER):
             # Across a jump the switch's value is no guide to where it lies: bisection.
-            t = (0.5 * (lo + hi) if k in switches.jumps
-                 else lo + (hi - lo) * g_lo / (g_lo - g_hi))
+            t = 0.5 * (lo + hi) if k in switches.jumps else lo + (hi - lo) * g_lo / (g_lo - g_hi)
             t = min(max(t, a + margin), b - margin)
             mid.restore(snap)
             trial, d_t = advance(state, _split(a, t, n))
@@ -874,7 +924,8 @@ def _advance_located(state: State, pts: list[float], advance, switches: _Switche
             if abs(gk) <= SWITCH_TOL:
                 break
             if (t <= a + margin * (1 + 1e-9) and gk * g_hi > 0) or (
-                    t >= b - margin * (1 + 1e-9) and gk * g_lo > 0):
+                t >= b - margin * (1 + 1e-9) and gk * g_lo > 0
+            ):
                 break  # the switch lies within the margin of an end
             if hi - lo <= 1e-9 * (b - a):
                 break  # located to the time resolution
@@ -1009,8 +1060,13 @@ class _Midpoint:
     stays exact. A removal rate given as the driver `"<layer>.removal"` adds to it, each half
     taking the driver's value at its own end."""
 
-    def __init__(self, model: Model, closure: _ZoneStateClosure, solve_kwargs: dict,
-                 store: StorageClosure | None = None) -> None:
+    def __init__(
+        self,
+        model: Model,
+        closure: _ZoneStateClosure,
+        solve_kwargs: dict,
+        store: StorageClosure | None = None,
+    ) -> None:
         if len(model.kirchhoff) != 1:
             raise ValueError("simulate(scheme='midpoint'): one Kirchhoff layer expected")
         ((self.air_name, self.air),) = model.kirchhoff.items()
@@ -1055,7 +1111,7 @@ class _Midpoint:
         out, i = dict(like), 0
         for n in self.layers:
             x = like[f"{n}.x"]
-            out[f"{n}.x"] = z[i:i + x.numel()].reshape(x.shape)
+            out[f"{n}.x"] = z[i : i + x.numel()].reshape(x.shape)
             i += x.numel()
         phi = like[f"{self.air_name}.phi"].clone()
         phi[..., self.air.interior] = z[i:]
@@ -1063,20 +1119,25 @@ class _Midpoint:
         return out
 
     def _tolerance(self, z: Tensor, like: State) -> Tensor:
-        parts = [torch.full((like[f"{n}.x"].numel(),), MIDPOINT_ATOL.get(n, 1e-12), dtype=F64)
-                 for n in self.layers]
-        parts.append(torch.full((self.air.interior.numel(),), MIDPOINT_ATOL["air"],
-                                dtype=F64))
+        parts = [
+            torch.full((like[f"{n}.x"].numel(),), MIDPOINT_ATOL.get(n, 1e-12), dtype=F64)
+            for n in self.layers
+        ]
+        parts.append(torch.full((self.air.interior.numel(),), MIDPOINT_ATOL["air"], dtype=F64))
         return torch.cat(parts) + MIDPOINT_RTOL * z.abs()
 
-    def _extra_sources(self, state: State, d: Drivers,
-                       written: Drivers | None = None) -> dict[str, Tensor]:
+    def _extra_sources(
+        self, state: State, d: Drivers, written: Drivers | None = None
+    ) -> dict[str, Tensor]:
         """The closure's state-dependent sources: what it adds to `"<layer>.sources"`
         (`written`: the closure's output at `state`, `d`, when already evaluated)."""
         if written is None:
             written = self.closure(state, d)
-        return {n: written[f"{n}.sources"] - d.get(f"{n}.sources", 0.0)
-                for n in self.layers if f"{n}.sources" in written}
+        return {
+            n: written[f"{n}.sources"] - d.get(f"{n}.sources", 0.0)
+            for n in self.layers
+            if f"{n}.sources" in written
+        }
 
     def _flows(self, layer, q: Tensor) -> Tensor:
         """The transport layer's flows from the air layer's `q`: its own kinds', or with
@@ -1096,17 +1157,22 @@ class _Midpoint:
         drv.update(self.closure(s, drv))
         layer = self.closure.state0_layer
         if self.store is None:
-            phi, q = self._solve_air(drv, drv.get(f"{name}.sources"),
-                                     s0[f"{name}.phi"][..., self.air.interior], 0.0)
+            phi, q = self._solve_air(
+                drv, drv.get(f"{name}.sources"), s0[f"{name}.phi"][..., self.air.interior], 0.0
+            )
         elif layer is None:
             # A mover's flow (an implicit edge) is not a function of the pressures: state 0's
             # own solved flow is carried (run module, "Movers with volume mass storage").
-            phi, q = s0[f"{name}.phi"], self.air.flows(s0[f"{name}.phi"], drv,
-                                                       s0[f"{name}.q"])
+            phi, q = s0[f"{name}.phi"], self.air.flows(s0[f"{name}.phi"], drv, s0[f"{name}.q"])
         else:
-            phi, q = self._solve_air(drv, drv.get(f"{name}.sources"),
-                                     s0[f"{name}.phi"][..., layer.interior], 0.0, layer,
-                                     s0[f"{name}.phi"][..., layer.bound])
+            phi, q = self._solve_air(
+                drv,
+                drv.get(f"{name}.sources"),
+                s0[f"{name}.phi"][..., layer.interior],
+                0.0,
+                layer,
+                s0[f"{name}.phi"][..., layer.bound],
+            )
             q = _carry_held_movers(layer, q, s0[f"{name}.q"])
         s[f"{name}.phi"], s[f"{name}.q"] = phi, q
         return s
@@ -1149,8 +1215,9 @@ class _Midpoint:
             # two agree to the round-off of `(p_ref + phi) - p_ref` (the carried value is
             # re-evaluated at every returned state, `step`), so the weights still cancel m0
             # to that round-off (measured <= 7.3e-12 Pa).
-            dm = mass_change(store.V, before[..., 1], before[..., 0], prev[..., 1],
-                             prev[..., 0], store.p_ref)
+            dm = mass_change(
+                store.V, before[..., 1], before[..., 0], prev[..., 1], prev[..., 0], store.p_ref
+            )
             offset = offset - weights[j] * dm
         # No coupling gain: the step's own fixed point (`step`) settles the coupling.
         air_drv = {
@@ -1160,20 +1227,35 @@ class _Midpoint:
         }
         return drv0, q0, net0, s_air, air_drv
 
-    def _storage_terms(self, s: State, drv: Drivers, q: Tensor, net: Tensor, s_air: Tensor,
-                       w_mass: Tensor, net_mean: Tensor) -> dict[str, Tensor]:
+    def _storage_terms(
+        self,
+        s: State,
+        drv: Drivers,
+        q: Tensor,
+        net: Tensor,
+        s_air: Tensor,
+        w_mass: Tensor,
+        net_mean: Tensor,
+    ) -> dict[str, Tensor]:
         """`StorageClosure.terms` at one end of the step, with the step's mass-consistent
         storage rate `w_mass = (m1 - m0)/h` and, at the air-layer storage zones, the part of
         it the mean flows `net_mean` do not carry (`dnet`): with the BDF2 storage rate the
         mean of the two ends' flows is not the step's mass change."""
         store = self.store
         w = torch.where(store.storage, w_mass, torch.zeros_like(w_mass))
-        dnet = torch.where(store._air_mask, w_mass - s_air - net_mean,
-                           torch.zeros_like(w_mass))
+        dnet = torch.where(store._air_mask, w_mass - s_air - net_mean, torch.zeros_like(w_mass))
         return store.terms(s, {**drv, "_q": q}, w, net, s_air, dnet=dnet)
 
-    def _solve_air(self, drv: Drivers, sources, phi0: Tensor | None, h: float, layer=None,
-                   phi_b: Tensor | None = None, step: dict | None = None):
+    def _solve_air(
+        self,
+        drv: Drivers,
+        sources,
+        phi0: Tensor | None,
+        h: float,
+        layer=None,
+        phi_b: Tensor | None = None,
+        step: dict | None = None,
+    ):
         """The air layer (`layer`, default the model's, with boundary values `phi_b`,
         default `"air.phi_boundary"`) at state 1 (`air.solve`, with the caller's solve
         options). With storage a solve that stalls within STORAGE_STALL times its tolerance is
@@ -1193,13 +1275,13 @@ class _Midpoint:
         kw = self.kw if not step else {**self.kw, **step}
         if self.store is None and not retry:
             return layer.solve(pb, drv, sources, phi0=phi0, **kw)
-        limit = 0.0 if self.store is None else STORAGE_STALL * self.kw.get("atol",
-                                                                           STORAGE_AIR_ATOL)
+        limit = 0.0 if self.store is None else STORAGE_STALL * self.kw.get("atol", STORAGE_AIR_ATOL)
 
         def attempt(start):
             diag: dict = {}
-            phi, q = layer.solve(pb, drv, sources, phi0=start, diagnostics=diag,
-                                 **{**kw, "on_failure": "return"})
+            phi, q = layer.solve(
+                pb, drv, sources, phi0=start, diagnostics=diag, **{**kw, "on_failure": "return"}
+            )
             res = float(torch.as_tensor(diag["residual_norm"]).max())
             return phi, q, bool(torch.as_tensor(diag["converged"]).all()) or res <= limit, res
 
@@ -1209,7 +1291,8 @@ class _Midpoint:
         if not ok and self.kw.get("on_failure", "raise") != "return":
             raise ConvergenceError(
                 f"simulate(scheme='midpoint'): the airflow solve of a {h!r} s step did "
-                f"not converge (residual {res:.3g} kg/s)")
+                f"not converge (residual {res:.3g} kg/s)"
+            )
         return phi, q
 
     def step(self, s0: State, d0: Drivers, d1: Drivers, h: float) -> State:
@@ -1227,15 +1310,17 @@ class _Midpoint:
         # The directions state 0 was solved with: its own flows', or, at a jump moved to the
         # end of the run before, that run's starting ones (its end flows may have crossed
         # zero under the old density).
-        solved = (self.jump_directions if strict and self.jump_directions is not None
-                  else s0[f"{name}.q"])
+        solved = (
+            self.jump_directions if strict and self.jump_directions is not None else s0[f"{name}.q"]
+        )
         s1 = self._step(s0, d0, d1, h)
         if self.frozen is not None:
             return s1
         for _ in range(_DIRECTION_PASSES):
             q0, q1 = solved, s1[f"{name}.q"]
-            if _same_directions(self.closure, q0, q1,
-                                at_switch=None if strict else SWITCH_SKIP * SWITCH_FLOW):
+            if _same_directions(
+                self.closure, q0, q1, at_switch=None if strict else SWITCH_SKIP * SWITCH_FLOW
+            ):
                 return s1
             # The flows jump there, and with them the volumes' storage rate: the BDF2
             # history before the jump does not carry over (`restart`).
@@ -1262,11 +1347,15 @@ class _Midpoint:
         store = self.store
         step: dict = {}
         if store is not None:
-            drv0, _, net0, s_air, air_drv = self._storage_drivers(s0, d0, d1, h)
+            drv0, _, _net0, s_air, air_drv = self._storage_drivers(s0, d0, d1, h)
             # The layer's storage steps from state 0 (its rate: the BDF2 drivers above).
-            step = {"dt": h, "history": (s0[f"{name}.phi"],
-                                         s0[f"{name}.q"] if air.implicit_edges.numel()
-                                         else None)}
+            step = {
+                "dt": h,
+                "history": (
+                    s0[f"{name}.phi"],
+                    s0[f"{name}.q"] if air.implicit_edges.numel() else None,
+                ),
+            }
         # The air balance at state 1: with storage, the BDF2 storage rate there is the
         # derivative of the mass at the step's END, so it balances the sources' point values
         # (`"air.sources_point"`), not their step mean. The step mean would lag the stored
@@ -1288,8 +1377,7 @@ class _Midpoint:
             drv.update(self.closure(s, drv))
             if store is not None:
                 drv.update(air_drv)
-            phi, q = self._solve_air(drv, s_end, s[f"{name}.phi"][..., air.interior], h,
-                                     step=step)
+            phi, q = self._solve_air(drv, s_end, s[f"{name}.phi"][..., air.interior], h, step=step)
             s[f"{name}.phi"], s[f"{name}.q"] = phi, q
             q_last[0] = q
             written1 = self.closure(s, d1)  # at state 1 (the closure reads, never writes, d1)
@@ -1347,22 +1435,42 @@ class _Midpoint:
                     else:
                         xbm, rm = _hermite(xb0, xb1, r0, r1, h, 0.5)
                         rates0, rates1 = (r0, rm), (rm, r1)
-                    xm = layer.step(x0, self._flows(layer, q0),
-                                    src + ext0.get(n, 0.0), xb0, 0.5 * h,
-                                    capacity=cap0.get(n), x_boundary_end=xbm,
-                                    x_boundary_rates=rates0, removal=rem0)
-                    s[f"{n}.x"] = layer.step(xm, self._flows(layer, q),
-                                             src + ext1.get(n, 0.0), xbm, 0.5 * h,
-                                             capacity=cap1.get(n), x_boundary_end=xb1,
-                                             x_boundary_rates=rates1, removal=rem1)
+                    xm = layer.step(
+                        x0,
+                        self._flows(layer, q0),
+                        src + ext0.get(n, 0.0),
+                        xb0,
+                        0.5 * h,
+                        capacity=cap0.get(n),
+                        x_boundary_end=xbm,
+                        x_boundary_rates=rates0,
+                        removal=rem0,
+                    )
+                    s[f"{n}.x"] = layer.step(
+                        xm,
+                        self._flows(layer, q),
+                        src + ext1.get(n, 0.0),
+                        xbm,
+                        0.5 * h,
+                        capacity=cap1.get(n),
+                        x_boundary_end=xb1,
+                        x_boundary_rates=rates1,
+                        removal=rem1,
+                    )
                 else:
                     cap = (0.5 * (cap0[n] + cap1[n])) if n in cap0 else None
                     if n in ext0 or n in ext1:
                         src = src + 0.5 * (ext0.get(n, 0.0) + ext1.get(n, 0.0))
                     removal = None if rem0 is None else 0.5 * (rem0 + rem1)
-                    s[f"{n}.x"] = layer.step(x0, self._flows(layer, qm), src,
-                                             0.5 * (xb0 + xb1), h, capacity=cap,
-                                             removal=removal)
+                    s[f"{n}.x"] = layer.step(
+                        x0,
+                        self._flows(layer, qm),
+                        src,
+                        0.5 * (xb0 + xb1),
+                        h,
+                        capacity=cap,
+                        removal=removal,
+                    )
             return self._pack(s), s
 
         z = z0.clone()
@@ -1382,9 +1490,10 @@ class _Midpoint:
                     states, steps = self.storage_hist
                     if not states or not torch.equal(states[-1], s0["air.storage"]):
                         states, steps = (s0["air.storage"],), ()
-                    self.storage_hist = ((*states, s1["air.storage"])[-STORAGE_ORDER:],
-                                         (*steps, h)[-(STORAGE_ORDER - 1):]
-                                         if STORAGE_ORDER > 1 else ())
+                    self.storage_hist = (
+                        (*states, s1["air.storage"])[-STORAGE_ORDER:],
+                        (*steps, h)[-(STORAGE_ORDER - 1) :] if STORAGE_ORDER > 1 else (),
+                    )
                 return s1
             w = 1.0 / tol  # weights of the least-squares mixing
             if f_old is not None:

@@ -48,8 +48,9 @@ def _munich_idealised_case() -> dict:
     from tests.verification.test_munich import _fixture, _run
 
     out, _names = _run(_fixture())
-    return {panel: {street: float(value) for street, value in row.items()}
-            for panel, row in out.items()}
+    return {
+        panel: {street: float(value) for street, value in row.items()} for panel, row in out.items()
+    }
 
 
 def _sewer_tree_case() -> dict:

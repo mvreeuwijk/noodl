@@ -15,15 +15,30 @@ def t(x):
 
 def geo(offset1=0.0, offset2=0.0, outfall1=False, outfall2=False):
     return dt_.ConduitGeometry.from_si(
-        diameter=t([0.45]), roughness=t([0.013]), slope=t([0.005]), length=t([200.0]),
-        invert1=t([10.0]), invert2=t([9.0]), offset1=t([offset1]), offset2=t([offset2]),
-        outfall1=t([outfall1]).bool(), outfall2=t([outfall2]).bool())
+        diameter=t([0.45]),
+        roughness=t([0.013]),
+        slope=t([0.005]),
+        length=t([200.0]),
+        invert1=t([10.0]),
+        invert2=t([9.0]),
+        offset1=t([offset1]),
+        offset2=t([offset2]),
+        outfall1=t([outfall1]).bool(),
+        outfall2=t([outfall2]).bool(),
+    )
 
 
 def test_dry_conduit_carries_nothing_and_gives_fudge_areas():
     g = geo()
-    r = dt_.conduit_terms(g, t([0.0]), t([0.0]), t([0.0]), t([0.0]),
-                          xt.area_of_depth(t([dt_.FUDGE]), g.y_full, g.a_full), 5.0)
+    r = dt_.conduit_terms(
+        g,
+        t([0.0]),
+        t([0.0]),
+        t([0.0]),
+        t([0.0]),
+        xt.area_of_depth(t([dt_.FUDGE]), g.y_full, g.a_full),
+        5.0,
+    )
     assert r.flow_class.item() == dt_.DRY
     assert r.flow_offset.item() == 0.0 and r.conveyance.item() == 0.0
     assert r.momentum_flow.item() == 0.0
@@ -51,14 +66,14 @@ def _weights(g, y1, y2, q_last):
 
 def test_wet_subcritical_coefficients_follow_dwflow():
     g = geo()
-    y1, y2, q_last, q_old = 0.6, 0.5, 2.0, 1.8      # ft, cfs
+    y1, y2, q_last, q_old = 0.6, 0.5, 2.0, 1.8  # ft, cfs
     a_old = xt.area_of_depth(t([0.55]), g.y_full, g.a_full)
     r = dt_.conduit_terms(g, t([y1]), t([y2]), t([q_last]), t([q_old]), a_old, 5.0)
     assert r.flow_class.item() == dt_.SUBCRITICAL
     a1, a2, am, r1, rm, v, sigma = _weights(g, y1, y2, q_last)
     h1 = 10.0 / xt.LCF + y1
     h2 = 9.0 / xt.LCF + y2
-    rho = sigma if h1 >= h2 else t(1.0)               # q_last > 0, not full
+    rho = sigma if h1 >= h2 else t(1.0)  # q_last > 0, not full
     aw = a1 + (am - a1) * rho
     rw = r1 + (rm - r1) * rho
     dq1 = 5.0 * g.rough_factor / rw**1.33333 * abs(v)
@@ -85,7 +100,7 @@ def test_damping_full_drops_the_inertial_terms():
     full = dt_.conduit_terms(*args, damping="full")
     none = dt_.conduit_terms(*args, damping="none")
     a1, _, am, _, _, _, sigma = _weights(g, y1, y2, q_last)
-    a_wtd = a1 + (am - a1) * sigma                   # q_last > 0, h1 >= h2, not full
+    a_wtd = a1 + (am - a1) * sigma  # q_last > 0, h1 >= h2, not full
     denom = 32.2 * 5.0 * a_wtd / (g.length * full.conveyance)
     torch.testing.assert_close(full.flow_offset, q_old / denom)
     assert none.flow_offset.item() != pytest.approx(full.flow_offset.item())
@@ -97,8 +112,15 @@ def test_upstream_dry_end_pins_the_head_and_zeroes_conveyance():
     """Node1 dry, node2 wet above conduit end 1: class UP_CRITICAL needs offset1 > 0;
     with zero offsets and h2 below z1 the class is UP_DRY."""
     g = geo()
-    r = dt_.conduit_terms(g, t([0.0]), t([0.3]), t([0.0]), t([0.0]),
-                          xt.area_of_depth(t([dt_.FUDGE]), g.y_full, g.a_full), 5.0)
+    r = dt_.conduit_terms(
+        g,
+        t([0.0]),
+        t([0.3]),
+        t([0.0]),
+        t([0.0]),
+        xt.area_of_depth(t([dt_.FUDGE]), g.y_full, g.a_full),
+        5.0,
+    )
     assert r.flow_class.item() == dt_.UP_DRY
     assert r.dry_upstream.item() and not r.dry_downstream.item()
     assert r.conveyance.item() == 0.0 and r.flow_offset.item() == 0.0
@@ -110,11 +132,18 @@ def test_drop_inlet_downstream_critical():
     (9.3 m), so not DN_DRY, and z2 > 0 gives DN_CRITICAL (dwflow.c:297-413). The
     downstream end head is then the critical-depth head, independent of node 2."""
     g = geo(offset2=0.3)
-    r = dt_.conduit_terms(g, t([0.8]), t([0.0]), t([1.0]), t([1.0]),
-                          xt.area_of_depth(t([0.4]), g.y_full, g.a_full), 5.0)
+    r = dt_.conduit_terms(
+        g,
+        t([0.8]),
+        t([0.0]),
+        t([1.0]),
+        t([1.0]),
+        xt.area_of_depth(t([0.4]), g.y_full, g.a_full),
+        5.0,
+    )
     assert r.flow_class.item() == dt_.DN_CRITICAL
     assert r.surface_area2.item() == 0.0
-    assert r.conveyance.item() == 0.0               # pinned end: k folded into c0
+    assert r.conveyance.item() == 0.0  # pinned end: k folded into c0
     assert r.flow_offset.item() == pytest.approx(r.momentum_flow.item())
     # dwflow.c:490-493 -- end depth 2 is min(yN, yC) at |q_last|
     yn = xt.normal_depth_ft(t([1.0]), g.y_full, g.a_full, g.s_full, g.beta)
@@ -126,7 +155,7 @@ def test_upstream_critical_on_reverse_flow_with_an_inlet_offset():
     """Both ends wet, q_last < 0, z1 > 0 and y1 below min(yN, yC): UP_CRITICAL
     (dwflow.c:337-348); node 1 gets no surface area and end 1 is pinned."""
     g = geo(offset1=0.2)
-    y1_ft = 0.05                                   # above the offset invert
+    y1_ft = 0.05  # above the offset invert
     d1 = 0.2 / xt.LCF + y1_ft
     a_old = xt.area_of_depth(t([0.3]), g.y_full, g.a_full)
     r = dt_.conduit_terms(g, t([d1]), t([1.0 + 3.3]), t([-1.0]), t([-1.0]), a_old, 5.0)
@@ -167,8 +196,8 @@ def test_outfall_offset_is_measured_from_the_outfall_depth():
     """getFlowClass bases an outfall conduit's offset on the outfall depth
     (dwflow.c:327-328): a submerged outlet offset is no drop, so no DN_CRITICAL."""
     q = t([1.0])
-    a_old = xt.area_of_depth(t([0.4]), t([0.45 / xt.LCF]), t([math.pi / 4 * (0.45 / 0.3048)**2]))
-    d2 = t([0.3 / xt.LCF + 0.2])                   # outfall water 0.2 ft above the offset
+    a_old = xt.area_of_depth(t([0.4]), t([0.45 / xt.LCF]), t([math.pi / 4 * (0.45 / 0.3048) ** 2]))
+    d2 = t([0.3 / xt.LCF + 0.2])  # outfall water 0.2 ft above the offset
     plain = dt_.conduit_terms(geo(offset2=0.3), t([0.8]), t([0.0]), q, q, a_old, 5.0)
     out = dt_.conduit_terms(geo(offset2=0.3, outfall2=True), t([0.8]), d2, q, q, a_old, 5.0)
     assert plain.flow_class.item() == dt_.DN_CRITICAL
@@ -192,16 +221,18 @@ def test_full_conduit_is_subcritical_with_no_inertia():
     torch.testing.assert_close(r.conveyance, 32.2 * 5.0 * g.a_full / (g.length * denom))
     w = xt.width_of_depth(dt_.EXTRAN_CROWN_CUTOFF * g.y_full, g.y_full)
     torch.testing.assert_close(r.surface_area1, w * g.length / 2)
-    assert not r.limited.item()                     # y1 >= yFull: no normal-flow check
+    assert not r.limited.item()  # y1 >= yFull: no normal-flow check
 
 
 def test_normal_flow_limit_slope_test_is_y1_below_y2():
     g = geo()
     a_old = xt.area_of_depth(t([0.5]), g.y_full, g.a_full)
-    lim = dt_.conduit_terms(g, t([0.4]), t([0.6]), t([3.0]), t([3.0]), a_old, 5.0,
-                            normal_flow_limited="slope")
-    off = dt_.conduit_terms(g, t([0.4]), t([0.6]), t([3.0]), t([3.0]), a_old, 5.0,
-                            normal_flow_limited="none")
+    lim = dt_.conduit_terms(
+        g, t([0.4]), t([0.6]), t([3.0]), t([3.0]), a_old, 5.0, normal_flow_limited="slope"
+    )
+    off = dt_.conduit_terms(
+        g, t([0.4]), t([0.6]), t([3.0]), t([3.0]), a_old, 5.0, normal_flow_limited="none"
+    )
     assert lim.limited.item() and not off.limited.item()
     a1 = xt.area_of_depth(t([0.4]), g.y_full, g.a_full)
     r1 = xt.radius_of_depth(t([0.4]), g.y_full)
@@ -219,7 +250,7 @@ def test_normal_flow_froude_test_uses_the_momentum_flow():
     a1 = xt.area_of_depth(t([0.3]), g.y_full, g.a_full)
     f1 = xt.froude_number(r.momentum_flow / a1, t([0.3]), g.y_full, g.a_full)
     assert r.limited.item() == bool(f1.item() >= 1.0)
-    assert f1.item() >= 1.0                         # steep, shallow: the test fires
+    assert f1.item() >= 1.0  # steep, shallow: the test fires
     out = dt_.conduit_terms(geo(outfall2=True), *args, normal_flow_limited="froude")
     assert not out.limited.item()
 
@@ -238,8 +269,9 @@ def test_velocity_is_clamped_at_50_fps():
 def test_terms_broadcast_over_a_batch():
     g = geo()
     a_old = xt.area_of_depth(t([0.5]), g.y_full, g.a_full)
-    r = dt_.conduit_terms(g, t([[0.6], [0.4]]), t([[0.5], [0.5]]), t([[2.0], [2.0]]),
-                          t([[1.8], [1.8]]), a_old, 5.0)
+    r = dt_.conduit_terms(
+        g, t([[0.6], [0.4]]), t([[0.5], [0.5]]), t([[2.0], [2.0]]), t([[1.8], [1.8]]), a_old, 5.0
+    )
     assert r.flow_offset.shape == (2, 1)
     assert r.flow_class.shape == (2, 1) and r.flow_class.dtype == torch.long
 
@@ -262,8 +294,13 @@ def test_gradients_are_finite_on_every_branch():
     q = t([[1.0], [0.0], [2.0], [1e3]])
     a_old = xt.area_of_depth(t([0.4]), g.y_full, g.a_full)
     r = dt_.conduit_terms(g, d1, d2, q, q, a_old, 5.0)
-    (r.momentum_flow.sum() + r.flow_offset.sum() + r.conveyance.sum()
-     + r.surface_area1.sum() + r.surface_area2.sum()).backward()
+    (
+        r.momentum_flow.sum()
+        + r.flow_offset.sum()
+        + r.conveyance.sum()
+        + r.surface_area1.sum()
+        + r.surface_area2.sum()
+    ).backward()
     assert torch.isfinite(d1.grad).all() and torch.isfinite(d2.grad).all()
 
 
@@ -276,7 +313,7 @@ def _slot_w(y_norm, w_max):
         return 0.0
     if y_norm > 1.78:
         return 0.01 * w_max
-    return w_max * 0.5423 * math.exp(-(y_norm ** 2.4))
+    return w_max * 0.5423 * math.exp(-(y_norm**2.4))
 
 
 @pytest.mark.parametrize("y_norm", [0.985257, 1.0, 1.5])
@@ -284,14 +321,15 @@ def test_slot_width_follows_the_sjoberg_formula(y_norm):
     y_full = t([1.5])
     w = dt_._slot_width(y_norm * y_full, y_full, True)
     assert w.item() == pytest.approx(_slot_w(y_norm, 1.5), rel=1e-12, abs=0.0)
-    assert dt_._slot_width(y_norm * y_full, y_full, False).item() == 0.0   # EXTRAN: none
+    assert dt_._slot_width(y_norm * y_full, y_full, False).item() == 0.0  # EXTRAN: none
 
 
 def test_slot_width_values_at_the_landmarks():
     y_full = t([1.0])
     for y_norm, expect in ((0.98, 0.0), (1.0, 0.5423 * math.exp(-1.0)), (2.0, 0.01)):
         assert dt_._slot_width(t([y_norm]), y_full, True).item() == pytest.approx(
-            expect, rel=1e-12, abs=1e-15)
+            expect, rel=1e-12, abs=1e-15
+        )
     # near-continuity with the 1 % plateau at 1.78 y_full (dwflow.c:584): the formula gives
     # 0.010029 there
     assert dt_._slot_width(t([1.78]), y_full, True).item() == pytest.approx(0.01, abs=1e-4)
@@ -304,11 +342,11 @@ def test_area_above_the_crown_extends_by_the_slot_width():
     w = _slot_w(1.3, g.y_full.item())
     assert a.item() == pytest.approx(g.a_full.item() + 0.3 * g.y_full.item() * w, rel=1e-12)
     # EXTRAN: the area is capped at a_full; below the crown the section area is unchanged
-    assert dt_._slot_area(y, g.y_full, g.a_full, False).item() == pytest.approx(
-        g.a_full.item())
+    assert dt_._slot_area(y, g.y_full, g.a_full, False).item() == pytest.approx(g.a_full.item())
     y_low = g.y_full * 0.7
-    torch.testing.assert_close(dt_._slot_area(y_low, g.y_full, g.a_full, True),
-                               xt.area_of_depth(y_low, g.y_full, g.a_full))
+    torch.testing.assert_close(
+        dt_._slot_area(y_low, g.y_full, g.a_full, True), xt.area_of_depth(y_low, g.y_full, g.a_full)
+    )
     # the friction radius stays r_full above the crown (dwflow.c:631)
     assert dt_._hyd_rad(y, g.y_full).item() == pytest.approx(0.25 * g.y_full.item())
 
@@ -317,11 +355,13 @@ def test_top_width_uses_the_slot_above_the_cutoff_and_the_section_below():
     g = geo()
     y_full = g.y_full
     below = 0.9 * y_full
-    torch.testing.assert_close(dt_._top_width(below, y_full, True),
-                               xt.width_of_depth(below, y_full))
+    torch.testing.assert_close(
+        dt_._top_width(below, y_full, True), xt.width_of_depth(below, y_full)
+    )
     above = 1.2 * y_full
     assert dt_._top_width(above, y_full, True).item() == pytest.approx(
-        _slot_w(1.2, y_full.item()), rel=1e-12)
+        _slot_w(1.2, y_full.item()), rel=1e-12
+    )
     # EXTRAN: frozen at W(0.96 yFull) instead
     frozen = xt.width_of_depth(0.96 * y_full, y_full)
     torch.testing.assert_close(dt_._top_width(above, y_full, False), frozen)
@@ -356,9 +396,10 @@ def test_a_full_conduit_under_slot_has_no_inertial_terms():
     yf = g.y_full.item()
     d1, d2 = 0.6 / xt.LCF, 0.5 / xt.LCF
     q_last, q_old, dt = 0.01 / xt.QCF, 0.012 / xt.QCF, 5.0
-    a_old = t([0.8 * g.a_full.item()])         # a_mid != a_old: dq3 would be nonzero
-    r = dt_.conduit_terms(g, t([d1]), t([d2]), t([q_last]), t([q_old]), a_old, dt,
-                          surcharge_method="slot")
+    a_old = t([0.8 * g.a_full.item()])  # a_mid != a_old: dq3 would be nonzero
+    r = dt_.conduit_terms(
+        g, t([d1]), t([d2]), t([q_last]), t([q_old]), a_old, dt, surcharge_method="slot"
+    )
     y_mid = 0.5 * (d1 + d2)
     a_mid = g.a_full.item() + (y_mid - yf) * _slot_w(y_mid / yf, yf)
     v = q_last / a_mid
@@ -389,8 +430,9 @@ def test_surface_area_uses_the_slot_width_above_the_cutoff():
 def test_conduit_terms_refuses_an_unknown_surcharge_method():
     g = geo()
     with pytest.raises(ValueError, match="surcharge_method"):
-        dt_.conduit_terms(g, t([0.1]), t([0.1]), t([0.0]), t([0.0]), t([0.01]), 5.0,
-                          surcharge_method="preissmann")
+        dt_.conduit_terms(
+            g, t([0.1]), t([0.1]), t([0.0]), t([0.0]), t([0.01]), 5.0, surcharge_method="preissmann"
+        )
 
 
 def test_slope_test_in_range_becomes_a_switch_on_the_head_difference():
@@ -401,15 +443,15 @@ def test_slope_test_in_range_becomes_a_switch_on_the_head_difference():
     g = geo()
     a_old = xt.area_of_depth(t([0.5]), g.y_full, g.a_full)
     for y2, verdict in ((0.6, True), (0.3, False)):
-        r = dt_.conduit_terms(g, t([0.4]), t([y2]), t([3.0]), t([3.0]), a_old, 5.0,
-                              normal_flow_limited="slope")
+        r = dt_.conduit_terms(
+            g, t([0.4]), t([y2]), t([3.0]), t([3.0]), a_old, 5.0, normal_flow_limited="slope"
+        )
         assert r.limited.item() is verdict
         assert r.slope_switch.item()
         torch.testing.assert_close(r.switch_drop, g.invert1 - g.invert2)
         a1 = xt.area_of_depth(t([0.4]), g.y_full, g.a_full)
         r1 = xt.radius_of_depth(t([0.4]), g.y_full)
-        assert r.switch_normal_flow.item() == pytest.approx(
-            (g.beta * a1 * r1 ** (2 / 3)).item())
+        assert r.switch_normal_flow.item() == pytest.approx((g.beta * a1 * r1 ** (2 / 3)).item())
 
 
 def test_slope_switch_is_off_where_the_test_is_not_a_head_switch():
@@ -421,32 +463,51 @@ def test_slope_switch_is_off_where_the_test_is_not_a_head_switch():
     a_old = xt.area_of_depth(t([0.5]), g.y_full, g.a_full)
     yf = g.y_full.item()
     for mode in ("none", "froude"):
-        r = dt_.conduit_terms(g, t([0.4]), t([0.6]), t([3.0]), t([3.0]), a_old, 5.0,
-                              normal_flow_limited=mode)
+        r = dt_.conduit_terms(
+            g, t([0.4]), t([0.6]), t([3.0]), t([3.0]), a_old, 5.0, normal_flow_limited=mode
+        )
         assert not r.slope_switch.item()
         assert math.isinf(r.switch_normal_flow.item())
     full = dt_.conduit_terms(g, t([0.4]), t([yf + 0.1]), t([3.0]), t([3.0]), a_old, 5.0)
     assert full.limited.item() and not full.slope_switch.item()
-    dry = dt_.conduit_terms(g, t([0.4]), t([0.0]), t([3.0]), t([3.0]), a_old, 5.0,
-                            normal_flow_limited="slope")
+    dry = dt_.conduit_terms(
+        g, t([0.4]), t([0.0]), t([3.0]), t([3.0]), a_old, 5.0, normal_flow_limited="slope"
+    )
     assert not dry.limited.item() and not dry.slope_switch.item()
     # FROUDE fires (steep, shallow, y1 > y2): limited outright, no switch
     a_s = xt.area_of_depth(t([0.3]), g.y_full, g.a_full)
     fr = dt_.conduit_terms(g, t([0.3]), t([0.2]), t([2.0]), t([2.0]), a_s, 5.0)
     assert fr.limited.item() and not fr.slope_switch.item()
     # outfall end, y2 still in range: the slope test is a switch even in FROUDE mode
-    out = dt_.conduit_terms(geo(outfall2=True), t([0.4]), t([0.6]), t([3.0]), t([3.0]),
-                            a_old, 5.0, normal_flow_limited="froude")
+    out = dt_.conduit_terms(
+        geo(outfall2=True),
+        t([0.4]),
+        t([0.6]),
+        t([3.0]),
+        t([3.0]),
+        a_old,
+        5.0,
+        normal_flow_limited="froude",
+    )
     assert out.limited.item() and out.slope_switch.item()
 
 
 def _geo_with(barrels=1.0, length_factor=1.0, **kwargs):
     base = geo(**kwargs)
     return dt_.ConduitGeometry.from_si(
-        diameter=t([0.45]), roughness=t([0.013]), slope=t([0.005]), length=t([200.0]),
-        invert1=t([10.0]), invert2=t([9.0]), offset1=base.offset1 * xt.LCF,
-        offset2=base.offset2 * xt.LCF, outfall1=t([False]).bool(), outfall2=t([False]).bool(),
-        barrels=t([barrels]), length_factor=t([length_factor]))
+        diameter=t([0.45]),
+        roughness=t([0.013]),
+        slope=t([0.005]),
+        length=t([200.0]),
+        invert1=t([10.0]),
+        invert2=t([9.0]),
+        offset1=base.offset1 * xt.LCF,
+        offset2=base.offset2 * xt.LCF,
+        outfall1=t([False]).bool(),
+        outfall2=t([False]).bool(),
+        barrels=t([barrels]),
+        length_factor=t([length_factor]),
+    )
 
 
 def test_barrels_multiply_flow_conveyance_areas_and_volume_not_the_per_barrel_state():
@@ -454,17 +515,25 @@ def test_barrels_multiply_flow_conveyance_areas_and_volume_not_the_per_barrel_st
     update is one barrel's, so n barrels fed n times the flow return n times the flow offset,
     conveyance, normal flow, surface areas and volume of one barrel, and the per-barrel
     mid area and Froude number unchanged."""
-    y1, y2, q_last, q_old = 0.6, 0.5, 2.0, 1.8                      # ft, cfs (one barrel)
+    y1, y2, q_last, q_old = 0.6, 0.5, 2.0, 1.8  # ft, cfs (one barrel)
     one, three = _geo_with(1.0), _geo_with(3.0)
     a_old = xt.area_of_depth(t([0.55]), one.y_full, one.a_full)
     r1 = dt_.conduit_terms(one, t([y1]), t([y2]), t([q_last]), t([q_old]), a_old, 5.0)
-    r3 = dt_.conduit_terms(three, t([y1]), t([y2]), t([3 * q_last]), t([3 * q_old]), a_old,
-                           5.0)
-    for name in ("flow_offset", "conveyance", "momentum_flow", "surface_area1",
-                 "surface_area2", "volume", "normal_flow", "lagged_conveyance1"):
+    r3 = dt_.conduit_terms(three, t([y1]), t([y2]), t([3 * q_last]), t([3 * q_old]), a_old, 5.0)
+    for name in (
+        "flow_offset",
+        "conveyance",
+        "momentum_flow",
+        "surface_area1",
+        "surface_area2",
+        "volume",
+        "normal_flow",
+        "lagged_conveyance1",
+    ):
         a, b = getattr(r1, name), getattr(r3, name)
-        torch.testing.assert_close(b[torch.isfinite(b)], 3 * a[torch.isfinite(a)], rtol=1e-13,
-                                   atol=0)
+        torch.testing.assert_close(
+            b[torch.isfinite(b)], 3 * a[torch.isfinite(a)], rtol=1e-13, atol=0
+        )
     for name in ("mid_area", "froude", "depth", "end_depth1", "end_depth2"):
         torch.testing.assert_close(getattr(r3, name), getattr(r1, name), rtol=1e-13, atol=0)
     assert r3.flow_class.item() == r1.flow_class.item()
@@ -478,8 +547,15 @@ def test_barrels_multiply_flow_conveyance_areas_and_volume_not_the_per_barrel_st
 
 def test_dry_barrels_multiply_the_fudge_area_too():
     g = _geo_with(2.0)
-    r = dt_.conduit_terms(g, t([0.0]), t([0.0]), t([0.0]), t([0.0]),
-                          xt.area_of_depth(t([dt_.FUDGE]), g.y_full, g.a_full), 5.0)
+    r = dt_.conduit_terms(
+        g,
+        t([0.0]),
+        t([0.0]),
+        t([0.0]),
+        t([0.0]),
+        xt.area_of_depth(t([dt_.FUDGE]), g.y_full, g.a_full),
+        5.0,
+    )
     assert r.surface_area1.item() == pytest.approx(2 * dt_.FUDGE * g.length.item() / 2)
 
 
@@ -496,8 +572,7 @@ def test_lengthening_factor_follows_conduit_get_length_factor():
     got = dt_.lengthening_factor(t([diameter]), t([n]), t([slope]), t([length]), step)
     assert got.item() == pytest.approx(expect, rel=1e-6)
     # a long conduit is never shortened: the factor is 1
-    assert dt_.lengthening_factor(t([diameter]), t([n]), t([slope]), t([200.0]),
-                                  step).item() == 1.0
+    assert dt_.lengthening_factor(t([diameter]), t([n]), t([slope]), t([200.0]), step).item() == 1.0
 
 
 def test_lengthening_changes_mod_length_not_the_true_length_or_normal_flow():
@@ -555,7 +630,7 @@ def test_a_drop_end_reports_the_thresholds_where_its_node_area_jumps_up():
     g = geo(offset2=0.1)
     q = 2.0
     lo, hi = _ycs(g, q)
-    eps = 1e-9 * (hi - lo)                      # fasnh moves by eps / (hi - lo)
+    eps = 1e-9 * (hi - lo)  # fasnh moves by eps / (hi - lo)
     for thr, probe in ((lo, lo + 0.1 * (hi - lo)), (hi, hi + 0.1 * (hi - lo))):
         r = _at_end2(g, probe, q)
         assert r.drop_depth2.item() == pytest.approx(thr, rel=1e-12)
@@ -592,8 +667,9 @@ def test_an_upstream_drop_end_switches_on_reverse_flow_only_at_min_yn_yc():
     g = geo(offset1=0.2)
     lo, _ = _ycs(g, 1.0)
     a_old = xt.area_of_depth(t([0.3]), g.y_full, g.a_full)
-    r = dt_.conduit_terms(g, t([0.2 / xt.LCF + 0.5 * lo]), t([1.0 + 3.3]), t([-1.0]),
-                          t([-1.0]), a_old, 5.0)
+    r = dt_.conduit_terms(
+        g, t([0.2 / xt.LCF + 0.5 * lo]), t([1.0 + 3.3]), t([-1.0]), t([-1.0]), a_old, 5.0
+    )
     assert r.flow_class.item() == dt_.UP_CRITICAL
     assert r.drop_depth1.item() == pytest.approx(lo, rel=1e-12)
     assert not r.drop_above1.item() and r.drop_area1.item() > 0.0
@@ -604,10 +680,10 @@ def test_no_drop_threshold_without_an_offset_a_wet_other_end_or_below_the_crown(
     r = _at_end2(g0, 0.3, 2.0)
     assert math.isinf(r.drop_depth1.item()) and math.isinf(r.drop_depth2.item())
     g = geo(offset2=0.1)
-    dry_up = _at_end2(g, 0.3, 2.0, y1=0.0)                  # the other end dry
+    dry_up = _at_end2(g, 0.3, 2.0, y1=0.0)  # the other end dry
     assert math.isinf(dry_up.drop_depth2.item())
     yf = g.y_full.item()
-    full = _at_end2(g, yf + 0.5, 2.0, y1=yf + 1.0)          # both ends full
+    full = _at_end2(g, yf + 0.5, 2.0, y1=yf + 1.0)  # both ends full
     assert math.isinf(full.drop_depth2.item())
 
 
@@ -631,16 +707,15 @@ def test_a_held_drop_end_takes_swmms_class_at_its_threshold_and_slides_the_other
         assert held.drop_above2.item()
         assert held.surface_area2.item() == pytest.approx(up.surface_area2.item(), rel=1e-5)
         assert held.surface_area1.item() == pytest.approx(
-            (2.0 - theta) * up.surface_area1.item(), rel=1e-5)
+            (2.0 - theta) * up.surface_area1.item(), rel=1e-5
+        )
     assert free.surface_area1.item() == pytest.approx(2.0 * up.surface_area1.item(), rel=1e-5)
-    no = _at_end2(g, y2, q, hold2=t([-1.0]))               # < 0: no hold
+    no = _at_end2(g, y2, q, hold2=t([-1.0]))  # < 0: no hold
     assert no.flow_class.item() == dt_.DN_CRITICAL
     # the upper threshold: fasnh 1 when held, the other end untouched
     below_hi = _at_end2(g, hi - eps, q)
     held_hi = _at_end2(g, hi - eps, q, hold2=t([0.5]))
     above_hi = _at_end2(g, hi + eps, q)
-    assert held_hi.surface_area2.item() == pytest.approx(above_hi.surface_area2.item(),
-                                                         rel=1e-5)
+    assert held_hi.surface_area2.item() == pytest.approx(above_hi.surface_area2.item(), rel=1e-5)
     assert below_hi.surface_area2.item() < 1e-3 * above_hi.surface_area2.item()
-    assert held_hi.surface_area1.item() == pytest.approx(below_hi.surface_area1.item(),
-                                                         rel=1e-5)
+    assert held_hi.surface_area1.item() == pytest.approx(below_hi.surface_area1.item(), rel=1e-5)

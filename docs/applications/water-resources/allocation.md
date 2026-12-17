@@ -61,7 +61,9 @@ net.add_edge("A", "B", kind="link")
 net.add_edge("B", "C", kind="link")
 
 layer = AllocatedFlowLayer(
-    net, "cap", "link",
+    net,
+    "cap",
+    "link",
     s_max=torch.full((net.n,), 100.0, dtype=F64),
     c_arc=torch.full((2,), 10.0, dtype=F64),
 )
@@ -106,16 +108,26 @@ for node in topology["nodes"]:
 for arc in topology["arcs"]:
     net.add_edge(arc["source"], arc["target"], kind="link", name=arc["name"])
 layer = AllocatedFlowLayer(
-    net, "wsimod", "link",
+    net,
+    "wsimod",
+    "link",
     s_max=torch.full((net.n,), float("inf"), dtype=torch.float64),
     c_arc=torch.tensor([a["capacity"] for a in topology["arcs"]], dtype=torch.float64),
-    quantity="storage", unit="m3", flow_unit="m3/s",
+    quantity="storage",
+    unit="m3",
+    flow_unit="m3/s",
 )
 model = Model(net, [layer])
-state = state_from(model, {"wsimod": {"my_groundwater": 5.0}},
-                   base={"wsimod.s": torch.zeros(net.n, dtype=torch.float64)})
-drivers = drivers_from(model, {"wsimod.requests": {"baseflow": 0.3}},
-                       base={"wsimod.requests": torch.zeros(net.b, dtype=torch.float64)})
+state = state_from(
+    model,
+    {"wsimod": {"my_groundwater": 5.0}},
+    base={"wsimod.s": torch.zeros(net.n, dtype=torch.float64)},
+)
+drivers = drivers_from(
+    model,
+    {"wsimod.requests": {"baseflow": 0.3}},
+    base={"wsimod.requests": torch.zeros(net.b, dtype=torch.float64)},
+)
 state = model.step(state, drivers, dt=86400.0)
 print(state["wsimod.q"].tolist())
 ```

@@ -36,7 +36,8 @@ def _transport(net):
 _CALLS = {
     "step": lambda L, q, s, xb: L.step(torch.zeros(1, dtype=F64), q, s, xb, 1.0),
     "step_with_transfer": lambda L, q, s, xb: L.step_with_transfer(
-        torch.zeros(1, dtype=F64), q, s, xb, 1.0),
+        torch.zeros(1, dtype=F64), q, s, xb, 1.0
+    ),
     "steady": lambda L, q, s, xb: L.steady(q, s, xb),
     "rate": lambda L, q, s, xb: L.rate(torch.zeros(1, dtype=F64), q, s, xb),
     "operator": lambda L, q, s, xb: L.operator(q),
@@ -60,8 +61,11 @@ def test_a_transport_layer_still_runs_on_an_unchanged_network():
     net = _net()
     layer = _transport(net)
     x = layer.step(
-        torch.zeros(1, dtype=F64), torch.full((2,), 0.5, dtype=F64),
-        torch.zeros(2, dtype=F64), torch.ones(1, dtype=F64), 10.0,
+        torch.zeros(1, dtype=F64),
+        torch.full((2,), 0.5, dtype=F64),
+        torch.zeros(2, dtype=F64),
+        torch.ones(1, dtype=F64),
+        10.0,
     )
     assert x.shape == (1,)
 
@@ -72,14 +76,15 @@ def test_an_allocation_layer_refuses_a_changed_network():
         net.add_node(n)
     net.add_edge("A", "B", kind="link")
     layer = AllocatedFlowLayer(
-        net, "cap", "link", s_max=torch.full((2,), 10.0, dtype=F64),
+        net,
+        "cap",
+        "link",
+        s_max=torch.full((2,), 10.0, dtype=F64),
         c_arc=torch.ones(1, dtype=F64),
     )
     net.add_node("C")
     with pytest.raises(RuntimeError, match=MATCH):
-        layer.step(
-            torch.zeros(2, dtype=F64), {"cap.requests": torch.ones(1, dtype=F64)}, 1.0
-        )
+        layer.step(torch.zeros(2, dtype=F64), {"cap.requests": torch.ones(1, dtype=F64)}, 1.0)
 
 
 _KIRCHHOFF_CALLS = {
@@ -93,7 +98,9 @@ _KIRCHHOFF_CALLS = {
 def test_a_kirchhoff_layer_refuses_flow_balances_on_a_changed_network(entry):
     net = _net()
     layer = KirchhoffLayer(
-        net, "air", [Conductance(torch.tensor([1.0, 1.0], dtype=F64), kind="airpath")],
+        net,
+        "air",
+        [Conductance(torch.tensor([1.0, 1.0], dtype=F64), kind="airpath")],
         boundary=["ambient"],
     )
     phi, q = layer.solve(torch.zeros(1, dtype=F64), differentiable=False)

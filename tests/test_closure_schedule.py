@@ -18,8 +18,9 @@ FLOW_LAYER_OF = {"street": None, "species": "heat"}
 
 
 def _schedule(closures):
-    return ClosureSchedule(closures, layers=LAYERS, transport=TRANSPORT,
-                           flow_layer_of=FLOW_LAYER_OF)
+    return ClosureSchedule(
+        closures, layers=LAYERS, transport=TRANSPORT, flow_layer_of=FLOW_LAYER_OF
+    )
 
 
 class Writes:
@@ -42,8 +43,14 @@ class Clock:
 
 
 def _probe():
-    return SimpleNamespace(driver_reads=set(), state_reads=set(), closure_outputs={},
-                           closure_values={}, closure_writers={}, closure_returned={})
+    return SimpleNamespace(
+        driver_reads=set(),
+        state_reads=set(),
+        closure_outputs={},
+        closure_values={},
+        closure_writers={},
+        closure_returned={},
+    )
 
 
 def test_apply_runs_in_order_and_later_closures_see_earlier_writes():
@@ -69,7 +76,7 @@ def test_dispatch_passes_ctx_to_integrating_closures_only():
     sched = _schedule(closures)
     out = sched.apply(closures, {"clock.t": 1.0}, {}, ctx=StepContext(dt=2.0))
     assert out["clock.t"] == 3.0 and seen == ["two"]
-    assert sched.apply(closures, {"clock.t": 1.0}, {})["clock.t"] == 1.0   # a query
+    assert sched.apply(closures, {"clock.t": 1.0}, {})["clock.t"] == 1.0  # a query
     with pytest.raises(ValueError, match="cannot be evaluated by steady"):
         sched.apply(closures, {}, {}, ctx=StepContext(dt=None))
     assert sched.integrating(closures) == {id(closures[1])}
@@ -84,7 +91,7 @@ def test_written_names_only_the_closure_state_keys_a_closure_returned():
     assert written == {"clock.t"}
     written = set()
     sched.apply([closures[1]], {}, {"clock.t": 9.0}, written=written)
-    assert written == set()          # a caller's same-named driver is not a closure's write
+    assert written == set()  # a caller's same-named driver is not a closure's write
 
 
 def test_probe_records_reads_and_returns():
@@ -195,7 +202,7 @@ def test_a_copy_reads_a_closure_added_after_construction_again(clone):
 def test_a_copy_keeps_dispatching_integrating_closures(clone):
     closures = [Clock()]
     sched = _schedule(closures)
-    sched.apply(closures, {}, {}, ctx=StepContext(dt=1.0))       # fills the identity lookup
+    sched.apply(closures, {}, {}, ctx=StepContext(dt=1.0))  # fills the identity lookup
     copied_sched, copied_closures = clone((sched, closures))
     assert copied_sched._ids is None
     out = copied_sched.apply(copied_closures, {"clock.t": 1.0}, {}, ctx=StepContext(dt=2.0))

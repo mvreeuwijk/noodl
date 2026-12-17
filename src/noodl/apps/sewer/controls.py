@@ -55,11 +55,30 @@ TINY = 1.0e-6
 SECONDS_PER_DAY = 86400.0
 #: SWMM's ``DateDelta`` (datetime.c:40): days from 01/01/0000 to its DateTime zero, 12/30/1899.
 DATE_DELTA = 693594
-_OBJECTS = ("GAGE", "NODE", "LINK", "CONDUIT", "PUMP", "ORIFICE", "WEIR", "OUTLET",
-            "SIMULATION")
-_ATTRIBUTES = ("DEPTH", "MAXDEPTH", "HEAD", "VOLUME", "INFLOW", "FLOW", "FULLFLOW",
-               "FULLDEPTH", "STATUS", "SETTING", "LENGTH", "SLOPE", "VELOCITY", "TIMEOPEN",
-               "TIMECLOSED", "TIME", "DATE", "CLOCKTIME", "DAYOFYEAR", "DAY", "MONTH")
+_OBJECTS = ("GAGE", "NODE", "LINK", "CONDUIT", "PUMP", "ORIFICE", "WEIR", "OUTLET", "SIMULATION")
+_ATTRIBUTES = (
+    "DEPTH",
+    "MAXDEPTH",
+    "HEAD",
+    "VOLUME",
+    "INFLOW",
+    "FLOW",
+    "FULLFLOW",
+    "FULLDEPTH",
+    "STATUS",
+    "SETTING",
+    "LENGTH",
+    "SLOPE",
+    "VELOCITY",
+    "TIMEOPEN",
+    "TIMECLOSED",
+    "TIME",
+    "DATE",
+    "CLOCKTIME",
+    "DAYOFYEAR",
+    "DAY",
+    "MONTH",
+)
 _STATUS_WORDS = ("OFF", "ON")
 _CONDUIT_WORDS = ("CLOSED", "OPEN")
 _SETTING_WORDS = ("CURVE", "TIMESERIES", "PID")
@@ -159,8 +178,7 @@ class ControlSet:
     one ends at each, routing.c:189-195)."""
 
     rules: tuple[Rule, ...]
-    curves: Mapping[str, tuple[tuple[float, ...], tuple[float, ...]]] = field(
-        default_factory=dict)
+    curves: Mapping[str, tuple[tuple[float, ...], tuple[float, ...]]] = field(default_factory=dict)
     series: Mapping[str, TimeSeries] = field(default_factory=dict)
     length_factor: float = 1.0
     flow_factor: float = 1.0
@@ -183,35 +201,50 @@ class ControlSet:
                     if var is None:
                         continue
                     if var.attribute not in SUPPORTED_ATTRIBUTES.get(var.object, ()):
-                        raise ValueError(f"{where}: premise variable {var.object} "
-                                         f"{var.attribute} is not modelled")
+                        raise ValueError(
+                            f"{where}: premise variable {var.object} "
+                            f"{var.attribute} is not modelled"
+                        )
                     known = nodes if var.object == "node" else links
                     if var.object != "simulation" and var.name not in known:
-                        raise ValueError(f"{where}: premise names {var.object} {var.name!r}, "
-                                         f"which does not exist")
+                        raise ValueError(
+                            f"{where}: premise names {var.object} {var.name!r}, "
+                            f"which does not exist"
+                        )
                 if premise.relation not in RELATIONS:
-                    raise ValueError(f"{where}: relation must be one of {RELATIONS}, got "
-                                     f"{premise.relation!r}")
+                    raise ValueError(
+                        f"{where}: relation must be one of {RELATIONS}, got {premise.relation!r}"
+                    )
                 if (premise.value is None) == (premise.rhs is None):
-                    raise ValueError(f"{where}: a premise needs exactly one of a value and a "
-                                     f"right-hand variable")
+                    raise ValueError(
+                        f"{where}: a premise needs exactly one of a value and a right-hand variable"
+                    )
             for action in (*rule.then_actions, *rule.else_actions):
                 if links.get(action.link) != action.link_type:
-                    raise ValueError(f"{where}: action names {action.link_type} "
-                                     f"{action.link!r}, which is not one")
+                    raise ValueError(
+                        f"{where}: action names {action.link_type} "
+                        f"{action.link!r}, which is not one"
+                    )
                 if action.link_type == "conduit":
-                    raise ValueError(f"{where}: an action on conduit {action.link!r} (a "
-                                     f"closed conduit) is not modelled")
+                    raise ValueError(
+                        f"{where}: an action on conduit {action.link!r} (a "
+                        f"closed conduit) is not modelled"
+                    )
                 if action.attribute not in ("status", "setting") or (
-                        action.attribute == "status" and action.link_type != "pump"):
-                    raise ValueError(f"{where}: {action.link_type} {action.link!r} has no "
-                                     f"{action.attribute} to set")
+                    action.attribute == "status" and action.link_type != "pump"
+                ):
+                    raise ValueError(
+                        f"{where}: {action.link_type} {action.link!r} has no "
+                        f"{action.attribute} to set"
+                    )
                 if action.mode == "curve" and action.source not in self.curves:
-                    raise ValueError(f"{where}: names CONTROL curve {action.source!r}, which "
-                                     f"does not exist")
+                    raise ValueError(
+                        f"{where}: names CONTROL curve {action.source!r}, which does not exist"
+                    )
                 if action.mode == "timeseries" and action.source not in self.series:
-                    raise ValueError(f"{where}: names time series {action.source!r}, which "
-                                     f"does not exist")
+                    raise ValueError(
+                        f"{where}: names time series {action.source!r}, which does not exist"
+                    )
                 if action.mode not in ("value", "curve", "timeseries", "pid"):
                     raise ValueError(f"{where}: unknown action mode {action.mode!r}")
 
@@ -232,16 +265,21 @@ def parse_rules(lines, *, links: Mapping[str, str], nodes: set[str], path) -> li
 
     def close():
         if current is not None:
-            rules.append(Rule(current["name"], tuple(current["premises"]),
-                              tuple(current["then"]),
-                              tuple(current["else"]), current["priority"]))
+            rules.append(
+                Rule(
+                    current["name"],
+                    tuple(current["premises"]),
+                    tuple(current["then"]),
+                    tuple(current["else"]),
+                    current["priority"],
+                )
+            )
 
     for line in lines:
         tok = list(line.fields)
         word = tok[0].upper()
         if word in ("VARIABLE", "EXPRESSION"):
-            refuse(line, f"{word} (a named variable or math expression in a rule) is not "
-                         f"modelled")
+            refuse(line, f"{word} (a named variable or math expression in a rule) is not modelled")
         if word == "RULE":
             if len(tok) != 2:
                 refuse(line, "RULE takes exactly one name")
@@ -291,6 +329,7 @@ def parse_rules(lines, *, links: Mapping[str, str], nodes: set[str], path) -> li
 def _variable(line, tok, k, links, nodes, path) -> tuple[Variable, int]:
     """``getPremiseVariable`` (controls.c:632-770): the variable starting at token `k` and the
     index of its last token."""
+
     def refuse(why):
         raise ValueError(f"{path}: line {line.number} of [CONTROLS]: {why}")
 
@@ -322,16 +361,17 @@ def _variable(line, tok, k, links, nodes, path) -> tuple[Variable, int]:
     attribute = _ATTRIBUTES[attr]
     valid = {
         "NODE": ("DEPTH", "MAXDEPTH", "HEAD", "VOLUME", "INFLOW"),
-        "LINK": ("STATUS", "DEPTH", "FULLFLOW", "FULLDEPTH", "FLOW", "LENGTH", "SLOPE",
-                 "VELOCITY"),
+        "LINK": ("STATUS", "DEPTH", "FULLFLOW", "FULLDEPTH", "FLOW", "LENGTH", "SLOPE", "VELOCITY"),
         "PUMP": ("FLOW", "SETTING", "STATUS"),
         "ORIFICE": ("FLOW", "SETTING"),
         "SIMULATION": ("TIME", "DATE", "CLOCKTIME", "DAY", "MONTH", "DAYOFYEAR"),
     }
     valid["CONDUIT"] = valid["LINK"]
     valid["WEIR"] = valid["OUTLET"] = valid["ORIFICE"]
-    if not (name not in ("NODE", "SIMULATION") and attribute in ("TIMEOPEN", "TIMECLOSED")
-            or attribute in valid[name]):
+    if not (
+        (name not in ("NODE", "SIMULATION") and attribute in ("TIMEOPEN", "TIMECLOSED"))
+        or attribute in valid[name]
+    ):
         refuse(f"{name} {attribute} is not a valid variable")
     kind = {"NODE": "node", "SIMULATION": "simulation"}.get(name, "link")
     if attribute.lower() not in SUPPORTED_ATTRIBUTES[kind]:
@@ -342,6 +382,7 @@ def _variable(line, tok, k, links, nodes, path) -> tuple[Variable, int]:
 def _premise_value(line, token: str, attribute: str, path) -> float:
     """``getPremiseValue`` (controls.c:775-848): the number in a premise, in days for a clock
     quantity."""
+
     def bad(what):
         raise ValueError(f"{path}: line {line.number} of [CONTROLS]: {token!r} is not {what}")
 
@@ -365,7 +406,7 @@ def _premise_value(line, token: str, attribute: str, path) -> float:
         if day is None:
             bad("a date")
         return float(date_serial(day))
-    if attribute == "dayofyear":                       # MM/DD, or a day number (controls.c:830)
+    if attribute == "dayofyear":  # MM/DD, or a day number (controls.c:830)
         try:
             day = parse_date(token + "/1947")
         except ValueError:
@@ -387,6 +428,7 @@ def _premise_value(line, token: str, attribute: str, path) -> float:
 
 def _premise(line, join, tok, links, nodes, path) -> Premise:
     """``addPremise`` (controls.c:550-630)."""
+
     def refuse(why):
         raise ValueError(f"{path}: line {line.number} of [CONTROLS]: {why}")
 
@@ -414,6 +456,7 @@ def _premise(line, join, tok, links, nodes, path) -> Premise:
 
 def _action(line, tok, links, path) -> Action:
     """``addAction`` (controls.c:890-1005) and ``setActionSetting``."""
+
     def refuse(why):
         raise ValueError(f"{path}: line {line.number} of [CONTROLS]: {why}")
 
@@ -429,24 +472,31 @@ def _action(line, tok, links, path) -> Action:
     if kind != "link" and links[name] != kind:
         refuse(f"{name!r} is not a {kind}")
     if kind == "link":
-        refuse("an action on a LINK object is not valid in SWMM; name the pump, orifice, weir "
-               "or outlet")
+        refuse(
+            "an action on a LINK object is not valid in SWMM; name the pump, orifice, weir "
+            "or outlet"
+        )
     attrib = _match(tok[3], _ATTRIBUTES)
     if attrib < 0:
         refuse(f"unknown attribute {tok[3]!r}")
     attribute = _ATTRIBUTES[attrib].lower()
     if kind == "conduit":
-        refuse(f"the conduit action {attribute.upper()} (a closed conduit) is not modelled"
-               if attribute == "status" else
-               f"conduit {name!r}: only STATUS can be set (SWMM's ERR_KEYWORD)")
+        refuse(
+            f"the conduit action {attribute.upper()} (a closed conduit) is not modelled"
+            if attribute == "status"
+            else f"conduit {name!r}: only STATUS can be set (SWMM's ERR_KEYWORD)"
+        )
     if kind == "pump" and attribute == "status":
         i = _match(tok[5], _STATUS_WORDS)
         if i < 0:
             refuse(f"pump STATUS must be ON or OFF, got {tok[5]!r}")
         return Action(name, kind, "status", "value", float(i))
     if attribute != "setting":
-        refuse(f"{kind} {name!r}: only SETTING can be set (SWMM's ERR_KEYWORD)"
-               if kind != "pump" else f"pump {name!r}: only STATUS and SETTING can be set")
+        refuse(
+            f"{kind} {name!r}: only SETTING can be set (SWMM's ERR_KEYWORD)"
+            if kind != "pump"
+            else f"pump {name!r}: only STATUS and SETTING can be set"
+        )
     mode = _match(tok[5], _SETTING_WORDS)
     if mode >= 0 and len(tok) < 7:
         refuse("CURVE, TIMESERIES and PID settings need a name or gains")
@@ -523,8 +573,13 @@ class ControlEngine:
         self._pid: dict[tuple[int, int, bool], list[float]] = {}
         self._tables = {name: (list(xs), list(ys)) for name, (xs, ys) in controls.curves.items()}
 
-    def evaluate(self, ctx: RuleContext, current: float, elapsed: float, step: float,
-                 ) -> dict[str, float]:
+    def evaluate(
+        self,
+        ctx: RuleContext,
+        current: float,
+        elapsed: float,
+        step: float,
+    ) -> dict[str, float]:
         """The new target setting of each link the fired actions change (a link whose action
         value equals its current target is left out, as in ``executeActionList``), at the
         DateTime `current` (days), `elapsed` days into the run, with the routing step `step`
@@ -542,7 +597,7 @@ class ControlEngine:
                         break
                     result = self._premise(premise, step)
             actions = rule.then_actions if result else rule.else_actions
-            for i in range(len(actions) - 1, -1, -1):                      # controls.c:944-956
+            for i in range(len(actions) - 1, -1, -1):  # controls.c:944-956
                 action = actions[i]
                 value = self._action_value(action, (r, i, result), step)
                 held = chosen.get(action.link)
@@ -565,7 +620,7 @@ class ControlEngine:
             return self._compare_times(lhs, p.relation, rhs, step / 2.0)
         if attribute in ("timeopen", "timeclosed"):
             result = self._compare_times(lhs, p.relation, rhs, step / 2.0)
-            self.control_value = lhs * 24.0                               # controls.c:1109
+            self.control_value = lhs * 24.0  # controls.c:1109
             return result
         return self._compare(lhs, p.relation, rhs)
 
@@ -577,10 +632,16 @@ class ControlEngine:
         return self._compare(lhs, relation, rhs)
 
     def _compare(self, lhs: float, relation: str, rhs: float) -> bool:
-        self.set_point = rhs                                              # controls.c:1295
+        self.set_point = rhs  # controls.c:1295
         self.control_value = lhs
-        return {"=": lhs == rhs, "<>": lhs != rhs, "<": lhs < rhs, "<=": lhs <= rhs,
-                ">": lhs > rhs, ">=": lhs >= rhs}[relation]
+        return {
+            "=": lhs == rhs,
+            "<>": lhs != rhs,
+            "<": lhs < rhs,
+            "<=": lhs <= rhs,
+            ">": lhs > rhs,
+            ">=": lhs >= rhs,
+        }[relation]
 
     def _value(self, v: Variable) -> float:
         """``getVariableValue`` (controls.c:1135-1279); MISSING where it does not apply."""
@@ -595,10 +656,10 @@ class ControlEngine:
                 return self._current - day
             when = datetime.date.fromordinal(int(day) + DATE_DELTA)
             if a == "day":
-                return float((int(day) + DATE_DELTA) % 7 + 1)             # datetime.c:476
+                return float((int(day) + DATE_DELTA) % 7 + 1)  # datetime.c:476
             if a == "month":
                 return float(when.month)
-            return float(when.timetuple().tm_yday)                        # dayofyear
+            return float(when.timetuple().tm_yday)  # dayofyear
         if v.object == "node":
             return self._ctx.node_value(v.name, a)
         if a == "flow":
@@ -610,7 +671,7 @@ class ControlEngine:
             return setting if kind in ("pump", "orifice", "weir") else MISSING
         if a == "timeopen":
             return self._current - last if setting > 0.0 else MISSING
-        return self._current - last if setting <= 0.0 else MISSING       # timeclosed
+        return self._current - last if setting <= 0.0 else MISSING  # timeclosed
 
     # -- action values ------------------------------------------------------------------
     def _action_value(self, a: Action, key: tuple[int, int, bool], step: float) -> float:
@@ -630,7 +691,7 @@ class ControlEngine:
         """``getPIDSetting`` (controls.c:1077-1131)."""
         kp, ki, kd = a.gains
         dt = step * 1440.0
-        e = self._pid.setdefault(key, [0.0, 0.0])                         # e1, e2
+        e = self._pid.setdefault(key, [0.0, 0.0])  # e1, e2
         e0 = self.set_point - self.control_value
         if abs(e0) > TINY:
             e0 = e0 / (self.set_point if self.set_point != 0.0 else self.control_value)

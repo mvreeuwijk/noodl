@@ -65,7 +65,7 @@ class Mover:
             raise TypeError(f"to(): dtype must be a floating or complex dtype, got {dtype}")
         self.precision = None if dtype is None else real_of(dtype)
         self._seen: dict[int, object] = {}
-        self._keep: list[object] = []   # keeps visited objects alive, so ids stay unique
+        self._keep: list[object] = []  # keeps visited objects alive, so ids stay unique
 
     # ------------------------------------------------------------------ dtypes
     def dtype_for(self, dtype: torch.dtype) -> torch.dtype:
@@ -102,8 +102,11 @@ class Mover:
         tuple whose contents moved."""
         # Exact-type check for primitives (not `isinstance`): `noodl.refs.Field` subclasses
         # `str` while carrying `.dtype` and `.device` attributes that MUST move with the model.
-        if (obj is None or isinstance(obj, (type, enum.Enum))
-                or type(obj) in (bool, int, float, complex, str, bytes)):
+        if (
+            obj is None
+            or isinstance(obj, (type, enum.Enum))
+            or type(obj) in (bool, int, float, complex, str, bytes)
+        ):
             return obj
         key = id(obj)
         if key in self._seen:
@@ -118,7 +121,7 @@ class Mover:
         if isinstance(obj, torch.device):
             out = self._seen[key] = obj if self.device is None else self.device
             return out
-        self._seen[key] = obj          # before recursing: a cycle comes back to `obj`
+        self._seen[key] = obj  # before recursing: a cycle comes back to `obj`
         if isinstance(obj, torch.nn.Module):
             self._module(obj)
             return obj
@@ -144,8 +147,10 @@ class Mover:
         from noodl.topology import Network
 
         if isinstance(obj, Network):
-            obj.to(device=self.device, dtype=None if self.precision is None
-                   else self.dtype_for(obj.dtype))
+            obj.to(
+                device=self.device,
+                dtype=None if self.precision is None else self.dtype_for(obj.dtype),
+            )
             return obj
         hook = getattr(obj, "_move_with", None)
         if callable(hook):
@@ -158,7 +163,7 @@ class Mover:
         if callable(to):
             # A foreign object's declared hook (a user closure holding tensors).
             moved = obj.to(device=self.device, dtype=self.precision)
-            if moved is None or moved is obj:      # moved in place
+            if moved is None or moved is obj:  # moved in place
                 return obj
             # A replacement: every later reference to `obj` gets this same object (`obj`
             # stays alive in `_keep`, so its id is not reused during the walk).
@@ -187,11 +192,12 @@ class Mover:
                 state[name] = new
 
     def _raw(self, t: torch.Tensor) -> torch.Tensor:
-        return t.to(device=t.device if self.device is None else self.device,
-                    dtype=self.dtype_for(t.dtype))
+        return t.to(
+            device=t.device if self.device is None else self.device, dtype=self.dtype_for(t.dtype)
+        )
 
     def _module(self, module: torch.nn.Module) -> None:
-        module._apply(self._raw)   # parameters (in place), their gradients and buffers
+        module._apply(self._raw)  # parameters (in place), their gradients and buffers
         for sub in module.modules():
             self._seen[id(sub)] = sub
             self._keep.append(sub)

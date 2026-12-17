@@ -53,9 +53,18 @@ def _positive_real_roots(coeffs) -> list[float]:
     return sorted(float(r.real) for r in np.roots(coeffs) if abs(r.imag) < 1e-9 and r.real > 0)
 
 
-def _single_zone(*, A: float, h: float, E: float, UA: float = 0.0, cp_low: float = 0.0,
-                 cp_high: float = 0.0, T_start: float = T_O, coupling: str = "iterate",
-                 iterate_acceleration=None):
+def _single_zone(
+    *,
+    A: float,
+    h: float,
+    E: float,
+    UA: float = 0.0,
+    cp_low: float = 0.0,
+    cp_high: float = 0.0,
+    T_start: float = T_O,
+    coupling: str = "iterate",
+    iterate_acceleration=None,
+):
     net = Network(dtype=F64)
     net.add_node("ambient", z_ref=0.0)
     add_zone(net, Zone("z", volume=100.0, T0=T_start))
@@ -68,9 +77,14 @@ def _single_zone(*, A: float, h: float, E: float, UA: float = 0.0, cp_low: float
     if cp_low or cp_high:
         heads.append(Wind.from_network(net, "airpath", ambient="ambient"))
     model = build_model(
-        net, air_laws=[el], heads=heads, density="linear",
+        net,
+        air_laws=[el],
+        heads=heads,
+        density="linear",
         density_kwargs={"rho_0": RHO_0, "T_0": T_O},
-        coupling=coupling, iterate_tol={"thermal": 1e-9}, iterate_max=300,
+        coupling=coupling,
+        iterate_tol={"thermal": 1e-9},
+        iterate_max=300,
         iterate_acceleration=iterate_acceleration,
     )
     sources = torch.zeros(net.n, dtype=F64)
@@ -140,7 +154,7 @@ def test_assisting_wind_matches_the_cubic_root(record_property):
     _, model, state, drivers = _single_zone(A=A, h=h, E=E, UA=UA, cp_low=cp_low, cp_high=cp_high)
     drivers["V_met"] = torch.tensor(V, dtype=F64)
     ss = model.steady(state, drivers, **TIGHT)
-    dPw = 0.5 * (cp_low - cp_high) * V**2            # kinematic, > 0: assists the upflow
+    dPw = 0.5 * (cp_low - cp_high) * V**2  # kinematic, > 0: assists the upflow
     alpha, beta, gamma = _params(A, h, E, UA, dPw)
     (root,) = _positive_real_roots(
         [1.0, 3.0 * beta, -3.0 * gamma**2, -2.0 * alpha**3 - 9.0 * gamma**2 * beta]
@@ -160,12 +174,17 @@ def _opposing_wind_case(coupling: str = "iterate", iterate_acceleration=None):
     cubics and the unstable root's temperature are computed from.
     """
     h, alpha = 1.0, 0.9
-    A = math.sqrt(2.0) / CD                          # Cd A* = 1
-    E = alpha**3 / h * RHO_0 * CP_AIR * T_O / G      # B h = alpha^3
-    cp_low, cp_high = -0.3, 0.5                      # top windward: opposes the upflow
-    V = math.sqrt(1.5 / (0.5 * 0.8))                 # |dP_w| = 1.5 -> gamma = 1
+    A = math.sqrt(2.0) / CD  # Cd A* = 1
+    E = alpha**3 / h * RHO_0 * CP_AIR * T_O / G  # B h = alpha^3
+    cp_low, cp_high = -0.3, 0.5  # top windward: opposes the upflow
+    V = math.sqrt(1.5 / (0.5 * 0.8))  # |dP_w| = 1.5 -> gamma = 1
     _, model, state, drivers = _single_zone(
-        A=A, h=h, E=E, cp_low=cp_low, cp_high=cp_high, coupling=coupling,
+        A=A,
+        h=h,
+        E=E,
+        cp_low=cp_low,
+        cp_high=cp_high,
+        coupling=coupling,
         iterate_acceleration=iterate_acceleration,
     )
     drivers["V_met"] = torch.tensor(V, dtype=F64)
@@ -210,13 +229,13 @@ def test_opposing_wind_three_root_case_converges_per_instance_to_a_stable_root()
     ss = model.steady(starts, drivers, diagnostics=diag, **TIGHT)
     assert bool(diag["converged"].all()), diag
     q = model.kirchhoff["air"].flows_of_kind(ss["air.q"], "airpath")[..., 0] / RHO_0
-    up = _positive_real_roots([1.0, 0.0, 3.0, -2.0 * alpha**3])          # one root ~0.45
-    down = _positive_real_roots([1.0, 0.0, -3.0, 2.0 * alpha**3])        # ~0.54, ~1.40
+    up = _positive_real_roots([1.0, 0.0, 3.0, -2.0 * alpha**3])  # one root ~0.45
+    down = _positive_real_roots([1.0, 0.0, -3.0, 2.0 * alpha**3])  # ~0.54, ~1.40
     assert up[0] == pytest.approx(0.4547, abs=2e-3)
     assert down == pytest.approx([0.537, 1.40], abs=5e-3)
-    assert q[1].item() == pytest.approx(up[0], rel=1e-4)                 # hot start: up
-    assert q[0].item() < 0                                               # cold start: down
-    assert -q[0].item() == pytest.approx(down[1], rel=1e-4)              # the stable one
+    assert q[1].item() == pytest.approx(up[0], rel=1e-4)  # hot start: up
+    assert q[0].item() < 0  # cold start: down
+    assert -q[0].item() == pytest.approx(down[1], rel=1e-4)  # the stable one
 
 
 def test_opposing_wind_multiplicity_resolves_per_instance_under_time_stepping():
@@ -236,21 +255,21 @@ def test_opposing_wind_multiplicity_resolves_per_instance_under_time_stepping():
     it is the sharp test of.
     """
     model, _, drivers, alpha, E = _opposing_wind_case("pingpong")
-    up = _positive_real_roots([1.0, 0.0, 3.0, -2.0 * alpha**3])          # one root ~0.45
-    down = _positive_real_roots([1.0, 0.0, -3.0, 2.0 * alpha**3])        # ~0.54, ~1.40
-    dT_unstable = E / (RHO_0 * CP_AIR * down[0])                         # 39.133 K
+    up = _positive_real_roots([1.0, 0.0, 3.0, -2.0 * alpha**3])  # one root ~0.45
+    down = _positive_real_roots([1.0, 0.0, -3.0, 2.0 * alpha**3])  # ~0.54, ~1.40
+    dT_unstable = E / (RHO_0 * CP_AIR * down[0])  # 39.133 K
     starts = [0.0, 40.0, dT_unstable + 0.5, dT_unstable - 0.5]
     state = {"thermal.x": torch.tensor([[T_O + d] for d in starts], dtype=F64)}
-    dt, steps = 20.0, 1200                           # 24000 s, ~109 zone time constants
+    dt, steps = 20.0, 1200  # 24000 s, ~109 zone time constants
     diag: dict = {}
     for _ in range(steps):
         state = model.step(state, drivers, dt, diagnostics=diag, **TIGHT)
-    assert bool(diag["layers"]["air"]["converged"].all()), diag   # per instance, every one
+    assert bool(diag["layers"]["air"]["converged"].all()), diag  # per instance, every one
     q = model.kirchhoff["air"].flows_of_kind(state["air.q"], "airpath")[..., 0] / RHO_0
-    assert q[0].item() == pytest.approx(-down[1], rel=1e-6)       # cold: wind wins, downward
-    assert q[1].item() == pytest.approx(up[0], rel=1e-6)          # hot: buoyancy wins, upward
-    assert q[2].item() == pytest.approx(up[0], rel=1e-6)          # +0.5 K off the middle root
-    assert q[3].item() == pytest.approx(-down[1], rel=1e-6)       # -0.5 K off it
+    assert q[0].item() == pytest.approx(-down[1], rel=1e-6)  # cold: wind wins, downward
+    assert q[1].item() == pytest.approx(up[0], rel=1e-6)  # hot: buoyancy wins, upward
+    assert q[2].item() == pytest.approx(up[0], rel=1e-6)  # +0.5 K off the middle root
+    assert q[3].item() == pytest.approx(-down[1], rel=1e-6)  # -0.5 K off it
     assert min(abs(abs(v) - down[0]) for v in q.tolist()) > 0.05  # never the unstable middle
 
 
@@ -268,11 +287,12 @@ def test_opposing_wind_three_root_case_newton_reaches_each_stable_root(record_pr
     q = model.kirchhoff["air"].flows_of_kind(ss["air.q"], "airpath")[..., 0] / RHO_0
     up = _positive_real_roots([1.0, 0.0, 3.0, -2.0 * alpha**3])
     down = _positive_real_roots([1.0, 0.0, -3.0, 2.0 * alpha**3])
-    assert q[1].item() == pytest.approx(up[0], rel=1e-9)               # hot start: up
-    assert -q[0].item() == pytest.approx(down[1], rel=1e-9)            # cold: stable down
+    assert q[1].item() == pytest.approx(up[0], rel=1e-9)  # hot start: up
+    assert -q[0].item() == pytest.approx(down[1], rel=1e-9)  # cold: stable down
     record_property("check", "Li & Delsante three-root case, Newton coupling, per instance")
-    record_property("measured_rel", max(abs(q[1].item() / up[0] - 1),
-                                        abs(-q[0].item() / down[1] - 1)))
+    record_property(
+        "measured_rel", max(abs(q[1].item() / up[0] - 1), abs(-q[0].item() / down[1] - 1))
+    )
 
 
 def _acred_hunt_atrium(R: float, iterate_acceleration=None):
@@ -296,10 +316,14 @@ def _acred_hunt_atrium(R: float, iterate_acceleration=None):
         net.add_edge(f"S{i}", "A", kind="airpath", z_path=i * H, Cd=CD, area=a_s)
     net.add_edge("A", "ambient", kind="airpath", z_path=3 * H + dH, Cd=CD, area=a_pa)
     model = build_model(
-        net, air_laws=[orifice_law_from_edges(net, "airpath")],
-        heads=[Stack.from_network(net, "airpath")], density="linear",
-        density_kwargs={"rho_0": RHO_0, "T_0": T_O}, coupling="iterate",
-        iterate_tol={"thermal": 1e-8}, iterate_max=200,
+        net,
+        air_laws=[orifice_law_from_edges(net, "airpath")],
+        heads=[Stack.from_network(net, "airpath")],
+        density="linear",
+        density_kwargs={"rho_0": RHO_0, "T_0": T_O},
+        coupling="iterate",
+        iterate_tol={"thermal": 1e-8},
+        iterate_max=200,
         iterate_acceleration=iterate_acceleration,
     )
     W_s = 1000.0
@@ -312,7 +336,7 @@ def _acred_hunt_atrium(R: float, iterate_acceleration=None):
         "thermal.sources": sources,
     }
     B_tot = 3 * W_s * G / (RHO_0 * CP_AIR * T_O)
-    scale = (B_tot * dH) ** (1.0 / 3.0)            # Q-hat = Q / (B_tot A*_pa^2 dH)^(1/3)
+    scale = (B_tot * dH) ** (1.0 / 3.0)  # Q-hat = Q / (B_tot A*_pa^2 dH)^(1/3)
     return model, initial_state(model), drivers, scale
 
 
@@ -324,8 +348,9 @@ def _acred_hunt_loop_equations(R: float) -> list[float]:
 
     def loops(x):
         qt = sum(x)
-        return [qt**2 + x[i] ** 2 / R**2 - (1.0 / 3.0) / x[i] - ((2 - i) + 1) / qt
-                for i in range(3)]
+        return [
+            qt**2 + x[i] ** 2 / R**2 - (1.0 / 3.0) / x[i] - ((2 - i) + 1) / qt for i in range(3)
+        ]
 
     q = fsolve(loops, [0.5, 0.4, 0.3], xtol=1e-14)
     assert max(abs(v) for v in loops(q)) < 1e-12
@@ -346,12 +371,14 @@ def test_atrium_building_where_the_relaxation_diverges_matches_acred_hunt(record
     ss = model.steady(state, drivers, diagnostics=diag, atol=1e-10, rtol=1e-10)
     assert bool(diag["converged"].all()) and diag["newton"]["active"]
     q = model.kirchhoff["air"].flows_of_kind(ss["air.q"], "airpath") / RHO_0
-    q_hat = [q[1 + 2 * i].item() / scale for i in range(3)]       # plenum -> storey i
+    q_hat = [q[1 + 2 * i].item() / scale for i in range(3)]  # plenum -> storey i
     ref = _acred_hunt_loop_equations(1.0)
     worst = max(abs(a / b - 1.0) for a, b in zip(q_hat, ref, strict=True))
     assert worst < 1e-7, (q_hat, ref)
-    record_property("check", "Acred & Hunt (2014) atrium building, R = 1, Newton coupling, "
-                             "against their loop equations")
+    record_property(
+        "check",
+        "Acred & Hunt (2014) atrium building, R = 1, Newton coupling, against their loop equations",
+    )
     record_property("tolerance", "rel 1e-7")
     record_property("measured_rel", float(worst))
 
@@ -367,9 +394,14 @@ def _two_zone_doorway():
     net.add_edge("ambient", "B", kind="airpath", z_path=1.8, Cd=CD, area=0.05)
     el = orifice_law_from_edges(net, "airpath")
     model = build_model(
-        net, air_laws=[el], heads=[Stack.from_network(net, "airpath")], density="linear",
-        density_kwargs={"rho_0": RHO_0, "T_0": T_O}, coupling="iterate",
-        iterate_tol={"thermal": 1e-9}, iterate_max=300,
+        net,
+        air_laws=[el],
+        heads=[Stack.from_network(net, "airpath")],
+        density="linear",
+        density_kwargs={"rho_0": RHO_0, "T_0": T_O},
+        coupling="iterate",
+        iterate_tol={"thermal": 1e-9},
+        iterate_max=300,
     )
     E_A = 1000.0
     sources = torch.zeros(net.n, dtype=F64)
@@ -407,7 +439,7 @@ def test_two_zone_doorway_matches_an_independent_root_finding_reference(record_p
     assert T["A"] == pytest.approx(TA_ref, abs=1e-5)
     assert T["B"] == pytest.approx(TB_ref, abs=1e-5)
     q = model.kirchhoff["air"].flows_of_kind(ss["air.q"], "airpath")
-    assert (q[0] + q[1]).abs().item() < 1e-10          # doorway: no net flow
+    assert (q[0] + q[1]).abs().item() < 1e-10  # doorway: no net flow
     worst_abs = max(abs(T["A"] - TA_ref), abs(T["B"] - TB_ref))
     record_property("check", "Two-zone doorway vs an independent scipy.optimize.fsolve reference")
     record_property("tolerance", "abs 1e-5 K")
@@ -425,8 +457,12 @@ def _three_zone_stack(coupling: str, tol: float = 0.05):
     add_large_opening(net, "z2", "z3", H=1.0, W=1.5, z_mid=6.0, Cd=0.78)
     el = orifice_law_from_edges(net, "airpath")
     model = build_model(
-        net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-        coupling=coupling, iterate_tol={"thermal": tol}, iterate_max=50,
+        net,
+        air_laws=[el],
+        heads=[Stack.from_network(net, "airpath")],
+        coupling=coupling,
+        iterate_tol={"thermal": tol},
+        iterate_max=50,
     )
     sources = torch.zeros(net.n, dtype=F64)
     for name in ("z1", "z2", "z3"):
@@ -437,9 +473,9 @@ def _three_zone_stack(coupling: str, tol: float = 0.05):
 def _run_stack(coupling: str, dt: float, hours: float = 6.0) -> dict:
     net, model, state, sources = _three_zone_stack(coupling)
     lo = model.kirchhoff["air"].kind_slice("airpath").start
-    door_index = 6                                                   # z1 -> z2 low opening
+    door_index = 6  # z1 -> z2 low opening
     flows, T3 = [], []
-    steps = int(round(hours * 3600.0 / dt))
+    steps = round(hours * 3600.0 / dt)
     for k in range(steps):
         t = (k + 1) * dt
         T_amb = T_O + 5.0 * math.sin(2.0 * math.pi * t / (24.0 * 3600.0))

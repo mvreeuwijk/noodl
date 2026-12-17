@@ -49,8 +49,10 @@ class Damper(ConstitutiveLaw):
     ) -> None:
         super().__init__(kind)
         if (src is None) != (tgt is None):
-            raise ValueError(f"Damper (kind {kind!r}): give both src and tgt (the entering "
-                             f"air's density) or neither")
+            raise ValueError(
+                f"Damper (kind {kind!r}): give both src and tgt (the entering "
+                f"air's density) or neither"
+            )
         if src is None:
             self.pos = PowerLaw(
                 C_pos, n_pos, dp_transition=dp_transition, kind=kind, learnable=learnable
@@ -59,8 +61,16 @@ class Damper(ConstitutiveLaw):
                 C_neg, n_neg, dp_transition=dp_transition, kind=kind, learnable=learnable
             )
         else:
-            law = dict(src=src, tgt=tgt, m=m, rho_ref=rho_ref, rho_key=rho_key,
-                       dp_transition=dp_transition, kind=kind, learnable=learnable)
+            law = dict(
+                src=src,
+                tgt=tgt,
+                m=m,
+                rho_ref=rho_ref,
+                rho_key=rho_key,
+                dp_transition=dp_transition,
+                kind=kind,
+                learnable=learnable,
+            )
             self.pos = UpstreamDensityPowerLaw(C_pos, n_pos, **law)
             self.neg = UpstreamDensityPowerLaw(C_neg, n_neg, **law)
 

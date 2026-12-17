@@ -18,6 +18,13 @@ from torch.autograd.function import once_differentiable
 from noodl._broadcast import broadcast_shapes
 
 
+def _f64(x) -> Tensor:
+    """Coerce `x` to a float64 tensor (keeping an existing float64 tensor as-is)."""
+    if isinstance(x, Tensor) and x.dtype == torch.float64:
+        return x
+    return torch.as_tensor(x, dtype=torch.float64)
+
+
 @dataclass(frozen=True)
 class Pollutants:
     """The pollutant columns of a VQIP and which of them blend or add."""
@@ -177,8 +184,8 @@ def v_change_vqip(p: Pollutants, t: Tensor, v: Tensor) -> Tensor:
     if not bool(pos.any()):
         return v if p.K == 0 else torch.cat([v, t[..., 1:]], dim=-1)
     ratio = v / safe_den(vol)
-    scaled = t * ratio if not p.non_additive else torch.where(
-        p.volume_or_additive_mask, t * ratio, t
+    scaled = (
+        t * ratio if not p.non_additive else torch.where(p.volume_or_additive_mask, t * ratio, t)
     )
     return torch.where(pos, scaled, torch.cat([v, t[..., 1:]], dim=-1))
 

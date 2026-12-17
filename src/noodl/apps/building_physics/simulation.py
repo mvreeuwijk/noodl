@@ -84,29 +84,35 @@ def _network(model: Model) -> ControlNetwork | None:
     order in which two would read each other's writes is not defined)."""
     found = [c for c in model.closures if isinstance(c, ControlNetwork) and c.sampled]
     if len(found) > 1:
-        raise ValueError(f"simulate: the model has {len(found)} sampled control networks "
-                         f"({', '.join(repr(c.name) for c in found)}); combine them into one")
+        raise ValueError(
+            f"simulate: the model has {len(found)} sampled control networks "
+            f"({', '.join(repr(c.name) for c in found)}); combine them into one"
+        )
     return found[0] if found else None
 
 
-def _evaluate_controls(network: ControlNetwork, state: State, drivers: Drivers, dt: float,
-                       t: float) -> State:
+def _evaluate_controls(
+    network: ControlNetwork, state: State, drivers: Drivers, dt: float, t: float
+) -> State:
     """`state` with the network evaluated once at it (its outputs and memory updated)."""
     out = network(state, drivers, StepContext(dt=dt, t=t))
     return {**state, **{k: out[k] for k in network.state_keys}}
 
 
-def _with_pressure_differences(model: Model, state: State, drivers: Drivers,
-                               network: ControlNetwork | None) -> State:
+def _with_pressure_differences(
+    model: Model, state: State, drivers: Drivers, network: ControlNetwork | None
+) -> State:
     """`state` with every air-layer edge's driving pressure difference at it (Pa,
     `KirchhoffLayer.dp`) under `"air.dp"`, when a sensor of the network reads it."""
     if network is None or not network.reads_state(PRESSURE_DIFFERENCE):
         return state
     if "air" not in model.kirchhoff:
-        raise ValueError(f"simulate: a sensor of control network {network.name!r} reads "
-                         f"{PRESSURE_DIFFERENCE!r}, the pressure differences across the "
-                         f"airflow layer 'air', which the model does not have (its potential "
-                         f"layers are {sorted(model.kirchhoff)})")
+        raise ValueError(
+            f"simulate: a sensor of control network {network.name!r} reads "
+            f"{PRESSURE_DIFFERENCE!r}, the pressure differences across the "
+            f"airflow layer 'air', which the model does not have (its potential "
+            f"layers are {sorted(model.kirchhoff)})"
+        )
     drv = model._apply_closures(state, drivers)
     return {**state, PRESSURE_DIFFERENCE: model.kirchhoff["air"].dp(state["air.phi"], drv)}
 
@@ -131,21 +137,35 @@ def _airflow(model: Model, state: State, drivers: Drivers, **kw) -> State:
     return new
 
 
-def _fixed_point(model: Model, run, state: State, key: str | None, rtol: float,
-                 max_iter: int, P: float, where: str, cause: str = "") -> State:
+def _fixed_point(
+    model: Model,
+    run,
+    state: State,
+    key: str | None,
+    rtol: float,
+    max_iter: int,
+    P: float,
+    where: str,
+    cause: str = "",
+) -> State:
     """`run(state)` repeated with the latest zone pressures (`state[key]`) until they move by
     no more than `rtol * P`, by `Model.fixed_point`; one call when `key` is None."""
     out = run(state)
     if key is None:
         return out
     return model.fixed_point(
-        lambda z: run({**state, key: z[key]}), out, watch=[key], tol=rtol * P,
-        max_passes=max_iter, where=f"simulate: {where}: the zone pressures fed back to {cause}",
+        lambda z: run({**state, key: z[key]}),
+        out,
+        watch=[key],
+        tol=rtol * P,
+        max_passes=max_iter,
+        where=f"simulate: {where}: the zone pressures fed back to {cause}",
     )
 
 
-def _refuse_unread_inputs(model: Model, drivers: Drivers, inputs: Sequence[Input],
-                          where: str) -> None:
+def _refuse_unread_inputs(
+    model: Model, drivers: Drivers, inputs: Sequence[Input], where: str
+) -> None:
     """Refuse an input whose key is neither a driver nor an input the model declares: it
     would be written where nothing reads it (a misspelt key)."""
     declared = model.refs.inputs
@@ -158,11 +178,21 @@ def _refuse_unread_inputs(model: Model, drivers: Drivers, inputs: Sequence[Input
             )
 
 
-def simulate(model: Model, state: State, drivers: Drivers, times, *,
-             inputs: Sequence[Input] = (), calendar: Calendar | None = None,
-             air_mass_change: bool | None = None, land_on_breakpoints: bool = True,
-             zone_pressure_rtol: float = 1e-12, zone_pressure_max_iter: int = 10,
-             diagnostics: dict | None = None, **step_kwargs) -> dict[str, Tensor]:
+def simulate(
+    model: Model,
+    state: State,
+    drivers: Drivers,
+    times,
+    *,
+    inputs: Sequence[Input] = (),
+    calendar: Calendar | None = None,
+    air_mass_change: bool | None = None,
+    land_on_breakpoints: bool = True,
+    zone_pressure_rtol: float = 1e-12,
+    zone_pressure_max_iter: int = 10,
+    diagnostics: dict | None = None,
+    **step_kwargs,
+) -> dict[str, Tensor]:
     """Time histories at `times` (s since the start, increasing, `times[0] == 0`; the
     calendar places that start in the year).
 
@@ -260,11 +290,18 @@ def simulate(model: Model, state: State, drivers: Drivers, times, *,
     if network is not None:
         # ContamX evaluates its controls before the initial airflow (flow and pressure
         # sensors then read 0), and a PI node's t = 0 evaluation is a full step's update.
-        state = _evaluate_controls(network, state, d, ts[1] - ts[0] if len(ts) > 1 else 0.0,
-                                   ts[0])
-    state = _fixed_point(model, lambda s: _airflow(model, s, d, **step_kwargs), state,
-                         step_key, zone_pressure_rtol, zone_pressure_max_iter, P_of(d),
-                         "initial airflow", cause)
+        state = _evaluate_controls(network, state, d, ts[1] - ts[0] if len(ts) > 1 else 0.0, ts[0])
+    state = _fixed_point(
+        model,
+        lambda s: _airflow(model, s, d, **step_kwargs),
+        state,
+        step_key,
+        zone_pressure_rtol,
+        zone_pressure_max_iter,
+        P_of(d),
+        "initial airflow",
+        cause,
+    )
     state = _with_pressure_differences(model, state, d, network)
     state = {**state, **model.initial_capacities(state, d)}
     mass = start_mass(state, d) if found else None
@@ -283,8 +320,7 @@ def simulate(model: Model, state: State, drivers: Drivers, times, *,
         cuts = input_breakpoints(bound, t, t_out, cal) if land_on_breakpoints else []
         # A breakpoint within round-off of the step's start or end is that instant: no
         # sliver sub-steps (a breakpoint is midnight + knot, which need not be exact).
-        cuts = [c for c in cuts
-                if c - t > cal.round_off(c) and t_out - c > cal.round_off(c)]
+        cuts = [c for c in cuts if c - t > cal.round_off(c) and t_out - c > cal.round_off(c)]
         if network is not None:
             # Once per output step, from its start state, with the inputs at its end (as
             # inside `Model.step`); the passes and sub-steps below hold it.
@@ -308,27 +344,39 @@ def simulate(model: Model, state: State, drivers: Drivers, times, *,
                     step_from[step_key] = s[step_key]
                 step_diagnostics: dict = {}
                 try:
-                    out = model.step(step_from, d, dt, t=t0, diagnostics=step_diagnostics,
-                                     **step_kwargs)
+                    out = model.step(
+                        step_from, d, dt, t=t0, diagnostics=step_diagnostics, **step_kwargs
+                    )
                 except ConvergenceError as exc:
                     # The airflow layers' fallback ladder has been climbed inside the step;
                     # only the step is named here. Every other failure passes through.
-                    retried = (" and again from the linear initial guess"
-                               if _RETRIED_COLD.search(str(exc)) else "")
+                    retried = (
+                        " and again from the linear initial guess"
+                        if _RETRIED_COLD.search(str(exc))
+                        else ""
+                    )
                     raise ConvergenceError(
                         f"simulate: step of {dt} s ending at t = {t1} s: the airflow solve "
                         f"failed from the previous step's pressures{retried} ({exc})"
                     ) from exc
                 fallbacks = step_diagnostics.get("fallbacks", {})
                 if any(fallbacks.get(name, 0) for name in airflow):
-                    if not retries or retries[-1] != t1:      # once per step, all passes
+                    if not retries or retries[-1] != t1:  # once per step, all passes
                         retries.append(t1)
                 return out
 
             with network.held() if network is not None else nullcontext():
-                state = _fixed_point(model, run, state, step_key, zone_pressure_rtol,
-                                     zone_pressure_max_iter, P_of(d),
-                                     f"step of {dt} s ending at t = {t1} s", cause)
+                state = _fixed_point(
+                    model,
+                    run,
+                    state,
+                    step_key,
+                    zone_pressure_rtol,
+                    zone_pressure_max_iter,
+                    P_of(d),
+                    f"step of {dt} s ending at t = {t1} s",
+                    cause,
+                )
             state = _with_pressure_differences(model, state, d, network)
             if mass is not None:
                 mass = start_mass(state, d)
@@ -362,12 +410,13 @@ def _project_file(project, filename: str, what: str, where: str) -> Path:
     to its `.prj`. A file that cannot be found, or a project read from no file, is refused by
     name."""
     if project.source_path is None:
-        raise ValueError(f"{where}: the project names {what} file {filename!r}, but "
-                         f"it has no source_path to resolve it next to")
+        raise ValueError(
+            f"{where}: the project names {what} file {filename!r}, but "
+            f"it has no source_path to resolve it next to"
+        )
     path = Path(project.source_path).parent / filename
     if not path.is_file():
-        raise FileNotFoundError(f"{where}: the project's {what} file {filename!r} is "
-                                f"not at {path}")
+        raise FileNotFoundError(f"{where}: the project's {what} file {filename!r} is not at {path}")
     return path
 
 
@@ -395,12 +444,17 @@ def project_calendar(project, weather=None) -> Calendar:
     if weather is None:
         weather = _project_weather(project, "project_calendar")
     types = weather.day_types if weather is not None and weather.day_types else None
-    return Calendar(start_day=rc.start_day, start_time=rc.start_time,
-                    start_day_type=rc.day_type, day_types=types)
+    return Calendar(
+        start_day=rc.start_day,
+        start_time=rc.start_time,
+        start_day_type=rc.day_type,
+        day_types=types,
+    )
 
 
-def simulate_project(project, *, inputs: Sequence[Input] = (), diagnostics: dict | None = None,
-                     **step_kwargs) -> dict[str, Tensor]:
+def simulate_project(
+    project, *, inputs: Sequence[Input] = (), diagnostics: dict | None = None, **step_kwargs
+) -> dict[str, Tensor]:
     """Run a `.prj` project the way ContamX does: its run control (start, end, time step), its
     schedules, its weather and ambient-concentration files (resolved next to the `.prj`), with
     the time step fixed (no step split at a schedule's jump, as in ContamX) and the zone
@@ -437,15 +491,21 @@ def simulate_project(project, *, inputs: Sequence[Input] = (), diagnostics: dict
     if rc is None:
         raise ValueError("simulate_project: the project carries no run control")
     if project.occupants and rc.contaminants != "transient":
-        raise ValueError(f"simulate_project: occupants (their generation and exposure) need a "
-                         f"transient contaminant simulation; this project's is "
-                         f"{rc.contaminants!r}")
+        raise ValueError(
+            f"simulate_project: occupants (their generation and exposure) need a "
+            f"transient contaminant simulation; this project's is "
+            f"{rc.contaminants!r}"
+        )
     if project.occupants and not project.species:
-        raise ValueError("simulate_project: occupants (their generation and exposure) need a "
-                         "simulated species; this project simulates none")
+        raise ValueError(
+            "simulate_project: occupants (their generation and exposure) need a "
+            "simulated species; this project simulates none"
+        )
     if project.control_plan is not None and not rc.transient_airflow:
-        raise ValueError("simulate_project: control nodes need a transient airflow "
-                         "simulation; the run control's is steady")
+        raise ValueError(
+            "simulate_project: control nodes need a transient airflow "
+            "simulation; the run control's is steady"
+        )
     if rc.contaminants == "cyclic":
         raise ValueError("simulate_project: cyclic contaminant simulation is unsupported")
     if rc.integration != "trapezoid" or rc.integration_weight != 1.0:
@@ -455,8 +515,9 @@ def simulate_project(project, *, inputs: Sequence[Input] = (), diagnostics: dict
             f"1, which is implicit Euler)"
         )
     if not rc.transient_airflow and rc.contaminants == "transient":
-        raise ValueError("simulate_project: steady airflow with transient contaminants is "
-                         "unsupported")
+        raise ValueError(
+            "simulate_project: steady airflow with transient contaminants is unsupported"
+        )
     if rc.transient_airflow and rc.contaminants == "steady":
         raise ValueError(
             "simulate_project: transient airflow with steady contaminants is unsupported "
@@ -474,11 +535,19 @@ def simulate_project(project, *, inputs: Sequence[Input] = (), diagnostics: dict
         bound = bind_inputs(model, [*project.inputs_for(model), *inputs])
         d = apply_inputs(drivers, bound, 0.0, rc.steady_calendar())
         out_state = steady(model, state, d, **step_kwargs)
-        out = {f"{n}.{s}": out_state[f"{n}.{s}"].unsqueeze(0)
-               for n in model.kirchhoff for s in ("q", "phi")}
+        out = {
+            f"{n}.{s}": out_state[f"{n}.{s}"].unsqueeze(0)
+            for n in model.kirchhoff
+            for s in ("q", "phi")
+        }
         out.update({f"{n}.x": out_state[f"{n}.x"].unsqueeze(0) for n in model.transport})
-        out.update({f"{n}.capacity": out_state[f"{n}.capacity"].unsqueeze(0)
-                    for n in model.transport if f"{n}.capacity" in out_state})
+        out.update(
+            {
+                f"{n}.capacity": out_state[f"{n}.capacity"].unsqueeze(0)
+                for n in model.transport
+                if f"{n}.capacity" in out_state
+            }
+        )
         out["time"] = torch.zeros(1, dtype=F64)
         if diagnostics is not None:
             diagnostics["airflow_retries"] = []
@@ -487,17 +556,30 @@ def simulate_project(project, *, inputs: Sequence[Input] = (), diagnostics: dict
             out["terminal_flow"] = project.terminal_flows(out["air.q"])
         return out
     weather = _project_weather(project, "simulate_project")
-    ambient = (read_ctm(_project_file(project, rc.ambient_file, "ambient", "simulate_project"))
-               if rc.ambient_file else None)
-    all_inputs = [*project.inputs_for(model),
-                  *(weather.inputs(model, ambient=project.ambient) if weather else ()),
-                  *(ambient.inputs(model) if ambient and "species" in model.transport else ()),
-                  *inputs]
+    ambient = (
+        read_ctm(_project_file(project, rc.ambient_file, "ambient", "simulate_project"))
+        if rc.ambient_file
+        else None
+    )
+    all_inputs = [
+        *project.inputs_for(model),
+        *(weather.inputs(model, ambient=project.ambient) if weather else ()),
+        *(ambient.inputs(model) if ambient and "species" in model.transport else ()),
+        *inputs,
+    ]
     calendar = project_calendar(project, weather)
     times = torch.arange(n + 1, dtype=F64) * rc.time_step
-    out = simulate(model, state, drivers, times, inputs=all_inputs, calendar=calendar,
-                   land_on_breakpoints=False, diagnostics=diagnostics,
-                   **step_kwargs)
+    out = simulate(
+        model,
+        state,
+        drivers,
+        times,
+        inputs=all_inputs,
+        calendar=calendar,
+        land_on_breakpoints=False,
+        diagnostics=diagnostics,
+        **step_kwargs,
+    )
     out["path_flow"] = project.path_flows(out["air.q"])
     if project.terminals:
         out["terminal_flow"] = project.terminal_flows(out["air.q"])
@@ -506,6 +588,7 @@ def simulate_project(project, *, inputs: Sequence[Input] = (), diagnostics: dict
     if project.occupants and "species" in model.transport:
         from noodl.apps.building_physics.outputs import occupant_exposure
 
-        out["exposure"] = torch.stack([occupant_exposure(out, o, model, calendar=calendar)
-                                       for o in project.occupants], dim=-2)
+        out["exposure"] = torch.stack(
+            [occupant_exposure(out, o, model, calendar=calendar) for o in project.occupants], dim=-2
+        )
     return out

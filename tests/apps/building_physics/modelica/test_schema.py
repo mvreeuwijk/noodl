@@ -117,18 +117,20 @@ def test_component_missing_class_raises(tmp_path: Path) -> None:
 
 
 def test_component_parameters_must_be_an_object(tmp_path: Path) -> None:
-    doc = _base_doc(components=[
-        {"name": "bouA", "class": "Buildings.Fluid.Sources.Boundary_pT", "parameters": [1, 2]}
-    ])
+    doc = _base_doc(
+        components=[
+            {"name": "bouA", "class": "Buildings.Fluid.Sources.Boundary_pT", "parameters": [1, 2]}
+        ]
+    )
     path = _write(tmp_path, doc)
     with pytest.raises(ModelicaImportError, match="parameters must be an object"):
         load(path)
 
 
 def test_component_role_must_be_a_string(tmp_path: Path) -> None:
-    doc = _base_doc(components=[
-        {"name": "bouA", "class": "Buildings.Fluid.Sources.Boundary_pT", "role": 3}
-    ])
+    doc = _base_doc(
+        components=[{"name": "bouA", "class": "Buildings.Fluid.Sources.Boundary_pT", "role": 3}]
+    )
     path = _write(tmp_path, doc)
     with pytest.raises(ModelicaImportError, match="role must be a string"):
         load(path)
@@ -145,10 +147,12 @@ def test_component_role_defaults_to_none_and_parameters_default_to_empty(
 
 
 def test_duplicate_component_names_raise(tmp_path: Path) -> None:
-    doc = _base_doc(components=[
-        {"name": "bouA", "class": "Buildings.Fluid.Sources.Boundary_pT"},
-        {"name": "bouA", "class": "Buildings.Fluid.Sources.Outside"},
-    ])
+    doc = _base_doc(
+        components=[
+            {"name": "bouA", "class": "Buildings.Fluid.Sources.Boundary_pT"},
+            {"name": "bouA", "class": "Buildings.Fluid.Sources.Outside"},
+        ]
+    )
     path = _write(tmp_path, doc)
     with pytest.raises(ModelicaImportError, match="duplicate component name"):
         load(path)
@@ -173,21 +177,25 @@ def test_signals_must_be_an_array(tmp_path: Path) -> None:
 
 
 def test_signal_missing_drives_raises(tmp_path: Path) -> None:
-    doc = _base_doc(signals=[
-        {"name": "ramp", "class": "Modelica.Blocks.Sources.Ramp", "parameters": {}}
-    ])
+    doc = _base_doc(
+        signals=[{"name": "ramp", "class": "Modelica.Blocks.Sources.Ramp", "parameters": {}}]
+    )
     path = _write(tmp_path, doc)
     with pytest.raises(ModelicaImportError, match=r"signals\[0\] \(ramp\)\.drives"):
         load(path)
 
 
 def test_signal_is_parsed(tmp_path: Path) -> None:
-    doc = _base_doc(signals=[
-        {
-            "name": "ramp", "class": "Modelica.Blocks.Sources.Ramp",
-            "parameters": {"height": 100, "duration": 500}, "drives": "bouB.p_in",
-        }
-    ])
+    doc = _base_doc(
+        signals=[
+            {
+                "name": "ramp",
+                "class": "Modelica.Blocks.Sources.Ramp",
+                "parameters": {"height": 100, "duration": 500},
+                "drives": "bouB.p_in",
+            }
+        ]
+    )
     path = _write(tmp_path, doc)
     parsed = load(path)
     assert parsed.signals[0].drives == ("bouB.p_in",)
@@ -196,39 +204,53 @@ def test_signal_is_parsed(tmp_path: Path) -> None:
 
 def test_signal_may_drive_several_inputs(tmp_path: Path) -> None:
     # Examples/ZonalFlow.mo connects one Constant m_flow to floExc.mAB_flow and mBA_flow.
-    doc = _base_doc(signals=[
-        {"name": "m_flow", "class": "Modelica.Blocks.Sources.Constant",
-         "parameters": {"k": 0.02}, "drives": ["floExc.mAB_flow", "floExc.mBA_flow"]}
-    ])
+    doc = _base_doc(
+        signals=[
+            {
+                "name": "m_flow",
+                "class": "Modelica.Blocks.Sources.Constant",
+                "parameters": {"k": 0.02},
+                "drives": ["floExc.mAB_flow", "floExc.mBA_flow"],
+            }
+        ]
+    )
     parsed = load(_write(tmp_path, doc))
     assert parsed.signals[0].drives == ("floExc.mAB_flow", "floExc.mBA_flow")
 
 
 @pytest.mark.parametrize("drives", [[], ["a.b", 3], 7])
 def test_signal_drives_must_be_a_string_or_a_list_of_strings(tmp_path: Path, drives) -> None:
-    doc = _base_doc(signals=[
-        {"name": "s", "class": "Modelica.Blocks.Sources.Constant", "parameters": {"k": 1},
-         "drives": drives}
-    ])
+    doc = _base_doc(
+        signals=[
+            {
+                "name": "s",
+                "class": "Modelica.Blocks.Sources.Constant",
+                "parameters": {"k": 1},
+                "drives": drives,
+            }
+        ]
+    )
     with pytest.raises(ModelicaImportError, match=r"signals\[0\] \(s\)\.drives"):
         load(_write(tmp_path, doc))
 
 
 def test_refusal_reason_for_known_and_unknown_classes() -> None:
     assert schema.refusal_reason("Buildings.Fluid.Sources.Outside_CpLowRise") is None
-    assert schema.refusal_reason(
-        "Buildings.BoundaryConditions.WeatherData.ReaderTMY3"
-    ) is None
-    assert schema.refusal_reason(
-        "Buildings.BoundaryConditions.WeatherData.Examples.ReaderTMY3"
-    ) == "weather data other than a ReaderTMY3 is not supported"
+    assert schema.refusal_reason("Buildings.BoundaryConditions.WeatherData.ReaderTMY3") is None
+    assert (
+        schema.refusal_reason("Buildings.BoundaryConditions.WeatherData.Examples.ReaderTMY3")
+        == "weather data other than a ReaderTMY3 is not supported"
+    )
     assert schema.refusal_reason("Modelica.Blocks.Continuous.LimPID") is None
     assert schema.refusal_reason("Buildings.Airflow.Multizone.Orifice") is None
 
 
 _READER_AND_BOUNDARY = [
-    {"name": "weaDat", "class": "Buildings.BoundaryConditions.WeatherData.ReaderTMY3",
-     "parameters": {}},
+    {
+        "name": "weaDat",
+        "class": "Buildings.BoundaryConditions.WeatherData.ReaderTMY3",
+        "parameters": {},
+    },
     {"name": "bou", "class": "Buildings.Fluid.Sources.Boundary_pT", "parameters": {}},
 ]
 
@@ -243,8 +265,15 @@ def test_component_files_and_document_source_are_read(tmp_path: Path) -> None:
     assert loaded.source == Path(path)
 
 
-@pytest.mark.parametrize("files", [[], {"filNam": []}, {"filNam": {"path": "w.mos"}},
-                                   {"filNam": {"path": "w.mos", "sha256": "XYZ"}}])
+@pytest.mark.parametrize(
+    "files",
+    [
+        [],
+        {"filNam": []},
+        {"filNam": {"path": "w.mos"}},
+        {"filNam": {"path": "w.mos", "sha256": "XYZ"}},
+    ],
+)
 def test_malformed_component_files_are_refused(tmp_path: Path, files) -> None:
     comps = [dict(_READER_AND_BOUNDARY[0], files=files)]
     with pytest.raises(ModelicaImportError, match=r"components\[0\] \(weaDat\)\.files"):

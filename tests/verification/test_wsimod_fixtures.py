@@ -14,9 +14,9 @@ import yaml
 
 pytest.importorskip("wsimod")
 
-from wsimod.core import constants  # noqa: E402
+from wsimod.core import constants
 
-from tests.verification._wsimod_reference import (  # noqa: E402
+from tests.verification._wsimod_reference import (
     reset_wsimod_globals,
     wsimod_model,
     wsimod_reference,

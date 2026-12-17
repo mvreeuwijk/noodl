@@ -17,7 +17,11 @@ import torch
 from noodl.apps.building_physics import project_to_model, read_prj
 from noodl.apps.street_aq import Street, StreetNetwork, build_model as build_street, street_index
 from noodl.couple import (
-    CONCENTRATION_TO_MASS_FRACTION, MATH_RAD_TO_COMPASS_DEG, DriverAlias, ValueLink, union,
+    CONCENTRATION_TO_MASS_FRACTION,
+    MATH_RAD_TO_COMPASS_DEG,
+    DriverAlias,
+    ValueLink,
+    union,
 )
 
 F64 = torch.float64
@@ -27,20 +31,20 @@ x = {"n0": 0.0, "n1": 30.0, "n2": 60.0, "n3": 30.0}
 y = {"n0": 40.0, "n1": 30.0, "n2": 40.0, "n3": 0.0}
 spec = [("r1", "n0", "n1"), ("r2", "n1", "n2"), ("r3", "n3", "n1")]
 net = StreetNetwork(
-    streets=[Street(n, a, b, math.hypot(x[b] - x[a], y[b] - y[a]), 2.0, 3.0)
-             for n, a, b in spec],
-    x=x, y=y,
+    streets=[Street(n, a, b, math.hypot(x[b] - x[a], y[b] - y[a]), 2.0, 3.0) for n, a, b in spec],
+    x=x,
+    y=y,
 )
 street_model, street_state, street_drivers = build_street(net, species=("nox",), z_ref=10.0)
 graph = street_model.net
 emissions = torch.zeros(graph.n, dtype=F64)
 for s in net.streets:
-    emissions[graph.node_index(s.name)] = 1.0e-7                 # kg/s per street
+    emissions[graph.node_index(s.name)] = 1.0e-7  # kg/s per street
 street_drivers = {
     **street_drivers,
-    "street.x_boundary": torch.full((1,), 2.0e-8, dtype=F64),    # background, kg/m3
+    "street.x_boundary": torch.full((1,), 2.0e-8, dtype=F64),  # background, kg/m3
     "street.sources": emissions,
-    "U_ref": torch.tensor(2.5, dtype=F64),                       # wind speed, m/s
+    "U_ref": torch.tensor(2.5, dtype=F64),  # wind speed, m/s
     "theta_w": torch.tensor(0.0, dtype=F64),
     "h_abl": torch.tensor(1200.0, dtype=F64),
 }
@@ -48,27 +52,36 @@ street_state = {"street.x": torch.zeros(3, dtype=F64)}
 
 building = project_to_model(read_prj("valThreeZonesWthCtm-UseApi.prj"))
 
-link = ValueLink(                       # street r2 -> the building's outdoor concentration
-    from_model="street", from_key="street.x", from_index=street_index(street_model)["r2"],
-    to_model="building", to_key="species.x_boundary", to_index=0,
-    convert=CONCENTRATION_TO_MASS_FRACTION, two_way=True,
+link = ValueLink(  # street r2 -> the building's outdoor concentration
+    from_model="street",
+    from_key="street.x",
+    from_index=street_index(street_model)["r2"],
+    to_model="building",
+    to_key="species.x_boundary",
+    to_index=0,
+    convert=CONCENTRATION_TO_MASS_FRACTION,
+    two_way=True,
 )
-wind = [                                # one weather, two models
+wind = [  # one weather, two models
     DriverAlias(source=("street", "U_ref"), targets=(("building", "V_met", None),)),
-    DriverAlias(source=("street", "theta_w"),
-                targets=(("building", "theta_w", MATH_RAD_TO_COMPASS_DEG),)),
+    DriverAlias(
+        source=("street", "theta_w"), targets=(("building", "theta_w", MATH_RAD_TO_COMPASS_DEG),)
+    ),
 ]
 city, state, drivers = union(
     {"street": (street_model, street_state, street_drivers), "building": building},
-    shared=[link, *wind], substeps={"building": 6}, iterate_rtol=1e-8, iterate_max=50,
+    shared=[link, *wind],
+    substeps={"building": 6},
+    iterate_rtol=1e-8,
+    iterate_max=50,
 )
 
 outdoor = float(street_state["street.x"][1])
 for hour in range(1, 7):
     state = city.step(state, drivers, dt=3600.0)
-    street_c = float(state["street"]["street.x"][1])               # kg/m3 in street r2
-    zones = state["building"]["species.x"][:, 0]                    # kg/kg in each zone
-    ratio = [round(float(z) * 1.2 / street_c, 3) for z in zones]    # indoor / street
+    street_c = float(state["street"]["street.x"][1])  # kg/m3 in street r2
+    zones = state["building"]["species.x"][:, 0]  # kg/kg in each zone
+    ratio = [round(float(z) * 1.2 / street_c, 3) for z in zones]  # indoor / street
     print(f"hour {hour}: indoor/street ratio per zone {ratio}")
 ```
 

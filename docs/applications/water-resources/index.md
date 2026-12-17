@@ -43,12 +43,16 @@ net.add_edge("reservoir", "works", kind="link")
 net.add_edge("works", "demand", kind="link")
 
 layer = AllocatedFlowLayer(
-    net, "alloc", "link",
+    net,
+    "alloc",
+    "link",
     s_max=torch.full((net.n,), 100.0, dtype=torch.float64),
     c_arc=torch.tensor([1.5, 10.0], dtype=torch.float64),
 )
 requests = torch.tensor([5.0, 1.0], dtype=torch.float64)
-storage, flow = layer.step(torch.zeros(net.n, dtype=torch.float64), {"alloc.requests": requests}, dt=1.0)
+storage, flow = layer.step(
+    torch.zeros(net.n, dtype=torch.float64), {"alloc.requests": requests}, dt=1.0
+)
 print(flow.tolist())
 print(storage.tolist())
 ```

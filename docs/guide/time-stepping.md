@@ -21,7 +21,7 @@ build the drivers for each step (or replace a key in the dictionary) before call
 
 ```py
 for k in range(n_steps):
-    drivers["thermal.x_boundary"] = outdoor_temperature[k]     # a schedule, read per step
+    drivers["thermal.x_boundary"] = outdoor_temperature[k]  # a schedule, read per step
     state = model.step(state, drivers, dt, t=k * dt)
 ```
 
@@ -39,10 +39,12 @@ state as row 0. It is differentiable through time as `step` is.
 
 ```py
 history = model.march(
-    state, drivers, times,
-    restarts={0},                                # steps taken by backward Euler
-    drivers_at=lambda t0, t1: drivers_of(t1),    # drivers of the step t0 -> t1
-    record=[0, 10, 20],                          # keep only these indices into times
+    state,
+    drivers,
+    times,
+    restarts={0},  # steps taken by backward Euler
+    drivers_at=lambda t0, t1: drivers_of(t1),  # drivers of the step t0 -> t1
+    record=[0, 10, 20],  # keep only these indices into times
 )
 ```
 

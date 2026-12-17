@@ -27,8 +27,14 @@ __all__ = ["EVALUATION_ERRORS", "SignalResolver", "evaluation_problem"]
 
 # What evaluating a signal block can raise: the evaluator's own refusals, and the errors a
 # malformed parameter (a table column out of range, a non-numeric value) produces in it.
-EVALUATION_ERRORS = (ModelicaImportError, ValueError, TypeError, IndexError, KeyError,
-                      ArithmeticError)
+EVALUATION_ERRORS = (
+    ModelicaImportError,
+    ValueError,
+    TypeError,
+    IndexError,
+    KeyError,
+    ArithmeticError,
+)
 
 
 class _Instance(Protocol):
@@ -38,7 +44,7 @@ class _Instance(Protocol):
 
 def evaluation_problem(sig: Signal, exc: Exception) -> str:
     """The problem text for a signal that could not be evaluated, naming the signal."""
-    if isinstance(exc, ModelicaImportError):    # the evaluator refusing
+    if isinstance(exc, ModelicaImportError):  # the evaluator refusing
         return str(exc).removeprefix("modelica: ")
     return f"{sig.name} ({sig.cls}): cannot be evaluated ({type(exc).__name__}: {exc})"
 
@@ -63,8 +69,10 @@ class SignalResolver:
         for s in sigs:
             for target in s.drives:  # one block output may feed several inputs
                 if target in self.by_target:
-                    problems.append(f"{s.name} ({s.cls}): drives {target}, which "
-                                    f"{self.by_target[target].name} already drives")
+                    problems.append(
+                        f"{s.name} ({s.cls}): drives {target}, which "
+                        f"{self.by_target[target].name} already drives"
+                    )
                     continue
                 self.by_target[target] = s
 
@@ -82,8 +90,10 @@ class SignalResolver:
         drives it."""
         target = f"{instance.name}.{port}"
         if target not in self.by_target:
-            self.problems.append(f"{instance.name} ({instance.cls}): input {port} is enabled "
-                                 f"but no supported signal drives it")
+            self.problems.append(
+                f"{instance.name} ({instance.cls}): input {port} is enabled "
+                f"but no supported signal drives it"
+            )
             return None
         return self.series(target)
 
@@ -93,9 +103,10 @@ class SignalResolver:
         if s.name in self.closed:
             return None
         if s.name in chain:
-            loop = " -> ".join((*chain[chain.index(s.name):], s.name))
-            self.problems.append(f"{s.name} ({s.cls}): signal loop {loop} (feedback is not "
-                                 f"supported)")
+            loop = " -> ".join((*chain[chain.index(s.name) :], s.name))
+            self.problems.append(
+                f"{s.name} ({s.cls}): signal loop {loop} (feedback is not supported)"
+            )
             return None
         y: Tensor | None = None
         try:
@@ -105,8 +116,10 @@ class SignalResolver:
                     target = f"{s.name}.{port}"
                     src = self.by_target.get(target)
                     if src is None:
-                        self.problems.append(f"{s.name} ({s.cls}): input {port} is not "
-                                             f"driven by any supported signal")
+                        self.problems.append(
+                            f"{s.name} ({s.cls}): input {port} is not "
+                            f"driven by any supported signal"
+                        )
                         continue
                     self.used.add(target)
                     value = self._series(src, (*chain, s.name))
@@ -127,8 +140,9 @@ class SignalResolver:
         returned a value for: it has been evaluated, and any problem recorded, already."""
         s = self.by_target[target]
         if signals.is_math(s):
-            inputs = {port: self.values_at(f"{s.name}.{port}", t)
-                      for port in signals.math_inputs(s)}
+            inputs = {
+                port: self.values_at(f"{s.name}.{port}", t) for port in signals.math_inputs(s)
+            }
             return signals.combine(s, inputs).expand(t.shape)
         return signals.evaluate(s, t)
 
@@ -143,8 +157,12 @@ class SignalResolver:
             return out
         return set(signals.breakpoints(s, float(self.grid[0]), float(self.grid[-1])))
 
-    def check_unused(self, instances: Collection[str] | None = None,
-                     *, ignore: Callable[[str, Signal], bool] | None = None) -> None:
+    def check_unused(
+        self,
+        instances: Collection[str] | None = None,
+        *,
+        ignore: Callable[[str, Signal], bool] | None = None,
+    ) -> None:
         """Refuse every signal driving an input nothing read: only the inputs of `instances`
         when given, and not those `ignore(instance, signal)` excuses."""
         for target, s in self.by_target.items():
@@ -159,5 +177,7 @@ class SignalResolver:
                 continue  # read, or refused by name, by the building feedback network
             if ignore is not None and ignore(inst, s):
                 continue
-            self.problems.append(f"{s.name} ({s.cls}): drives {target}, which this reader "
-                                 f"does not read (the input is disabled or not supported)")
+            self.problems.append(
+                f"{s.name} ({s.cls}): drives {target}, which this reader "
+                f"does not read (the input is disabled or not supported)"
+            )

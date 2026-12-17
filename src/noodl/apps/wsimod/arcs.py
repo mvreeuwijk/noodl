@@ -33,9 +33,9 @@ if TYPE_CHECKING:  # pragma: no cover
 __all__ = [
     "ARC_CLASSES",
     "ARC_EVENTS",
+    "DECAY_ARCS",
     "AltQueueArc",
     "Arc",
-    "DECAY_ARCS",
     "DecayArc",
     "DecayArcAlt",
     "PullArc",
@@ -152,8 +152,10 @@ class Arc:
         """
         p = self.p
         call = self.ctx.call(self.site, "send_push_request")
-        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(
-            active.any() if isinstance(active, Tensor) else active
+        if (
+            not self.ctx.record_decisions
+            and not torch.is_grad_enabled()
+            and not bool(active.any() if isinstance(active, Tensor) else active)
         ):
             if not force:
                 self.get_excess("push", vqip, active=active, tag=tag)
@@ -187,8 +189,10 @@ class Arc:
         volume and the caller's other entries.
         """
         call = self.ctx.call(self.site, "send_pull_request")
-        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(
-            active.any() if isinstance(active, Tensor) else active
+        if (
+            not self.ctx.record_decisions
+            and not torch.is_grad_enabled()
+            and not bool(active.any() if isinstance(active, Tensor) else active)
         ):
             self.get_excess("pull", vqip, active=active, tag=tag)
             self.in_port.pull_set(self.ctx.empty(), tag, active=active)
@@ -231,8 +235,10 @@ class Arc:
         if direction not in ("push", "pull"):
             raise ValueError(f"arc {self.name!r}: direction {direction!r} is not push or pull")
         call = self.ctx.call(self.site, f"get_excess/{direction}")
-        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(
-            active.any() if isinstance(active, Tensor) else active
+        if (
+            not self.ctx.record_decisions
+            and not torch.is_grad_enabled()
+            and not bool(active.any() if isinstance(active, Tensor) else active)
         ):
             if direction == "push":
                 self.out_port.push_check(vqip, tag, active=active)

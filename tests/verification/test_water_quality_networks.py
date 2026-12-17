@@ -66,13 +66,15 @@ def _mass_balance(path: Path, results, reference: QualityReference) -> tuple[dic
     relative = {}
     for key in ("initial", "inflow", "outflow", "reacted", "final"):
         mine, expected = float(getattr(ours, key)), theirs[key] * unit
-        relative[key] = (0.0 if mine == expected == 0.0 else
-                         abs(mine - expected) / max(abs(expected), 1e-300))
+        relative[key] = (
+            0.0 if mine == expected == 0.0 else abs(mine - expected) / max(abs(expected), 1e-300)
+        )
     return relative, abs(float(ours.ratio) - reference.ratio)
 
 
-def _assert_mass_balance(path: Path, results, reference: QualityReference, *,
-                         terms: float = 2e-5, ratio: float = 1e-6) -> dict:
+def _assert_mass_balance(
+    path: Path, results, reference: QualityReference, *, terms: float = 2e-5, ratio: float = 1e-6
+) -> dict:
     relative, ratio_difference = _mass_balance(path, results, reference)
     assert ratio_difference < ratio, (float(results.mass_balance.ratio), reference.ratio)
     for key, value in relative.items():
@@ -85,8 +87,9 @@ def _assert_mass_balance(path: Path, results, reference: QualityReference, *,
 _EN_DEMAND, _EN_FLOW, _EN_STATUS, _EN_DURATION, _EN_HYDSTEP = 9, 8, 11, 0, 1
 
 
-def _router_on_epanets_hydraulics(path: Path, *, trials: int | None = None,
-                                  damplimit: float | None = None) -> dict:
+def _router_on_epanets_hydraulics(
+    path: Path, *, trials: int | None = None, damplimit: float | None = None
+) -> dict:
     """noodl's `QualityRouter` driven by EPANET's own hydraulics on `path` instead of
     noodl's: at every `EN_runH` time the quality is recorded, then the router advances over
     EPANET's step (`EN_nextH`; only while `t + step` is within the duration, `nextqual`)
@@ -96,8 +99,7 @@ def _router_on_epanets_hydraulics(path: Path, *, trials: int | None = None,
     `assert_matches_epanet` takes them."""
     net = read_epanet_inp(path)
     model, _, _ = build_model(net)
-    diagnostics: dict = {"node_names": list(model.node_names),
-                         "link_names": list(model.link_names)}
+    diagnostics: dict = {"node_names": list(model.node_names), "link_names": list(model.link_names)}
     with epanet_session(path, trials=trials, damplimit=damplimit) as en:
         units = flow_units(en)
         qcf, cfs = EPANET_QCF[units], rounded_cfs_per_m3s(units)
@@ -106,21 +108,28 @@ def _router_on_epanets_hydraulics(path: Path, *, trials: int | None = None,
         junction_index = [nodes.index(j.name) + 1 for j in net.junctions]
         duration = int(en.ENgettimeparam(_EN_DURATION))
         router = QualityRouter(
-            model, net.quality, inputs={}, attached=False, diagnostics=diagnostics,
-            quality_step=quality_step(net, int(en.ENgettimeparam(_EN_HYDSTEP))))
+            model,
+            net.quality,
+            inputs={},
+            attached=False,
+            diagnostics=diagnostics,
+            quality_step=quality_step(net, int(en.ENgettimeparam(_EN_HYDSTEP))),
+        )
 
-        def saved(value):       # as `savehyd` keeps it, in m3/s
+        def saved(value):  # as `savehyd` keeps it, in m3/s
             return float(np.float32(value / qcf)) / cfs
 
         en.ENopenH()
         en.ENinitH(0)
         while True:
             t = int(en.ENrunH())
-            flow = torch.tensor([saved(en.ENgetlinkvalue(k, _EN_FLOW)) for k in link_index],
-                                dtype=F64)
+            flow = torch.tensor(
+                [saved(en.ENgetlinkvalue(k, _EN_FLOW)) for k in link_index], dtype=F64
+            )
             closed = torch.tensor([en.ENgetlinkvalue(k, _EN_STATUS) == 0 for k in link_index])
             demand = torch.tensor(
-                [saved(en.ENgetnodevalue(k, _EN_DEMAND)) for k in junction_index], dtype=F64)
+                [saved(en.ENgetnodevalue(k, _EN_DEMAND)) for k in junction_index], dtype=F64
+            )
             router.record(t)
             step = int(en.ENnextH())
             if step <= 0:
@@ -137,8 +146,9 @@ def _compare(path: Path):
     reference, found)`."""
     results, diagnostics = run_quality(path)
     reference = epanet_quality(path)
-    found = assert_matches_epanet(diagnostics, reference,
-                                  ctol=read_epanet_inp(path).quality.tolerance)
+    found = assert_matches_epanet(
+        diagnostics, reference, ctol=read_epanet_inp(path).quality.tolerance
+    )
     return results, diagnostics, reference, found
 
 
@@ -174,9 +184,10 @@ def test_net2_hydraulics_match_epanet():
     assert run.time.tolist() == [float(t) for t in reference.node["head"].index]
     heads = torch.tensor(reference.node["head"][names].to_numpy(), dtype=F64)
     worst_h = float(((run.head - heads).abs() / heads.abs().clamp(min=1.0)).max())
-    worst_l = max(float((run.tank_level[:, k] - (heads[:, names.index(t.name)]
-                                                - t.elevation)).abs().max())
-                  for k, t in enumerate(net.tanks))
+    worst_l = max(
+        float((run.tank_level[:, k] - (heads[:, names.index(t.name)] - t.elevation)).abs().max())
+        for k, t in enumerate(net.tanks)
+    )
     flows = torch.tensor(reference.link["flowrate"][links].to_numpy(), dtype=F64)
     worst_q = float((run.flow - flows).abs().max())
     status = torch.tensor(reference.link["status"][links].to_numpy()).to(run.status.dtype)
@@ -188,8 +199,12 @@ def test_net2_hydraulics_match_epanet():
 
 def _net2_tolerance(tmp_path: Path, tolerance: str) -> Path:
     """Net2 with `[OPTIONS] Tolerance` (`Ctol`) set to `tolerance` mg/L, nothing else changed."""
-    return edited(NET2, tmp_path, f"Net2-ctol-{tolerance}.inp",
-                  replace=[(" Tolerance          \t0.01", f" Tolerance          \t{tolerance}")])
+    return edited(
+        NET2,
+        tmp_path,
+        f"Net2-ctol-{tolerance}.inp",
+        replace=[(" Tolerance          \t0.01", f" Tolerance          \t{tolerance}")],
+    )
 
 
 @pytest.mark.slow
@@ -212,10 +227,15 @@ def test_net2_quality_matches_epanet(tmp_path, tolerance):
 def _until(reference: QualityReference, end: int) -> QualityReference:
     """`reference` at its times before `end` (s) only."""
     rows = [k for k, t in enumerate(reference.times) if t < end]
-    return QualityReference(times=[reference.times[k] for k in rows],
-                            node_names=reference.node_names, link_names=reference.link_names,
-                            node=reference.node[rows], link=reference.link[rows],
-                            ratio=reference.ratio, terms=reference.terms)
+    return QualityReference(
+        times=[reference.times[k] for k in rows],
+        node_names=reference.node_names,
+        link_names=reference.link_names,
+        node=reference.node[rows],
+        link=reference.link[rows],
+        ratio=reference.ratio,
+        terms=reference.terms,
+    )
 
 
 def _matrix(diagnostics: dict, reference: QualityReference) -> tuple[torch.Tensor, ...]:
@@ -224,12 +244,20 @@ def _matrix(diagnostics: dict, reference: QualityReference) -> tuple[torch.Tenso
     ours = diagnostics["quality"][0]
     times = [round(float(t)) for t in ours["times"]]
     rows = [times.index(t) for t in reference.times]
-    mine = torch.cat([torch.as_tensor(ours["node_quality"], dtype=F64)[rows],
-                      torch.as_tensor(ours["link_quality"], dtype=F64)[rows]], dim=1)
+    mine = torch.cat(
+        [
+            torch.as_tensor(ours["node_quality"], dtype=F64)[rows],
+            torch.as_tensor(ours["link_quality"], dtype=F64)[rows],
+        ],
+        dim=1,
+    )
     theirs = torch.cat(
-        [reference.node[:, [reference.node_names.index(n) for n in diagnostics["node_names"]]],
-         reference.link[:, [reference.link_names.index(n) for n in diagnostics["link_names"]]]],
-        dim=1)
+        [
+            reference.node[:, [reference.node_names.index(n) for n in diagnostics["node_names"]]],
+            reference.link[:, [reference.link_names.index(n) for n in diagnostics["link_names"]]],
+        ],
+        dim=1,
+    )
     return mine, theirs
 
 
@@ -247,8 +275,10 @@ _NET2_EPANET_MERGES = 38 * 3600
 #: reported 0.09000000000000001 mg/L over `Ucf`), noodl's in mg/L after the merges of hour
 #: 30 (an instrumented `QualityTolerance.merges`). EPANET: `0.28317000000000014`, not below
 #: `Ctol / Ucf = 0.28317`, not merged; noodl: `0.2831699999999997` in that unit, merged.
-_NET2_TIE_31H = {"EPANET": (2.5485300000000004, 2.2653600000000003),
-                 "noodl": (0.08999999999999998, 0.08)}
+_NET2_TIE_31H = {
+    "EPANET": (2.5485300000000004, 2.2653600000000003),
+    "noodl": (0.08999999999999998, 0.08),
+}
 
 
 @pytest.mark.slow
@@ -296,7 +326,8 @@ def test_net2_as_shipped_differs_from_epanet_only_at_its_ctol_ties(tmp_path):
     assert first[0] == _NET2_FIRST_TIE + 3600
     pipe = len(diagnostics["node_names"]) + diagnostics["link_names"].index("1")
     assert float(error[reference.times.index(first[0]), pipe]) == pytest.approx(
-        float(error.max()), rel=1e-9)
+        float(error.max()), rel=1e-9
+    )
     # the decisions, from the runs
     below, above = (_net2_tolerance(tmp_path, t) for t in ("0.00999999", "0.01000001"))
     early = [k for k, t in enumerate(reference.times) if t < _NET2_EPANET_MERGES]
@@ -310,7 +341,7 @@ def test_net2_as_shipped_differs_from_epanet_only_at_its_ctol_ties(tmp_path):
     _, split = run_quality(below)
     link = diagnostics["link_names"].index("1")
     segments = diagnostics["quality"][0]["segments"]
-    step = _NET2_FIRST_TIE // 300     # the quality steps of 300 s before hour 31's first
+    step = _NET2_FIRST_TIE // 300  # the quality steps of 300 s before hour 31's first
     assert segments[step][link] == 1
     assert split["quality"][0]["segments"][step][link] == 2
     late = _NET2_LAST_TIE // 300 + 1
@@ -318,8 +349,12 @@ def test_net2_as_shipped_differs_from_epanet_only_at_its_ctol_ties(tmp_path):
     assert merged["quality"][0]["segments"][late][link] == 1
     # EPANET's own saved hydraulics, fed in mg/L, flip at the same first tie
     driven = _router_on_epanets_hydraulics(NET2)
-    assert first_divergence(reference.times, _matrix(driven, reference)[0], theirs, names,
-                            limit=1e-5 * scale)[0] == _NET2_FIRST_TIE + 3600
+    assert (
+        first_divergence(
+            reference.times, _matrix(driven, reference)[0], theirs, names, limit=1e-5 * scale
+        )[0]
+        == _NET2_FIRST_TIE + 3600
+    )
     # the mass balance is within the spec's bounds even so (MEASURED: outflow 1.3e-5, final
     # 1.3e-5 relative, ratio 6.2e-9)
     _assert_mass_balance(NET2, results, reference)
@@ -352,8 +387,9 @@ _NET6_PLANS_PART = 18922
 def _net6_with_a_source(tmp_path: Path) -> Path:
     """Net6 with `[SOURCES] RESERVOIR-3323 CONCEN 1.0` (its only reservoir; the file's
     CHEMICAL mg/L, `Ctol` 0.01, no reactions), nothing else changed."""
-    return edited(NET6, tmp_path, "Net6-source.inp",
-                  add={"SOURCES": [" RESERVOIR-3323 CONCEN 1.0"]})
+    return edited(
+        NET6, tmp_path, "Net6-source.inp", add={"SOURCES": [" RESERVOIR-3323 CONCEN 1.0"]}
+    )
 
 
 @pytest.mark.slow
@@ -411,9 +447,9 @@ _EN_HEAD = 10
 _CBIG_FT_PER_CFS = 1e8
 
 
-def _epanets_closed_link_leaks(path: Path, model, *,
-                               trials: int | None = None,
-                               damplimit: float | None = None) -> tuple[dict, set]:
+def _epanets_closed_link_leaks(
+    path: Path, model, *, trials: int | None = None, damplimit: float | None = None
+) -> tuple[dict, set]:
     """The flow EPANET's closed links carry at every `EN_runH` time of `path` before its
     duration (the solve at the duration routes nothing), as noodl sources at the links'
     junction ends: `({t: (n_nodes,) m3/s}, the links closed at any of those times)`. A
@@ -426,7 +462,7 @@ def _epanets_closed_link_leaks(path: Path, model, *,
     names = model.node_names
     leaks, closed = {}, set()
     with epanet_session(path, trials=trials, damplimit=damplimit) as en:
-        assert flow_units(en) in ("CFS", "GPM", "MGD", "IMGD", "AFD")   # heads in ft
+        assert flow_units(en) in ("CFS", "GPM", "MGD", "IMGD", "AFD")  # heads in ft
         nodes, links = node_and_link_ids(en)
         duration = int(en.ENgettimeparam(_EN_DURATION))
         en.ENopenH()
@@ -441,8 +477,9 @@ def _epanets_closed_link_leaks(path: Path, model, *,
                     continue
                 closed.add(name)
                 u, v = ends[name]
-                drop = (en.ENgetnodevalue(nodes.index(u) + 1, _EN_HEAD)
-                        - en.ENgetnodevalue(nodes.index(v) + 1, _EN_HEAD))
+                drop = en.ENgetnodevalue(nodes.index(u) + 1, _EN_HEAD) - en.ENgetnodevalue(
+                    nodes.index(v) + 1, _EN_HEAD
+                )
                 q = drop / _CBIG_FT_PER_CFS * 0.3048**3
                 if u in junctions:
                     source[names.index(u)] -= q
@@ -455,8 +492,9 @@ def _epanets_closed_link_leaks(path: Path, model, *,
     return leaks, closed
 
 
-def _with_epanets_closed_link_leaks(path: Path, monkeypatch, *, trials: int | None = None,
-                                    damplimit: float | None = None):
+def _with_epanets_closed_link_leaks(
+    path: Path, monkeypatch, *, trials: int | None = None, damplimit: float | None = None
+):
     """noodl on `path` with EPANET's closed-link leaks (`_epanets_closed_link_leaks`, EPANET's
     at the latest of its times at or before each solve) added to the junctions' sources: an
     experiment only (the run's `_Patterns.drivers_at` patched). `(diagnostics, injected,
@@ -466,8 +504,7 @@ def _with_epanets_closed_link_leaks(path: Path, monkeypatch, *, trials: int | No
     inflow (`qualroute.c`, `findnodequal`: `volin -= MIN(0, NodeDemand) tstep`), and a closed
     link holds what it last took from there."""
     model, _, _ = build_model(read_epanet_inp(path))
-    leaks, closed = _epanets_closed_link_leaks(path, model, trials=trials,
-                                               damplimit=damplimit)
+    leaks, closed = _epanets_closed_link_leaks(path, model, trials=trials, damplimit=damplimit)
     times = sorted(leaks)
     plain = simulate._Patterns.drivers_at
 
@@ -483,25 +520,29 @@ def _with_epanets_closed_link_leaks(path: Path, monkeypatch, *, trials: int | No
         patch.setattr(simulate._Patterns, "drivers_at", drivers_at)
         results, diagnostics = run_quality(path)
     diagnostics["mass_balance"] = results.mass_balance
-    injected = {model.node_names[i] for s in leaks.values()
-                for i in s.nonzero().flatten().tolist()}
+    injected = {model.node_names[i] for s in leaks.values() for i in s.nonzero().flatten().tolist()}
     return diagnostics, injected, closed
 
 
-def _beyond(diagnostics: dict, reference: QualityReference, *, ctol: float,
-            exclude=frozenset()) -> list[tuple[int, str]]:
+def _beyond(
+    diagnostics: dict, reference: QualityReference, *, ctol: float, exclude=frozenset()
+) -> list[tuple[int, str]]:
     """The `(time, name)` points of noodl's quality beyond 1e-5 of the scale (`max(|EPANET|,
     ctol)`, as `assert_matches_epanet`) but for the names in `exclude`."""
     mine, theirs = _matrix(diagnostics, reference)
     names = diagnostics["node_names"] + diagnostics["link_names"]
     error = (mine - theirs).abs()
     bound = 1e-5 * max(float(theirs.abs().max()), ctol)
-    return [(reference.times[i], names[j]) for i, j in (error > bound).nonzero().tolist()
-            if names[j] not in exclude]
+    return [
+        (reference.times[i], names[j])
+        for i, j in (error > bound).nonzero().tolist()
+        if names[j] not in exclude
+    ]
 
 
-def _assert_admitted(diagnostics: dict, reference: QualityReference, *, ctol: float,
-                     groups: dict) -> dict:
+def _assert_admitted(
+    diagnostics: dict, reference: QualityReference, *, ctol: float, groups: dict
+) -> dict:
     """Every point beyond 1e-5 of the scale (`_beyond`) is in one of `groups` (`{cause:
     (points, cap)}`), each group has at least one point beyond, and every point of a group
     is within its `cap` (absolute, in the quality's units): `{cause: worst}`."""
@@ -514,8 +555,7 @@ def _assert_admitted(diagnostics: dict, reference: QualityReference, *, ctol: fl
     worst = {}
     for cause, (points, cap) in groups.items():
         assert beyond & set(points), f"no point of {cause} is beyond the bound"
-        found = {p: float(error[reference.times.index(p[0]), names.index(p[1])])
-                 for p in points}
+        found = {p: float(error[reference.times.index(p[0]), names.index(p[1])]) for p in points}
         assert max(found.values()) < cap, (cause, max(found.items(), key=lambda x: x[1]), cap)
         worst[cause] = max(found.values())
     return worst
@@ -524,9 +564,11 @@ def _assert_admitted(diagnostics: dict, reference: QualityReference, *, ctol: fl
 def _with_accuracy(accuracy: float):
     """An `epanet_quality` `setup` setting EPANET's ACCURACY to `accuracy` (`_open` sets
     `REFERENCE_ACCURACY`, 1e-7)."""
+
     def setup(en):
         code = en.ENlib.EN_setoption(en._project, EN_ACCURACY, ctypes.c_double(accuracy))
         assert code == 0, f"EN_setoption(EN_ACCURACY, {accuracy}) returned {code}"
+
     return setup
 
 
@@ -558,13 +600,35 @@ _KY4_P977_TAKES_THE_LEAK = ((3600, "P-977"), (5501, "P-977"))
 #: P-368 while the pump is closed, 2e-8 to 4e-8 m3/s at P-538, P-540 and P-1150 while only
 #: the tank pipes are; MEASURED), on the slow pipes downstream of the pump station.
 _KY4_CLOSED_LINK_LEAKS = (
-    (32400, "P-433"), (36000, "P-433"), (39600, "J-345"), (39600, "P-384"),
-    (39600, "P-433"), (43200, "J-421"), (43200, "P-384"), (43200, "P-430"),
-    (46800, "P-271"), (46800, "P-384"), (50400, "J-345"), (50400, "P-271"),
-    (50400, "P-384"), (54000, "J-345"), (54000, "J-426"), (54000, "P-271"),
-    (54000, "P-361"), (54000, "P-384"), (57600, "J-455"), (57600, "P-271"),
-    (57600, "P-361"), (57600, "P-384"), (57698, "J-345"), (57698, "P-271"),
-    (57698, "P-361"), (57698, "P-384"), (83882, "J-73"), (86400, "J-73"))
+    (32400, "P-433"),
+    (36000, "P-433"),
+    (39600, "J-345"),
+    (39600, "P-384"),
+    (39600, "P-433"),
+    (43200, "J-421"),
+    (43200, "P-384"),
+    (43200, "P-430"),
+    (46800, "P-271"),
+    (46800, "P-384"),
+    (50400, "J-345"),
+    (50400, "P-271"),
+    (50400, "P-384"),
+    (54000, "J-345"),
+    (54000, "J-426"),
+    (54000, "P-271"),
+    (54000, "P-361"),
+    (54000, "P-384"),
+    (57600, "J-455"),
+    (57600, "P-271"),
+    (57600, "P-361"),
+    (57600, "P-384"),
+    (57698, "J-345"),
+    (57698, "P-271"),
+    (57698, "P-361"),
+    (57698, "P-384"),
+    (83882, "J-73"),
+    (86400, "J-73"),
+)
 #: EPANET's own convergence at ACCURACY 1e-7: R-1's front reaches J-703 between 82800 and
 #: 83882 s through the slow P-709 (1e-5 m3/s), whose EPANET flow moves by up to 3e-4
 #: relative between hours where noodl's does not (4.7454e-6 and 4.7482e-6 m3/s at 7200 and
@@ -578,9 +642,11 @@ _KY4_ADMITTED = _KY4_P977_TAKES_THE_LEAK + _KY4_CLOSED_LINK_LEAKS + _KY4_EPANETS
 #: Each group's cap (%): P-977's the leak's predicted trace, `100 V_leak / V_pipe` (6.16e-3
 #: and 9.36e-3 % at 3600 and 5501 s, checked within 2 % in the evidence test), plus 4 %; the
 #: others their MEASURED worst (5.51e-3 % at P-430, 5.41e-3 % at J-703) times 1.3.
-_KY4_GROUPS = {"P-977 takes the leak": (_KY4_P977_TAKES_THE_LEAK, 9.7e-3),
-               "closed-link leaks": (_KY4_CLOSED_LINK_LEAKS, 7.2e-3),
-               "EPANET's accuracy": (_KY4_EPANETS_ACCURACY, 7.0e-3)}
+_KY4_GROUPS = {
+    "P-977 takes the leak": (_KY4_P977_TAKES_THE_LEAK, 9.7e-3),
+    "closed-link leaks": (_KY4_CLOSED_LINK_LEAKS, 7.2e-3),
+    "EPANET's accuracy": (_KY4_EPANETS_ACCURACY, 7.0e-3),
+}
 
 
 @pytest.mark.slow
@@ -613,8 +679,7 @@ def test_ky4_trace_matches_epanet(tmp_path):
 
 
 @pytest.mark.slow
-def test_ky4_trace_misses_are_epanets_closed_link_leaks_and_its_accuracy(tmp_path,
-                                                                        monkeypatch):
+def test_ky4_trace_misses_are_epanets_closed_link_leaks_and_its_accuracy(tmp_path, monkeypatch):
     """The causes of `_KY4_ADMITTED`, checked. (1) noodl's router on EPANET's own saved
     hydraulics (`_router_on_epanets_hydraulics`) is EPANET within 1e-9 of the scale at every
     point (MEASURED 2.0e-9 %): the misses are in the flows noodl's hydraulics give it.
@@ -663,8 +728,10 @@ def test_ky4_trace_misses_are_epanets_closed_link_leaks_and_its_accuracy(tmp_pat
 
     def misses(ref):
         mine, theirs = _matrix(leaky, ref)
-        return [float((mine - theirs)[ref.times.index(t), names.index(n)].abs())
-                for t, n in _KY4_EPANETS_ACCURACY]
+        return [
+            float((mine - theirs)[ref.times.index(t), names.index(n)].abs())
+            for t, n in _KY4_EPANETS_ACCURACY
+        ]
 
     at_1e7, at_1e8 = misses(reference), misses(tight)
     assert all(b < a for a, b in zip(at_1e7, at_1e8, strict=True)), (at_1e7, at_1e8)
@@ -740,9 +807,18 @@ def _ky10_age(tmp_path: Path) -> Path:
 #: one; 9.8e-9 to 6.2e-8 on Windows at DAMPLIMIT 0), its continuity unconverged. The age in
 #: that slow pipe (1.1e-5 to 2.8e-5 m3/s) follows its flow, beyond the bound at nine of the
 #: ten times on Windows (not 10800 s) and all ten on Linux.
-_KY10_P310 = ((10800, "P-310"), (12568, "P-310"), (14285, "P-310"), (14295, "P-310"),
-              (14400, "P-310"), (18000, "P-310"), (19737, "P-310"), (21600, "P-310"),
-              (23050, "P-310"), (24899, "P-310"))
+_KY10_P310 = (
+    (10800, "P-310"),
+    (12568, "P-310"),
+    (14285, "P-310"),
+    (14295, "P-310"),
+    (14400, "P-310"),
+    (18000, "P-310"),
+    (19737, "P-310"),
+    (21600, "P-310"),
+    (23050, "P-310"),
+    (24899, "P-310"),
+)
 _KY10_DEAD_END = ("J-184", "J-185", "J-649", "J-650")
 #: A closed link's leak (`_KY4_CLOSED_LINK_LEAKS`'s cause; Ruling 30): J-433, and J-145 at
 #: 14400 s on Windows only (7.34e-5 h, the bound 6.92e-5; gone with the leaks injected).
@@ -750,8 +826,10 @@ _KY10_CLOSED_LINK_LEAKS = ((14400, "J-145"), (23050, "J-433"))
 _KY10_ADMITTED = _KY10_P310 + _KY10_CLOSED_LINK_LEAKS
 #: Each group's cap (h): its MEASURED worst over both of wntr's builds (3.53e-3 h at P-310,
 #: Windows; Linux 2.36e-3; 8.05e-5 h at J-433, both) x 1.3.
-_KY10_GROUPS = {"P-310's continuity": (_KY10_P310, 4.6e-3),
-                "closed-link leaks": (_KY10_CLOSED_LINK_LEAKS, 1.05e-4)}
+_KY10_GROUPS = {
+    "P-310's continuity": (_KY10_P310, 4.6e-3),
+    "closed-link leaks": (_KY10_CLOSED_LINK_LEAKS, 1.05e-4),
+}
 
 
 @pytest.mark.slow
@@ -822,16 +900,16 @@ def test_ky10_age_misses_are_epanets_continuity_and_a_closed_link_leak(tmp_path,
         en.ENinitH(0)
         while True:
             en.ENrunH()
-            gap = en.ENgetlinkvalue(k, _EN_FLOW) + sum(en.ENgetnodevalue(j, _EN_DEMAND)
-                                                       for j in members)
+            gap = en.ENgetlinkvalue(k, _EN_FLOW) + sum(
+                en.ENgetnodevalue(j, _EN_DEMAND) for j in members
+            )
             gaps.append(abs(gap) * FLOW_UNITS[units])
             if en.ENnextH() <= 0:
                 break
         en.ENcloseH()
     assert len(gaps) == 18 and min(gaps) > 5e-10 and max(gaps) < 1e-7, gaps
     # (3) the closed-link leaks
-    leaky, injected, closed = _with_epanets_closed_link_leaks(path, monkeypatch,
-                                                              **_KY10_EPANET)
+    leaky, injected, closed = _with_epanets_closed_link_leaks(path, monkeypatch, **_KY10_EPANET)
     on = {name for name, e in ends.items() if e & injected}
     artifacts = injected | closed | on
     assert not artifacts & {name for _, name in _KY10_ADMITTED}

@@ -83,8 +83,16 @@ def _pandapower(ppc):
     # makes the conversion divide by zero. Per-unit results do not depend on baseKV.
     p["bus"][p["bus"][:, BASE_KV] == 0, BASE_KV] = 1.0
     net = from_ppc(p, f_hz=60)
-    pp.runpp(net, init="flat", enforce_q_lims=False, calculate_voltage_angles=True,
-             trafo_model="pi", tolerance_mva=1e-11, max_iteration=50, numba=False)
+    pp.runpp(
+        net,
+        init="flat",
+        enforce_q_lims=False,
+        calculate_voltage_angles=True,
+        trafo_model="pi",
+        tolerance_mva=1e-11,
+        max_iteration=50,
+        numba=False,
+    )
     vm = net.res_bus.vm_pu.to_numpy()
     va = np.deg2rad(net.res_bus.va_degree.to_numpy())
     bus_ids = ppc["bus"][:, BUS_I]
@@ -98,8 +106,12 @@ def _pandapower(ppc):
             gq += res.q_mvar.tolist() if "q_mvar" in res else [0.0] * len(res)
             on += net[table].in_service.tolist()
         # from_ppc numbers pandapower buses by bus-table row
-        return (bus_ids[np.array(gb, dtype=int)], np.array(gp), np.array(gq),
-                np.array(on, dtype=bool))
+        return (
+            bus_ids[np.array(gb, dtype=int)],
+            np.array(gp),
+            np.array(gq),
+            np.array(on, dtype=bool),
+        )
 
     ac = (vm, va, *_gen_bus_totals(bus_ids, *gens()))
     pp.rundcpp(net, trafo_model="pi", calculate_voltage_angles=True, numba=False)
@@ -115,24 +127,28 @@ def _pypower(ppc):
     opt = ppoption(VERBOSE=0, OUT_ALL=0, PF_TOL=1e-13, PF_MAX_IT=30, ENFORCE_Q_LIMS=0)
     p = copy.deepcopy(ppc)
     slack = p["bus"][:, BUS_TYPE] == 3
-    p["bus"][~slack, VM] = 1.0   # flat start; the slack keeps its file angle
+    p["bus"][~slack, VM] = 1.0  # flat start; the slack keeps its file angle
     p["bus"][~slack, VA] = 0.0
     r, ok = runpf(p, opt)
     if not ok:
         raise RuntimeError("PYPOWER runpf did not converge")
     bus_ids = r["bus"][:, BUS_I]
     on = r["gen"][:, GEN_STATUS] > 0
-    ac = (r["bus"][:, VM], np.deg2rad(r["bus"][:, VA]),
-          *_gen_bus_totals(bus_ids, r["gen"][:, GEN_BUS], r["gen"][:, PG], r["gen"][:, QG], on))
+    ac = (
+        r["bus"][:, VM],
+        np.deg2rad(r["bus"][:, VA]),
+        *_gen_bus_totals(bus_ids, r["gen"][:, GEN_BUS], r["gen"][:, PG], r["gen"][:, QG], on),
+    )
     d, ok = rundcpf(copy.deepcopy(ppc), opt)
     if not ok:
         raise RuntimeError("PYPOWER rundcpf did not converge")
     on = d["gen"][:, GEN_STATUS] > 0
     branch_on = d["branch"][:, BR_STATUS] > 0
-    dc = (np.deg2rad(d["bus"][:, VA]),
-          *_gen_bus_totals(bus_ids, d["gen"][:, GEN_BUS], d["gen"][:, PG],
-                           np.zeros(len(on)), on)[:2],
-          d["branch"][branch_on, PF])
+    dc = (
+        np.deg2rad(d["bus"][:, VA]),
+        *_gen_bus_totals(bus_ids, d["gen"][:, GEN_BUS], d["gen"][:, PG], np.zeros(len(on)), on)[:2],
+        d["branch"][branch_on, PF],
+    )
     return ac, dc
 
 
@@ -163,7 +179,8 @@ def main(folder: str) -> None:
         if gids != gids2 or dgids != dgids2:
             raise SystemExit(f"{case}: generator buses differ: {gids} / {gids2}")
         check = {
-            "vm": _agree(f"{case} vm", vm, vm2), "va": _agree(f"{case} va", va, va2),
+            "vm": _agree(f"{case} vm", vm, vm2),
+            "va": _agree(f"{case} va", va, va2),
             "pg": _agree(f"{case} pg", pg / base, pg2 / base),
             "qg": _agree(f"{case} qg", qg / base, qg2 / base),
             "dc_va": _agree(f"{case} dc va", dva, dva2),
@@ -174,22 +191,41 @@ def main(folder: str) -> None:
             "case": case,
             "case_sha256_lf": _sha256_lf(path),
             "base_mva": base,
-            "engines": {k: version(k) for k in
-                        ("pandapower", "PYPOWER", "matpowercaseframes", "numpy", "scipy")},
-            "options": {"runpp": {"init": "flat", "enforce_q_lims": False,
-                                  "trafo_model": "pi", "tolerance_mva": 1e-11},
-                        "pypower": {"PF_TOL": 1e-13, "ENFORCE_Q_LIMS": 0}},
+            "engines": {
+                k: version(k)
+                for k in ("pandapower", "PYPOWER", "matpowercaseframes", "numpy", "scipy")
+            },
+            "options": {
+                "runpp": {
+                    "init": "flat",
+                    "enforce_q_lims": False,
+                    "trafo_model": "pi",
+                    "tolerance_mva": 1e-11,
+                },
+                "pypower": {"PF_TOL": 1e-13, "ENFORCE_Q_LIMS": 0},
+            },
             "pandapower_vs_pypower_max_abs": check,
-            "ac": {"bus": [int(b) + 1 for b in ppc["bus"][:, BUS_I]], "vm": vm.tolist(),
-                   "va_rad": va.tolist(), "gen_bus": [b + 1 for b in gids],
-                   "pg_pu": (pg / base).tolist(), "qg_pu": (qg / base).tolist()},
-            "dc": {"va_rad": dva.tolist(), "gen_bus": [b + 1 for b in dgids],
-                   "pg_pu": (dpg / base).tolist(), "branch_pf_pu": (dpf / base).tolist()},
+            "ac": {
+                "bus": [int(b) + 1 for b in ppc["bus"][:, BUS_I]],
+                "vm": vm.tolist(),
+                "va_rad": va.tolist(),
+                "gen_bus": [b + 1 for b in gids],
+                "pg_pu": (pg / base).tolist(),
+                "qg_pu": (qg / base).tolist(),
+            },
+            "dc": {
+                "va_rad": dva.tolist(),
+                "gen_bus": [b + 1 for b in dgids],
+                "pg_pu": (dpg / base).tolist(),
+                "branch_pf_pu": (dpf / base).tolist(),
+            },
         }
         target = Path(folder) / f"{case}.json"
         target.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
-        print(f"{case}: wrote {target.name}; pandapower vs PYPOWER max abs "
-              + ", ".join(f"{k} {v:.1e}" for k, v in check.items()))
+        print(
+            f"{case}: wrote {target.name}; pandapower vs PYPOWER max abs "
+            + ", ".join(f"{k} {v:.1e}" for k, v in check.items())
+        )
 
 
 if __name__ == "__main__":

@@ -79,9 +79,19 @@ OBJECT_ALIASES = [
 ]
 
 STREET_PACKAGE_ALIASES = [
-    "KAPPA_MUNICH", "GAMMA_E", "SIRANE_EXCHANGE", "SCHULTE_BETA", "SEUIL_GAUSS",
-    "soulhac_shape", "macdonald_profile", "sigma_theta_munich", "n_theta_munich",
-    "sirane_direction_samples", "munich_idealised", "j_no2_sirane", "k_no_o3_sirane",
+    "KAPPA_MUNICH",
+    "GAMMA_E",
+    "SIRANE_EXCHANGE",
+    "SCHULTE_BETA",
+    "SEUIL_GAUSS",
+    "soulhac_shape",
+    "macdonald_profile",
+    "sigma_theta_munich",
+    "n_theta_munich",
+    "sirane_direction_samples",
+    "munich_idealised",
+    "j_no2_sirane",
+    "k_no_o3_sirane",
     "k_no_o3_munich",
 ]
 
@@ -102,8 +112,7 @@ def test_reference_model_names_are_importable_but_not_catalogued():
 
 
 def test_street_aliases_are_importable_from_the_package():
-    new_names = {old: new for module, old, new in OBJECT_ALIASES
-                 if module not in (elements, water)}
+    new_names = {old: new for module, old, new in OBJECT_ALIASES if module not in (elements, water)}
     for old in STREET_PACKAGE_ALIASES:
         new = new_names[old]
         assert getattr(street_aq, old) is getattr(street_aq, new)
@@ -116,8 +125,11 @@ def test_friction_epanet_is_friction_composite():
     out = []
     for friction in ("epanet", "composite"):
         model, state, drivers = water.build_model(net, friction=friction)
-        (pipe,) = [getattr(e, "pipe", e) for e in model.kirchhoff["water"]._laws
-                   if isinstance(getattr(e, "pipe", e), water.CompositeDarcyWeisbach)]
+        (pipe,) = [
+            getattr(e, "pipe", e)
+            for e in model.kirchhoff["water"]._laws
+            if isinstance(getattr(e, "pipe", e), water.CompositeDarcyWeisbach)
+        ]
         out.append((pipe.nu, pipe.cfs_per_m3s, pipe.scale, model.notes["headloss"]))
     assert out[0] == out[1]
 
@@ -133,4 +145,3 @@ def test_geometry_swmm_is_geometry_tabulated():
         results.append(model._apply_closures(state, drivers))
     for key in ("sewer.h", "sewer.v", "sewer.V_wet"):
         assert torch.equal(results[0][key], results[1][key])
-

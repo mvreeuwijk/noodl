@@ -33,8 +33,14 @@ def compartment(name, *, scheme="exact", circulation=False, initial=1.0, source=
     if circulation:
         net.add_edge("ambient", "zone", kind="flow")
     layer = TransportLayer(
-        net, name, capacity=_t([1.0]), flow_kind="flow", boundary=["ambient"],
-        scheme=scheme, quantity="concentration", unit="kg/m3",
+        net,
+        name,
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        scheme=scheme,
+        quantity="concentration",
+        unit="kg/m3",
     )
     q = _t([1.0, 1.0] if circulation else [0.0])
 
@@ -43,8 +49,11 @@ def compartment(name, *, scheme="exact", circulation=False, initial=1.0, source=
 
     model = Model(net, {name: layer}, closures=[closure])
     state = {f"{name}.x": _t([initial])}
-    sources = (torch.stack([torch.zeros((), dtype=F64), source])
-               if isinstance(source, torch.Tensor) else _t([0.0, source]))
+    sources = (
+        torch.stack([torch.zeros((), dtype=F64), source])
+        if isinstance(source, torch.Tensor)
+        else _t([0.0, source])
+    )
     drivers = {f"{name}.x_boundary": _t([0.0]), f"{name}.sources": sources}
     return model, state, drivers
 
@@ -55,7 +64,10 @@ def coupled_case(scheme, substeps=1, *, source=0.0, initial_b=0.0):
     model, state, drivers = union(
         {"A": a, "B": b},
         [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        substeps={"B": substeps}, iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+        substeps={"B": substeps},
+        iterate_rtol=1e-12,
+        iterate_atol=1e-14,
+        iterate_max=200,
     )
     diagnostics: dict = {}
     result = model.step(state, drivers, 1.0, diagnostics=diagnostics)
@@ -106,9 +118,16 @@ def test_a_two_way_step_never_assembles_a_dense_topology_operator(monkeypatch):
     assert a + b == pytest.approx(1.0, abs=1e-10)
 
 
-@pytest.mark.parametrize("scheme, substeps", [("exact", 1), ("backward_euler", 1),
-                                              ("backward_euler", 4), ("trapezoidal", 1),
-                                              ("trapezoidal", 3)])
+@pytest.mark.parametrize(
+    "scheme, substeps",
+    [
+        ("exact", 1),
+        ("backward_euler", 1),
+        ("backward_euler", 4),
+        ("trapezoidal", 1),
+        ("trapezoidal", 3),
+    ],
+)
 def test_conservation_holds_before_convergence(scheme, substeps):
     """Conservation is by construction: cap the iteration at two passes and check the
     balance of what IS returned, on a pass-2 state that is still far from the fixed point
@@ -123,8 +142,12 @@ def test_conservation_holds_before_convergence(scheme, substeps):
     a = compartment("a", scheme=scheme)
     b = compartment("b", scheme=scheme, circulation=True, initial=0.0)
     model, state, drivers = union(
-        {"A": a, "B": b}, [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        substeps={"B": substeps}, iterate_rtol=0.5, iterate_atol=0.0, iterate_max=2,
+        {"A": a, "B": b},
+        [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
+        substeps={"B": substeps},
+        iterate_rtol=0.5,
+        iterate_atol=0.0,
+        iterate_max=2,
     )
     diagnostics: dict = {}
     result = model.step(state, drivers, 1.0, diagnostics=diagnostics)
@@ -146,7 +169,10 @@ def test_unequal_capacities_nonzero_states_and_reversed_flow_conserve():
     model, state, drivers = union(
         {"A": a, "B": (b_model, b_state, b_drivers)},
         [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        substeps={"B": 2}, iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+        substeps={"B": 2},
+        iterate_rtol=1e-12,
+        iterate_atol=1e-14,
+        iterate_max=200,
     )
     result = model.step(state, drivers, 0.7)
     total = 3.0 * result["A"]["a.x"].item() + 0.5 * result["B"]["b.x"].item()
@@ -157,12 +183,16 @@ def test_external_sources_on_both_sides_enter_the_budget_exactly():
     a = compartment("a", scheme="trapezoidal", source=0.4)
     b = compartment("b", scheme="trapezoidal", circulation=True, source=-0.1, initial=1.0)
     model, state, drivers = union(
-        {"A": a, "B": b}, [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+        {"A": a, "B": b},
+        [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
+        iterate_rtol=1e-12,
+        iterate_atol=1e-14,
+        iterate_max=200,
     )
     result = model.step(state, drivers, 1.0)
     assert result["A"]["a.x"].item() + result["B"]["b.x"].item() == pytest.approx(
-        2.0 + 1.0 * (0.4 - 0.1), abs=1e-10)
+        2.0 + 1.0 * (0.4 - 0.1), abs=1e-10
+    )
 
 
 def test_two_recipients_of_one_donor_conserve_and_report_each_transfer():
@@ -174,9 +204,13 @@ def test_two_recipients_of_one_donor_conserve_and_report_each_transfer():
     b2 = compartment("b2", scheme="backward_euler", circulation=True, initial=0.0)
     model, state, drivers = union(
         {"A": a, "B1": b1, "B2": b2},
-        [ValueLink("A", "a.x", 0, "B1", "b1.x_boundary", two_way=True),
-         ValueLink("A", "a.x", 0, "B2", "b2.x_boundary", two_way=True)],
-        iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+        [
+            ValueLink("A", "a.x", 0, "B1", "b1.x_boundary", two_way=True),
+            ValueLink("A", "a.x", 0, "B2", "b2.x_boundary", two_way=True),
+        ],
+        iterate_rtol=1e-12,
+        iterate_atol=1e-14,
+        iterate_max=200,
     )
     diagnostics: dict = {}
     result = model.step(state, drivers, 1.0, diagnostics=diagnostics)
@@ -189,9 +223,13 @@ def test_a_model_that_is_both_recipient_and_donor_is_refused_by_name():
     a = compartment("a", scheme="backward_euler", circulation=True)
     b = compartment("b", scheme="backward_euler", circulation=True)
     with pytest.raises(ValueError, match="both a recipient and a donor"):
-        union({"A": a, "B": b},
-              [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True),
-               ValueLink("B", "b.x", 0, "A", "a.x_boundary", two_way=True)])
+        union(
+            {"A": a, "B": b},
+            [
+                ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True),
+                ValueLink("B", "b.x", 0, "A", "a.x_boundary", two_way=True),
+            ],
+        )
 
 
 def test_batch_with_mixed_convergence_is_reported_per_instance():
@@ -209,7 +247,9 @@ def test_batch_with_mixed_convergence_is_reported_per_instance():
     model, state, drivers = union(
         {"A": a, "B": (b_model, b_state, b_drivers)},
         [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        iterate_rtol=1e-10, iterate_atol=1e-14, iterate_max=8,
+        iterate_rtol=1e-10,
+        iterate_atol=1e-14,
+        iterate_max=8,
     )
     diagnostics: dict = {}
     with pytest.raises(RuntimeError, match=r"instances \[0\]"):
@@ -218,6 +258,7 @@ def test_batch_with_mixed_convergence_is_reported_per_instance():
 
 def test_cross_interface_gradient_matches_central_differences_for_each_scheme():
     for scheme, substeps in (("exact", 1), ("backward_euler", 2), ("trapezoidal", 1)):
+
         def run(q_val, scheme=scheme, substeps=substeps):
             a = compartment("a", scheme=scheme)
             b = compartment("b", scheme=scheme, circulation=True)
@@ -226,7 +267,10 @@ def test_cross_interface_gradient_matches_central_differences_for_each_scheme():
             model, state, drivers = union(
                 {"A": a, "B": (b_model, b_state, b_drivers)},
                 [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-                substeps={"B": substeps}, iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+                substeps={"B": substeps},
+                iterate_rtol=1e-12,
+                iterate_atol=1e-14,
+                iterate_max=200,
             )
             return model.step(state, drivers, 1.0)["A"]["a.x"].sum()
 
@@ -242,15 +286,22 @@ def test_cross_interface_gradient_matches_central_differences_for_each_scheme():
 def test_partitioned_error_against_a_monolithic_reference_shrinks_with_the_step():
     """Accuracy, separately from conservation: the partitioned implicit scheme with k
     recipient substeps converges to the monolithic two-zone implicit solution as dt shrinks."""
+
     def monolithic(dt, steps):
         net = Network(dtype=F64)
         for n in ("amb", "a", "b"):
             net.add_node(n)
         net.add_edge("a", "b", kind="flow")
         net.add_edge("b", "a", kind="flow")
-        net.add_edge("b", "amb", kind="flow")      # inactive: q = 0
-        layer = TransportLayer(net, "m", capacity=_t([1.0, 1.0]), flow_kind="flow",
-                               boundary=["amb"], scheme="backward_euler")
+        net.add_edge("b", "amb", kind="flow")  # inactive: q = 0
+        layer = TransportLayer(
+            net,
+            "m",
+            capacity=_t([1.0, 1.0]),
+            flow_kind="flow",
+            boundary=["amb"],
+            scheme="backward_euler",
+        )
         model = Model(net, {"m": layer}, closures=[lambda s, d: {"m.q": _t([1.0, 1.0, 0.0])}])
         state = {"m.x": _t([1.0, 0.0])}
         drivers = {"m.x_boundary": _t([0.0]), "m.sources": torch.zeros(3, dtype=F64)}
@@ -265,8 +316,12 @@ def test_partitioned_error_against_a_monolithic_reference_shrinks_with_the_step(
         # and the partitioned run never moves at all regardless of dt.
         b = compartment("b", scheme="backward_euler", circulation=True, initial=0.0)
         model, state, drivers = union(
-            {"A": a, "B": b}, [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-            substeps={"B": 4}, iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+            {"A": a, "B": b},
+            [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
+            substeps={"B": 4},
+            iterate_rtol=1e-12,
+            iterate_atol=1e-14,
+            iterate_max=200,
         )
         for _ in range(steps):
             state = model.step(state, drivers, dt)
@@ -279,7 +334,7 @@ def test_partitioned_error_against_a_monolithic_reference_shrinks_with_the_step(
     assert errors[1] < errors[0] and errors[2] < errors[1]
 
 
-def test_a_recipient_with_an_extra_unlinked_layer_runs_step_with_transfer_only_on_the_linked_one(  # noqa: E501
+def test_a_recipient_with_an_extra_unlinked_layer_runs_step_with_transfer_only_on_the_linked_one(
     monkeypatch,
 ):
     """A recipient's OWN unlinked layer (an `exact`-scheme thermal layer in the
@@ -297,11 +352,19 @@ def test_a_recipient_with_an_extra_unlinked_layer_runs_step_with_transfer_only_o
     net.add_node("z2")
     net.add_edge("z2", "amb2", kind="heat")
     net.add_edge("amb2", "z2", kind="heat")
-    linked = TransportLayer(net, "b", capacity=_t([1.0]), flow_kind="flow",
-                             boundary=["ambient"], scheme="backward_euler",
-                             quantity="concentration", unit="kg/m3")
-    extra = TransportLayer(net, "extra", capacity=_t([1.0]), flow_kind="heat",
-                            boundary=["amb2"], scheme="exact")
+    linked = TransportLayer(
+        net,
+        "b",
+        capacity=_t([1.0]),
+        flow_kind="flow",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        quantity="concentration",
+        unit="kg/m3",
+    )
+    extra = TransportLayer(
+        net, "extra", capacity=_t([1.0]), flow_kind="heat", boundary=["amb2"], scheme="exact"
+    )
 
     def closure(state, drivers):
         return {"b.q": _t([1.0, 1.0]), "extra.q": _t([0.5, 0.5])}
@@ -311,8 +374,10 @@ def test_a_recipient_with_an_extra_unlinked_layer_runs_step_with_transfer_only_o
     # Sources are FULL node order over the whole (shared) net: ambient, zone, amb2, z2.
     zeros4 = torch.zeros(4, dtype=F64)
     b_drivers = {
-        "b.x_boundary": _t([0.0]), "b.sources": zeros4,
-        "extra.x_boundary": _t([2.0]), "extra.sources": zeros4,
+        "b.x_boundary": _t([0.0]),
+        "b.sources": zeros4,
+        "extra.x_boundary": _t([2.0]),
+        "extra.sources": zeros4,
     }
 
     calls: list[str] = []
@@ -327,7 +392,9 @@ def test_a_recipient_with_an_extra_unlinked_layer_runs_step_with_transfer_only_o
     model, state, drivers = union(
         {"A": a, "B": (b_model, b_state, b_drivers)},
         [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        iterate_rtol=1e-10, iterate_atol=1e-14, iterate_max=50,
+        iterate_rtol=1e-10,
+        iterate_atol=1e-14,
+        iterate_max=50,
     )
     model.step(state, drivers, 1.0)
     assert calls and set(calls) == {"b"}  # never "extra"
@@ -339,7 +406,9 @@ def _coupled_with_source(s, *, iterate_rtol=1e-12):
     model, state, drivers = union(
         {"A": a, "B": b},
         [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        iterate_rtol=iterate_rtol, iterate_atol=1e-14, iterate_max=200,
+        iterate_rtol=iterate_rtol,
+        iterate_atol=1e-14,
+        iterate_max=200,
     )
     diagnostics: dict = {}
     out = model.step(state, drivers, 1.0, diagnostics=diagnostics)
@@ -417,15 +486,20 @@ def test_a_one_way_link_riding_on_the_iteration_carries_its_own_gradient():
     links close a loop" -- and dC/ds collapses to 0, because C's boundary would then be frozen
     at B's start value. Central differences say otherwise.
     """
+
     def run(s):
         a = compartment("a", scheme="backward_euler")
         b = compartment("b", scheme="backward_euler", circulation=True, initial=1.0, source=s)
         c = compartment("c", scheme="backward_euler", circulation=True, initial=0.0)
         model, state, drivers = union(
             {"A": a, "B": b, "C": c},
-            [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True),
-             ValueLink("B", "b.x", 0, "C", "c.x_boundary")],
-            iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+            [
+                ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True),
+                ValueLink("B", "b.x", 0, "C", "c.x_boundary"),
+            ],
+            iterate_rtol=1e-12,
+            iterate_atol=1e-14,
+            iterate_max=200,
         )
         out = model.step(state, drivers, 1.0)
         return tuple(out[tag][f"{tag.lower()}.x"].sum() for tag in ("A", "B", "C"))
@@ -438,7 +512,7 @@ def test_a_one_way_link_riding_on_the_iteration_carries_its_own_gradient():
     for name, g, up, down in zip("ABC", grads, hi, lo, strict=True):
         fd = ((up - down) / (2 * h)).item()
         assert g == pytest.approx(fd, rel=1e-6), name
-    assert grads[2] == pytest.approx(1.0 / 3.0, rel=1e-8)   # not zero, and not B's 2/3
+    assert grads[2] == pytest.approx(1.0 / 3.0, rel=1e-8)  # not zero, and not B's 2/3
 
 
 def test_the_adjoint_solves_a_batched_interface_per_instance():
@@ -453,7 +527,8 @@ def test_the_adjoint_solves_a_batched_interface_per_instance():
     def run(s, diagnostics=None):
         a = compartment("a", scheme="backward_euler")
         b_model, b_state, b_drivers = compartment(
-            "b", scheme="backward_euler", circulation=True, initial=1.0)
+            "b", scheme="backward_euler", circulation=True, initial=1.0
+        )
         q = torch.stack([_t([1.0 + i, 1.0 + i]) for i in range(n)])
         b_model.closures[0] = lambda _s, _d: {"b.q": q}
         b_drivers = dict(b_drivers)
@@ -461,7 +536,9 @@ def test_the_adjoint_solves_a_batched_interface_per_instance():
         model, state, drivers = union(
             {"A": a, "B": (b_model, b_state, b_drivers)},
             [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-            iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+            iterate_rtol=1e-12,
+            iterate_atol=1e-14,
+            iterate_max=200,
         )
         out = model.step(state, drivers, 1.0, diagnostics=diagnostics)
         return (out["A"]["a.x"].reshape(n) * weights).sum() + out["B"]["b.x"].sum()
@@ -507,7 +584,10 @@ def test_every_pass_of_a_two_way_step_integrates_over_the_same_clocked_interval(
     model, state, drivers = union(
         {"A": a, "B": (b_model, b_state, b_drivers)},
         [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        substeps={"B": substeps}, iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+        substeps={"B": substeps},
+        iterate_rtol=1e-12,
+        iterate_atol=1e-14,
+        iterate_max=200,
     )
     diagnostics: dict = {}
     with torch.no_grad():
@@ -536,7 +616,9 @@ def _counting_union(b, **kwargs):
     model, state, drivers = union(
         {"A": a, "B": (b_model, b_state, b_drivers)},
         [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+        iterate_rtol=1e-12,
+        iterate_atol=1e-14,
+        iterate_max=200,
     )
     diagnostics: dict = {}
     model.step(state, drivers, 1.0, diagnostics=diagnostics)
@@ -569,8 +651,9 @@ def test_a_coupled_step_pays_the_confirming_pass_when_a_parameter_is_unused_on_p
 def _branching_recipient(theta):
     """B (start 1) whose source reads its own coupled boundary value: the constant 1 while
     `b.x_boundary <= 0.1`, `theta` above."""
-    b_model, b_state, b_drivers = compartment("b", scheme="backward_euler", circulation=True,
-                                              initial=1.0)
+    b_model, b_state, b_drivers = compartment(
+        "b", scheme="backward_euler", circulation=True, initial=1.0
+    )
     plain = b_model.closures[0]
 
     def closure(state, drivers):
@@ -589,8 +672,9 @@ def _branching_coupled(theta):
     boundary at A's start, 0, so it takes the constant branch and reads no parameter; the
     fixed point a = (1 + theta)/3, b = 2 (1 + theta)/3 lies on the parameter branch."""
     a = compartment("a", scheme="backward_euler", initial=0.0)
-    b_model, b_state, b_drivers = compartment("b", scheme="backward_euler", circulation=True,
-                                              initial=1.0)
+    b_model, b_state, b_drivers = compartment(
+        "b", scheme="backward_euler", circulation=True, initial=1.0
+    )
     plain = b_model.closures[0]
 
     def closure(state, drivers):
@@ -603,7 +687,9 @@ def _branching_coupled(theta):
     model, state, drivers = union(
         {"A": a, "B": (b_model, b_state, b_drivers)},
         [ValueLink("A", "a.x", 0, "B", "b.x_boundary", two_way=True)],
-        iterate_rtol=1e-12, iterate_atol=1e-14, iterate_max=200,
+        iterate_rtol=1e-12,
+        iterate_atol=1e-14,
+        iterate_max=200,
     )
     out = model.step(state, drivers, 1.0)
     return out["A"]["a.x"].sum(), out["B"]["b.x"].sum()

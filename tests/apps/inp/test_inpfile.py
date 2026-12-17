@@ -33,7 +33,9 @@ def test_sections_are_upper_cased_and_merged(sample):
     sections = read_sections(sample)
     assert set(sections) == {"TITLE", "OPTIONS", "JUNCTIONS"}
     assert [line.fields for line in sections["JUNCTIONS"]] == [
-        ("J1", "12.0", "5"), ("J2", "11.0", "5"), ("J3", "10.0", "5")
+        ("J1", "12.0", "5"),
+        ("J2", "11.0", "5"),
+        ("J3", "10.0", "5"),
     ]
 
 

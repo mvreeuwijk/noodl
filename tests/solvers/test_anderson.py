@@ -52,8 +52,7 @@ def test_batch_instances_are_mixed_independently():
         xs = [torch.zeros(2, dtype=F64), torch.rand(2, dtype=F64), torch.rand(2, dtype=F64)]
         gs, rs = _linear_history(a, b, xs)
         hist.append((xs, gs, rs))
-    stacked = [[torch.stack([hist[0][j][i], hist[1][j][i]]) for i in range(3)]
-               for j in range(3)]
+    stacked = [[torch.stack([hist[0][j][i], hist[1][j][i]]) for i in range(3)] for j in range(3)]
     mixed, kept = _anderson_mix(*stacked)
     assert kept.shape == (2,)
     for i in range(2):

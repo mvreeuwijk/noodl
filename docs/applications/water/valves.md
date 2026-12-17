@@ -88,7 +88,12 @@ speed. They are set by link name like any other driver:
 
 ```python
 from noodl.apps.water import (
-    CLOSED, build_model, initial_drivers, link_states, twoloop, water_steady,
+    CLOSED,
+    build_model,
+    initial_drivers,
+    link_states,
+    twoloop,
+    water_steady,
 )
 
 model, state, drivers = build_model(twoloop())

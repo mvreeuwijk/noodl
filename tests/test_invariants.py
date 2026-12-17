@@ -39,14 +39,21 @@ def _net() -> Network:
     return net
 
 
-def _model(*, n_species=1, closures=(), reactions=(), learnable=False,
-           scheme="backward_euler", **kw):
+def _model(
+    *, n_species=1, closures=(), reactions=(), learnable=False, scheme="backward_euler", **kw
+):
     net = _net()
     el = PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65, learnable=learnable)
     air = KirchhoffLayer(net, "air", [el], boundary=["ambient"])
-    gas = TransportLayer(net, "gas", capacity=torch.tensor([50.0, 80.0], dtype=F64),
-                         flow_kind="airpath", boundary=["ambient"], scheme=scheme,
-                         n_species=n_species)
+    gas = TransportLayer(
+        net,
+        "gas",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme=scheme,
+        n_species=n_species,
+    )
     model = Model(net, {"air": air, "gas": gas}, closures=closures, reactions=reactions, **kw)
     k = (n_species,) if n_species > 1 else ()
     drivers = {
@@ -129,8 +136,13 @@ def test_allocation_batch_equals_stack_with_unbatched_state(b, mode):
     net.add_edge("A", "B", kind="link")
     net.add_edge("B", "C", kind="link")
     layer = AllocatedFlowLayer(
-        net, "cap", "link", mode=mode, tau=0.01 if mode == "smooth" else None,
-        s_max=torch.full((3,), 10.0, dtype=F64), c_arc=torch.ones(2, dtype=F64),
+        net,
+        "cap",
+        "link",
+        mode=mode,
+        tau=0.01 if mode == "smooth" else None,
+        s_max=torch.full((3,), 10.0, dtype=F64),
+        c_arc=torch.ones(2, dtype=F64),
     )
     s = torch.tensor([0.0, 1.0, 2.0], dtype=F64)
     r = torch.linspace(0.1, 3.0, b * 2, dtype=F64).reshape(b, 2)
@@ -154,8 +166,9 @@ def test_kirchhoff_batch_equals_stack_with_optional_unbatched_warm_start(b, warm
     phi, q = layer.solve(phi_b, {"air.edge_head": wind}, None, phi0=phi0, differentiable=False)
     assert phi.shape[0] == b and q.shape[0] == b
     for i in range(b):
-        p_i, q_i = layer.solve(phi_b, {"air.edge_head": wind[i]}, None, phi0=phi0,
-                               differentiable=False)
+        p_i, q_i = layer.solve(
+            phi_b, {"air.edge_head": wind[i]}, None, phi0=phi0, differentiable=False
+        )
         torch.testing.assert_close(q[i], q_i, rtol=1e-6, atol=1e-9)
         torch.testing.assert_close(phi[i], p_i, rtol=1e-6, atol=1e-9)
 
@@ -163,22 +176,30 @@ def test_kirchhoff_batch_equals_stack_with_optional_unbatched_warm_start(b, warm
 @pytest.mark.parametrize("b", BATCH_SIZES)
 def test_transport_layer_batched_flows_equal_stack(b):
     net = _net()
-    layer = TransportLayer(net, "gas", capacity=torch.tensor([50.0, 80.0], dtype=F64),
-                           flow_kind="airpath", boundary=["ambient"], scheme="backward_euler")
+    layer = TransportLayer(
+        net,
+        "gas",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+    )
     q = 0.01 + 0.02 * torch.rand(b, 3, dtype=F64)
     x = torch.rand(b, 2, dtype=F64)
     xb = torch.rand(b, 1, dtype=F64)
     src = torch.zeros(b, 3, dtype=F64)
     out = layer.step(x, q, src, xb, 100.0)
     for i in range(b):
-        torch.testing.assert_close(out[i], layer.step(x[i], q[i], src[i], xb[i], 100.0),
-                                   rtol=1e-9, atol=1e-14)
+        torch.testing.assert_close(
+            out[i], layer.step(x[i], q[i], src[i], xb[i], 100.0), rtol=1e-9, atol=1e-14
+        )
     # an unbatched state against batched flows
     out2 = layer.step(x[0], q, src, xb, 100.0)
     assert out2.shape == (b, 2)
     for i in range(b):
-        torch.testing.assert_close(out2[i], layer.step(x[0], q[i], src[i], xb[i], 100.0),
-                                   rtol=1e-9, atol=1e-14)
+        torch.testing.assert_close(
+            out2[i], layer.step(x[0], q[i], src[i], xb[i], 100.0), rtol=1e-9, atol=1e-14
+        )
 
 
 # ---------------------------------------------------------------- species permutation
@@ -199,8 +220,13 @@ def test_model_species_permutation(perm, with_decay):
         src = torch.zeros(3, n, dtype=F64)
         src[1] = torch.tensor([1e-6, 2e-6, 3e-6][:n], dtype=F64)
         x0 = torch.tensor([[1e-3, 5e-4, 2e-3][:n]] * 2, dtype=F64)
-        d = dict(drivers, **{"gas.x_boundary": drivers["gas.x_boundary"][..., order],
-                             "gas.sources": src[..., order]})
+        d = dict(
+            drivers,
+            **{
+                "gas.x_boundary": drivers["gas.x_boundary"][..., order],
+                "gas.sources": src[..., order],
+            },
+        )
         return model.step({"gas.x": x0[..., order]}, d, 600.0)["gas.x"]
 
     ident = torch.arange(n)
@@ -296,8 +322,13 @@ def test_union_of_one_electrical_model_equals_standalone_over_a_time_dependent_l
         build_model,
     )
 
-    circuit = Circuit([VoltageSource("V1", "a", "0", 1.0, Ramp(1.0)),
-                       Resistor("R1", "a", "b", 1.0), Capacitor("C1", "b", "0", 0.1)])
+    circuit = Circuit(
+        [
+            VoltageSource("V1", "a", "0", 1.0, Ramp(1.0)),
+            Resistor("R1", "a", "b", 1.0),
+            Capacitor("C1", "b", "0", 0.1),
+        ]
+    )
     model, _, drivers = build_model(circuit)
     state = initial_state(model, drivers, t=0.0)
     for t in (0.0, 0.2, 0.7):
@@ -322,8 +353,11 @@ def test_iterate_value_and_gradient_are_independent_of_the_initial_guess(closure
     """A coupled (iterate) step reaches the same fixed point and the same derivative from a
     cold start, from a warm start at the converged potentials and from a distant one."""
     model, state, drivers, el = _model(
-        closures=[closure], learnable=True, coupling="iterate",
-        iterate_tol={"gas": 1e-13}, iterate_max=80,
+        closures=[closure],
+        learnable=True,
+        coupling="iterate",
+        iterate_tol={"gas": 1e-13},
+        iterate_max=80,
     )
     ref_x, ref_g = _value_and_grad(model, el, state, drivers, warm_start=False)
     converged = model.step(state, drivers, 600.0)
@@ -339,8 +373,16 @@ def test_iterate_value_and_gradient_are_independent_of_the_initial_guess(closure
 
 @pytest.mark.parametrize("closure", [None, _gain_closure])
 def test_step_gradient_matches_central_differences(closure):
-    kw = {} if closure is None else {"closures": [closure], "coupling": "iterate",
-                                     "iterate_tol": {"gas": 1e-13}, "iterate_max": 80}
+    kw = (
+        {}
+        if closure is None
+        else {
+            "closures": [closure],
+            "coupling": "iterate",
+            "iterate_tol": {"gas": 1e-13},
+            "iterate_max": 80,
+        }
+    )
     model, state, drivers, el = _model(learnable=True, **kw)
     _, grad = _value_and_grad(model, el, state, drivers)
     h = 1e-6

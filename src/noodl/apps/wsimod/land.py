@@ -57,6 +57,7 @@ from noodl.apps.wsimod.tanks import DecayTank, ResidenceTank, Tank
 from noodl.apps.wsimod.vqip import (
     Pollutants,
     PythonMathError,
+    _f64,
     empty,
     pow_python,
     safe_den,
@@ -123,10 +124,6 @@ SOIL_TEMPERATURE_DEFAULTS = {
     "soil_temp_deep": 10,
 }
 LAND_FORCING = ("precipitation", "et0", "temperature")
-
-
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 def runs_nutrients(pollutants: Sequence[str]) -> bool:

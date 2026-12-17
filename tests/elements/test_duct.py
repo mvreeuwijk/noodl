@@ -107,8 +107,8 @@ def test_the_transition_step_is_bounded_and_shrinks_with_n_iter():
         el = Duct(**PARAMS, n_iter=n_iter)
         F_t, dp_t = el._transition()
         step[n_iter] = abs(el._turbulent(dp_t).item() - F_t.item()) / F_t.item()
-    assert step[4] < 1e-5                                    # the default: measured 1.6e-6
-    assert step[8] < 1e-9                                    # measured 4.3e-11
+    assert step[4] < 1e-5  # the default: measured 1.6e-6
+    assert step[8] < 1e-9  # measured 4.3e-11
     assert step[1] > step[2] > step[4] > step[8]
     # The jump is REAL: evaluated either side of dp_t, `flow` differs by that much and no
     # less, so the bound above is on the flow law and not on an artefact of _turbulent.

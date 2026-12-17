@@ -24,7 +24,7 @@ class ComponentInfo:
     name: str
     template: str | None
     position: tuple[float, float, float]
-    ports: dict[str, str | None]           # port -> node it became (None: dropped)
+    ports: dict[str, str | None]  # port -> node it became (None: dropped)
     children: list[str] = field(default_factory=list)
 
 
@@ -130,15 +130,20 @@ class NameMap:
     def tree(self) -> dict:
         """The hierarchy as plain data: per component its path, name, template, position,
         ports (port -> node), own nodes and edges, and children."""
+
         def build(path: str) -> dict:
             c = self._components[path]
             return {
-                "path": path, "name": c.name, "template": c.template,
-                "position": c.position, "ports": dict(c.ports),
+                "path": path,
+                "name": c.name,
+                "template": c.template,
+                "position": c.position,
+                "ports": dict(c.ports),
                 "nodes": list(self._own_nodes[path]),
                 "edges": list(self._own_edges[path]),
                 "children": [build(child) for child in c.children],
             }
+
         return build("")
 
     def resolve(self, label: Hashable) -> str:

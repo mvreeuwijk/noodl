@@ -126,16 +126,20 @@ def memo(owner, name: str, deps: tuple, fn):
     value that depends on a tensor that requires grad or does not count its versions (an
     inference-mode tensor)."""
     try:
-        key = tuple((d, (d._version, d.requires_grad)) if isinstance(d, Tensor) else (d, None)
-                    for d in deps)
+        key = tuple(
+            (d, (d._version, d.requires_grad)) if isinstance(d, Tensor) else (d, None) for d in deps
+        )
     except RuntimeError:  # an inference tensor has no version counter
         return fn()
     if any(isinstance(d, Tensor) and d.requires_grad for d in deps):
         return fn()
     cache = owner.__dict__.setdefault("_memo_cache", {})
     hit = cache.get(name)
-    if hit is not None and len(hit[0]) == len(key) and all(
-            a[0] is b[0] and a[1] == b[1] for a, b in zip(hit[0], key, strict=True)):
+    if (
+        hit is not None
+        and len(hit[0]) == len(key)
+        and all(a[0] is b[0] and a[1] == b[1] for a, b in zip(hit[0], key, strict=True))
+    ):
         return hit[1]
     value = fn()
     parts = value if isinstance(value, tuple) else (value,)
@@ -152,8 +156,9 @@ def band_edges(x: Tensor, width) -> Tensor:
     (`ConstitutiveLaw.switching`), in units of the band's width."""
     w = torch.as_tensor(width, dtype=x.dtype, device=x.device)
     shape = broadcast_shapes(x.shape, w.shape)
-    return torch.cat([torch.broadcast_to((x - w) / w, shape),
-                      torch.broadcast_to((x + w) / w, shape)], dim=-1)
+    return torch.cat(
+        [torch.broadcast_to((x - w) / w, shape), torch.broadcast_to((x + w) / w, shape)], dim=-1
+    )
 
 
 class ConstitutiveLaw(torch.nn.Module):
@@ -214,11 +219,11 @@ class ConstitutiveLaw(torch.nn.Module):
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
         for gone, use in (
-                ("law_form", "an implicit law subclasses ImplicitLaw"),
-                ("contextual", "declare a `ctx` parameter in `flow` to receive the context")):
+            ("law_form", "an implicit law subclasses ImplicitLaw"),
+            ("contextual", "declare a `ctx` parameter in `flow` to receive the context"),
+        ):
             if gone in cls.__dict__:
-                raise TypeError(
-                    f"{cls.__name__} defines `{gone}`, which no longer exists: {use}")
+                raise TypeError(f"{cls.__name__} defines `{gone}`, which no longer exists: {use}")
         cls._takes_ctx = "ctx" in inspect.signature(cls.flow).parameters
 
     def __init__(self, kind: str) -> None:
@@ -232,16 +237,22 @@ class ConstitutiveLaw(torch.nn.Module):
         parameter `ctx`; the layer then passes it."""
         raise NotImplementedError(f"{type(self).__name__} does not implement flow()")
 
-    def residual(self, dp: Tensor, q: Tensor, drivers: Mapping[str, Tensor] | None = None,
-                 ctx: LawContext | None = None) -> Tensor:
+    def residual(
+        self,
+        dp: Tensor,
+        q: Tensor,
+        drivers: Mapping[str, Tensor] | None = None,
+        ctx: LawContext | None = None,
+    ) -> Tensor:
         """The law as a relation between the potential difference and the flow, zero when
         they agree: `q - flow(dp)` for a law that gives its flow. A law that cannot give the
         flow from the potential difference (an `ImplicitLaw`) writes this instead, and the
         layer then solves for its flow as an unknown."""
         return q - self(dp, drivers, ctx)
 
-    def forward(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None,
-                ctx: LawContext | None = None) -> Tensor:
+    def forward(
+        self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None, ctx: LawContext | None = None
+    ) -> Tensor:
         """Alias for `flow` so ``Module.__call__``/``torch.func.functional_call`` work.
 
         Delegates to ``self.flow`` (rather than being assigned ``forward = flow`` in the
@@ -302,8 +313,13 @@ class ConstitutiveLaw(torch.nn.Module):
                 ) from exc
         return grad
 
-    def jacobian(self, dp: Tensor, q: Tensor | None, drivers: Mapping[str, Tensor] | None,
-                 ctx: LawContext | None) -> tuple[Tensor, ...]:
+    def jacobian(
+        self,
+        dp: Tensor,
+        q: Tensor | None,
+        drivers: Mapping[str, Tensor] | None,
+        ctx: LawContext | None,
+    ) -> tuple[Tensor, ...]:
         """The law's local derivative blocks, shape `(..., G, m, m, w, w)` per input: G groups
         of `ports` = m edges, `w = 2` for a complex `dp` (its real view), else 1.
 
@@ -317,8 +333,12 @@ class ConstitutiveLaw(torch.nn.Module):
         The default is `dflow` for a one-port, law without `ctx` on a real `dp`, and
         otherwise the law's own `forward` differentiated by reverse-mode colouring.
         """
-        if (self.ports == 1 and not self._takes_ctx and not dp.is_complex()
-                and self._drivers_fit(dp, drivers)):
+        if (
+            self.ports == 1
+            and not self._takes_ctx
+            and not dp.is_complex()
+            and self._drivers_fit(dp, drivers)
+        ):
             return (self.dflow(dp, drivers)[..., None, None, None, None],)
         return self._coloured_jacobian(dp, q, drivers, ctx)
 
@@ -339,7 +359,8 @@ class ConstitutiveLaw(torch.nn.Module):
     def _coloured_jacobian(self, dp, q, drivers, ctx) -> tuple[Tensor, ...]:
         """`_colour_blocks` of `forward` with respect to `dp` (and `q`, for an implicit law, and
         the heads `ctx.phi_from`, `ctx.phi_to` for one that `reads_heads`)."""
-        from noodl.layers._device import complex_of
+        from noodl._device import complex_of
+
         w = 2 if dp.is_complex() else 1
         cdtype = complex_of(dp.dtype)
         if self.reads_heads:
@@ -347,22 +368,31 @@ class ConstitutiveLaw(torch.nn.Module):
                 raise ValueError(
                     f"{type(self).__name__} (kind {self.kind!r}) reads_heads, so it is an "
                     f"implicit law whose flow is an unknown: its jacobian needs that flow q, "
-                    f"and was given none")
+                    f"and was given none"
+                )
             if ctx is None or ctx.phi_from is None or ctx.phi_to is None:
                 raise ValueError(
                     f"{type(self).__name__} (kind {self.kind!r}) reads the heads at its end "
-                    f"nodes: its context must carry phi_from and phi_to")
-            return tuple(_colour_blocks(
-                lambda d, qq, a, b: self(d, qq, drivers, replace(ctx, phi_from=a, phi_to=b)),
-                (dp, q, ctx.phi_from, ctx.phi_to), self.ports, w, cdtype))
+                    f"nodes: its context must carry phi_from and phi_to"
+                )
+            return tuple(
+                _colour_blocks(
+                    lambda d, qq, a, b: self(d, qq, drivers, replace(ctx, phi_from=a, phi_to=b)),
+                    (dp, q, ctx.phi_from, ctx.phi_to),
+                    self.ports,
+                    w,
+                    cdtype,
+                )
+            )
         if q is None:
-            return tuple(_colour_blocks(lambda d: self(d, drivers, ctx), (dp,), self.ports, w,
-                                        cdtype))
-        return tuple(_colour_blocks(lambda d, qq: self(d, qq, drivers, ctx), (dp, q),
-                                    self.ports, w, cdtype))
+            return tuple(
+                _colour_blocks(lambda d: self(d, drivers, ctx), (dp,), self.ports, w, cdtype)
+            )
+        return tuple(
+            _colour_blocks(lambda d, qq: self(d, qq, drivers, ctx), (dp, q), self.ports, w, cdtype)
+        )
 
-    def switching(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None
-                  ) -> Tensor | None:
+    def switching(self, dp: Tensor, drivers: Mapping[str, Tensor] | None = None) -> Tensor | None:
         """Where the law's smoothness breaks: values (last dimension of any length), each of
         which changes sign where ``flow`` switches between two analytic pieces (the edges of
         a regularisation band, `band_edges`), in units of the piece's own scale. ``None``
@@ -371,9 +401,7 @@ class ConstitutiveLaw(torch.nn.Module):
         that the flows are smooth within every step."""
         return None
 
-    def linear_init(
-        self, drivers: Mapping[str, Tensor] | None = None
-    ) -> tuple[Tensor, Tensor]:
+    def linear_init(self, drivers: Mapping[str, Tensor] | None = None) -> tuple[Tensor, Tensor]:
         """(c, k): tangent flow ~ c + k * dp near dp = 0, default from flow/dflow at 0."""
         zero = torch.zeros((), dtype=self._dtype(), device=self._device())
         return self.flow(zero, drivers), self.dflow(zero, drivers)
@@ -430,12 +458,22 @@ class ImplicitLaw(ConstitutiveLaw):
     `dp`. `flow` and `dflow` refuse: the flow is read from the layer's solved `q`.
     """
 
-    def residual(self, dp: Tensor, q: Tensor, drivers: Mapping[str, Tensor] | None = None,
-                 ctx: LawContext | None = None) -> Tensor:
+    def residual(
+        self,
+        dp: Tensor,
+        q: Tensor,
+        drivers: Mapping[str, Tensor] | None = None,
+        ctx: LawContext | None = None,
+    ) -> Tensor:
         raise NotImplementedError(f"{type(self).__name__} does not implement residual()")
 
-    def forward(self, dp: Tensor, q: Tensor, drivers: Mapping[str, Tensor] | None = None,
-                ctx: LawContext | None = None) -> Tensor:
+    def forward(
+        self,
+        dp: Tensor,
+        q: Tensor,
+        drivers: Mapping[str, Tensor] | None = None,
+        ctx: LawContext | None = None,
+    ) -> Tensor:
         """Return `residual(dp, q, drivers, ctx)`.
 
         An implicit law is called as `law(dp, q, drivers, ctx)`, with the flow `q` as the
@@ -462,8 +500,9 @@ class ImplicitLaw(ConstitutiveLaw):
         (`start_flow`) instead."""
         raise self._no_flow()
 
-    def start_flow(self, drivers: Mapping[str, Tensor] | None = None,
-                   ctx: LawContext | None = None) -> Tensor | None:
+    def start_flow(
+        self, drivers: Mapping[str, Tensor] | None = None, ctx: LawContext | None = None
+    ) -> Tensor | None:
         """The flow at which a layer's linear guess (`KirchhoffLayer.linear_init`) takes this
         law's `residual` and `jacobian`: one value per edge, with any batch dimensions in
         front (broadcasting against the layer's batch), or `None` (the default) for zero

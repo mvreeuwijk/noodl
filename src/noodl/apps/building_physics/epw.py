@@ -33,6 +33,7 @@ net`/`bigladdersoftware.com`): a complete typical-year file carries none of thes
 that does is missing data this reader has no policy for silently inventing, so it raises
 too.
 """
+
 from __future__ import annotations
 
 import datetime as _dt
@@ -187,13 +188,25 @@ def write_wth(weather: Weather, path, *, start_date: str = "1/1") -> Path:
     ]
     for k in range(n):
         stamp = base + _dt.timedelta(seconds=float(weather.t[k]))
-        lines.append("\t".join([
-            f"{stamp.month}/{stamp.day}", stamp.strftime("%H:%M:%S"),
-            f"{weather.Ta[k].item():.3f}", f"{weather.Pb[k].item():.1f}",
-            f"{weather.Ws[k].item():.3f}", f"{weather.Wd[k].item():.1f}",
-            "0" if weather.humidity_ratio is None
-            else f"{1e3 * weather.humidity_ratio[k].item():.4f}",
-            "0", "0", "0", "0", "0",
-        ]))
+        lines.append(
+            "\t".join(
+                [
+                    f"{stamp.month}/{stamp.day}",
+                    stamp.strftime("%H:%M:%S"),
+                    f"{weather.Ta[k].item():.3f}",
+                    f"{weather.Pb[k].item():.1f}",
+                    f"{weather.Ws[k].item():.3f}",
+                    f"{weather.Wd[k].item():.1f}",
+                    "0"
+                    if weather.humidity_ratio is None
+                    else f"{1e3 * weather.humidity_ratio[k].item():.4f}",
+                    "0",
+                    "0",
+                    "0",
+                    "0",
+                    "0",
+                ]
+            )
+        )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

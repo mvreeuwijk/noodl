@@ -11,7 +11,11 @@ built and stepped six times:
 import torch
 
 from noodl.apps.building_physics import (
-    Zone, add_zone, build_model, initial_drivers, initial_state,
+    Zone,
+    add_zone,
+    build_model,
+    initial_drivers,
+    initial_state,
 )
 from noodl.apps.building_physics.elements import add_large_opening, orifice_law_from_edges
 from noodl.heads import Stack
@@ -25,17 +29,24 @@ add_large_opening(net, "A", "B", H=2.0, W=0.9, z_mid=1.0, Cd=0.78)
 net.add_edge("ambient", "B", kind="airpath", z_path=0.2, Cd=0.6, area=0.05)
 net.add_edge("ambient", "B", kind="airpath", z_path=1.8, Cd=0.6, area=0.05)
 model = build_model(
-    net, air_laws=[orifice_law_from_edges(net, "airpath")],
-    heads=[Stack.from_network(net, "airpath")], species=("co2",),
-    coupling="iterate", iterate_tol={"thermal": 0.01}, iterate_max=50,
+    net,
+    air_laws=[orifice_law_from_edges(net, "airpath")],
+    heads=[Stack.from_network(net, "airpath")],
+    species=("co2",),
+    coupling="iterate",
+    iterate_tol={"thermal": 0.01},
+    iterate_max=50,
 )
 th, co2 = model.refs.thermal, model.refs.species
 state = initial_state(model, values={co2.mass_fraction: {"A": 6e-4, "B": 6e-4}})
-drivers = initial_drivers(model, values={
-    th.boundary_temperature: {"ambient": 283.15},
-    th.sources: {"A": 1000.0},
-    co2.boundary_mass_fraction: {"ambient": 6e-4},
-})
+drivers = initial_drivers(
+    model,
+    values={
+        th.boundary_temperature: {"ambient": 283.15},
+        th.sources: {"A": 1000.0},
+        co2.boundary_mass_fraction: {"ambient": 6e-4},
+    },
+)
 for _ in range(6):
     state = model.step(state, drivers, dt=600.0)
 ```

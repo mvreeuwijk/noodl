@@ -81,16 +81,18 @@ def test_stack_is_antisymmetric_under_edge_reversal():
 def test_warm_zone_draws_air_in_low_and_pushes_it_out_high():
     net = _two_opening_net()
     layer = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.01], dtype=F64), 0.5)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.01], dtype=F64), 0.5)],
         boundary=["ambient"],
     )
-    rho = torch.tensor([1.2, 1.1], dtype=F64)          # ambient dense, zone warm
+    rho = torch.tensor([1.2, 1.1], dtype=F64)  # ambient dense, zone warm
     drivers = _with_head(layer, [Stack.from_network(net, "airpath")], {"rho": rho})
     phi, q = layer.solve(torch.zeros(1, dtype=F64), drivers, differentiable=False)
-    assert q[0] > 0 and q[1] < 0                        # in low, out high
-    assert (q[0] + q[1]).abs().item() < 1e-10           # conservation
-    assert abs(phi[1].item()) < 1e-9                    # symmetric openings: neutral at 0
-    expected = 0.01 * (0.1 * G * 1.0) ** 0.5            # C (g (rho_a - rho_z) 1 m)^0.5
+    assert q[0] > 0 and q[1] < 0  # in low, out high
+    assert (q[0] + q[1]).abs().item() < 1e-10  # conservation
+    assert abs(phi[1].item()) < 1e-9  # symmetric openings: neutral at 0
+    expected = 0.01 * (0.1 * G * 1.0) ** 0.5  # C (g (rho_a - rho_z) 1 m)^0.5
     assert q[0].item() == pytest.approx(expected, rel=1e-8)
 
 
@@ -126,15 +128,19 @@ def test_stack_broadcasts_a_batch_of_densities():
 def test_stack_gradient_wrt_rho_through_the_differentiable_solve():
     net = _two_opening_net()
     layer = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.01], dtype=F64), 0.5)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.01], dtype=F64), 0.5)],
         boundary=["ambient"],
     )
     heads = EdgeHeads(layer, [Stack.from_network(net, "airpath")])
     rho = torch.tensor([1.2, 1.1], dtype=F64, requires_grad=True)
     pb = torch.zeros(1, dtype=F64)
     assert torch.autograd.gradcheck(
-        lambda r: layer.solve(pb, {"rho": r, **heads(None, {"rho": r})})[1], (rho,),
-        eps=1e-6, atol=1e-6,
+        lambda r: layer.solve(pb, {"rho": r, **heads(None, {"rho": r})})[1],
+        (rho,),
+        eps=1e-6,
+        atol=1e-6,
     )
 
 
@@ -181,13 +187,27 @@ def test_a_spline_wind_profile_is_the_periodic_cubic_spline_through_its_points()
     from scipy.interpolate import CubicSpline
 
     ang = [0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0, 300.0, 330.0, 360.0]
-    cp = [0.603, 0.459, 0.057, -0.517, -0.638, -0.34, -0.226, -0.34, -0.638, -0.517, 0.057,
-          0.459, 0.603]
+    cp = [
+        0.603,
+        0.459,
+        0.057,
+        -0.517,
+        -0.638,
+        -0.34,
+        -0.226,
+        -0.34,
+        -0.638,
+        -0.517,
+        0.057,
+        0.459,
+        0.603,
+    ]
     prof = WindProfile(ang, cp, curve="spline")
     theta = torch.tensor([-30.0, 0.0, 7.5, 45.0, 135.0, 263.0, 359.0, 400.0], dtype=F64)
     expected = CubicSpline(ang, cp, bc_type="periodic")(np.mod(theta.numpy(), 360.0))
-    torch.testing.assert_close(prof(theta), torch.tensor(expected, dtype=F64),
-                               rtol=1e-13, atol=1e-15)
+    torch.testing.assert_close(
+        prof(theta), torch.tensor(expected, dtype=F64), rtol=1e-13, atol=1e-15
+    )
     # Differentiable in the wind direction, with the spline's slope.
     t = torch.tensor(263.0, dtype=F64, requires_grad=True)
     (g,) = torch.autograd.grad(prof(t), t)
@@ -236,38 +256,54 @@ def test_wind_constant_cp_edges_and_batched_speed():
     net.add_edge("z", "ambient", kind="airpath", Cp=-0.2, Ch=1.0)
     wind = Wind.from_network(net, "airpath", ambient="ambient")
     V = torch.tensor([0.0, 2.0, 4.0], dtype=F64)
-    v = wind({
-        "rho_amb": torch.full((3,), 1.2, dtype=F64),
-        "V_met": V,
-        "theta_w": torch.zeros(3, dtype=F64),
-    })
+    v = wind(
+        {
+            "rho_amb": torch.full((3,), 1.2, dtype=F64),
+            "V_met": V,
+            "theta_w": torch.zeros(3, dtype=F64),
+        }
+    )
     assert v.shape == (3, 2)
     torch.testing.assert_close(v[:, 0], 0.5 * 1.2 * V**2 * 0.7)
-    torch.testing.assert_close(v[:, 1], 0.5 * 1.2 * V**2 * 0.2)   # tgt is ambient: -(-0.2)
+    torch.testing.assert_close(v[:, 1], 0.5 * 1.2 * V**2 * 0.2)  # tgt is ambient: -(-0.2)
 
 
 def test_wind_drives_a_through_flow_and_is_differentiable_wrt_speed_and_direction():
     net = _wind_net()
     prof = WindProfile([0.0, 90.0, 180.0, 270.0], [0.6, -0.3, -0.4, -0.3])
     layer = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.05, 0.01], dtype=F64), 0.5)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.05, 0.01], dtype=F64), 0.5)],
         boundary=["ambient"],
     )
     heads = EdgeHeads(
-        layer, [Wind.from_network(net, "airpath", ambient="ambient", profiles=[prof])])
+        layer, [Wind.from_network(net, "airpath", ambient="ambient", profiles=[prof])]
+    )
     pb = torch.zeros(1, dtype=F64)
     rho = torch.tensor(1.2, dtype=F64)
-    wind = {"rho_amb": rho, "V_met": torch.tensor(4.0, dtype=F64),
-            "theta_w": torch.tensor(20.0, dtype=F64)}
+    wind = {
+        "rho_amb": rho,
+        "V_met": torch.tensor(4.0, dtype=F64),
+        "theta_w": torch.tensor(20.0, dtype=F64),
+    }
     phi, q = layer.solve(pb, {**wind, **heads(None, wind)}, differentiable=False)
-    assert q[0] > 0 and q[1] > 0 and q[2] > 0        # windward in, leeward out
+    assert q[0] > 0 and q[1] > 0 and q[2] > 0  # windward in, leeward out
     V = torch.tensor(4.0, dtype=F64, requires_grad=True)
     th = torch.tensor(20.0, dtype=F64, requires_grad=True)
     assert torch.autograd.gradcheck(
-        lambda v, t: layer.solve(pb, {"rho_amb": rho, "V_met": v, "theta_w": t,
-                                      **heads(None, {"rho_amb": rho, "V_met": v,
-                                                     "theta_w": t})})[1],
-        (V, th), eps=1e-6, atol=1e-6,
+        lambda v, t: layer.solve(
+            pb,
+            {
+                "rho_amb": rho,
+                "V_met": v,
+                "theta_w": t,
+                **heads(None, {"rho_amb": rho, "V_met": v, "theta_w": t}),
+            },
+        )[1],
+        (V, th),
+        eps=1e-6,
+        atol=1e-6,
     )
 
 
@@ -317,9 +353,7 @@ def test_wind_from_network_accepts_a_profile_number_mapping_with_gaps():
     net.add_edge("z2", "ambient", kind="airpath", azimuth=180.0, Ch=0.5, profile=2)
     prof_a = WindProfile([0.0, 180.0], [0.6, -0.4])
     prof_b = WindProfile([0.0, 180.0], [0.9, -0.9])
-    wind = Wind.from_network(
-        net, "airpath", ambient="ambient", profiles={5: prof_a, 2: prof_b}
-    )
+    wind = Wind.from_network(net, "airpath", ambient="ambient", profiles={5: prof_a, 2: prof_b})
     drivers = {
         "rho_amb": torch.tensor(1.2, dtype=F64),
         "V_met": torch.tensor(4.0, dtype=F64),

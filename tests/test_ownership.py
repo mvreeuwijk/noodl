@@ -156,8 +156,11 @@ def _held_dtypes(model):
             if isinstance(v, torch.Tensor) and (v.is_floating_point() or v.is_complex()):
                 found.add(v.dtype)
         for law in getattr(layer, "_laws", []):
-            found.update(t.dtype for t in law.state_dict().values()
-                         if t.is_floating_point() or t.is_complex())
+            found.update(
+                t.dtype
+                for t in law.state_dict().values()
+                if t.is_floating_point() or t.is_complex()
+            )
     return found
 
 
@@ -203,8 +206,13 @@ def test_a_float32_water_model_matches_float64():
 def _divider():
     from noodl.apps.electrical.circuit import Circuit, Resistor, VoltageSource
 
-    return Circuit([VoltageSource("V1", "a", "0", 10.0), Resistor("R1", "a", "b", 2.0),
-                    Resistor("R2", "b", "0", 3.0)])
+    return Circuit(
+        [
+            VoltageSource("V1", "a", "0", 10.0),
+            Resistor("R1", "a", "b", 2.0),
+            Resistor("R2", "b", "0", 3.0),
+        ]
+    )
 
 
 def _rlc():
@@ -216,8 +224,14 @@ def _rlc():
         VoltageSource,
     )
 
-    return Circuit([VoltageSource("V1", "a", "0", 1.0), Resistor("R1", "a", "b", 2.0),
-                    Inductor("L1", "b", "c", 1e-3), Capacitor("C1", "c", "0", 0.5)])
+    return Circuit(
+        [
+            VoltageSource("V1", "a", "0", 1.0),
+            Resistor("R1", "a", "b", 2.0),
+            Inductor("L1", "b", "c", 1e-3),
+            Capacitor("C1", "c", "0", 0.5),
+        ]
+    )
 
 
 @pytest.mark.parametrize("phasor", [False, True], ids=["dc", "phasor"])
@@ -226,8 +240,9 @@ def test_a_float32_electrical_model_matches_float64(phasor):
     from noodl.apps.electrical.circuit import build_model
 
     if phasor:
-        model, _, drivers = build_model(_rlc(), phasor=True,
-                                        frequency=torch.tensor([0.1, 1.0, 50.0]))
+        model, _, drivers = build_model(
+            _rlc(), phasor=True, frequency=torch.tensor([0.1, 1.0, 50.0])
+        )
     else:
         model, _, drivers = build_model(_divider())
     ref = operating_point(model, drivers)
@@ -244,8 +259,9 @@ def test_a_cuda_move_gives_the_cpu_result():
     _, model, state, drivers, _, _ = _build()
     ref = _step(model, state, drivers)
     model.to(device="cuda")
-    out = _step(model, {k: v.cuda() for k, v in state.items()},
-                {k: v.cuda() for k, v in drivers.items()})
+    out = _step(
+        model, {k: v.cuda() for k, v in state.items()}, {k: v.cuda() for k, v in drivers.items()}
+    )
     for k, v in ref.items():
         assert out[k].device.type == "cuda"
         torch.testing.assert_close(out[k].cpu(), v)
@@ -274,7 +290,7 @@ def test_model_to_calls_a_user_closures_to_hook_and_moves_attached_tensors():
     model.initial = {"x": torch.zeros(2, dtype=F64)}
     model.to(dtype=F32)
     assert hooked.moved_to == F32 and hooked.extra.dtype == F32
-    assert model.junction_idx.dtype == torch.long      # an index keeps its dtype
+    assert model.junction_idx.dtype == torch.long  # an index keeps its dtype
     assert model.initial["x"].dtype == F32
     assert _step(model, _cast(state), _cast(drivers))["species.x"].dtype == F32
 
@@ -303,25 +319,34 @@ def _vented(name, n):
     for i in range(n):
         net.add_node(f"{name}{i}")
         net.add_edge(f"{name}{i}", "out", kind="vent")
-    layer = TransportLayer(net, name, capacity=torch.full((n,), 5.0, dtype=F64),
-                           flow_kind="vent", boundary=["out"])
-    return (Model(net, {name: layer}, closures=[_Flow(name, n)]),
-            {f"{name}.x": torch.ones(n, dtype=F64)},
-            {f"{name}.x_boundary": torch.zeros(1, dtype=F64)})
+    layer = TransportLayer(
+        net, name, capacity=torch.full((n,), 5.0, dtype=F64), flow_kind="vent", boundary=["out"]
+    )
+    return (
+        Model(net, {name: layer}, closures=[_Flow(name, n)]),
+        {f"{name}.x": torch.ones(n, dtype=F64)},
+        {f"{name}.x_boundary": torch.zeros(1, dtype=F64)},
+    )
 
 
 def test_coupled_model_to_moves_every_model():
     from noodl.couple import ValueLink, union
 
-    link = ValueLink(from_model="a", from_key="a.x", from_index=0,
-                     to_model="b", to_key="b.x_boundary", to_index=0)
-    coupled, state, drivers = union({"a": _vented("a", 2), "b": _vented("b", 1)},
-                                    shared=[link])
+    link = ValueLink(
+        from_model="a",
+        from_key="a.x",
+        from_index=0,
+        to_model="b",
+        to_key="b.x_boundary",
+        to_index=0,
+    )
+    coupled, state, drivers = union({"a": _vented("a", 2), "b": _vented("b", 1)}, shared=[link])
     ref = coupled.step(state, drivers, dt=1.0)
     assert coupled.to(dtype=F32) is coupled
     assert all(m.net.dtype == F32 for m in coupled.models.values())
-    out = coupled.step({t: _cast(s) for t, s in state.items()},
-                       {t: _cast(d) for t, d in drivers.items()}, dt=1.0)
+    out = coupled.step(
+        {t: _cast(s) for t, s in state.items()}, {t: _cast(d) for t, d in drivers.items()}, dt=1.0
+    )
     for tag in ref:
         _assert_float32_matches(out[tag], ref[tag], rtol=1e-5, atol=1e-6)
 
@@ -351,7 +376,7 @@ def test_a_closure_shared_by_two_coupled_models_stays_one_object_when_its_hook_c
 
 
 def test_a_copying_hook_is_called_once_and_every_reference_gets_the_replacement():
-    from noodl.layers._device import Mover
+    from noodl._device import Mover
 
     closure = _Copying()
     holder = {"one": closure, "two": [closure, (closure,)]}
@@ -359,11 +384,11 @@ def test_a_copying_hook_is_called_once_and_every_reference_gets_the_replacement(
     new = out["one"]
     assert new is not closure and new.extra.dtype == F32
     assert out["two"][0] is new and out["two"][1][0] is new
-    assert closure.extra.dtype == F64          # the original is left alone
+    assert closure.extra.dtype == F64  # the original is left alone
 
 
 def test_a_hook_that_moves_in_place_and_returns_none_keeps_the_original_shared():
-    from noodl.layers._device import Mover
+    from noodl._device import Mover
 
     class InPlace:
         def __init__(self):
@@ -380,8 +405,8 @@ def test_a_hook_that_moves_in_place_and_returns_none_keeps_the_original_shared()
 
 
 def test_a_noodl_object_shared_by_two_holders_is_one_object_after_to():
+    from noodl._device import Mover
     from noodl.elements import PowerLaw
-    from noodl.layers._device import Mover
 
     law = PowerLaw(torch.tensor([0.01, 0.02], dtype=F64), 0.65)
     holder = {"one": law, "two": [law]}
@@ -393,7 +418,7 @@ def test_a_noodl_object_shared_by_two_holders_is_one_object_after_to():
 def test_mover_clears_stream_shared_and_held_cache():
     """`Mover` / `Model.to` clears `_held_cache` (non-dict -> None) and `_stream_shared`
     (dict -> emptied) because their entries key on pre-move tensor identities and dtypes."""
-    from noodl.layers._device import Mover
+    from noodl._device import Mover
 
     _, model, state, drivers, law, _ = _build(learnable=True)
     _step(model, state, drivers)
@@ -426,13 +451,17 @@ def test_mover_clears_stream_shared_and_held_cache():
 def test_building_a_layer_freezes_the_graph_against_direct_structural_edits():
     net, model, state, drivers, _, _ = _build()
     assert net.frozen
-    edits = (lambda g: g.add_node("x"), lambda g: g.add_edge("x", "ambient"),
-             lambda g: g.remove_node("ambient"), lambda g: g.clear())
+    edits = (
+        lambda g: g.add_node("x"),
+        lambda g: g.add_edge("x", "ambient"),
+        lambda g: g.remove_node("ambient"),
+        lambda g: g.clear(),
+    )
     for edit in edits:
         with pytest.raises(nx.NetworkXError, match="Network.add_node"):
             edit(net.graph)
     _step(model, state, drivers)  # nothing changed
-    net.add_node("extra")         # the Network's own path still works ...
+    net.add_node("extra")  # the Network's own path still works ...
     assert net.frozen and "extra" in net.graph
     with pytest.raises(RuntimeError, match="topology.*changed"):
         _step(model, state, drivers)  # ... and the layers refuse the grown network
@@ -575,8 +604,9 @@ class _ClockClosure:
         return {"clock": state["clock"] + dt}
 
 
-@pytest.mark.parametrize("copier", [copy.deepcopy, lambda m: pickle.loads(pickle.dumps(m))],
-                         ids=["deepcopy", "pickle"])
+@pytest.mark.parametrize(
+    "copier", [copy.deepcopy, lambda m: pickle.loads(pickle.dumps(m))], ids=["deepcopy", "pickle"]
+)
 def test_a_copied_model_still_advances_an_integrating_closure(copier):
     _, model, state, drivers, _, _ = _build(closures=(_ClockClosure(),))
     state = {**state, "clock": torch.zeros((), dtype=F64)}
@@ -694,8 +724,12 @@ def test_core_allocations_follow_explicit_device_not_default_device():
 
         # KirchhoffLayer boundary storage (forward_euler)
         kl_bs = KirchhoffLayer(
-            net_bs, "w", [p_law], boundary=["res", "tank"],
-            scheme="forward_euler", storage=[st],
+            net_bs,
+            "w",
+            [p_law],
+            boundary=["res", "tank"],
+            scheme="forward_euler",
+            storage=[st],
         )
         assert kl_bs._held_cols.device.type == "cpu"
         assert all(c.device.type == "cpu" for c in kl_bs._boundary_storage_cols)
@@ -709,8 +743,14 @@ def test_core_allocations_follow_explicit_device_not_default_device():
 
         # TransportLayer (__init__, per-call args, operator(), folding)
         tl = TransportLayer(
-            net, "t", capacity=[10.0, 10.0], flow_kind="air", boundary=["ambient"],
-            conduction_kind="wall", conductance=[2.0], n_species=2,
+            net,
+            "t",
+            capacity=[10.0, 10.0],
+            flow_kind="air",
+            boundary=["ambient"],
+            conduction_kind="wall",
+            conductance=[2.0],
+            n_species=2,
             kinetics=[[[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]]],
         )
         assert tl._interior_of_node.device.type == "cpu"
@@ -724,8 +764,14 @@ def test_core_allocations_follow_explicit_device_not_default_device():
         assert M.device.type == "cpu" and N.device.type == "cpu"
 
         tl_fold = TransportLayer(
-            net_fold, "tf", capacity=[10.0, 0.0], flow_kind=(), boundary=["ambient"],
-            conduction_kind="cond", conductance=[1.0, 2.0], storage_free=["surf"],
+            net_fold,
+            "tf",
+            capacity=[10.0, 0.0],
+            flow_kind=(),
+            boundary=["ambient"],
+            conduction_kind="cond",
+            conductance=[1.0, 2.0],
+            storage_free=["surf"],
         )
         assert tl_fold._kept._interior_of_node.device.type == "cpu"
         assert tl_fold._kept._conduction_edges[2].device.type == "cpu"
@@ -741,11 +787,7 @@ def test_core_allocations_follow_explicit_device_not_default_device():
         from noodl.layers._folding import _to_device
 
         moved_plan = _to_device(tl_fold._fold_plan, torch.device("meta"))
-        assert all(
-            t.device.type == "meta"
-            for t in moved_plan[:-1]
-            if isinstance(t, torch.Tensor)
-        )
+        assert all(t.device.type == "meta" for t in moved_plan[:-1] if isinstance(t, torch.Tensor))
         assert all(
             t.device.type == "meta"
             for b in moved_plan.buckets

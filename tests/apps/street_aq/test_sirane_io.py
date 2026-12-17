@@ -2,6 +2,7 @@
 (`tests/data/street/sirane_south_kensington`, see its NOTICE) in its own French labels and
 rewritten with SIRANE's English ones, the date formats SIRANE's files mix, and what the
 reader refuses by name."""
+
 import math
 import shutil
 from dataclasses import replace
@@ -106,14 +107,18 @@ def _replace(path: Path, old: str, new: str) -> None:
 
 # ------------------------------------------------------------------------------ dates
 
-@pytest.mark.parametrize("text, expected", [
-    ("07/01/2014 00:00:00", datetime(2014, 1, 7, 0)),      # master file
-    ("07/01/2014 01:00", datetime(2014, 1, 7, 1)),         # meteo and background files
-    ("7/1/2014 00:00", datetime(2014, 1, 7, 0)),           # Emissions_Lin_Surf.dat
-    ("1/1/2014 0:00", datetime(2014, 1, 1, 0)),            # point-source series
-    ("2014/01/07 01:00:00", datetime(2014, 1, 7, 1)),      # RUES_PAR_RUE results
-    ("31/12/2004 23:00:00", datetime(2004, 12, 31, 23)),   # day first, not month first
-])
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("07/01/2014 00:00:00", datetime(2014, 1, 7, 0)),  # master file
+        ("07/01/2014 01:00", datetime(2014, 1, 7, 1)),  # meteo and background files
+        ("7/1/2014 00:00", datetime(2014, 1, 7, 0)),  # Emissions_Lin_Surf.dat
+        ("1/1/2014 0:00", datetime(2014, 1, 1, 0)),  # point-source series
+        ("2014/01/07 01:00:00", datetime(2014, 1, 7, 1)),  # RUES_PAR_RUE results
+        ("31/12/2004 23:00:00", datetime(2004, 12, 31, 23)),  # day first, not month first
+    ],
+)
 def test_each_sirane_date_format(text, expected):
     assert parse_date(text, where="test") == expected
 
@@ -126,13 +131,14 @@ def test_an_unknown_date_format_is_named(text):
 
 # ---------------------------------------------------------------------------- reading
 
+
 def test_french_master_reads_the_network(case):
     assert case.source == "sirane"
     assert len(case.street_ids) == 46 and len(case.network.junctions) == 36
     assert case.street_ids == [str(i) for i in range(46)]
     assert sorted(case.junction_ids, key=int) == [str(i) for i in range(1, 37)]
     assert case.junction_ids == case.network.junctions
-    street = case.network.streets[0]          # NDDEB 1 -> NDFIN 7, WG = WD = 9
+    street = case.network.streets[0]  # NDDEB 1 -> NDFIN 7, WG = WD = 9
     assert (street.u, street.v) == ("1", "7")
     assert street.width == pytest.approx(18.0)
     assert street.height == pytest.approx(0.5 * (15.762893 + 16.951633))
@@ -148,7 +154,7 @@ def test_french_master_reads_the_network(case):
 def test_period_species_and_units(case):
     assert case.start == datetime(2014, 1, 7, 0)
     assert case.times == [0.0, 3600.0]
-    assert case.species == ["NO2", "NO", "O3"]              # Flag = 1, in file order
+    assert case.species == ["NO2", "NO", "O3"]  # Flag = 1, in file order
     assert case.emissions.shape == (2, 46, 3) and case.background.shape == (2, 46, 3)
     # Street 4 emits 1 g/s of O3 (x modulation 1): 1e-3 kg/s; nothing else emits.
     expected = np.zeros((2, 46, 3))
@@ -175,16 +181,24 @@ def test_native_carries_options_sites_and_one_sided_streets(case):
     assert options["FICH_RESEAU"] == "RESEAU/SIRANE_FINAL"
     assert options["DATE_DEB"] == "07/01/2014 00:00:00"
     assert case.native["site_meteo"] == {
-        "LATITUDE": 51.49415, "ALTITUDE": 10.0, "Z0D": 1.0, "ZDISPL": 0.0, "ALBEDO": 1.0,
-        "EMISSIVITE": 0.88, "PRIESTLEY_TAYLOR": 0.5,
+        "LATITUDE": 51.49415,
+        "ALTITUDE": 10.0,
+        "Z0D": 1.0,
+        "ZDISPL": 0.0,
+        "ALBEDO": 1.0,
+        "EMISSIVITE": 0.88,
+        "PRIESTLEY_TAYLOR": 0.5,
     }
     assert case.native["site_disp"]["ZDISPL"] == 13.0
-    assert case.native["one_sided"] == ["3", "14", "42"]      # HG = 0 on these three
+    assert case.native["one_sided"] == ["3", "14", "42"]  # HG = 0 on these three
     three = case.native["streets"][3]
     assert three["HG"] == 0.0 and three["HD"] == pytest.approx(21.375511)
     assert case.network.streets[3].height == pytest.approx(21.375511 / 2)
     assert case.native["physics"] == {
-        "background_on": True, "plume_on": True, "retro_on": True, "dispersion_model": 2,
+        "background_on": True,
+        "plume_on": True,
+        "retro_on": True,
+        "dispersion_model": 2,
         "chemistry_on": True,
     }
 
@@ -193,8 +207,15 @@ def test_the_meteo_grid_gives_the_cell_size(case, tmp_path):
     """`native["meteo_grid"]` from the deck's `FICH_GRD_MET` (2 x 2 cells over 1500 m x
     1200 m: 750 m x 600 m cells); `None` when the file is absent; a malformed one is named."""
     assert case.native["meteo_grid"] == {
-        "nx": 2, "ny": 2, "xmin": -16000.0, "xmax": -14500.0, "ymin": 4990800.0,
-        "ymax": 4992000.0, "dx": 750.0, "dy": 600.0}
+        "nx": 2,
+        "ny": 2,
+        "xmin": -16000.0,
+        "xmax": -14500.0,
+        "ymin": 4990800.0,
+        "ymax": 4992000.0,
+        "dx": 750.0,
+        "dy": 600.0,
+    }
     root = _deck_copy(tmp_path)
     grid = root / "GRILLES" / "Grille_Meteo_L93.dat"
     grid.write_text("Nx\tNy\txmin\txmax\tymin\tymax\n2\t2\t0\t0\t0\t10\n")
@@ -235,8 +256,11 @@ def test_hourly_modulation_scales_the_street_emission(tmp_path):
 
 def test_background_is_micrograms_to_kg_per_m3(tmp_path):
     root = _deck_copy(tmp_path)
-    _replace(root / "FOND" / "Concentration_Fond.dat",
-             "07/01/2014 01:00\t0\t0\t0", "07/01/2014 01:00\t40\t0\t60")
+    _replace(
+        root / "FOND" / "Concentration_Fond.dat",
+        "07/01/2014 01:00\t0\t0\t0",
+        "07/01/2014 01:00\t40\t0\t60",
+    )
     case = read_case(root / MASTER.name)
     np.testing.assert_array_equal(case.background[0], 0.0)
     np.testing.assert_allclose(case.background[1, :, 0], 40e-9, rtol=1e-15)
@@ -245,12 +269,12 @@ def test_background_is_micrograms_to_kg_per_m3(tmp_path):
 
 # --------------------------------------------------------------------- model options
 
+
 def test_model_options_are_sirane_s_closures(case):
     options = case.model_options()
     # SIRANE's closure set is the sirane preset; the deck adds its own turbulence floors
     # (this deck zeroes both) and its canopy height H_R, where sigma_w is evaluated.
-    assert options == {"preset": "sirane", "sigma_w_min": 0.0, "sigma_v_min": 0.0,
-                       "h_canopy": 20.0}
+    assert options == {"preset": "sirane", "sigma_w_min": 0.0, "sigma_v_min": 0.0, "h_canopy": 20.0}
     resolved = resolve("sirane", {}, "test")
     assert resolved["canyon_wind"] == "bessel_profile"
     assert resolved["roof_exchange"] == "turbulent_velocity"
@@ -267,19 +291,23 @@ def test_model_options_are_sirane_s_closures(case):
 
 
 def test_model_options_fall_back_to_sirane_s_default_floors(case):
-    deck = {k: v for k, v in case.native["options"].items()
-            if k not in ("SIGMA_W_MIN", "SIGMA_V_MIN", "H_R")}
+    deck = {
+        k: v
+        for k, v in case.native["options"].items()
+        if k not in ("SIGMA_W_MIN", "SIGMA_V_MIN", "H_R")
+    }
     bare = replace(case, native=dict(case.native, options=deck))
     assert bare.model_options() == {"preset": "sirane"}
-    set_ = replace(case, native=dict(case.native, options=dict(deck, SIGMA_W_MIN="0.3",
-                                                               SIGMA_V_MIN="0.5")))
-    assert set_.model_options() == {"preset": "sirane", "sigma_w_min": 0.3,
-                                    "sigma_v_min": 0.5}
+    set_ = replace(
+        case, native=dict(case.native, options=dict(deck, SIGMA_W_MIN="0.3", SIGMA_V_MIN="0.5"))
+    )
+    assert set_.model_options() == {"preset": "sirane", "sigma_w_min": 0.3, "sigma_v_min": 0.5}
 
 
 def test_the_case_drives_a_model_built_from_its_own_options(case):
-    model, _state, _ = build_model(case.network, species=case.species,
-                                   meteo="per_street", **case.model_options())
+    model, _state, _ = build_model(
+        case.network, species=case.species, meteo="per_street", **case.model_options()
+    )
     drivers = drivers_at(case, model, 1)
     # The boundary layer and direction spread SIRANE's own preprocessor derived for this
     # hour (its `Resul_Meteo.dat`), which the deck itself does not carry.
@@ -293,22 +321,43 @@ def test_the_case_drives_a_model_built_from_its_own_options(case):
 
 # ------------------------------------------------------------------------- refusals
 
-@pytest.mark.parametrize("old, new, match", [
-    ("Type de fichier de reseau [0/1/2] = 2", "Type de fichier de reseau [0/1/2] = 0",
-     "TYPE_FICH_RESEAU"),
-    ("Conditions meteorologiques [0/1/2/3] = 0", "Conditions meteorologiques [0/1/2/3] = 1",
-     "TYPE_METEO"),
-    ("Vitesse moyenne et sigma_w des rues fournis [0/1] = 0",
-     "Vitesse moyenne et sigma_w des rues fournis [0/1] = 1", "B_STREET_U_SIGMA_W"),
-    ("Emissions de NO en equivalent NO2 [0/1] = 0",
-     "Emissions de NO en equivalent NO2 [0/1] = 1", "B_EMIS_NOEQNO2"),
-    ("Date de fin = 07/01/2014 01:00:00", "Date de fin = 07/01/2014 03:00:00",
-     "Meteo_change_1h.dat.*2014-01-07T02:00"),
-    ("Date de fin = 07/01/2014 01:00:00", "Date de fin = 06/01/2014 23:00:00",
-     "DATE_FIN.*before"),
-])
-def test_master_settings_outside_what_the_reader_handles_are_named(tmp_path, old, new,
-                                                                    match):
+
+@pytest.mark.parametrize(
+    "old, new, match",
+    [
+        (
+            "Type de fichier de reseau [0/1/2] = 2",
+            "Type de fichier de reseau [0/1/2] = 0",
+            "TYPE_FICH_RESEAU",
+        ),
+        (
+            "Conditions meteorologiques [0/1/2/3] = 0",
+            "Conditions meteorologiques [0/1/2/3] = 1",
+            "TYPE_METEO",
+        ),
+        (
+            "Vitesse moyenne et sigma_w des rues fournis [0/1] = 0",
+            "Vitesse moyenne et sigma_w des rues fournis [0/1] = 1",
+            "B_STREET_U_SIGMA_W",
+        ),
+        (
+            "Emissions de NO en equivalent NO2 [0/1] = 0",
+            "Emissions de NO en equivalent NO2 [0/1] = 1",
+            "B_EMIS_NOEQNO2",
+        ),
+        (
+            "Date de fin = 07/01/2014 01:00:00",
+            "Date de fin = 07/01/2014 03:00:00",
+            "Meteo_change_1h.dat.*2014-01-07T02:00",
+        ),
+        (
+            "Date de fin = 07/01/2014 01:00:00",
+            "Date de fin = 06/01/2014 23:00:00",
+            "DATE_FIN.*before",
+        ),
+    ],
+)
+def test_master_settings_outside_what_the_reader_handles_are_named(tmp_path, old, new, match):
     root = _deck_copy(tmp_path)
     _replace(root / MASTER.name, old, new)
     with pytest.raises((ValueError, NotImplementedError), match=match):
@@ -333,27 +382,34 @@ def test_non_empty_surface_emissions_are_refused(tmp_path):
 def test_a_point_source_emitting_in_the_period_is_refused_wherever_it_sits(tmp_path):
     root = _deck_copy(tmp_path)
     # The deck's one source lies kilometres outside the network; it still counts.
-    _replace(root / "EMISSIONS" / "EMIS_PONCT" / "Emis_ponct_nulle.dat",
-             "7/1/2014 1:00\t0\t0\t0", "7/1/2014 1:00\t0\t2.5\t0")
-    with pytest.raises(NotImplementedError,
-                       match="point source 'id' emits at 2014-01-07T01:00"):
+    _replace(
+        root / "EMISSIONS" / "EMIS_PONCT" / "Emis_ponct_nulle.dat",
+        "7/1/2014 1:00\t0\t0\t0",
+        "7/1/2014 1:00\t0\t2.5\t0",
+    )
+    with pytest.raises(NotImplementedError, match="point source 'id' emits at 2014-01-07T01:00"):
         read_case(root / MASTER.name)
 
 
 def test_a_silent_point_source_is_ignored_even_inside_the_network(tmp_path):
     root = _deck_copy(tmp_path)
-    _replace(root / "EMISSIONS" / "Sources_Point.dat", "-12401.58\t3971179.5",
-             "-15500.0\t4991400.0")
+    _replace(
+        root / "EMISSIONS" / "Sources_Point.dat", "-12401.58\t3971179.5", "-15500.0\t4991400.0"
+    )
     # Emitting outside the period does not matter either.
-    _replace(root / "EMISSIONS" / "EMIS_PONCT" / "Emis_ponct_nulle.dat",
-             "7/1/2014 2:00\t0\t0\t0", "7/1/2014 2:00\t9\t9\t9")
+    _replace(
+        root / "EMISSIONS" / "EMIS_PONCT" / "Emis_ponct_nulle.dat",
+        "7/1/2014 2:00\t0\t0\t0",
+        "7/1/2014 2:00\t9\t9\t9",
+    )
     assert read_case(root / MASTER.name).emissions[:, 4, 2].tolist() == [1e-3, 1e-3]
 
 
 def test_a_point_source_series_not_covering_the_period_is_named(tmp_path):
     root = _deck_copy(tmp_path)
-    _replace(root / "EMISSIONS" / "EMIS_PONCT" / "Emis_ponct_nulle.dat",
-             "7/1/2014 1:00\t0\t0\t0\n", "")
+    _replace(
+        root / "EMISSIONS" / "EMIS_PONCT" / "Emis_ponct_nulle.dat", "7/1/2014 1:00\t0\t0\t0\n", ""
+    )
     with pytest.raises(ValueError, match="Emis_ponct_nulle.dat has no row for"):
         read_case(root / MASTER.name)
 
@@ -375,8 +431,10 @@ def test_a_street_missing_from_the_emission_file_is_named(tmp_path):
 def test_duplicate_keys_with_different_values_are_named(tmp_path):
     root = _deck_copy(tmp_path)
     path = root / MASTER.name
-    path.write_text(path.read_text(encoding="latin-1") + "Rugosite aerodynamique des "
-                    "batiments [m] = 0.5\n", encoding="latin-1")
+    path.write_text(
+        path.read_text(encoding="latin-1") + "Rugosite aerodynamique des batiments [m] = 0.5\n",
+        encoding="latin-1",
+    )
     with pytest.raises(ValueError, match="Z0D_BAT"):
         read_case(path)
 
@@ -384,9 +442,11 @@ def test_duplicate_keys_with_different_values_are_named(tmp_path):
 def test_a_key_the_deck_leaves_at_its_default_is_recognised(tmp_path):
     root = _deck_copy(tmp_path)
     path = root / MASTER.name
-    path.write_text(path.read_text(encoding="latin-1") + "Seuil sur sigma pour negliger "
-                    "une bouffee = 4.0\nSigma threshold to neglect a puff = 4.0\n",
-                    encoding="latin-1")
+    path.write_text(
+        path.read_text(encoding="latin-1") + "Seuil sur sigma pour negliger "
+        "une bouffee = 4.0\nSigma threshold to neglect a puff = 4.0\n",
+        encoding="latin-1",
+    )
     assert read_case(path).native["options"]["SEUIL_GAUSS"] == "4.0"
 
 
@@ -399,26 +459,41 @@ def test_a_misspelt_label_is_refused_by_name(tmp_path):
 
 def test_background_switched_off_zeroes_the_case_background(tmp_path):
     root = _deck_copy(tmp_path)
-    _replace(root / "FOND" / "Concentration_Fond.dat",
-             "07/01/2014 01:00\t0\t0\t0", "07/01/2014 01:00\t40\t0\t60")
+    _replace(
+        root / "FOND" / "Concentration_Fond.dat",
+        "07/01/2014 01:00\t0\t0\t0",
+        "07/01/2014 01:00\t40\t0\t60",
+    )
     path = root / MASTER.name
-    path.write_text(path.read_text(encoding="latin-1") + "Prise en compte de la pollution "
-                    "de fond [0/1] = 0\nPrise en compte des rues-panaches [0/1] = 0\n"
-                    "Modele de diffusion [0/1/2] = 1\n", encoding="latin-1")
+    path.write_text(
+        path.read_text(encoding="latin-1") + "Prise en compte de la pollution "
+        "de fond [0/1] = 0\nPrise en compte des rues-panaches [0/1] = 0\n"
+        "Modele de diffusion [0/1/2] = 1\n",
+        encoding="latin-1",
+    )
     case = read_case(path)
     np.testing.assert_array_equal(case.background, 0.0)
     assert case.native["physics"] == {
-        "background_on": False, "plume_on": False, "retro_on": True, "dispersion_model": 1,
+        "background_on": False,
+        "plume_on": False,
+        "retro_on": True,
+        "dispersion_model": 1,
         "chemistry_on": True,
     }
 
 
-@pytest.mark.parametrize("relative, old, new", [
-    ("METEO/Meteo_change_1h.dat", "07/01/2014 01:00\t1.0\t 135\t 4.00\t 0.0\t 5\t NULL ",
-     "07/01/2014 01:00\t1.0\t 135"),
-    ("FOND/Concentration_Fond.dat", "07/01/2014 01:00\t0\t0\t0", "07/01/2014 01:00\t0"),
-    ("EMISSIONS/EMIS_LIN/Emis_Rues.dat", "45\t 0\t0\t0\t", "45\t 0"),
-])
+@pytest.mark.parametrize(
+    "relative, old, new",
+    [
+        (
+            "METEO/Meteo_change_1h.dat",
+            "07/01/2014 01:00\t1.0\t 135\t 4.00\t 0.0\t 5\t NULL ",
+            "07/01/2014 01:00\t1.0\t 135",
+        ),
+        ("FOND/Concentration_Fond.dat", "07/01/2014 01:00\t0\t0\t0", "07/01/2014 01:00\t0"),
+        ("EMISSIONS/EMIS_LIN/Emis_Rues.dat", "45\t 0\t0\t0\t", "45\t 0"),
+    ],
+)
 def test_a_short_table_row_is_named(tmp_path, relative, old, new):
     root = _deck_copy(tmp_path)
     _replace(root / relative, old, new)
@@ -428,6 +503,7 @@ def test_a_short_table_row_is_named(tmp_path, relative, old, new):
 
 
 # ------------------------------------------------------------- the archived results
+
 
 def _table(path: Path) -> tuple[list[str], list[list[str]]]:
     lines = path.read_text(encoding="latin-1").splitlines()
@@ -443,8 +519,9 @@ def test_the_archived_run_is_not_the_deck_as_shipped(case):
     np.testing.assert_array_equal(case.meteo["wind_dir_from_deg"], 135.0)
     assert case.native["options"]["SIGMA_W_MIN"] == "0"
     for hour in ("00", "01"):
-        header, rows = _table(DATA / "RESULT_SOUTHKENSINGTON" / "RUES_PAR_HEURE"
-                              / f"Rues_20140107{hour}.dat")
+        header, rows = _table(
+            DATA / "RESULT_SOUTHKENSINGTON" / "RUES_PAR_HEURE" / f"Rues_20140107{hour}.dat"
+        )
         assert len(rows) == 46
         assert {r[header.index("Sigma_wH")] for r in rows} == {"0.30"}
 
@@ -461,18 +538,42 @@ def test_a_missing_data_file_names_the_path_and_the_convention(tmp_path):
         read_case(root / MASTER.name)
 
 
-@pytest.mark.parametrize("relative, old, new, error, match", [
-    ("ESPECES/SrceGroup.dat", "Id\n", "Id\ntraffic\n", NotImplementedError,
-     "SrceGroup.dat.*source group"),
-    ("EMISSIONS/EMIS_LIN/Emis_Rues.dat", "45\t 0\t0\t0\t", "44\t 0\t0\t0\t", ValueError,
-     "Emis_Rues.dat lists street 44 twice"),
-    ("FOND/Concentration_Fond.dat", "07/01/2014 01:00\t0\t0\t0",
-     "07/01/2014 00:00\t0\t0\t0", ValueError, "two rows dated 2014-01-07T00:00"),
-    ("METEO/Site_Meteo.dat", "Albedo = 1", "Albedo du site = 1", ValueError,
-     "Site_Meteo.dat.*Albedo du site"),
-])
-def test_deck_files_outside_what_the_reader_handles_are_named(tmp_path, relative, old, new,
-                                                              error, match):
+@pytest.mark.parametrize(
+    "relative, old, new, error, match",
+    [
+        (
+            "ESPECES/SrceGroup.dat",
+            "Id\n",
+            "Id\ntraffic\n",
+            NotImplementedError,
+            "SrceGroup.dat.*source group",
+        ),
+        (
+            "EMISSIONS/EMIS_LIN/Emis_Rues.dat",
+            "45\t 0\t0\t0\t",
+            "44\t 0\t0\t0\t",
+            ValueError,
+            "Emis_Rues.dat lists street 44 twice",
+        ),
+        (
+            "FOND/Concentration_Fond.dat",
+            "07/01/2014 01:00\t0\t0\t0",
+            "07/01/2014 00:00\t0\t0\t0",
+            ValueError,
+            "two rows dated 2014-01-07T00:00",
+        ),
+        (
+            "METEO/Site_Meteo.dat",
+            "Albedo = 1",
+            "Albedo du site = 1",
+            ValueError,
+            "Site_Meteo.dat.*Albedo du site",
+        ),
+    ],
+)
+def test_deck_files_outside_what_the_reader_handles_are_named(
+    tmp_path, relative, old, new, error, match
+):
     root = _deck_copy(tmp_path)
     _replace(root / relative, old, new)
     with pytest.raises(error, match=match):

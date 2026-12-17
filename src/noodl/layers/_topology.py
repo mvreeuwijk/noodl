@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from noodl.layers._device import Movable, Mover
+from noodl._device import Movable, Mover
 
 
 class TopologyGuard(Movable):
@@ -53,7 +53,7 @@ class TopologyGuard(Movable):
                 f"old graph. Add all nodes and edges before constructing layers, or "
                 f"construct the layer and model again."
             )
-        placement = getattr(self, "_placement", None)   # None: pickled before it existed
+        placement = getattr(self, "_placement", None)  # None: pickled before it existed
         if placement is not None and (self.net.device, self.net.dtype) != placement:
             raise RuntimeError(
                 f"{self._layer_label()}: the network was moved to device "

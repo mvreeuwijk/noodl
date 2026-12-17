@@ -36,16 +36,30 @@ def _build(*, learnable=False, closures=(), reactions=(), substeps=None, **model
     net = _net()
     el = PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65, learnable=learnable)
     air = KirchhoffLayer(
-        net, "air", [el], boundary=["ambient"],
-        quantity="pressure", unit="Pa",
+        net,
+        "air",
+        [el],
+        boundary=["ambient"],
+        quantity="pressure",
+        unit="Pa",
     )
     species = TransportLayer(
-        net, "species", capacity=torch.tensor([50.0, 80.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", quantity="mass_fraction", unit="kg/kg",
+        net,
+        "species",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        quantity="mass_fraction",
+        unit="kg/kg",
     )
     model = Model(
-        net, {"air": air, "species": species}, closures=closures, reactions=reactions,
-        substeps=substeps, **model_kw,
+        net,
+        {"air": air, "species": species},
+        closures=closures,
+        reactions=reactions,
+        substeps=substeps,
+        **model_kw,
     )
     drivers = {
         "air.phi_boundary": torch.zeros(1, dtype=F64),
@@ -61,12 +75,19 @@ def _build_multi():
     """The same network with a TWO-species transport layer: stacked (n_i, K) state layout."""
     net = _net()
     air = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
         boundary=["ambient"],
     )
     gas = TransportLayer(
-        net, "gas", capacity=torch.tensor([50.0, 80.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], n_species=2, scheme="backward_euler",
+        net,
+        "gas",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=2,
+        scheme="backward_euler",
     )
     model = Model(net, {"air": air, "gas": gas})
     drivers = {
@@ -84,11 +105,13 @@ def test_step_produces_every_state_key_and_the_implicit_step_satisfies_the_balan
     assert set(new) == {"air.phi", "air.q", "species.x"}
     assert new["air.phi"].shape == (3,) and new["air.q"].shape == (3,)
     q = model.kirchhoff["air"].flows_of_kind(new["air.q"], "airpath")
-    rate = species.rate(new["species.x"], q, drivers["species.sources"],
-                        drivers["species.x_boundary"])
+    rate = species.rate(
+        new["species.x"], q, drivers["species.sources"], drivers["species.x_boundary"]
+    )
     # backward Euler: (x_new - x_old) / dt == rate(x_new)
-    torch.testing.assert_close(rate, (new["species.x"] - state["species.x"]) / 600.0,
-                               rtol=1e-9, atol=1e-15)
+    torch.testing.assert_close(
+        rate, (new["species.x"] - state["species.x"]) / 600.0, rtol=1e-9, atol=1e-15
+    )
 
 
 def test_steady_is_the_limit_of_stepping_and_residuals_vanish_there():
@@ -135,9 +158,16 @@ def test_closures_update_drivers_before_the_solve_and_may_not_write_state_keys()
 def test_pingpong_solves_with_the_state_at_the_start_of_the_step():
     class Feedback:
         def __call__(self, state, drivers):
-            return {"air.edge_head": torch.stack([5.0 + 1e4 * state["species.x"][..., 0],
-                                         torch.zeros_like(state["species.x"][..., 0]),
-                                         torch.zeros_like(state["species.x"][..., 0])], dim=-1)}
+            return {
+                "air.edge_head": torch.stack(
+                    [
+                        5.0 + 1e4 * state["species.x"][..., 0],
+                        torch.zeros_like(state["species.x"][..., 0]),
+                        torch.zeros_like(state["species.x"][..., 0]),
+                    ],
+                    dim=-1,
+                )
+            }
 
     _, model, state, drivers, _, _ = _build(closures=[Feedback()])
     start = {"species.x": torch.tensor([2e-4, 0.0], dtype=F64)}
@@ -161,26 +191,37 @@ def test_a_transport_layer_whose_kinds_no_kirchhoff_layer_provides_reads_a_drive
     net = _net()
     net.add_edge("z1", "z2", kind="duct")
     air = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
         boundary=["ambient"],
     )
-    heat = TransportLayer(net, "heat", capacity=torch.ones(2, dtype=F64),
-                          flow_kind=("airpath", "duct"), boundary=["ambient"])
+    heat = TransportLayer(
+        net,
+        "heat",
+        capacity=torch.ones(2, dtype=F64),
+        flow_kind=("airpath", "duct"),
+        boundary=["ambient"],
+    )
     model = Model(net, {"air": air, "heat": heat})
     assert model.flow_layer_of["heat"] is None
     assert model.flow_driver_of["heat"] == "heat.q"
     with pytest.raises(KeyError, match=r"heat\.q"):
         model.steady(
             {},
-            {"air.phi_boundary": torch.zeros(1, dtype=F64),
-             "heat.x_boundary": torch.zeros(1, dtype=F64)},
+            {
+                "air.phi_boundary": torch.zeros(1, dtype=F64),
+                "heat.x_boundary": torch.zeros(1, dtype=F64),
+            },
         )
 
 
 def test_layer_dict_is_validated():
     net = _net()
     air = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
         boundary=["ambient"],
     )
     with pytest.raises(TypeError, match="'oops'"):
@@ -222,7 +263,8 @@ def test_reaction_order_before_transport_reacts_the_step_start_state_then_transp
     # "after_transport", and anything else is refused by name.
     decay = FirstOrderDecay(1e-3)
     _, model, state, drivers, _, _ = _build(
-        reactions=[("species", decay)], reaction_order="before_transport",
+        reactions=[("species", decay)],
+        reaction_order="before_transport",
     )
     _, plain, _, _, _, _ = _build()
     assert plain.reaction_order == "after_transport"
@@ -237,7 +279,10 @@ def test_reaction_order_before_transport_reacts_the_step_start_state_then_transp
         x_rt = model.step(x_rt, drivers, 600.0)
         x_tr = after.step(x_tr, drivers, 600.0)
     torch.testing.assert_close(
-        x_tr["species.x"], decay.apply(x_rt["species.x"], 600.0), rtol=1e-12, atol=1e-18,
+        x_tr["species.x"],
+        decay.apply(x_rt["species.x"], 600.0),
+        rtol=1e-12,
+        atol=1e-18,
     )
     with pytest.raises(ValueError, match="reaction_order"):
         _build(reaction_order="sideways")
@@ -246,7 +291,9 @@ def test_reaction_order_before_transport_reacts_the_step_start_state_then_transp
 def test_reaction_order_before_transport_keeps_the_gradient_and_the_iterated_coupling():
     decay = FirstOrderDecay(1e-3)
     _, model, state, drivers, el, _ = _build(
-        learnable=True, reactions=[("species", decay)], reaction_order="before_transport",
+        learnable=True,
+        reactions=[("species", decay)],
+        reaction_order="before_transport",
     )
     start = {"species.x": torch.tensor([4e-4, 7e-4], dtype=F64)}
 
@@ -264,13 +311,16 @@ def test_reaction_order_before_transport_keeps_the_gradient_and_the_iterated_cou
         el.C[1] += h
     assert grad == pytest.approx((up - down) / (2 * h), rel=1e-5)
     _, onion, _, _, _, _ = _build(
-        reactions=[("species", decay)], reaction_order="before_transport",
-        coupling="iterate", iterate_tol={"species": 1e-14},
+        reactions=[("species", decay)],
+        reaction_order="before_transport",
+        coupling="iterate",
+        iterate_tol={"species": 1e-14},
     )
     torch.testing.assert_close(
         onion.step(start, drivers, 600.0)["species.x"],
         model.step(start, drivers, 600.0)["species.x"].detach(),
-        rtol=1e-10, atol=1e-18,
+        rtol=1e-10,
+        atol=1e-18,
     )
 
 
@@ -309,7 +359,7 @@ def test_ports_round_trip_and_air_boundary_flow_balances_the_interior():
     assert ports.boundary_nodes == {"air": ["ambient"], "species": ["ambient"]}
     assert ports.prescribed_keys == {"air": "air.phi_boundary", "species": "species.x_boundary"}
     assert ports.boundary_flows["air"].shape == (1,)
-    assert abs(ports.boundary_flows["air"].item()) < 1e-10     # no interior air sources
+    assert abs(ports.boundary_flows["air"].item()) < 1e-10  # no interior air sources
 
 
 def test_gradient_of_a_species_loss_wrt_leakage_matches_finite_differences():
@@ -382,7 +432,9 @@ def test_a_two_species_layer_steps_to_a_steady_state_in_the_stacked_layout():
     q = model.kirchhoff["air"].flows_of_kind(new["air.q"], "airpath")
     torch.testing.assert_close(
         gas.rate(new["gas.x"], q, zero, drivers["gas.x_boundary"]),
-        (new["gas.x"] - state["gas.x"]) / 600.0, rtol=1e-9, atol=1e-15,
+        (new["gas.x"] - state["gas.x"]) / 600.0,
+        rtol=1e-9,
+        atol=1e-15,
     )
     x = state
     for _ in range(200):
@@ -391,8 +443,10 @@ def test_a_two_species_layer_steps_to_a_steady_state_in_the_stacked_layout():
     # Pure advection from the boundary with no sources: every interior node ends at the
     # boundary value of its own species, and the transport balance vanishes there.
     torch.testing.assert_close(
-        x["gas.x"], drivers["gas.x_boundary"].expand(2, 2).contiguous(),
-        rtol=1e-6, atol=1e-12,
+        x["gas.x"],
+        drivers["gas.x_boundary"].expand(2, 2).contiguous(),
+        rtol=1e-6,
+        atol=1e-12,
     )
     res = model.residuals(x, drivers)["gas"]
     assert res.shape == (2, 2) and res.abs().max().item() < 1e-12
@@ -443,8 +497,9 @@ def test_batched_drivers_run_as_a_batch_matching_the_single_instances():
     assert batched["air.phi"].shape == (3, 3) and batched["species.x"].shape == (3, 2)
     for i in range(3):
         single = model.step(state, {**drivers, "air.edge_head": winds[i]}, 600.0)
-        torch.testing.assert_close(batched["species.x"][i], single["species.x"],
-                                   rtol=1e-10, atol=1e-18)
+        torch.testing.assert_close(
+            batched["species.x"][i], single["species.x"], rtol=1e-10, atol=1e-18
+        )
 
 
 class _Feedback:
@@ -474,7 +529,9 @@ def test_iterate_requires_tolerances_naming_the_layers():
 
 def test_iterate_reaches_a_fixed_point_of_the_coupled_pass():
     _, model, state, drivers, _, _ = _build(
-        closures=[_Feedback(2e3)], coupling="iterate", iterate_tol={"species": 1e-12},
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
         iterate_max=60,
     )
     diag: dict = {}
@@ -491,7 +548,9 @@ def test_iterate_carries_on_past_a_pass_whose_potential_solve_stops_short():
     stops short on the first passes, the iteration carries on from each pass's last Newton
     iterate (warm-starting the next), and lands on the same fixed point as a full solve."""
     _, model, state, drivers, _, _ = _build(
-        closures=[_Feedback(2e3)], coupling="iterate", iterate_tol={"species": 1e-12},
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
         iterate_max=200,
     )
     full = model.step(state, drivers, 600.0)
@@ -507,7 +566,9 @@ def test_iterate_never_accepts_a_pass_whose_potential_solve_stopped_short():
     """A pass whose head solve did not converge is not converged, whatever its change; the
     iteration's own failure then names it."""
     _, model, state, drivers, _, _ = _build(
-        closures=[_Feedback(2e3)], coupling="iterate", iterate_tol={"species": 1.0},
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1.0},
         iterate_max=3,
     )
     with pytest.raises(RuntimeError, match="potential solve did not converge"):
@@ -526,19 +587,20 @@ def test_iterate_equals_pingpong_when_there_is_no_feedback():
     a = it.step(state, drivers, 600.0, diagnostics=diag)
     b = pp.step(state, drivers, 600.0)
     torch.testing.assert_close(a["species.x"], b["species.x"], rtol=1e-9, atol=1e-15)
-    assert diag["passes"] == 2          # the second pass only confirms
+    assert diag["passes"] == 2  # the second pass only confirms
 
 
 def test_iterate_reports_non_convergence_per_instance_or_raises():
     _, model, state, drivers, _, _ = _build(
-        closures=[_Feedback(2e3)], coupling="iterate", iterate_tol={"species": 1e-15},
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-15},
         iterate_max=2,
     )
     with pytest.raises(RuntimeError, match=r"iterate.*2 passes"):
         model.steady(state, drivers)
     diag: dict = {}
-    out = model.steady(state, drivers, diagnostics=diag, differentiable=False,
-                       on_failure="return")
+    out = model.steady(state, drivers, diagnostics=diag, differentiable=False, on_failure="return")
     assert "species.x" in out
     assert diag["passes"] == 2 and not bool(diag["converged"].all())
     assert diag["max_change"]["species"].item() > 1e-15
@@ -548,8 +610,11 @@ def test_iterate_gradient_is_the_fixed_points_derivative_from_a_cold_start():
     """The mechanism is the implicit interface adjoint, not unrolling; the check is a
     central-difference comparison, from the zero state."""
     _, model, state, drivers, el, _ = _build(
-        learnable=True, closures=[_Feedback(2e3)], coupling="iterate",
-        iterate_tol={"species": 1e-13}, iterate_max=80,
+        learnable=True,
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-13},
+        iterate_max=80,
     )
 
     def loss():
@@ -569,7 +634,9 @@ def test_iterate_gradient_is_the_fixed_points_derivative_from_a_cold_start():
 
 def test_iterate_batched_convergence_is_per_instance():
     _, model, state, drivers, _, _ = _build(
-        closures=[_Feedback(2e3)], coupling="iterate", iterate_tol={"species": 1e-12},
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
         iterate_max=60,
     )
     winds = torch.tensor([[5.0, 0.0, 0.0], [1.0, 0.0, 0.0]], dtype=F64)
@@ -577,8 +644,9 @@ def test_iterate_batched_convergence_is_per_instance():
     # At the default Newton tolerance the weaker-wind instance stagnates at the
     # solver's own noise floor (~2e-11, measured) and never reaches the 1e-12 asked of the
     # coupling; the SOLVE is asked for the accuracy the assertion needs instead.
-    model.steady(state, {**drivers, "air.edge_head": winds}, diagnostics=diag, atol=1e-14,
-                 rtol=1e-14)
+    model.steady(
+        state, {**drivers, "air.edge_head": winds}, diagnostics=diag, atol=1e-14, rtol=1e-14
+    )
     assert diag["converged"].shape == (2,) and bool(diag["converged"].all())
     assert diag["max_change"]["species"].shape == (2,)
 
@@ -593,7 +661,9 @@ def test_iterate_non_convergence_names_only_the_failing_batch_instances():
     """
     tight = {"atol": 1e-14, "rtol": 1e-14}
     _, model, state, drivers, _, _ = _build(
-        closures=[_Feedback(2e3)], coupling="iterate", iterate_tol={"species": 1e-12},
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
         iterate_max=11,
     )
     winds = torch.tensor([[5.0, 0.0, 0.0], [1.0, 0.0, 0.0]], dtype=F64)
@@ -601,8 +671,7 @@ def test_iterate_non_convergence_names_only_the_failing_batch_instances():
     with pytest.raises(RuntimeError, match=r"instances \[1\]"):
         model.steady(state, drv, **tight)
     diag: dict = {}
-    model.steady(state, drv, diagnostics=diag, differentiable=False, on_failure="return",
-                 **tight)
+    model.steady(state, drv, diagnostics=diag, differentiable=False, on_failure="return", **tight)
     assert diag["converged"].tolist() == [True, False]
     assert diag["max_change"]["species"][0].item() <= 1e-12 < diag["max_change"]["species"][1]
 
@@ -628,8 +697,12 @@ def test_iterate_relaxation_moves_no_fixed_point():
     out = []
     for w in (0.5, 1.0):
         _, model, state, drivers, _, _ = _build(
-            closures=[_Feedback(2e3)], coupling="iterate", iterate_tol={"species": 1e-13},
-            iterate_max=60, iterate_relaxation=w)
+            closures=[_Feedback(2e3)],
+            coupling="iterate",
+            iterate_tol={"species": 1e-13},
+            iterate_max=60,
+            iterate_relaxation=w,
+        )
         out.append(model.step(state, drivers, 60.0, atol=1e-14, rtol=1e-14)["species.x"])
     assert torch.allclose(out[0], out[1], rtol=0, atol=1e-11)
 
@@ -646,20 +719,38 @@ def test_iterate_steps_every_transport_layer_but_tests_only_the_named_ones():
     tight = {"atol": 1e-14, "rtol": 1e-14}
     net = _net()
     air = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
         boundary=["ambient"],
     )
     species = TransportLayer(
-        net, "species", capacity=torch.tensor([50.0, 80.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", quantity="mass_fraction", unit="kg/kg",
+        net,
+        "species",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        quantity="mass_fraction",
+        unit="kg/kg",
     )
     heat = TransportLayer(
-        net, "heat", capacity=torch.tensor([5.0e4, 8.0e4], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", quantity="temperature", unit="K",
+        net,
+        "heat",
+        capacity=torch.tensor([5.0e4, 8.0e4], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        quantity="temperature",
+        unit="K",
     )
     model = Model(
-        net, {"air": air, "species": species, "heat": heat}, closures=[_Feedback(2e3)],
-        coupling="iterate", iterate_tol={"species": 1e-12}, iterate_max=60,
+        net,
+        {"air": air, "species": species, "heat": heat},
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
+        iterate_max=60,
     )
     drivers = {
         "air.phi_boundary": torch.zeros(1, dtype=F64),
@@ -669,14 +760,13 @@ def test_iterate_steps_every_transport_layer_but_tests_only_the_named_ones():
         "heat.x_boundary": torch.tensor([293.0], dtype=F64),
         "heat.sources": torch.tensor([0.0, 0.1, 0.0], dtype=F64),
     }
-    state = {"species.x": torch.zeros(2, dtype=F64),
-             "heat.x": torch.full((2,), 293.0, dtype=F64)}
+    state = {"species.x": torch.zeros(2, dtype=F64), "heat.x": torch.full((2,), 293.0, dtype=F64)}
     diag: dict = {}
     ss = model.steady(state, drivers, diagnostics=diag, **tight)
     assert diag["passes"] > 1 and bool(diag["converged"].all())
     # the untested layer is reported on by neither `max_change` nor the convergence verdict
     assert set(diag["max_change"]) == {"species"}
-    assert set(diag["layers"]) == {"air", "species", "heat"}   # but it IS part of the pass
+    assert set(diag["layers"]) == {"air", "species", "heat"}  # but it IS part of the pass
 
     # Stepped, not skipped: the thermal state is more than a kelvin away from what the FIRST
     # pass alone gives, because the flows kept moving under it while the species converged.
@@ -705,9 +795,14 @@ def _prescribed_flow_network():
     net.add_edge("a", "b", kind="link")
     net.add_edge("b", "amb", kind="link")
     layer = TransportLayer(
-        net, "conc", capacity=torch.tensor([10.0, 20.0], dtype=torch.float64),
-        flow_kind="link", boundary=["amb"], scheme="backward_euler",
-        quantity="concentration", unit="kg/m3",
+        net,
+        "conc",
+        capacity=torch.tensor([10.0, 20.0], dtype=torch.float64),
+        flow_kind="link",
+        boundary=["amb"],
+        scheme="backward_euler",
+        quantity="concentration",
+        unit="kg/m3",
     )
     return net, layer
 
@@ -772,10 +867,13 @@ def test_a_closure_may_write_the_flow_driver_of_a_prescribed_flow_layer():
     model = Model(net, {"conc": layer}, closures=[Flows()])
     sources = torch.zeros(3, dtype=torch.float64)
     sources[net.node_index("a")] = 1.0
-    state = model.steady({}, {
-        "conc.x_boundary": torch.zeros(1, dtype=torch.float64),
-        "conc.sources": sources,
-    })
+    state = model.steady(
+        {},
+        {
+            "conc.x_boundary": torch.zeros(1, dtype=torch.float64),
+            "conc.sources": sources,
+        },
+    )
     torch.testing.assert_close(
         state["conc.x"], torch.tensor([0.5, 0.5], dtype=torch.float64), rtol=1e-12, atol=1e-15
     )
@@ -790,9 +888,14 @@ def test_a_closure_still_may_not_write_a_state_key():
 
     bad = Model(net, {"conc": layer}, closures=[WritesX()])
     with pytest.raises(ValueError, match=r"conc\.x.*state key"):
-        bad.steady({}, {"conc.x_boundary": torch.zeros(1, dtype=torch.float64),
-                        "conc.sources": torch.zeros(3, dtype=torch.float64),
-                        "conc.q": torch.ones(2, dtype=torch.float64)})
+        bad.steady(
+            {},
+            {
+                "conc.x_boundary": torch.zeros(1, dtype=torch.float64),
+                "conc.sources": torch.zeros(3, dtype=torch.float64),
+                "conc.q": torch.ones(2, dtype=torch.float64),
+            },
+        )
 
 
 def test_model_raises_when_a_layer_has_both_a_kirchhoff_owner_and_a_flow_driver():
@@ -852,8 +955,12 @@ def _counter_model(closures):
     net.add_node("B")
     net.add_edge("A", "B", kind="pipe")
     layer = TransportLayer(
-        net, "c", capacity=torch.tensor([2.0], dtype=torch.float64), flow_kind="pipe",
-        boundary=[net.nodes[1]], scheme="backward_euler",
+        net,
+        "c",
+        capacity=torch.tensor([2.0], dtype=torch.float64),
+        flow_kind="pipe",
+        boundary=[net.nodes[1]],
+        scheme="backward_euler",
     )
     return net, layer, Model(net, {"c": layer}, closures=closures)
 
@@ -948,8 +1055,12 @@ def test_a_closure_may_declare_the_flow_driver_of_an_ownerless_layer_as_state():
     net.add_node("B")
     net.add_edge("A", "B", kind="pipe")
     layer = TransportLayer(
-        net, "c", capacity=torch.tensor([2.0], dtype=torch.float64), flow_kind="pipe",
-        boundary=[net.nodes[1]], scheme="backward_euler",
+        net,
+        "c",
+        capacity=torch.tensor([2.0], dtype=torch.float64),
+        flow_kind="pipe",
+        boundary=[net.nodes[1]],
+        scheme="backward_euler",
     )
     # Construction must NOT raise "which is layer 'c''s own state key".
     model = Model(net, {"c": layer}, closures=[_RememberedFlow()])
@@ -993,12 +1104,14 @@ def test_closure_carried_state_advances_once_per_step_not_once_per_pass():
     dt = 600.0
     _, model, state, drivers, _, _ = _build(
         closures=[_Feedback(2e3), _IntegratingCounter(dt)],
-        coupling="iterate", iterate_tol={"species": 1e-12}, iterate_max=60,
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
+        iterate_max=60,
     )
     start = dict(state, **{"demo.n": torch.zeros((), dtype=F64)})
     diag: dict = {}
     new = model.step(start, drivers, dt, diagnostics=diag)
-    assert diag["passes"] >= 2   # the bug requires more than one pass to be visible at all
+    assert diag["passes"] >= 2  # the bug requires more than one pass to be visible at all
     assert float(new["demo.n"]) == pytest.approx(dt, rel=0.0, abs=1e-9)
 
 
@@ -1035,7 +1148,9 @@ def _iterate_model_with_counter(param=None):
         param = torch.tensor(0.5, dtype=F64)
     _, model, state, drivers, _, _ = _build(
         closures=[_Feedback(2e3), _ParametrizedIntegratingCounter(param)],
-        coupling="iterate", iterate_tol={"species": 1e-12}, iterate_max=60,
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
+        iterate_max=60,
     )
     state = dict(state, **{"demo.n": torch.zeros((), dtype=F64)})
     return model, state, drivers
@@ -1068,17 +1183,19 @@ def test_a_closure_state_key_missing_from_the_step_start_state_gets_a_truncated_
     unseeded = {k: v for k, v in state.items() if k != "demo.n"}
     diag: dict = {}
     with pytest.warns(RuntimeWarning, match=r"closure-carried state.*'demo\.n'.*once per pass"):
-        new = model.step(unseeded, drivers, 600.0, diagnostics=diag)   # "demo.n" NOT seeded
-    assert diag["passes"] >= 2      # the compounding needs more than one pass to be visible
+        new = model.step(unseeded, drivers, 600.0, diagnostics=diag)  # "demo.n" NOT seeded
+    assert diag["passes"] >= 2  # the compounding needs more than one pass to be visible
     assert diag["adjoint"] == "implicit"
     (grad,) = torch.autograd.grad(new["demo.n"], (param,))
-    assert grad.item() == pytest.approx(1.0, rel=0.0, abs=1e-9)   # the single local term only
+    assert grad.item() == pytest.approx(1.0, rel=0.0, abs=1e-9)  # the single local term only
 
     def _unseeded_value(pval: float) -> float:
         p = torch.tensor(pval, dtype=F64)
         _, m, s, d, _, _ = _build(
             closures=[_Feedback(2e3), _ParametrizedIntegratingCounter(p)],
-            coupling="iterate", iterate_tol={"species": 1e-12}, iterate_max=60,
+            coupling="iterate",
+            iterate_tol={"species": 1e-12},
+            iterate_max=60,
         )
         with torch.no_grad():
             return m.step(s, d, 600.0)["demo.n"].item()
@@ -1090,8 +1207,8 @@ def test_a_closure_state_key_missing_from_the_step_start_state_gets_a_truncated_
     with pytest.warns(RuntimeWarning, match=warn_match):
         down = _unseeded_value(0.5 - h)
     cd = (up - down) / (2 * h)
-    assert cd == pytest.approx(float(diag["passes"]), rel=1e-6)   # true sensitivity ~ pass count
-    assert grad.item() < 0.2 * cd   # the adjoint drops nearly all of that true sensitivity
+    assert cd == pytest.approx(float(diag["passes"]), rel=1e-6)  # true sensitivity ~ pass count
+    assert grad.item() < 0.2 * cd  # the adjoint drops nearly all of that true sensitivity
 
 
 def test_control_the_same_gradient_matches_central_differences_once_seeded():
@@ -1110,7 +1227,9 @@ def test_control_the_same_gradient_matches_central_differences_once_seeded():
         p = torch.tensor(pval, dtype=F64)
         _, m, s, d, _, _ = _build(
             closures=[_Feedback(2e3), _ParametrizedIntegratingCounter(p)],
-            coupling="iterate", iterate_tol={"species": 1e-12}, iterate_max=60,
+            coupling="iterate",
+            iterate_tol={"species": 1e-12},
+            iterate_max=60,
         )
         s = dict(s, **{"demo.n": torch.zeros((), dtype=F64)})
         with torch.no_grad():
@@ -1134,7 +1253,7 @@ def test_iterate_warns_when_a_closure_carried_key_is_missing_from_the_step_start
     different caller's identical warning go silently missing. Both `step` and
     `steady` reach `_iterate` through the same `_advance`, so one `stacklevel` serves both --
     checked on both calls below."""
-    model, state, drivers = _iterate_model_with_counter()   # the missing-key tests' builder
+    model, state, drivers = _iterate_model_with_counter()  # the missing-key tests' builder
     unseeded = {k: v for k, v in state.items() if k != "demo.n"}
     match = r"closure-carried state.*'demo\.n'.*once per pass"
     with pytest.warns(RuntimeWarning, match=match) as record:
@@ -1160,7 +1279,10 @@ def test_current_flows_returns_closure_written_driver_prescribed_flow():
     net.add_node("i")
     net.add_edge("i", "b", kind="link")
     layer = TransportLayer(
-        net, "x", capacity=torch.tensor([1.0], dtype=torch.float64), flow_kind="link",
+        net,
+        "x",
+        capacity=torch.tensor([1.0], dtype=torch.float64),
+        flow_kind="link",
         boundary=["b"],
     )
 
@@ -1185,14 +1307,19 @@ def test_current_flows_returns_kirchhoff_owned_flow():
 
     air = KirchhoffLayer(net, "air", [Conductance(kind="link", g=1.0)], boundary=["b"])
     species = TransportLayer(
-        net, "x", capacity=torch.tensor([1.0], dtype=torch.float64), flow_kind="link",
+        net,
+        "x",
+        capacity=torch.tensor([1.0], dtype=torch.float64),
+        flow_kind="link",
         boundary=["b"],
     )
     model = Model(net, {"air": air, "x": species})
     solved_q = torch.tensor([0.7], dtype=torch.float64)
     state = {"x.x": torch.tensor([0.0], dtype=torch.float64), "air.q": solved_q}
-    drivers = {"air.phi_boundary": torch.zeros(1, dtype=torch.float64),
-               "x.x_boundary": torch.zeros(1, dtype=torch.float64)}
+    drivers = {
+        "air.phi_boundary": torch.zeros(1, dtype=torch.float64),
+        "x.x_boundary": torch.zeros(1, dtype=torch.float64),
+    }
     flows = model.current_flows("x", state, drivers)
     assert torch.equal(flows, air.flows_of_kind(solved_q, species.flow_kinds))
 
@@ -1209,7 +1336,10 @@ def test_current_flows_solves_a_kirchhoff_owner_when_the_state_has_no_q_yet():
     net.add_edge("i", "b", kind="link")
     air = KirchhoffLayer(net, "air", [Conductance(kind="link", g=1.0)], boundary=["b"])
     species = TransportLayer(
-        net, "x", capacity=torch.tensor([1.0], dtype=torch.float64), flow_kind="link",
+        net,
+        "x",
+        capacity=torch.tensor([1.0], dtype=torch.float64),
+        flow_kind="link",
         boundary=["b"],
     )
     model = Model(net, {"air": air, "x": species})
@@ -1236,7 +1366,10 @@ def test_current_flows_refuses_a_flow_driver_beside_a_kirchhoff_owner_on_the_sol
     net.add_edge("i", "b", kind="link")
     air = KirchhoffLayer(net, "air", [Conductance(kind="link", g=1.0)], boundary=["b"])
     species = TransportLayer(
-        net, "x", capacity=torch.tensor([1.0], dtype=torch.float64), flow_kind="link",
+        net,
+        "x",
+        capacity=torch.tensor([1.0], dtype=torch.float64),
+        flow_kind="link",
         boundary=["b"],
     )
     model = Model(net, {"air": air, "x": species})
@@ -1272,8 +1405,11 @@ def test_iterate_gradient_from_a_near_fixed_point_start_matches_central_differen
     """
     tight = {"atol": 1e-14, "rtol": 1e-14}
     _, model, state, drivers, el, _ = _build(
-        learnable=True, closures=[_Feedback(2e3)], coupling="iterate",
-        iterate_tol={"species": 1e-13}, iterate_max=80,
+        learnable=True,
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-13},
+        iterate_max=80,
     )
     drivers = dict(drivers, **{"species.sources": torch.tensor([0.0, 5e-4, 0.0], dtype=F64)})
     with torch.no_grad():
@@ -1285,7 +1421,7 @@ def test_iterate_gradient_from_a_near_fixed_point_start_matches_central_differen
 
     diag: dict = {}
     model.step(start, drivers, 600.0, diagnostics=diag, **tight)
-    assert diag["passes"] == 2          # the structural floor: the start IS the fixed point
+    assert diag["passes"] == 2  # the structural floor: the start IS the fixed point
     assert diag["adjoint"] == "implicit"
     el.C.grad = None
     loss().backward()
@@ -1306,8 +1442,11 @@ def test_iterate_pays_for_the_adjoint_pass_only_when_a_gradient_is_wanted():
     pass the implicit adjoint is attached to -- and never one per pass."""
     tight = {"atol": 1e-14, "rtol": 1e-14}
     _, model, state, drivers, el, _ = _build(
-        learnable=True, closures=[_Feedback(2e3)], coupling="iterate",
-        iterate_tol={"species": 1e-13}, iterate_max=80,
+        learnable=True,
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-13},
+        iterate_max=80,
     )
     calls: list[int] = []
     real = model._pass
@@ -1316,9 +1455,9 @@ def test_iterate_pays_for_the_adjoint_pass_only_when_a_gradient_is_wanted():
         calls.append(1)
         return real(*args, **kwargs)
 
-    model._pass = counting                      # shadows the bound method on this instance
+    model._pass = counting  # shadows the bound method on this instance
     for kwargs, expect, extra in (
-        ({}, None, 0),                          # under no_grad below: nothing to attach
+        ({}, None, 0),  # under no_grad below: nothing to attach
         # Detached solves: nothing reaches the state on pass 1, but the learnable law IS a
         # tensor requiring grad, so one pass at the certified point confirms that nothing
         # reaches it there either.
@@ -1347,8 +1486,11 @@ def test_iterate_gradient_is_per_instance_on_a_batched_model():
     hide. Sources at 5e-4 as in the near-fixed-point test, so the feedback gain is strong.
     Solver tolerances tightened for the central-difference reference."""
     _, model, state, drivers, el, _ = _build(
-        learnable=True, closures=[_Feedback(2e3)], coupling="iterate",
-        iterate_tol={"species": 1e-13}, iterate_max=80,
+        learnable=True,
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-13},
+        iterate_max=80,
     )
     drv = dict(drivers)
     drv["air.edge_head"] = torch.tensor([[5.0, 0.0, 0.0], [2.0, 0.0, 0.0]], dtype=F64)
@@ -1356,7 +1498,7 @@ def test_iterate_gradient_is_per_instance_on_a_batched_model():
     tight = {"atol": 1e-14, "rtol": 1e-14}
 
     def run():
-        return model.step(state, drv, 600.0, **tight)["species.x"]      # (2, n_i)
+        return model.step(state, drv, 600.0, **tight)["species.x"]  # (2, n_i)
 
     diag: dict = {}
     x = model.step(state, drv, 600.0, diagnostics=diag, **tight)["species.x"]
@@ -1402,8 +1544,10 @@ def test_a_non_converged_iteration_refuses_to_return_when_a_gradient_is_wanted()
     `species.sources` driver, which the transport step differentiates in plain autograd,
     independently of the potential solve."""
     _, model, state, drivers, _el, _ = _build(
-        closures=[_Feedback(2e3)], coupling="iterate",
-        iterate_tol={"species": 1e-15}, iterate_max=2,
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-15},
+        iterate_max=2,
     )
     drv = dict(drivers)
     drv["species.sources"] = drivers["species.sources"].clone().requires_grad_(True)
@@ -1411,8 +1555,7 @@ def test_a_non_converged_iteration_refuses_to_return_when_a_gradient_is_wanted()
     with pytest.raises(RuntimeError, match=r"did not converge.*no fixed point to differentiate"):
         model.steady(state, drv, diagnostics=diag, differentiable=False, on_failure="return")
     with torch.no_grad():
-        out = model.steady(state, drv, diagnostics=diag, differentiable=False,
-                            on_failure="return")
+        out = model.steady(state, drv, diagnostics=diag, differentiable=False, on_failure="return")
     assert "species.x" in out and not bool(diag["converged"].all())
 
 
@@ -1452,33 +1595,47 @@ def _toy(k0=1.0, **model_kwargs):
     k0 = torch.as_tensor(k0, dtype=torch.float64)
     closure = _HeadDependentConductance(src, k0)
     model = Model(net, {"toy": layer}, closures=[closure], **model_kwargs)
-    state = {"toy.phi": torch.zeros(3, dtype=torch.float64),
-             "toy.q": torch.zeros(2, dtype=torch.float64)}
-    drivers = {"toy.phi_boundary": torch.zeros(1, dtype=torch.float64),
-               "toy.sources": torch.tensor([2.0, 0.0, 0.0], dtype=torch.float64)}
+    state = {
+        "toy.phi": torch.zeros(3, dtype=torch.float64),
+        "toy.q": torch.zeros(2, dtype=torch.float64),
+    }
+    drivers = {
+        "toy.phi_boundary": torch.zeros(1, dtype=torch.float64),
+        "toy.sources": torch.tensor([2.0, 0.0, 0.0], dtype=torch.float64),
+    }
     return model, state, drivers, closure
 
 
 @pytest.mark.parametrize("acceleration", [None, "anderson", "newton", "auto"])
-def test_accepting_a_non_converged_iterate_refuses_a_gradient_alike_for_every_scheme(
-        acceleration):
+def test_accepting_a_non_converged_iterate_refuses_a_gradient_alike_for_every_scheme(acceleration):
     """`iterate_on_limit="accept"` returns the last pass of a run that did not converge, but
     a gradient there is refused by name, with plain relaxation and Anderson mixing alike:
     the derivative returned is the implicit one at a fixed point, which a non-converged
     pass is not. Without a gradient, the same run returns its last pass."""
+
     def run(k0):
         model, state, drivers, _ = _toy(
-            k0, coupling="iterate", iterate_tol={"toy": 1e-13}, iterate_max=3,
-            iterate_acceleration=acceleration, iterate_memory=1,
-            iterate_flow_tol={"toy": 1e-12}, iterate_on_limit="accept")
+            k0,
+            coupling="iterate",
+            iterate_tol={"toy": 1e-13},
+            iterate_max=3,
+            iterate_acceleration=acceleration,
+            iterate_memory=1,
+            iterate_flow_tol={"toy": 1e-12},
+            iterate_on_limit="accept",
+        )
         drivers["toy.sources"] = torch.tensor([20.0, 0.0, 0.0], dtype=torch.float64)
         diag: dict = {}
         return model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14), diag
 
     k0 = torch.tensor(1.0, dtype=torch.float64, requires_grad=True)
-    with pytest.raises(RuntimeError, match=(
+    with pytest.raises(
+        RuntimeError,
+        match=(
             r"did not converge within 3 passes.*no fixed point to differentiate, so "
-            r"iterate_on_limit='accept' cannot return a state here")):
+            r"iterate_on_limit='accept' cannot return a state here"
+        ),
+    ):
         run(k0)
     out, diag = run(torch.tensor(1.0, dtype=torch.float64))
     assert diag["passes"] == 3 and not bool(diag["converged"].all())
@@ -1494,24 +1651,34 @@ def test_a_step_about_to_raise_stops_early_once_the_potential_solve_stalls():
     from noodl.solvers.errors import ConvergenceError
 
     def build():
-        return _build(closures=[_Feedback(2e3)], coupling="iterate",
-                      iterate_tol={"species": 1.0}, iterate_max=10)
+        return _build(
+            closures=[_Feedback(2e3)],
+            coupling="iterate",
+            iterate_tol={"species": 1.0},
+            iterate_max=10,
+        )
 
     _, model, state, drivers, _, _ = build()
-    with pytest.raises(ConvergenceError, match=(
+    with pytest.raises(
+        ConvergenceError,
+        match=(
             r"within 2 passes \(of at most 10; stopped there, as the potential solve failed "
-            r"again")):
+            r"again"
+        ),
+    ):
         model.steady(state, drivers, differentiable=False, max_iter=1)
     _, model, state, drivers, _, _ = build()
     diag: dict = {}
-    model.steady(state, drivers, diagnostics=diag, differentiable=False, max_iter=1,
-                 on_failure="return")
+    model.steady(
+        state, drivers, diagnostics=diag, differentiable=False, max_iter=1, on_failure="return"
+    )
     assert diag["passes"] == 10 and not bool(diag["converged"].all())
 
 
 def test_iterate_tol_may_name_a_kirchhoff_layer():
     model, state, drivers, closure = _toy(
-        coupling="iterate", iterate_tol={"toy": 1e-12}, iterate_max=200)
+        coupling="iterate", iterate_tol={"toy": 1e-12}, iterate_max=200
+    )
     diag: dict = {}
     # tighten the inner Newton solve below its default floor so the 1e-10 checks are fair
     out = model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)
@@ -1520,10 +1687,10 @@ def test_iterate_tol_may_name_a_kirchhoff_layer():
     k = closure(out, drivers)["toy.k"]
     phi = out["toy.phi"]
     src, tgt = model.net.endpoints("link")
-    torch.testing.assert_close(out["toy.q"], k * (phi[src] - phi[tgt]),
-                               rtol=1e-10, atol=1e-12)
-    torch.testing.assert_close(out["toy.q"], torch.full((2,), 2.0, dtype=torch.float64),
-                               rtol=1e-10, atol=1e-12)
+    torch.testing.assert_close(out["toy.q"], k * (phi[src] - phi[tgt]), rtol=1e-10, atol=1e-12)
+    torch.testing.assert_close(
+        out["toy.q"], torch.full((2,), 2.0, dtype=torch.float64), rtol=1e-10, atol=1e-12
+    )
 
 
 def test_iterate_tol_naming_an_unknown_layer_lists_both_kinds():
@@ -1533,8 +1700,9 @@ def test_iterate_tol_naming_an_unknown_layer_lists_both_kinds():
 
 def test_iterate_on_a_kirchhoff_layer_differentiates_the_fixed_point():
     k0 = torch.tensor(1.0, dtype=torch.float64, requires_grad=True)
-    model, state, drivers, _ = _toy(k0=k0, coupling="iterate",
-                                    iterate_tol={"toy": 1e-13}, iterate_max=300)
+    model, state, drivers, _ = _toy(
+        k0=k0, coupling="iterate", iterate_tol={"toy": 1e-13}, iterate_max=300
+    )
 
     def loss(k):
         model.closures[0].k0 = k
@@ -1576,7 +1744,7 @@ class _BoundaryFromState:
         self.b = b
 
     def __call__(self, state, drivers):
-        return {"toy.phi_boundary": 1.0 + 0.5 * state["toy.phi"][..., self.b:self.b + 1]}
+        return {"toy.phi_boundary": 1.0 + 0.5 * state["toy.phi"][..., self.b : self.b + 1]}
 
 
 def test_iterate_on_a_kirchhoff_layer_converges_its_boundary_too():
@@ -1588,14 +1756,31 @@ def test_iterate_on_a_kirchhoff_layer_converges_its_boundary_too():
     net.add_node("a")
     net.add_node("b")
     net.add_edge("a", "b", kind="link")
-    layer = KirchhoffLayer(net, "toy", [PowerLaw(C=torch.tensor(1.0, dtype=torch.float64),
-                                                     n=torch.tensor(1.0, dtype=torch.float64),
-                                                     kind="link")],
-                           boundary=["b"], withdrawals=[_Ground([0], 1e6)])
-    model = Model(net, {"toy": layer}, closures=[_BoundaryFromState(1)], coupling="iterate",
-                  iterate_tol={"toy": 1e-12}, iterate_max=500)
-    state = {"toy.phi": torch.zeros(2, dtype=torch.float64),
-             "toy.q": torch.zeros(1, dtype=torch.float64)}
+    layer = KirchhoffLayer(
+        net,
+        "toy",
+        [
+            PowerLaw(
+                C=torch.tensor(1.0, dtype=torch.float64),
+                n=torch.tensor(1.0, dtype=torch.float64),
+                kind="link",
+            )
+        ],
+        boundary=["b"],
+        withdrawals=[_Ground([0], 1e6)],
+    )
+    model = Model(
+        net,
+        {"toy": layer},
+        closures=[_BoundaryFromState(1)],
+        coupling="iterate",
+        iterate_tol={"toy": 1e-12},
+        iterate_max=500,
+    )
+    state = {
+        "toy.phi": torch.zeros(2, dtype=torch.float64),
+        "toy.q": torch.zeros(1, dtype=torch.float64),
+    }
     drivers = {"toy.sources": torch.tensor([1.0, 0.0], dtype=torch.float64)}
     out = model.steady(state, drivers, atol=1e-14, rtol=1e-14)
     assert abs(out["toy.phi"][1].item() - 2.0) < 1e-10
@@ -1606,8 +1791,13 @@ def test_iterate_on_a_kirchhoff_layer_converges_its_boundary_too():
 
 def _toy_steady(acceleration, sources=(2.0, 0.0, 0.0), **kwargs):
     model, state, drivers, closure = _toy(
-        coupling="iterate", iterate_tol={"toy": 1e-13}, iterate_max=400,
-        iterate_acceleration=acceleration, iterate_flow_tol={"toy": 1e-12}, **kwargs)
+        coupling="iterate",
+        iterate_tol={"toy": 1e-13},
+        iterate_max=400,
+        iterate_acceleration=acceleration,
+        iterate_flow_tol={"toy": 1e-12},
+        **kwargs,
+    )
     drivers["toy.sources"] = torch.tensor(sources, dtype=F64)
     if drivers["toy.sources"].dim() == 2:
         batch = drivers["toy.sources"].shape[:1]
@@ -1621,15 +1811,18 @@ def test_iterate_acceleration_arguments_are_refused_by_name():
     with pytest.raises(ValueError, match="iterate_acceleration"):
         _toy(coupling="iterate", iterate_tol={"toy": 1e-12}, iterate_acceleration="broyden")
     with pytest.raises(ValueError, match="iterate_memory"):
-        _toy(coupling="iterate", iterate_tol={"toy": 1e-12}, iterate_acceleration="anderson",
-             iterate_memory=0)
+        _toy(
+            coupling="iterate",
+            iterate_tol={"toy": 1e-12},
+            iterate_acceleration="anderson",
+            iterate_memory=0,
+        )
     # acceleration belongs to the iterated coupling only
     with pytest.raises(ValueError, match="coupling='iterate'"):
         _toy(iterate_acceleration="anderson")
     # ... and to a Kirchhoff layer named in iterate_tol
     with pytest.raises(ValueError, match="Kirchhoff layer"):
-        _build(coupling="iterate", iterate_tol={"species": 1e-11},
-               iterate_acceleration="anderson")
+        _build(coupling="iterate", iterate_tol={"species": 1e-11}, iterate_acceleration="anderson")
     # ... whose flow tolerance it needs
     with pytest.raises(ValueError, match=r"iterate_flow_tol for the .* \['toy'\]"):
         _toy(coupling="iterate", iterate_tol={"toy": 1e-12}, iterate_acceleration="anderson")
@@ -1642,8 +1835,12 @@ def test_iterate_acceleration_arguments_are_refused_by_name():
 def test_iterate_flow_tol_judges_the_flows_without_acceleration():
     """A flow tolerance alone (plain relaxation) adds the flows' fixed-point residual to the
     convergence test and reports it under "<layer>.q"."""
-    model, state, drivers, _ = _toy(coupling="iterate", iterate_tol={"toy": 1e-13},
-                                    iterate_max=400, iterate_flow_tol={"toy": 1e-12})
+    model, state, drivers, _ = _toy(
+        coupling="iterate",
+        iterate_tol={"toy": 1e-13},
+        iterate_max=400,
+        iterate_flow_tol={"toy": 1e-12},
+    )
     diag: dict = {}
     model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)
     assert set(diag["max_change"]) == {"toy", "toy.q"}
@@ -1665,9 +1862,14 @@ def test_anderson_leaves_the_fixed_point_gradient_unchanged():
     grads = []
     for acceleration in (None, "anderson"):
         k0 = torch.tensor(1.0, dtype=F64, requires_grad=True)
-        model, state, drivers, _ = _toy(k0=k0, coupling="iterate", iterate_tol={"toy": 1e-13},
-                                        iterate_max=300, iterate_acceleration=acceleration,
-                                        iterate_flow_tol={"toy": 1e-12})
+        model, state, drivers, _ = _toy(
+            k0=k0,
+            coupling="iterate",
+            iterate_tol={"toy": 1e-13},
+            iterate_max=300,
+            iterate_acceleration=acceleration,
+            iterate_flow_tol={"toy": 1e-12},
+        )
         drivers["toy.sources"] = torch.tensor([20.0, 0.0, 0.0], dtype=F64)
         model.steady(state, drivers, atol=1e-14, rtol=1e-14)["toy.phi"][0].backward()
         grads.append(k0.grad.item())
@@ -1697,7 +1899,7 @@ def test_anderson_mix_drops_a_collinear_history_and_solves_a_linear_map():
 
     x = [torch.tensor([0.0, 0.0], dtype=F64), torch.tensor([1.0, 1.0], dtype=F64)]
     g = [torch.tensor([1.0, 1.0], dtype=F64), torch.tensor([1.0, 1.0], dtype=F64)]
-    r = [torch.tensor([1.0], dtype=F64), torch.tensor([1.0], dtype=F64)]   # dR = 0
+    r = [torch.tensor([1.0], dtype=F64), torch.tensor([1.0], dtype=F64)]  # dR = 0
     _, kept = _anderson_mix(x, g, r)
     assert not bool(kept)
     # G(x) = A x + b
@@ -1731,16 +1933,24 @@ def test_anderson_keeps_the_fixed_point_the_relaxed_iteration_is_attracted_to():
     net.add_node("a")
     net.add_node("c")
     net.add_edge("a", "c", kind="link")
-    root = (1.0 - 0.2 ** 0.5) / 2.0
+    root = (1.0 - 0.2**0.5) / 2.0
     for acceleration in (None, "anderson"):
         layer = KirchhoffLayer(net, "toy", [_DriverConductance("link")], boundary=["c"])
-        model = Model(net, {"toy": layer}, closures=[_RootPair()], coupling="iterate",
-                      iterate_tol={"toy": 1e-13}, iterate_max=400,
-                      iterate_acceleration=acceleration, iterate_flow_tol={"toy": 1e-12})
-        state = {"toy.phi": torch.tensor([0.6, 0.0], dtype=F64),
-                 "toy.q": torch.zeros(1, dtype=F64)}
-        drivers = {"toy.phi_boundary": torch.zeros(1, dtype=F64),
-                   "toy.sources": torch.tensor([1.0, 0.0], dtype=F64)}
+        model = Model(
+            net,
+            {"toy": layer},
+            closures=[_RootPair()],
+            coupling="iterate",
+            iterate_tol={"toy": 1e-13},
+            iterate_max=400,
+            iterate_acceleration=acceleration,
+            iterate_flow_tol={"toy": 1e-12},
+        )
+        state = {"toy.phi": torch.tensor([0.6, 0.0], dtype=F64), "toy.q": torch.zeros(1, dtype=F64)}
+        drivers = {
+            "toy.phi_boundary": torch.zeros(1, dtype=F64),
+            "toy.sources": torch.tensor([1.0, 0.0], dtype=F64),
+        }
         out = model.steady(state, drivers, atol=1e-14, rtol=1e-14)
         assert abs(out["toy.phi"][0].item() - root) < 1e-10, acceleration
 
@@ -1755,11 +1965,11 @@ class _TwoSpeciesHeat:
     A, B = (1.0, -2.0), (-0.9, 0.95)
 
     def __call__(self, state, drivers):
-        x = state["heat.x"]                                    # (1, 2): node h, two species
+        x = state["heat.x"]  # (1, 2): node h, two species
         a = torch.tensor(self.A, dtype=F64) * (1.0 + 0.1 * state["toy.phi"][..., :1])
         s = a + torch.tensor(self.B, dtype=F64) * torch.tanh(x)
         zero = torch.zeros_like(s)
-        return {"heat.sources": torch.cat((zero, zero, zero, s, zero), -2)}   # a b c h amb
+        return {"heat.sources": torch.cat((zero, zero, zero, s, zero), -2)}  # a b c h amb
 
 
 def test_anderson_mixes_a_conduction_only_layer_with_several_species():
@@ -1777,21 +1987,40 @@ def test_anderson_mixes_a_conduction_only_layer_with_several_species():
     results = {}
     for acceleration in (None, "anderson"):
         toy = KirchhoffLayer(net, "toy", [_DriverConductance("link")], boundary=["c"])
-        heat = TransportLayer(net, "heat", flow_kind=(), boundary=["amb"], n_species=2,
-                              capacity=torch.tensor([1.0], dtype=F64),
-                              conduction_kind="conductor",
-                              conductance=torch.tensor([1.0], dtype=F64), scheme="backward_euler")
-        model = Model(net, {"toy": toy, "heat": heat},
-                      closures=[_HeadDependentConductance(src, torch.tensor(1.0, dtype=F64)),
-                                _TwoSpeciesHeat()],
-                      coupling="iterate", iterate_max=400,
-                      iterate_tol={"toy": 1e-13, "heat": 1e-13},
-                      iterate_acceleration=acceleration, iterate_flow_tol={"toy": 1e-12})
-        state = {"toy.phi": torch.zeros(5, dtype=F64), "toy.q": torch.zeros(2, dtype=F64),
-                 "heat.x": torch.zeros(1, 2, dtype=F64)}
-        drivers = {"toy.phi_boundary": torch.zeros(1, dtype=F64),
-                   "toy.sources": torch.tensor([2.0, 0.0, 0.0, 0.0, 0.0], dtype=F64),
-                   "heat.x_boundary": torch.zeros(1, 2, dtype=F64)}
+        heat = TransportLayer(
+            net,
+            "heat",
+            flow_kind=(),
+            boundary=["amb"],
+            n_species=2,
+            capacity=torch.tensor([1.0], dtype=F64),
+            conduction_kind="conductor",
+            conductance=torch.tensor([1.0], dtype=F64),
+            scheme="backward_euler",
+        )
+        model = Model(
+            net,
+            {"toy": toy, "heat": heat},
+            closures=[
+                _HeadDependentConductance(src, torch.tensor(1.0, dtype=F64)),
+                _TwoSpeciesHeat(),
+            ],
+            coupling="iterate",
+            iterate_max=400,
+            iterate_tol={"toy": 1e-13, "heat": 1e-13},
+            iterate_acceleration=acceleration,
+            iterate_flow_tol={"toy": 1e-12},
+        )
+        state = {
+            "toy.phi": torch.zeros(5, dtype=F64),
+            "toy.q": torch.zeros(2, dtype=F64),
+            "heat.x": torch.zeros(1, 2, dtype=F64),
+        }
+        drivers = {
+            "toy.phi_boundary": torch.zeros(1, dtype=F64),
+            "toy.sources": torch.tensor([2.0, 0.0, 0.0, 0.0, 0.0], dtype=F64),
+            "heat.x_boundary": torch.zeros(1, 2, dtype=F64),
+        }
         diag: dict = {}
         out = model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)
         assert bool(diag["converged"].all()), acceleration
@@ -1801,8 +2030,9 @@ def test_anderson_mixes_a_conduction_only_layer_with_several_species():
     torch.testing.assert_close(fast["heat.x"], plain["heat.x"], rtol=0.0, atol=1e-11)
     x = fast["heat.x"][0]
     a = torch.tensor(_TwoSpeciesHeat.A, dtype=F64) * (1.0 + 0.1 * fast["toy.phi"][0])
-    torch.testing.assert_close(x, a + torch.tensor(_TwoSpeciesHeat.B, dtype=F64) * torch.tanh(x),
-                               rtol=0.0, atol=1e-11)
+    torch.testing.assert_close(
+        x, a + torch.tensor(_TwoSpeciesHeat.B, dtype=F64) * torch.tanh(x), rtol=0.0, atol=1e-11
+    )
     assert 2 * fast_passes < plain_passes
 
 
@@ -1826,13 +2056,23 @@ def _branching_steady(theta, x0):
     net.add_node("b")
     net.add_node("a")
     net.add_edge("a", "b", kind="flow")
-    layer = TransportLayer(net, "c", capacity=torch.tensor([1.0], dtype=F64),
-                           flow_kind="flow", boundary=["b"],
-                           removal=torch.tensor([1.0], dtype=F64))
-    model = Model(net, {"c": layer}, closures=[_BranchingSource(theta)], coupling="iterate",
-                  iterate_tol={"c": 1e-13}, iterate_max=200)
-    drivers = {"c.x_boundary": torch.zeros(1, dtype=F64),
-               "c.sources": torch.zeros(2, dtype=F64)}
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([1.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["b"],
+        removal=torch.tensor([1.0], dtype=F64),
+    )
+    model = Model(
+        net,
+        {"c": layer},
+        closures=[_BranchingSource(theta)],
+        coupling="iterate",
+        iterate_tol={"c": 1e-13},
+        iterate_max=200,
+    )
+    drivers = {"c.x_boundary": torch.zeros(1, dtype=F64), "c.sources": torch.zeros(2, dtype=F64)}
     return model.steady({"c.x": torch.tensor([x0], dtype=F64)}, drivers)["c.x"].sum()
 
 
@@ -1850,8 +2090,10 @@ def test_iterate_gradient_does_not_depend_on_the_branch_the_first_pass_took(x0):
     assert g.item() == pytest.approx(10.0 / 9.0, rel=1e-8)
     h = 1e-6
     with torch.no_grad():
-        fd = (_branching_steady(torch.tensor(3.0 + h, dtype=F64), x0)
-              - _branching_steady(torch.tensor(3.0 - h, dtype=F64), x0)) / (2 * h)
+        fd = (
+            _branching_steady(torch.tensor(3.0 + h, dtype=F64), x0)
+            - _branching_steady(torch.tensor(3.0 - h, dtype=F64), x0)
+        ) / (2 * h)
     assert g.item() == pytest.approx(fd.item(), rel=1e-6)
 
 
@@ -1863,7 +2105,7 @@ def _counting(model):
         calls.append(1)
         return real(*args, **kwargs)
 
-    model._pass = counting                      # shadows the bound method on this instance
+    model._pass = counting  # shadows the bound method on this instance
     return calls
 
 
@@ -1873,7 +2115,9 @@ def test_iterate_pays_one_confirming_pass_in_grad_mode_and_none_under_no_grad():
     inspection can prove that nothing a pass reads requires grad). Under `torch.no_grad()`
     the run costs exactly its primal passes."""
     _, model, state, drivers, _, _ = _build(
-        closures=[_Feedback(2e3)], coupling="iterate", iterate_tol={"species": 1e-13},
+        closures=[_Feedback(2e3)],
+        coupling="iterate",
+        iterate_tol={"species": 1e-13},
         iterate_max=80,
     )
     calls = _counting(model)
@@ -1916,19 +2160,28 @@ def _steady_with(closure, x0):
     net.add_node("b")
     net.add_node("a")
     net.add_edge("a", "b", kind="flow")
-    layer = TransportLayer(net, "c", capacity=torch.tensor([1.0], dtype=F64),
-                           flow_kind="flow", boundary=["b"],
-                           removal=torch.tensor([1.0], dtype=F64))
-    model = Model(net, {"c": layer}, closures=[closure], coupling="iterate",
-                  iterate_tol={"c": 1e-13}, iterate_max=200)
-    drivers = {"c.x_boundary": torch.zeros(1, dtype=F64),
-               "c.sources": torch.zeros(2, dtype=F64)}
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([1.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["b"],
+        removal=torch.tensor([1.0], dtype=F64),
+    )
+    model = Model(
+        net,
+        {"c": layer},
+        closures=[closure],
+        coupling="iterate",
+        iterate_tol={"c": 1e-13},
+        iterate_max=200,
+    )
+    drivers = {"c.x_boundary": torch.zeros(1, dtype=F64), "c.sources": torch.zeros(2, dtype=F64)}
     return model.steady({"c.x": torch.tensor([x0], dtype=F64)}, drivers)["c.x"].sum()
 
 
 @pytest.mark.parametrize("x0", [0.0, 2.0])
-def test_r01_a_closure_defined_where_its_module_has_no_file_keeps_its_gradient(x0,
-                                                                                 monkeypatch):
+def test_r01_a_closure_defined_where_its_module_has_no_file_keeps_its_gradient(x0, monkeypatch):
     """Regression: a closure exec'd in a module without `__file__` (REPL/Jupyter) reading a
     global parameter only on the branch the fixed point lies on."""
     theta = torch.tensor(3.0, dtype=F64, requires_grad=True)
@@ -1940,14 +2193,14 @@ def test_r01_a_closure_defined_where_its_module_has_no_file_keeps_its_gradient(x
 
 
 @pytest.mark.parametrize("x0", [0.0, 2.0])
-def test_r01_a_closure_reading_a_parameter_from_a_user_module_keeps_its_gradient(
-        x0, monkeypatch):
+def test_r01_a_closure_reading_a_parameter_from_a_user_module_keeps_its_gradient(x0, monkeypatch):
     """Regression: the parameter lives on a user module (`params.theta`), which the closure
     reads through a module attribute only on the branch the fixed point lies on."""
     params = types.ModuleType("noodl_r01_params")
     params.theta = torch.tensor(3.0, dtype=F64, requires_grad=True)
-    closure = _closure_in_a_fresh_module(monkeypatch, "noodl_r01_user", "params.theta",
-                                         params=params)
+    closure = _closure_in_a_fresh_module(
+        monkeypatch, "noodl_r01_user", "params.theta", params=params
+    )
     x = _steady_with(closure, x0)
     assert x.item() == pytest.approx(10.0 / 3.0, rel=1e-10) and x.requires_grad
     (g,) = torch.autograd.grad(x, (params.theta,))
@@ -1962,15 +2215,25 @@ def test_iterate_pays_the_confirming_pass_when_a_parameter_is_unused_on_pass_one
     net.add_node("b")
     net.add_node("a")
     net.add_edge("a", "b", kind="flow")
-    layer = TransportLayer(net, "c", capacity=torch.tensor([1.0], dtype=F64),
-                           flow_kind="flow", boundary=["b"],
-                           removal=torch.tensor([1.0], dtype=F64))
-    model = Model(net, {"c": layer}, closures=[_BranchingSource(theta)], coupling="iterate",
-                  iterate_tol={"c": 1e-13}, iterate_max=200)
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([1.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["b"],
+        removal=torch.tensor([1.0], dtype=F64),
+    )
+    model = Model(
+        net,
+        {"c": layer},
+        closures=[_BranchingSource(theta)],
+        coupling="iterate",
+        iterate_tol={"c": 1e-13},
+        iterate_max=200,
+    )
     calls = _counting(model)
     diag: dict = {}
-    drivers = {"c.x_boundary": torch.zeros(1, dtype=F64),
-               "c.sources": torch.zeros(2, dtype=F64)}
+    drivers = {"c.x_boundary": torch.zeros(1, dtype=F64), "c.sources": torch.zeros(2, dtype=F64)}
     model.steady({"c.x": torch.tensor([0.0], dtype=F64)}, drivers, diagnostics=diag)
     assert diag["adjoint"] == "implicit"
     assert len(calls) == diag["passes"] + 2
@@ -2009,12 +2272,19 @@ def test_a_declared_output_that_is_a_layer_state_key_is_refused_at_construction(
 def test_species_columns_that_disagree_with_the_layer_are_refused_at_construction():
     net = _net()
     air = KirchhoffLayer(
-        net, "air", [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
+        net,
+        "air",
+        [PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)],
         boundary=["ambient"],
     )
     gas = TransportLayer(
-        net, "gas", capacity=torch.tensor([50.0, 80.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], n_species=2, species_names=("bod", "sulfide"),
+        net,
+        "gas",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        n_species=2,
+        species_names=("bod", "sulfide"),
         scheme="backward_euler",
     )
     good = _closure_with(species_columns={"gas": {"bod": 0, "sulfide": 1}})
@@ -2134,10 +2404,14 @@ def test_a_closure_captured_tensor_is_refused_by_name_when_stepped_under_no_grad
     k = torch.tensor(1.5, dtype=F64, requires_grad=True)
     air = KirchhoffLayer(net, "air", [_CapturingLaw(k)], boundary=["ambient"])
     model = Model(net, {"air": air}, coupling="iterate", iterate_tol={"air": 1e-10})
-    drivers = {"air.phi_boundary": torch.zeros(1, dtype=F64),
-               "air.edge_head": torch.tensor([5.0, 0.0, 0.0], dtype=F64)}
-    with torch.no_grad(), pytest.raises(
-            ValueError, match="KirchhoffLayer 'air': the residual depends on a tensor"):
+    drivers = {
+        "air.phi_boundary": torch.zeros(1, dtype=F64),
+        "air.edge_head": torch.tensor([5.0, 0.0, 0.0], dtype=F64),
+    }
+    with (
+        torch.no_grad(),
+        pytest.raises(ValueError, match="KirchhoffLayer 'air': the residual depends on a tensor"),
+    ):
         model.step({}, drivers, 60.0)
 
 
@@ -2166,14 +2440,25 @@ def _amplified(c=1.0, gain=3.0, **model_kwargs):
     net.add_node("a")
     net.add_node("b")
     net.add_edge("a", "b", kind="link")
-    layer = KirchhoffLayer(net, "toy", [PowerLaw(C=torch.tensor(1.0, dtype=torch.float64),
-                                                     n=torch.tensor(1.0, dtype=torch.float64),
-                                                     kind="link")], boundary=["b"])
+    layer = KirchhoffLayer(
+        net,
+        "toy",
+        [
+            PowerLaw(
+                C=torch.tensor(1.0, dtype=torch.float64),
+                n=torch.tensor(1.0, dtype=torch.float64),
+                kind="link",
+            )
+        ],
+        boundary=["b"],
+    )
     kwargs = dict(coupling="iterate", iterate_tol={"toy": 1e-12}, iterate_max=60)
     kwargs.update(model_kwargs)
     model = Model(net, {"toy": layer}, closures=[_AmplifiedBoundary(c, gain)], **kwargs)
-    state = {"toy.phi": torch.zeros(2, dtype=torch.float64),
-             "toy.q": torch.zeros(1, dtype=torch.float64)}
+    state = {
+        "toy.phi": torch.zeros(2, dtype=torch.float64),
+        "toy.q": torch.zeros(1, dtype=torch.float64),
+    }
     drivers = {"toy.sources": torch.zeros(2, dtype=torch.float64)}
     return model, state, drivers
 
@@ -2183,9 +2468,13 @@ def test_a_diverging_relaxation_says_so_and_names_newton():
     diverge, says that more passes will not help and what to use instead."""
     model, state, drivers = _amplified()
     diag: dict = {}
-    with pytest.raises(RuntimeError, match=(
+    with pytest.raises(
+        RuntimeError,
+        match=(
             r"measured contraction per pass 1\.[12]\d*\b.*DIVERGE or cycle.*"
-            r"iterate_acceleration='newton'")):
+            r"iterate_acceleration='newton'"
+        ),
+    ):
         model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)
 
 
@@ -2205,14 +2494,23 @@ def test_plain_relaxation_small_weight_checks_true_fixed_point_residual():
     tol = 1e-6
 
     # Kirchhoff layer: G(phi) = 1.0 + 0.5 * phi, fixed point 2.0, residual = |G(phi) - phi|.
-    km, ks, kd = _amplified(c=1.0, gain=-0.5, iterate_tol={"toy": tol}, iterate_max=500,
-                            iterate_relaxation=0.05)
+    km, ks, kd = _amplified(
+        c=1.0, gain=-0.5, iterate_tol={"toy": tol}, iterate_max=500, iterate_relaxation=0.05
+    )
     kdiag: dict = {}
     kout = km.steady(ks, kd, diagnostics=kdiag, atol=1e-14, rtol=1e-14)
     assert bool(kdiag["converged"].all())
     assert float(km.residuals(kout, kd)["toy"].abs().max()) <= tol
-    knext, _, _ = km._pass(kout, kd, None, {"atol": 1e-14, "rtol": 1e-14}, step_from=ks, t=None,
-                           boundary_transfers=None, warm_start=True)
+    knext, _, _ = km._pass(
+        kout,
+        kd,
+        None,
+        {"atol": 1e-14, "rtol": 1e-14},
+        step_from=ks,
+        t=None,
+        boundary_transfers=None,
+        warm_start=True,
+    )
     assert float((knext["toy.phi"] - kout["toy.phi"]).abs().max()) <= tol
 
     # Transport layer: G(x) = 1.0 + 0.5 * x, fixed point 2.0, residual = |G(x) - x|.
@@ -2222,24 +2520,32 @@ def test_plain_relaxation_small_weight_checks_true_fixed_point_residual():
     net.add_node("c")
     net.add_edge("b", "a", kind="flow")
     net.add_edge("a", "c", kind="flow")
-    tr = TransportLayer(net, "gas", capacity=torch.tensor([1.0], dtype=F64),
-                        flow_kind="flow", boundary=["b", "c"])
+    tr = TransportLayer(
+        net, "gas", capacity=torch.tensor([1.0], dtype=F64), flow_kind="flow", boundary=["b", "c"]
+    )
 
     def x_feedback(state, drivers):
         xb = 1.0 + 0.5 * state["gas.x"][..., 0:1]
         return {"gas.x_boundary": torch.cat([xb, torch.zeros_like(xb)], dim=-1)}
 
-    tm = Model(net, {"gas": tr}, closures=[x_feedback], coupling="iterate",
-               iterate_tol={"gas": tol}, iterate_max=500, iterate_relaxation=0.05)
+    tm = Model(
+        net,
+        {"gas": tr},
+        closures=[x_feedback],
+        coupling="iterate",
+        iterate_tol={"gas": tol},
+        iterate_max=500,
+        iterate_relaxation=0.05,
+    )
     ts = {"gas.x": torch.zeros(1, dtype=F64)}
-    td = {"gas.q": torch.tensor([1.0, 1.0], dtype=F64),
-          "gas.sources": torch.zeros(3, dtype=F64)}
+    td = {"gas.q": torch.tensor([1.0, 1.0], dtype=F64), "gas.sources": torch.zeros(3, dtype=F64)}
     tdiag: dict = {}
     tout = tm.steady(ts, td, diagnostics=tdiag)
     assert bool(tdiag["converged"].all())
     assert float(tm.residuals(tout, td)["gas"].abs().max()) <= tol
-    tnext, _, _ = tm._pass(tout, td, None, {}, step_from=ts, t=None,
-                           boundary_transfers=None, warm_start=True)
+    tnext, _, _ = tm._pass(
+        tout, td, None, {}, step_from=ts, t=None, boundary_transfers=None, warm_start=True
+    )
     assert float((tnext["gas.x"] - tout["gas.x"]).abs().max()) <= tol
 
 
@@ -2257,15 +2563,16 @@ def test_newton_converges_where_the_relaxation_diverges(acceleration):
     diag: dict = {}
     out = model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)
     assert bool(diag["converged"].all())
-    torch.testing.assert_close(out["toy.phi"], torch.tensor([0.25, 0.25], dtype=F64),
-                               rtol=0.0, atol=1e-12)
+    torch.testing.assert_close(
+        out["toy.phi"], torch.tensor([0.25, 0.25], dtype=F64), rtol=0.0, atol=1e-12
+    )
     report = diag["newton"]
     assert report["active"] and report["steps"] >= 1 and report["extra_passes"] >= 2
     if acceleration == "auto":
         assert report["switched_at"] is not None and report["switched_at"] >= 4
     else:
         assert report["switched_at"] is None
-        assert diag["passes"] <= 10          # pseudo-transient start, then Newton
+        assert diag["passes"] <= 10  # pseudo-transient start, then Newton
 
 
 @pytest.mark.parametrize("acceleration", ["newton", "auto"])
@@ -2292,9 +2599,14 @@ def test_newton_reaches_the_relaxed_fixed_point_with_the_same_gradient():
     grads = []
     for acceleration in (None, "newton"):
         k0 = torch.tensor(1.0, dtype=F64, requires_grad=True)
-        model, state, drivers, _ = _toy(k0=k0, coupling="iterate", iterate_tol={"toy": 1e-13},
-                                        iterate_max=300, iterate_acceleration=acceleration,
-                                        iterate_flow_tol={"toy": 1e-12})
+        model, state, drivers, _ = _toy(
+            k0=k0,
+            coupling="iterate",
+            iterate_tol={"toy": 1e-13},
+            iterate_max=300,
+            iterate_acceleration=acceleration,
+            iterate_flow_tol={"toy": 1e-12},
+        )
         drivers["toy.sources"] = torch.tensor([20.0, 0.0, 0.0], dtype=F64)
         model.steady(state, drivers, atol=1e-14, rtol=1e-14)["toy.phi"][0].backward()
         grads.append(k0.grad.item())
@@ -2322,7 +2634,7 @@ def test_newton_coupling_options_are_refused_by_name():
 def test_newton_contraction_measure():
     from noodl.solvers.newton_coupling import _contraction, diverging
 
-    assert _contraction([1.0]) != _contraction([1.0])                  # NaN: one change
+    assert _contraction([1.0]) != _contraction([1.0])  # NaN: one change
     assert _contraction([4.0, 2.0, 1.0]) == pytest.approx(0.5)
     assert _contraction([0.0, 1.0]) == 0.0
     assert _contraction([float("inf"), 1.0, 3.0]) == pytest.approx(3.0)
@@ -2336,12 +2648,14 @@ def test_newton_coupling_works_with_differentiable_false_and_no_grad(acceleratio
     disabling the Jacobian pass `_NewtonCoupling` needs to compute its Newton step."""
     model, state, drivers = _amplified(iterate_acceleration=acceleration)
     diag: dict = {}
-    out = model.steady(state, drivers, diagnostics=diag, differentiable=False,
-                       atol=1e-14, rtol=1e-14)
+    out = model.steady(
+        state, drivers, diagnostics=diag, differentiable=False, atol=1e-14, rtol=1e-14
+    )
     assert bool(diag["converged"].all()) and diag["adjoint"] is None
     assert not out["toy.phi"].requires_grad
-    torch.testing.assert_close(out["toy.phi"], torch.tensor([0.25, 0.25], dtype=F64),
-                               rtol=0.0, atol=1e-12)
+    torch.testing.assert_close(
+        out["toy.phi"], torch.tensor([0.25, 0.25], dtype=F64), rtol=0.0, atol=1e-12
+    )
     with torch.no_grad():
         diag_ng: dict = {}
         out_ng = model.steady(state, drivers, diagnostics=diag_ng, atol=1e-14, rtol=1e-14)
@@ -2370,8 +2684,7 @@ def test_auto_stays_on_relaxation_when_the_passes_converge():
     auto, d_auto = _toy_steady("auto", sources=(20.0, 0.0, 0.0))
     assert bool(d_auto["converged"].all())
     assert d_auto["passes"] == d_plain["passes"]
-    assert d_auto["newton"] == {"active": False, "switched_at": None, "steps": 0,
-                                "extra_passes": 0}
+    assert d_auto["newton"] == {"active": False, "switched_at": None, "steps": 0, "extra_passes": 0}
     torch.testing.assert_close(auto["toy.phi"], plain["toy.phi"], rtol=0.0, atol=1e-12)
 
 
@@ -2381,15 +2694,21 @@ def test_newton_works_on_multi_species_transport_layer():
     el = PowerLaw(torch.tensor([0.01, 0.02, 0.01], dtype=F64), 0.65)
     air = KirchhoffLayer(net, "air", [el], boundary=["ambient"])
     species = TransportLayer(
-        net, "species", capacity=torch.tensor([50.0, 80.0], dtype=F64), flow_kind="airpath",
-        boundary=["ambient"], scheme="backward_euler", n_species=2,
+        net,
+        "species",
+        capacity=torch.tensor([50.0, 80.0], dtype=F64),
+        flow_kind="airpath",
+        boundary=["ambient"],
+        scheme="backward_euler",
+        n_species=2,
     )
 
     def feedback(state, drivers):
         x1 = state["species.x"][..., 0, 0]
         zero = torch.zeros_like(x1)
-        return {"air.edge_head": drivers["air.edge_head"]
-                + torch.stack([2e3 * x1, zero, zero], dim=-1)}
+        return {
+            "air.edge_head": drivers["air.edge_head"] + torch.stack([2e3 * x1, zero, zero], dim=-1)
+        }
 
     state = {"species.x": torch.zeros(2, 2, dtype=F64)}
     drivers = {
@@ -2399,16 +2718,25 @@ def test_newton_works_on_multi_species_transport_layer():
         "species.sources": torch.zeros(3, 2, dtype=F64),
     }
     model = Model(
-        net, {"air": air, "species": species}, closures=[feedback], coupling="iterate",
-        iterate_tol={"species": 1e-12}, iterate_max=40, iterate_acceleration="newton",
+        net,
+        {"air": air, "species": species},
+        closures=[feedback],
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
+        iterate_max=40,
+        iterate_acceleration="newton",
     )
     diag: dict = {}
     out = model.step(state, drivers, 600.0, diagnostics=diag, atol=1e-14, rtol=1e-14)
     assert bool(diag["converged"].all()) and diag["newton"]["active"]
     assert out["species.x"].shape == (2, 2)
     plain = Model(
-        net, {"air": air, "species": species}, closures=[feedback], coupling="iterate",
-        iterate_tol={"species": 1e-12}, iterate_max=80,
+        net,
+        {"air": air, "species": species},
+        closures=[feedback],
+        coupling="iterate",
+        iterate_tol={"species": 1e-12},
+        iterate_max=80,
     )
     ref = plain.step(state, drivers, 600.0, atol=1e-14, rtol=1e-14)
     torch.testing.assert_close(out["species.x"], ref["species.x"], rtol=0.0, atol=1e-11)
@@ -2419,6 +2747,7 @@ def test_newton_non_convergence_names_newton_steps():
     that Newton steps were active instead of telling the user to enable Newton."""
     model, state, drivers = _amplified(iterate_acceleration="newton", iterate_max=3)
     with pytest.raises(
-            RuntimeError, match=r"measured contraction per pass .* \(Newton steps\)") as e:
+        RuntimeError, match=r"measured contraction per pass .* \(Newton steps\)"
+    ) as e:
         model.steady(state, drivers, atol=1e-14, rtol=1e-14)
     assert "DIVERGE or cycle" not in str(e.value)

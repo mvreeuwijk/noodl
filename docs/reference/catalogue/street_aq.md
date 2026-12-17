@@ -56,9 +56,9 @@ Descriptions of the physical objects a network is built from.
 | [`PuffTables`](../api/street.md#noodl.apps.street_aq.puff.PuffTables) | The plume trajectory on the steady kernel's distance grid, read by age (`puff_tables`). |
 | [`Street`](../api/street.md#noodl.apps.street_aq.network.Street) | One street segment between junctions `u` and `v` (the azimuth points `u -> v`): its `length`, `width` and building `height` (m), the roughness length of its building walls `z0_b` (m, 0.15 by default) and `emission_scale`, a dimensionless factor applied to its emissions. |
 | [`StreetCase`](../api/street.md#noodl.apps.street_aq.case.StreetCase) | One street-network case: the network plus every array a `Model` built on it needs to run, independent of which source model (`source`) it came from. |
-| [`StreetResults`](../api/street.md#noodl.apps.street_aq.case.StreetResults) | One street model's own results, read format-neutral by `read_results` from a SIRANE result directory or a MUNICH `results/` directory. |
 | [`StreetGeometry`](../api/street.md#noodl.apps.street_aq.routing.StreetGeometry) | Everything `StreetFlows` needs about the streets, as plain tensors: `length`, `width`, `height` and building roughness `z0_b` (m), and `azimuth` (rad, counter-clockwise from east, pointing `u -> v`). |
 | [`StreetNetwork`](../api/street.md#noodl.apps.street_aq.network.StreetNetwork) | Streets plus the x/y coordinates (metres) of every junction they name. |
+| [`StreetResults`](../api/street.md#noodl.apps.street_aq.case.StreetResults) | One street model's own results, read format-neutral by `read_results` from a SIRANE result directory or a MUNICH `results/` directory. |
 
 ## Layers and model
 
@@ -132,11 +132,11 @@ Calculations and helpers.
 | [`emit`](../api/street.md#noodl.apps.street_aq.puff.emit) | One new puff per source with non-zero mass in `masses` `(B, S)` (kg, signed), written into the first free slots of its instance in source order: age `age` (s, default 0), table `table_index[s]` (`(S,)`), displacement zero, except a release's, which is its position in `release_xy` `(B, R, 2)` (m) relative to its `source_xy0`. |
 | [`exact_gaussian_direction_samples`](../api/street.md#noodl.apps.street_aq.routing.exact_gaussian_direction_samples) | The EXACT Gaussian direction average of the junction routing, as samples and weights `(offsets (..., n_j, m), weights (..., n_j, m))` -- SIRANE's `P^_ij(phi0) = int f(phi - phi0) P_ij(phi) dphi` (Soulhac et al. 2011, Atmos. Environ. 45:7379, Eq. 7) with `f` the normal density of standard deviation `sigma_theta`. |
 | [`exchange_velocity`](../api/street.md#noodl.apps.street_aq.canyon.exchange_velocity) | The roof exchange velocity `u_d`, m/s. |
-| [`grid_shape_parameter`](../api/street.md#noodl.apps.street_aq.canyon.grid_shape_parameter) | The shape parameter `c` the way MUNICH evaluates it: the point of the grid `c = 0.01, 0.02, ..., 1.00` that minimises `\|2/c exp((pi/2) Y1(c)/J1(c) - gamma_E) - z0/di\|` (ATM `ComputeSiraneC`, `MeteorologyStreet.cxx:114-152`; the first minimum wins on a tie, as MUNICH's strict `>` makes it). |
 | [`exposure_reduction_adjoint`](../api/street.md#noodl.apps.street_aq.exposure.exposure_reduction_adjoint) | Exposure reduction from cutting each listed street's emission by `delta_fraction` of their mean, to first order, from ONE steady solve and one backward pass (the adjoint); compare `exposure_reduction_forward`. |
 | [`exposure_reduction_forward`](../api/street.md#noodl.apps.street_aq.exposure.exposure_reduction_forward) | The same exposure reductions as `exposure_reduction_adjoint`, by brute force: one steady solve per street with that street's emission cut (`len(streets) + 1` solves, no linearisation). |
 | [`from_test_network`](../api/street.md#noodl.apps.street_aq.network.from_test_network) | A fixed four-junction, three-street test geometry. |
 | [`from_ug_m3`](../api/street.md#noodl.apps.street_aq.report.from_ug_m3) | ug/m3 -> kg/m3. |
+| [`grid_shape_parameter`](../api/street.md#noodl.apps.street_aq.canyon.grid_shape_parameter) | The shape parameter `c` the way MUNICH evaluates it: the point of the grid `c = 0.01, 0.02, ..., 1.00` that minimises `\|2/c exp((pi/2) Y1(c)/J1(c) - gamma_E) - z0/di\|` (ATM `ComputeSiraneC`, `MeteorologyStreet.cxx:114-152`; the first minimum wins on a tie, as MUNICH's strict `>` makes it). |
 | [`housekeep`](../api/street.md#noodl.apps.street_aq.puff.housekeep) | Retire puffs (design Sect. 4.8). |
 | [`j_no2_elevation_cloud`](../api/street.md#noodl.apps.street_aq.chemistry.j_no2_elevation_cloud) | SIRANE's NO2 photolysis rate `k1` (1/s) at solar elevation `elevation_deg` under `cloud_octas` of cloud (0 to 8). |
 | [`j_no2_zenith_table`](../api/street.md#noodl.apps.street_aq.chemistry.j_no2_zenith_table) | Clear-sky `J_NO2` [1/s] at `zenith_deg`, times `attenuation`. |
@@ -184,10 +184,10 @@ Named values and option tables.
 | `EXCHANGE_SIGMA_W_RATIO` | `0.22507907903927651` |
 | `GAUSS_CUTOFF_SIGMAS` | `4.0` |
 | `JUNCTION_SOURCES` | 2 names: `upward`, `net` |
-| `K_NO_O3` | `245236.36481890272` |
-| `K_NO_O3_298` | `1.9546779094727322e-14` |
 | `KAPPA_040` | `0.4` |
 | `KAPPA_041` | `0.41` |
+| `K_NO_O3` | `245236.36481890272` |
+| `K_NO_O3_298` | `1.9546779094727322e-14` |
 | `MOLAR_MASS` | table of 3 entries: `no`, `no2`, `o3` |
 | `OPTIONS` | table of 9 entries: `canyon_wind`, `roof_wind`, `roof_exchange`, `junction_routing`, `direction_averaging`, `direction_spread`, `stability`, `sigma_w_height`, ... |
 | `PRESETS` | table of 2 entries: `sirane`, `munich` |

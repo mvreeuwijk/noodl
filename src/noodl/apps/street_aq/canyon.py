@@ -239,15 +239,20 @@ def grid_shape_parameter(ratio: Tensor) -> Tensor:
     exact = bessel_shape_parameter(ratio)
     with torch.no_grad():
         grid = _shape_constant_grid()
-        curve = 2.0 / grid * torch.exp(
-            (math.pi / 2.0) * torch.special.bessel_y1(grid) / torch.special.bessel_j1(grid)
-            - EULER_GAMMA_TRUNCATED
+        curve = (
+            2.0
+            / grid
+            * torch.exp(
+                (math.pi / 2.0) * torch.special.bessel_y1(grid) / torch.special.bessel_j1(grid)
+                - EULER_GAMMA_TRUNCATED
+            )
         )
         misfit = (curve - ratio.detach().unsqueeze(-1)).abs()
         best, index = misfit.min(dim=-1)
         if bool((best > SHAPE_CONSTANT_GRID_TOLERANCE).any()):
-            bad = torch.nonzero(
-                (best > SHAPE_CONSTANT_GRID_TOLERANCE).reshape(-1)).flatten().tolist()
+            bad = (
+                torch.nonzero((best > SHAPE_CONSTANT_GRID_TOLERANCE).reshape(-1)).flatten().tolist()
+            )
             raise ValueError(
                 f"grid_shape_parameter: no point of the grid c = 0.01..1.00 solves the shape "
                 f"equation to within {SHAPE_CONSTANT_GRID_TOLERANCE} at flat index/indices "
@@ -308,8 +313,9 @@ class BoundaryLayer:
     z0: Tensor
     kappa: float = KAPPA_040
 
-    def sigma_w(self, z: Tensor, *, lmo: Tensor | None = None,
-                stability: str = "neutral") -> Tensor:
+    def sigma_w(
+        self, z: Tensor, *, lmo: Tensor | None = None, stability: str = "neutral"
+    ) -> Tensor:
         """Vertical velocity standard deviation at height `z`.
 
         `stability="neutral"` is `1.3 u* (1 - 0.8 z / h_abl)`, with NO guard: it goes
@@ -342,9 +348,7 @@ class BoundaryLayer:
         is_unstable = lmo < 0
         safe_lmo = torch.where(is_unstable, lmo.abs(), torch.ones_like(lmo))
         w_star = self.u_star * (pblh / (self.kappa * safe_lmo)) ** (1.0 / 3.0)
-        sigma_wc = (
-            math.sqrt(0.4) * w_star * 2.1 * ratio ** (1.0 / 3.0) * (1.0 - 0.8 * ratio)
-        )
+        sigma_wc = math.sqrt(0.4) * w_star * 2.1 * ratio ** (1.0 / 3.0) * (1.0 - 0.8 * ratio)
         unstable = _guarded_sqrt(sigma_wc * sigma_wc + neutral * neutral)
         return torch.where(is_unstable, unstable, torch.where(lmo < pblh, stable, neutral))
 
@@ -378,9 +382,7 @@ class BoundaryLayer:
         safe_lmo = torch.where(is_unstable, lmo.abs(), torch.ones_like(lmo))
         w_star = u_star * (pblh / (self.kappa * safe_lmo)) ** (1.0 / 3.0)
         unstable = _guarded_sqrt(0.3 * w_star * w_star + neutral * neutral)
-        per_level = torch.where(
-            is_unstable, unstable, torch.where(lmo < pblh, stable, neutral)
-        )
+        per_level = torch.where(is_unstable, unstable, torch.where(lmo < pblh, stable, neutral))
         return per_level.mean(-1)
 
 
@@ -425,7 +427,11 @@ def boundary_layer(
     if pblh_floor is not None:
         h_abl = torch.maximum(h_abl, torch.as_tensor(pblh_floor, dtype=torch.float64))
     return BoundaryLayer(
-        u_star=kappa * u_ref / torch.log(argument), h_abl=h_abl, z_ref=z_ref, d=d, z0=z0,
+        u_star=kappa * u_ref / torch.log(argument),
+        h_abl=h_abl,
+        z_ref=z_ref,
+        d=d,
+        z0=z0,
         kappa=float(kappa),
     )
 
@@ -458,8 +464,12 @@ def canopy_displacement_roughness(
     lambda_f = h_mean / (w_mean + w_building)
     d_over_h = 1.0 + big_delta ** (-lambda_p) * (lambda_p - 1.0)
     d_c = d_over_h * h_mean
-    z0c = h_mean * (1.0 - d_over_h) * torch.exp(
-        -(0.5 * small_delta * c_db / kappa**2 * (1.0 - d_over_h) * lambda_f) ** (-0.5)
+    z0c = (
+        h_mean
+        * (1.0 - d_over_h)
+        * torch.exp(
+            -((0.5 * small_delta * c_db / kappa**2 * (1.0 - d_over_h) * lambda_f) ** (-0.5))
+        )
     )
     return d_c, z0c
 
@@ -502,8 +512,9 @@ def roof_wind(
     `d_c` and `z0c` from `canopy_displacement_roughness(h_mean, w_mean)`. MUNICH returns 0 when
     `H < d_c + z0c` (SRC `:3334`); that guard is reproduced here.
     """
-    form = normalise("roof_wind", "bessel_canyon_mean" if roof_wind is None else roof_wind,
-                     "roof_wind")
+    form = normalise(
+        "roof_wind", "bessel_canyon_mean" if roof_wind is None else roof_wind, "roof_wind"
+    )
     u_star = torch.as_tensor(u_star, dtype=torch.float64)
     H = torch.as_tensor(H, dtype=torch.float64)
     W = torch.as_tensor(W, dtype=torch.float64)
@@ -516,14 +527,11 @@ def roof_wind(
         d_c, z0c = canopy_displacement_roughness(h_mean, w_mean, kappa=kappa)
         above = H > d_c + z0c
         safe = torch.where(above, (H - d_c) / z0c, torch.ones_like(H * d_c))
-        return torch.where(above, (u_star / kappa) * torch.log(safe),
-                           torch.zeros_like(safe))
+        return torch.where(above, (u_star / kappa) * torch.log(safe), torch.zeros_like(safe))
     z0_s = torch.as_tensor(z0_s, dtype=torch.float64)
     delta_i = torch.minimum(H, W / 2.0)
     c = shape_parameter(z0_s / delta_i, shape_constant)
-    u_m = u_star * torch.sqrt(
-        math.pi / (math.sqrt(2.0) * kappa**2 * c) * _bessel_roof_factor(c)
-    )
+    u_m = u_star * torch.sqrt(math.pi / (math.sqrt(2.0) * kappa**2 * c) * _bessel_roof_factor(c))
     return u_m * _bessel_canyon_mean_factor(c, n_levels)
 
 
@@ -531,7 +539,7 @@ def _bessel_canyon_mean_factor(c: Tensor, n_levels: int = _N_ROOF_LEVELS) -> Ten
     """`u_H / u_M`: the `n_levels`-level mean over `y = k/N` of
     `[J1(c) Y0(c y) - J0(c y) Y1(c)] / [J1(c) Y0(c) - J0(c) Y1(c)]`
     (ATM `ComputeUmtoUHFactor`, `MeteorologyStreet.cxx:183-201`)."""
-    y = (torch.arange(1, n_levels + 1, dtype=torch.float64) / n_levels)
+    y = torch.arange(1, n_levels + 1, dtype=torch.float64) / n_levels
     cy = c.unsqueeze(-1) * y
     c_e = c.unsqueeze(-1)
     numerator = bessel_j1(c_e) * bessel_y0(cy) - bessel_j0(cy) * bessel_y1(c_e)
@@ -602,8 +610,9 @@ def canyon_velocity(
     unfloored value is `+0` and MUNICH's own `>` classification makes the street an
     OUTFLOW; that is what produces the 270-degree panel of K22 Fig. 1.
     """
-    form = normalise("canyon_wind", "bessel_profile" if canyon_wind is None else canyon_wind,
-                     "canyon_velocity")
+    form = normalise(
+        "canyon_wind", "bessel_profile" if canyon_wind is None else canyon_wind, "canyon_velocity"
+    )
     W = torch.as_tensor(W, dtype=torch.float64)
     H = torch.as_tensor(H, dtype=torch.float64)
     phi = torch.as_tensor(phi, dtype=torch.float64)
@@ -655,9 +664,7 @@ def canyon_velocity(
         z0_s = torch.as_tensor(z0_s, dtype=torch.float64)
         a_r = H / W
         half = 0.5 * a_r
-        signed = u_h * torch.cos(phi) * (1.0 / half) * (
-            1.0 - torch.exp(half * (z0_s / H - 1.0))
-        )
+        signed = u_h * torch.cos(phi) * (1.0 / half) * (1.0 - torch.exp(half * (z0_s / H - 1.0)))
     if canyon_wind_min <= 0.0:
         return signed
     sign = torch.where(signed >= 0, torch.ones_like(signed), -torch.ones_like(signed))
@@ -699,9 +706,11 @@ def exchange_velocity(
     `u_d = u_d(max(sigma_w, sigma_w_min))`: SIRANE's `SIGMA_W_MIN`, 0.30 m/s by default
     there and 0.0 here.
     """
-    form = normalise("roof_exchange",
-                     "turbulent_velocity" if roof_exchange is None else roof_exchange,
-                     "exchange_velocity")
+    form = normalise(
+        "roof_exchange",
+        "turbulent_velocity" if roof_exchange is None else roof_exchange,
+        "exchange_velocity",
+    )
     sigma_w = torch.as_tensor(sigma_w, dtype=torch.float64)
     H = torch.as_tensor(H, dtype=torch.float64)
     W = torch.as_tensor(W, dtype=torch.float64)

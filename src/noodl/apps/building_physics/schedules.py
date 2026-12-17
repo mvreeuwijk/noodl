@@ -289,8 +289,13 @@ class _DayTypeCycle(Generic[_DayT]):
     _KIND = ""
     _DAY = ""
 
-    def __init__(self, day_schedules: Sequence[_DayT],
-                 day_types: Sequence[int] = (1,) * N_DAY_TYPES, *, name: str = "") -> None:
+    def __init__(
+        self,
+        day_schedules: Sequence[_DayT],
+        day_types: Sequence[int] = (1,) * N_DAY_TYPES,
+        *,
+        name: str = "",
+    ) -> None:
         days = list(day_schedules)
         js = [int(j) for j in day_types]
         label = f"{self._KIND} {name!r}" if name else self._KIND
@@ -319,7 +324,7 @@ class _DayTypeCycle(Generic[_DayT]):
         tol = calendar.round_off(t)
         knot = min(schedule.knots(), key=lambda k: abs(k - tod), default=None)
         if knot is not None and abs(knot - tod) <= tol:
-            tod = knot                      # a breakpoint, up to round-off: the knot itself
+            tod = knot  # a breakpoint, up to round-off: the knot itself
         return schedule, tod
 
     def breakpoints(self, lo: float, hi: float, calendar: Calendar) -> list[float]:

@@ -158,8 +158,9 @@ class PuffTables:
         """`(n_grid,)`: the grid distances, m."""
         return torch.arange(self.u.shape[-1], dtype=_DTYPE) * self.step
 
-    def at_age(self, age: Tensor, table: Tensor, row: Tensor
-               ) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
+    def at_age(
+        self, age: Tensor, table: Tensor, row: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
         """`(x, u, sigma_y, sigma_z, z_c, p_z)` at `age` (s) from table `table` and
         meteorology row `row` (long tensors that broadcast with `age`; the result has their
         broadcast shape).
@@ -177,8 +178,9 @@ class PuffTables:
             out.append(v[lo] + (v[hi] - v[lo]) * frac)
         return out[0], out[1], out[2], out[3], out[4], out[5]
 
-    def _travel(self, age: Tensor, table: Tensor, row: Tensor
-                ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    def _travel(
+        self, age: Tensor, table: Tensor, row: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
         """`(x, lo, hi, frac)` of `at_age`: the distance, the flat indices of the grid
         points around it and the fraction of the cell beyond `lo`; a column `v` (flat)
         reads `v[lo] + (v[hi] - v[lo]) * frac`."""
@@ -193,8 +195,7 @@ class PuffTables:
             t_d, a_d, span = t.detach(), a.detach(), self._span
             r = base // n
             key = torch.clamp(a_d, max=span / 2.0) + r.to(_DTYPE) * span
-            k = torch.searchsorted(self._shifted, key.reshape(-1), right=True).reshape(
-                key.shape)
+            k = torch.searchsorted(self._shifted, key.reshape(-1), right=True).reshape(key.shape)
             k = torch.clamp(k - 1 - r * n, 0, n - 1)
             k = torch.where((k > 0) & (a_d < t_d[base + k]), k - 1, k)
             up = torch.clamp(k + 1, max=n - 1)
@@ -213,14 +214,17 @@ class PuffTables:
         x = x_k + u_k * s * phi
         return x, lo, hi, (x - x_k) / self.step
 
-    def at_distance(self, x: Tensor, table: Tensor, row: Tensor
-                    ) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor]:
+    def at_distance(
+        self, x: Tensor, table: Tensor, row: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor]:
         """`(u, sigma_y, sigma_z, z_c, p_z)` at distance `x` (m) from table `table` and
         meteorology row `row` (broadcasting as in `at_age`), linear between grid points;
         a distance outside the grid reads its end values."""
         cell = self._cell(x, self._base(table, row))
-        return tuple(self._read(col, *cell)
-                     for col in (self.u, self.sigma_y, self.sigma_z, self.z_c, self.p_z))
+        return tuple(
+            self._read(col, *cell)
+            for col in (self.u, self.sigma_y, self.sigma_z, self.z_c, self.p_z)
+        )
 
     def shear_rate(self, z: Tensor, row: Tensor) -> Tensor:
         """`dU/dz` (1/s) of meteorology row `row`'s wind profile `plume.wind_speed` at
@@ -229,9 +233,11 @@ class PuffTables:
         closed form, `u* phi_m(z'/L) / (kappa z')` (`_phi_m`). Refused by name on tables
         without a wind profile."""
         if self.u_star is None or self.lmo is None or self.z0 is None or self.d is None:
-            raise ValueError("PuffTables.shear_rate: these tables carry no wind profile "
-                             "(u_star, lmo, z0, d); build them with puff_tables, or advance "
-                             "with shear=False")
+            raise ValueError(
+                "PuffTables.shear_rate: these tables carry no wind profile "
+                "(u_star, lmo, z0, d); build them with puff_tables, or advance "
+                "with shear=False"
+            )
         u_star, lmo, z0, d = (v[row] for v in (self.u_star, self.lmo, self.z0, self.d))
         height = _f64(z) - d + z0
         return u_star * _phi_m(height / lmo) / (self.kappa * height)
@@ -297,17 +303,33 @@ def puff_tables(
     if centres.ndim not in (1, 2):
         raise ValueError(
             f"puff_tables: centres must have shape (n_tab,) or (n_tab, n_b), got "
-            f"{tuple(centres.shape)}")
+            f"{tuple(centres.shape)}"
+        )
     p, batch, u0 = _table_inputs(
-        "puff_tables", u_star=u_star, h_abl=h_abl, lmo=lmo, h_canopy=h_canopy, z0=z0, d=d,
-        sigma_theta=sigma_theta, theta_star=theta_star, temperature=temperature,
-        sigma_v_min=sigma_v_min, sigma_w_min=sigma_w_min, tau_y=tau_y, tau_z=tau_z,
-        centre_c=centres if centres.ndim == 2 else centres[:, None], centre_k=centre_k,
-        x_max=x_max, kappa=kappa)
+        "puff_tables",
+        u_star=u_star,
+        h_abl=h_abl,
+        lmo=lmo,
+        h_canopy=h_canopy,
+        z0=z0,
+        d=d,
+        sigma_theta=sigma_theta,
+        theta_star=theta_star,
+        temperature=temperature,
+        sigma_v_min=sigma_v_min,
+        sigma_w_min=sigma_w_min,
+        tau_y=tau_y,
+        tau_z=tau_z,
+        centre_c=centres if centres.ndim == 2 else centres[:, None],
+        centre_k=centre_k,
+        x_max=x_max,
+        kappa=kappa,
+    )
     if len(batch) != 2:
         raise ValueError(
             f"puff_tables: the meteorology must be scalar or (n_b,) and centres (n_tab,) "
-            f"or (n_tab, n_b); the broadcast shape is {batch}")
+            f"or (n_tab, n_b); the broadcast shape is {batch}"
+        )
     n_tab, n_b = batch
     with torch.no_grad():
         for key, name in _ROW_KEYS.items():
@@ -316,7 +338,8 @@ def puff_tables(
                 raise ValueError(
                     f"puff_tables: {name} differs between the tables (axis 0, n_tab = "
                     f"{n_tab}); the tables keep one meteorology row per hour, so pass it "
-                    f"scalar or (n_b,), or build one puff_tables per value")
+                    f"scalar or (n_b,), or build one puff_tables per value"
+                )
     n_grid = _grid_size(x_max)
     steps = _step_bound("puff_tables", u0, (n_grid - 1) * TABLE_STEP_M)
     keys = tuple(p)
@@ -325,21 +348,36 @@ def puff_tables(
     for a_, b_ in table_chunks(steps.tolist()):
         values = [p[k][a_:b_] for k in keys]
         if grad:
-            out.append(_RecomputedTrajectory.apply("puff_tables", _PUFF_COLS, keys, n_grid,
-                                                   kappa, *values))
+            out.append(
+                _RecomputedTrajectory.apply("puff_tables", _PUFF_COLS, keys, n_grid, kappa, *values)
+            )
         else:
-            out.append(_trajectory(dict(zip(keys, values, strict=True)), n_grid, kappa,
-                                   _PUFF_COLS))
-    cols = [torch.cat([o[i] for o in out]).reshape(n_tab, n_b, n_grid)
-            for i in range(len(_PUFF_COLS))]
+            out.append(_trajectory(dict(zip(keys, values, strict=True)), n_grid, kappa, _PUFF_COLS))
+    cols = [
+        torch.cat([o[i] for o in out]).reshape(n_tab, n_b, n_grid) for i in range(len(_PUFF_COLS))
+    ]
     row = {k: p[k].reshape(batch)[0] for k in _ROW_KEYS}
-    return PuffTables(*cols, h_canopy=row["h_r"], h_abl=row["h_abl"], x_max=float(x_max),
-                      u_star=row["u_star"], lmo=row["lmo"], z0=row["z0"], d=row["d"],
-                      kappa=kappa)
+    return PuffTables(
+        *cols,
+        h_canopy=row["h_r"],
+        h_abl=row["h_abl"],
+        x_max=float(x_max),
+        u_star=row["u_star"],
+        lmo=row["lmo"],
+        z0=row["z0"],
+        d=row["d"],
+        kappa=kappa,
+    )
 
 
-_ROW_KEYS = {"h_r": "h_canopy", "h_abl": "h_abl", "u_star": "u_star", "lmo": "lmo",
-             "z0": "z0", "d": "d"}
+_ROW_KEYS = {
+    "h_r": "h_canopy",
+    "h_abl": "h_abl",
+    "u_star": "u_star",
+    "lmo": "lmo",
+    "z0": "z0",
+    "d": "d",
+}
 """The meteorology `PuffTables` keeps per hour (`_table_inputs` key: argument name)."""
 
 ALONG_WIND = ("sigma_y", "none")
@@ -354,13 +392,26 @@ _SHEAR_NEEDS_SIGMA_Y = (
     "{where}: shear=True needs along_wind='sigma_y', got along_wind={along_wind!r}: the "
     "'none' slug is a segment of the steady plume, with no along-wind Gaussian for the "
     "shear to stretch or to correlate with the height; pass along_wind='sigma_y' or "
-    "shear=False")
+    "shear=False"
+)
 
 _SHEAR_Z_FACTOR = 0.65
 """The shear rate of a puff is `dU/dz` at `max(z_c, 0.65 sigma_z)` (design Sect. 4.7)."""
 
-_STATE_FIELDS = ("mass", "age", "disp", "source", "table", "live", "sxz", "sx2_shear",
-                 "mass_emitted", "mass_out", "mass_dropped", "mass_drawn_down")
+_STATE_FIELDS = (
+    "mass",
+    "age",
+    "disp",
+    "source",
+    "table",
+    "live",
+    "sxz",
+    "sx2_shear",
+    "mass_emitted",
+    "mass_out",
+    "mass_dropped",
+    "mass_drawn_down",
+)
 
 
 @dataclass(frozen=True)
@@ -395,7 +446,8 @@ class PuffState:
         if len(batch) != 1 or batch[0] < 1:
             raise ValueError(
                 f"PuffState.empty: batch must be (B,) with B >= 1, got {batch}; flatten a "
-                f"multi-dimensional batch to (B,)")
+                f"multi-dimensional batch to (B,)"
+            )
         if not int(capacity) >= 1:
             raise ValueError(f"PuffState.empty: capacity must be >= 1, got {capacity!r}")
         b, k = batch[0], int(capacity)
@@ -404,10 +456,20 @@ class PuffState:
             return torch.zeros(*shape, dtype=_DTYPE)
 
         index = torch.zeros(b, k, dtype=torch.long)
-        return cls(mass=zeros(b, k), age=zeros(b, k), disp=zeros(b, k, 2), source=index,
-                   table=index.clone(), live=torch.zeros(b, k, dtype=torch.bool),
-                   sxz=zeros(b, k), sx2_shear=zeros(b, k), mass_emitted=zeros(b),
-                   mass_out=zeros(b), mass_dropped=zeros(b), mass_drawn_down=zeros(b))
+        return cls(
+            mass=zeros(b, k),
+            age=zeros(b, k),
+            disp=zeros(b, k, 2),
+            source=index,
+            table=index.clone(),
+            live=torch.zeros(b, k, dtype=torch.bool),
+            sxz=zeros(b, k),
+            sx2_shear=zeros(b, k),
+            mass_emitted=zeros(b),
+            mass_out=zeros(b),
+            mass_dropped=zeros(b),
+            mass_drawn_down=zeros(b),
+        )
 
     def to_state(self, prefix: str = "puff") -> dict[str, Tensor]:
         """The state as `{"<prefix>.mass": ..., ...}`, one key per field."""
@@ -446,16 +508,28 @@ class PuffField:
     `PuffOptions.shear` to both); a field with `shear=False` ignores the moments, and
     `advance` without shear leaves them as they are."""
 
-    def __init__(self, *, xy: Tensor, owner: Tensor, weight: Tensor, width: Tensor,
-                 clamp: Tensor, source_xy0: Tensor, n_streets: int, n_junctions: int,
-                 n_releases: int, along_wind: str = "sigma_y",
-                 cutoff_sigma: float = GAUSS_CUTOFF_SIGMAS, shear: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        xy: Tensor,
+        owner: Tensor,
+        weight: Tensor,
+        width: Tensor,
+        clamp: Tensor,
+        source_xy0: Tensor,
+        n_streets: int,
+        n_junctions: int,
+        n_releases: int,
+        along_wind: str = "sigma_y",
+        cutoff_sigma: float = GAUSS_CUTOFF_SIGMAS,
+        shear: bool = False,
+    ) -> None:
         if along_wind not in ALONG_WIND:
             raise ValueError(
-                f"PuffField: along_wind must be one of {ALONG_WIND}, got {along_wind!r}")
+                f"PuffField: along_wind must be one of {ALONG_WIND}, got {along_wind!r}"
+            )
         if shear and along_wind != "sigma_y":
-            raise ValueError(_SHEAR_NEEDS_SIGMA_Y.format(where="PuffField",
-                                                         along_wind=along_wind))
+            raise ValueError(_SHEAR_NEEDS_SIGMA_Y.format(where="PuffField", along_wind=along_wind))
         if not cutoff_sigma > 0:
             raise ValueError(f"PuffField: cutoff_sigma must be positive, got {cutoff_sigma!r}")
         n_sources = n_streets + n_junctions + n_releases
@@ -468,19 +542,28 @@ class PuffField:
         self.along_wind, self.cutoff_sigma = along_wind, float(cutoff_sigma)
         self.shear = bool(shear)
         count = torch.bincount(self.owner, minlength=n_sources)
-        if bool((self.owner[1:] < self.owner[:-1]).any()) or bool((count == 0).any()) \
-                or count.numel() != n_sources:
-            raise ValueError("PuffField: every source needs a contiguous run of sub-sources "
-                             "in source order")
+        if (
+            bool((self.owner[1:] < self.owner[:-1]).any())
+            or bool((count == 0).any())
+            or count.numel() != n_sources
+        ):
+            raise ValueError(
+                "PuffField: every source needs a contiguous run of sub-sources in source order"
+            )
         self._count = count
         self._start = torch.cumsum(count, 0) - count
         fixed = self.xy.detach()[self.owner < n_streets + n_junctions]
-        self.domain = (torch.cat([fixed.min(0).values, fixed.max(0).values])
-                       if fixed.shape[0] else None)
+        self.domain = (
+            torch.cat([fixed.min(0).values, fixed.max(0).values]) if fixed.shape[0] else None
+        )
         # detached geometry of the coarse mask: each source's widest flat top
         w = self.width.detach()
-        self._half_width = torch.zeros(w.shape[0], n_sources, dtype=_DTYPE).scatter_reduce(
-            1, self.owner.expand_as(w), w, "amax") / 2.0
+        self._half_width = (
+            torch.zeros(w.shape[0], n_sources, dtype=_DTYPE).scatter_reduce(
+                1, self.owner.expand_as(w), w, "amax"
+            )
+            / 2.0
+        )
 
     @property
     def n_sources(self) -> int:
@@ -488,10 +571,16 @@ class PuffField:
         return self.n_streets + self.n_junctions + self.n_releases
 
     @classmethod
-    def for_network(cls, net: StreetNetwork, *, theta_w: Tensor | float,
-                    n_releases: int = 0, along_wind: str = "sigma_y",
-                    cutoff_sigma: float = GAUSS_CUTOFF_SIGMAS,
-                    shear: bool = False) -> PuffField:
+    def for_network(
+        cls,
+        net: StreetNetwork,
+        *,
+        theta_w: Tensor | float,
+        n_releases: int = 0,
+        along_wind: str = "sigma_y",
+        cutoff_sigma: float = GAUSS_CUTOFF_SIGMAS,
+        shear: bool = False,
+    ) -> PuffField:
         """The streets of `net` as `plume.source_points` (whose widths and clamps depend
         on the wind `theta_w`, scalar or `(B,)`), its junctions as `plume.junction_sources`,
         then `n_releases` explicit above-roof releases (points of zero width and no clamp)."""
@@ -505,28 +594,53 @@ class PuffField:
             xy=torch.cat([src.xy, j_xy, torch.zeros(n_r, 2, dtype=_DTYPE)]),
             owner=torch.cat([src.owner, n_s + torch.arange(n_j + n_r)]),
             weight=torch.cat([src.weight, torch.ones(n_j + n_r, dtype=_DTYPE)]),
-            width=torch.cat([width, j_width.expand(n_w, n_j),
-                             torch.zeros(n_w, n_r, dtype=_DTYPE)], dim=1),
-            clamp=torch.cat([src.clamp.reshape(n_w, n_p), j_clamp.expand(n_w, n_j),
-                             torch.full((n_w, n_r), math.inf, dtype=_DTYPE)], dim=1),
-            source_xy0=torch.cat([street_midpoints(net), j_xy,
-                                  torch.zeros(n_r, 2, dtype=_DTYPE)]),
-            n_streets=n_s, n_junctions=n_j, n_releases=n_r, along_wind=along_wind,
-            cutoff_sigma=cutoff_sigma, shear=shear)
+            width=torch.cat(
+                [width, j_width.expand(n_w, n_j), torch.zeros(n_w, n_r, dtype=_DTYPE)], dim=1
+            ),
+            clamp=torch.cat(
+                [
+                    src.clamp.reshape(n_w, n_p),
+                    j_clamp.expand(n_w, n_j),
+                    torch.full((n_w, n_r), math.inf, dtype=_DTYPE),
+                ],
+                dim=1,
+            ),
+            source_xy0=torch.cat([street_midpoints(net), j_xy, torch.zeros(n_r, 2, dtype=_DTYPE)]),
+            n_streets=n_s,
+            n_junctions=n_j,
+            n_releases=n_r,
+            along_wind=along_wind,
+            cutoff_sigma=cutoff_sigma,
+            shear=shear,
+        )
 
     @classmethod
-    def points(cls, n_releases: int, *, along_wind: str = "sigma_y",
-               cutoff_sigma: float = GAUSS_CUTOFF_SIGMAS, shear: bool = False) -> PuffField:
+    def points(
+        cls,
+        n_releases: int,
+        *,
+        along_wind: str = "sigma_y",
+        cutoff_sigma: float = GAUSS_CUTOFF_SIGMAS,
+        shear: bool = False,
+    ) -> PuffField:
         """`n_releases` explicit releases and no network: the standalone puff model."""
         n = int(n_releases)
         if n < 1:
             raise ValueError(f"PuffField.points: n_releases must be >= 1, got {n_releases!r}")
-        return cls(xy=torch.zeros(n, 2, dtype=_DTYPE), owner=torch.arange(n),
-                   weight=torch.ones(n, dtype=_DTYPE), width=torch.zeros(1, n, dtype=_DTYPE),
-                   clamp=torch.full((1, n), math.inf, dtype=_DTYPE),
-                   source_xy0=torch.zeros(n, 2, dtype=_DTYPE), n_streets=0, n_junctions=0,
-                   n_releases=n, along_wind=along_wind, cutoff_sigma=cutoff_sigma,
-                   shear=shear)
+        return cls(
+            xy=torch.zeros(n, 2, dtype=_DTYPE),
+            owner=torch.arange(n),
+            weight=torch.ones(n, dtype=_DTYPE),
+            width=torch.zeros(1, n, dtype=_DTYPE),
+            clamp=torch.full((1, n), math.inf, dtype=_DTYPE),
+            source_xy0=torch.zeros(n, 2, dtype=_DTYPE),
+            n_streets=0,
+            n_junctions=0,
+            n_releases=n,
+            along_wind=along_wind,
+            cutoff_sigma=cutoff_sigma,
+            shear=shear,
+        )
 
 
 def _table_rows(tables: PuffTables, n_batch: int, where: str) -> Tensor:
@@ -537,15 +651,18 @@ def _table_rows(tables: PuffTables, n_batch: int, where: str) -> Tensor:
         return torch.arange(n_batch)
     if n_b == 1:
         return torch.zeros(n_batch, dtype=torch.long)
-    raise ValueError(f"{where}: the tables have {n_b} meteorology rows; the puffs need 1 or "
-                     f"their batch size {n_batch}")
+    raise ValueError(
+        f"{where}: the tables have {n_b} meteorology rows; the puffs need 1 or "
+        f"their batch size {n_batch}"
+    )
 
 
 def _wind(theta_w: Tensor | float, n_batch: int, where: str) -> tuple[Tensor, Tensor]:
     theta = _f64(theta_w)
     if theta.numel() not in (1, n_batch):
-        raise ValueError(f"{where}: theta_w must be scalar or ({n_batch},), got shape "
-                         f"{tuple(theta.shape)}")
+        raise ValueError(
+            f"{where}: theta_w must be scalar or ({n_batch},), got shape {tuple(theta.shape)}"
+        )
     theta = theta.reshape(-1).expand(n_batch)
     return torch.cos(theta), torch.sin(theta)
 
@@ -555,8 +672,10 @@ def _field_rows(field: PuffField, n_batch: int, where: str) -> tuple[Tensor, Ten
     for name in ("width", "clamp"):
         n_w = getattr(field, name).shape[0]
         if n_w not in (1, n_batch):
-            raise ValueError(f"{where}: the field's {name} has {n_w} batch rows; the puffs "
-                             f"need 1 or their batch size {n_batch}")
+            raise ValueError(
+                f"{where}: the field's {name} has {n_w} batch rows; the puffs "
+                f"need 1 or their batch size {n_batch}"
+            )
     return field.width.expand(n_batch, -1), field.clamp.expand(n_batch, -1)
 
 
@@ -584,16 +703,25 @@ def _peak_bound(field: PuffField, state: PuffState, tables: PuffTables) -> Tenso
         n_sub = field._count[s]
         rep = torch.repeat_interleave(torch.arange(b.numel()), n_sub)
         offset = torch.arange(rep.numel()) - torch.repeat_interleave(
-            torch.cumsum(n_sub, 0) - n_sub, n_sub)
+            torch.cumsum(n_sub, 0) - n_sub, n_sub
+        )
         p = field._start[s][rep] + offset
         b_, k_ = b[rep], k[rep]
         sy = s_y[b_, k_]
         w = width[b_, p]
-        value = field.weight[p].detach() * torch.minimum(p_z[b_, k_], clamp[b_, p]) / (
-            torch.clamp(2.0 * torch.clamp((w - _SQRT_2PI * sy) / 2.0, min=0.0) + _SQRT_2PI * sy,
-                        min=1e-12))
-        best = torch.zeros(b.numel(), dtype=_DTYPE).scatter_reduce(0, rep, value, "amax",
-                                                                   include_self=False)
+        value = (
+            field.weight[p].detach()
+            * torch.minimum(p_z[b_, k_], clamp[b_, p])
+            / (
+                torch.clamp(
+                    2.0 * torch.clamp((w - _SQRT_2PI * sy) / 2.0, min=0.0) + _SQRT_2PI * sy,
+                    min=1e-12,
+                )
+            )
+        )
+        best = torch.zeros(b.numel(), dtype=_DTYPE).scatter_reduce(
+            0, rep, value, "amax", include_self=False
+        )
         peak = torch.zeros(n_batch, capacity, dtype=_DTYPE)
         peak[b, k] = state.mass[b, k].detach().abs() * best / torch.clamp(u[b, k], min=1e-12)
     return peak
@@ -604,14 +732,24 @@ def _retire(state: PuffState, gone: Tensor, counter: str) -> PuffState:
     with `torch.where`, so the counter keeps the graph."""
     zero = torch.zeros_like(state.mass)
     moved = torch.where(gone, state.mass, zero).sum(1)
-    return replace(state, mass=torch.where(gone, zero, state.mass), live=state.live & ~gone,
-                   **{counter: getattr(state, counter) + moved})
+    return replace(
+        state,
+        mass=torch.where(gone, zero, state.mass),
+        live=state.live & ~gone,
+        **{counter: getattr(state, counter) + moved},
+    )
 
 
-def housekeep(field: PuffField, state: PuffState, tables: PuffTables, *,
-              drop_below: float = 1e-3, retire: str = "distance",
-              theta_w: Tensor | float | None = None, span: float | None = None
-              ) -> PuffState:
+def housekeep(
+    field: PuffField,
+    state: PuffState,
+    tables: PuffTables,
+    *,
+    drop_below: float = 1e-3,
+    retire: str = "distance",
+    theta_w: Tensor | float | None = None,
+    span: float | None = None,
+) -> PuffState:
     """Retire puffs (design Sect. 4.8). Those that have left go to `mass_out`: under
     `retire="distance"` (the default) those whose distance `x(age)` passed `tables.x_max`
     (the centre decides, not the slug's near end, so a receptor within half a slug of
@@ -638,13 +776,17 @@ def housekeep(field: PuffField, state: PuffState, tables: PuffTables, *,
             out = state.live & (x > tables.x_max)
     else:
         if field.domain is None:
-            raise ValueError("housekeep: retire='domain' needs a field with streets or "
-                             "junctions (its domain); a PuffField.points field has none, "
-                             "use retire='distance'")
+            raise ValueError(
+                "housekeep: retire='domain' needs a field with streets or "
+                "junctions (its domain); a PuffField.points field has none, "
+                "use retire='distance'"
+            )
         if theta_w is None or span is None or not span > 0:
-            raise ValueError(f"housekeep: retire='domain' needs theta_w= and a positive "
-                             f"span= (the emission interval, s), got theta_w={theta_w!r}, "
-                             f"span={span!r}")
+            raise ValueError(
+                f"housekeep: retire='domain' needs theta_w= and a positive "
+                f"span= (the emission interval, s), got theta_w={theta_w!r}, "
+                f"span={span!r}"
+            )
         out = _left_domain(field, state, tables, row, theta_w, float(span))
     state = _retire(state, out, "mass_out")
     peak = _peak_bound(field, state, tables)
@@ -653,8 +795,14 @@ def housekeep(field: PuffField, state: PuffState, tables: PuffTables, *,
     return _retire(state, faint, "mass_dropped")
 
 
-def _left_domain(field: PuffField, state: PuffState, tables: PuffTables, row: Tensor,
-                 theta_w: Tensor | float, span: float) -> Tensor:
+def _left_domain(
+    field: PuffField,
+    state: PuffState,
+    tables: PuffTables,
+    row: Tensor,
+    theta_w: Tensor | float,
+    span: float,
+) -> Tensor:
     """`(B, K)`: the live puffs whose rear edge is downwind of the whole domain
     (`housekeep(..., retire="domain")`)."""
     n_batch = state.mass.shape[0]
@@ -673,16 +821,26 @@ def _left_domain(field: PuffField, state: PuffState, tables: PuffTables, row: Te
         s_x2 = s_y * s_y
         if field.shear:
             s_x2 = s_x2 + state.sx2_shear.detach().clamp(min=0.0)
-        rear = (first.gather(1, state.source)
-                + (state.disp.detach() * e[:, None, :]).sum(-1)
-                - (x - x_back) - field.cutoff_sigma * torch.sqrt(s_x2))
+        rear = (
+            first.gather(1, state.source)
+            + (state.disp.detach() * e[:, None, :]).sum(-1)
+            - (x - x_back)
+            - field.cutoff_sigma * torch.sqrt(s_x2)
+        )
         return state.live & (rear > front[:, None])
 
 
-def emit(field: PuffField, state: PuffState, masses: Tensor, table_index: Tensor,
-         release_xy: Tensor | None = None, *, tables: PuffTables | None = None,
-         age: float = 0.0, theta_w: Tensor | float | None = None
-         ) -> tuple[PuffState, Tensor]:
+def emit(
+    field: PuffField,
+    state: PuffState,
+    masses: Tensor,
+    table_index: Tensor,
+    release_xy: Tensor | None = None,
+    *,
+    tables: PuffTables | None = None,
+    age: float = 0.0,
+    theta_w: Tensor | float | None = None,
+) -> tuple[PuffState, Tensor]:
     """One new puff per source with non-zero mass in `masses` `(B, S)` (kg, signed),
     written into the first free slots of its instance in source order: age `age` (s,
     default 0), table `table_index[s]` (`(S,)`), displacement zero, except a release's,
@@ -697,32 +855,38 @@ def emit(field: PuffField, state: PuffState, masses: Tensor, table_index: Tensor
     if not age >= 0.0:
         raise ValueError(f"emit: age must be >= 0, got {age!r}")
     if age > 0.0 and (tables is None or theta_w is None):
-        raise ValueError("emit: a positive age needs tables= and theta_w= (the puffs start "
-                         "x(age) downwind)")
+        raise ValueError(
+            "emit: a positive age needs tables= and theta_w= (the puffs start x(age) downwind)"
+        )
     n_src, n_rel = field.n_sources, field.n_releases
     masses = _f64(masses)
     if masses.shape != (n_batch, n_src):
-        raise ValueError(f"emit: masses must be (B, S) = {(n_batch, n_src)}, got "
-                         f"{tuple(masses.shape)}")
+        raise ValueError(
+            f"emit: masses must be (B, S) = {(n_batch, n_src)}, got {tuple(masses.shape)}"
+        )
     table_index = torch.as_tensor(table_index, dtype=torch.long)
     if table_index.shape != (n_src,):
-        raise ValueError(f"emit: table_index must be (S,) = ({n_src},), got "
-                         f"{tuple(table_index.shape)}")
+        raise ValueError(
+            f"emit: table_index must be (S,) = ({n_src},), got {tuple(table_index.shape)}"
+        )
     disp0 = torch.zeros(n_batch, n_src - n_rel, 2, dtype=_DTYPE)
     if n_rel:
         if release_xy is None:
-            raise ValueError(f"emit: the field has {n_rel} releases; pass release_xy "
-                             f"({n_batch}, {n_rel}, 2), their positions in m")
+            raise ValueError(
+                f"emit: the field has {n_rel} releases; pass release_xy "
+                f"({n_batch}, {n_rel}, 2), their positions in m"
+            )
         release_xy = _f64(release_xy)
         if release_xy.shape != (n_batch, n_rel, 2):
-            raise ValueError(f"emit: release_xy must be (B, R, 2) = {(n_batch, n_rel, 2)}, "
-                             f"got {tuple(release_xy.shape)}")
-        disp0 = torch.cat([disp0, release_xy - field.source_xy0[n_src - n_rel:]], dim=1)
+            raise ValueError(
+                f"emit: release_xy must be (B, R, 2) = {(n_batch, n_rel, 2)}, "
+                f"got {tuple(release_xy.shape)}"
+            )
+        disp0 = torch.cat([disp0, release_xy - field.source_xy0[n_src - n_rel :]], dim=1)
     if age > 0.0:
         cos, sin = _wind(theta_w, n_batch, "emit")
         row = _table_rows(tables, n_batch, "emit")[:, None]
-        x0 = tables.at_age(torch.full((n_batch, n_src), age, dtype=_DTYPE), table_index,
-                           row)[0]
+        x0 = tables.at_age(torch.full((n_batch, n_src), age, dtype=_DTYPE), table_index, row)[0]
         disp0 = disp0 + x0[..., None] * torch.stack([cos, sin], dim=-1)[:, None, :]
     new = masses.detach() != 0
     n_new = new.sum(1)
@@ -730,12 +894,12 @@ def emit(field: PuffField, state: PuffState, masses: Tensor, table_index: Tensor
         b = int(torch.nonzero(n_new > capacity)[0, 0])
         raise ValueError(
             f"emit: batch instance {b} emits {int(n_new[b])} puffs, more than the capacity "
-            f"{capacity}; raise the capacity")
+            f"{capacity}; raise the capacity"
+        )
     n_evict = torch.clamp(n_new - (~state.live).sum(1), min=0)
     if bool((n_evict > 0).any()):
         with torch.no_grad():
-            weak = (_peak_bound(field, state, tables) if tables is not None
-                    else state.mass.abs())
+            weak = _peak_bound(field, state, tables) if tables is not None else state.mass.abs()
             key = torch.where(state.live, weak, torch.full_like(weak, math.inf))
             rank = torch.argsort(torch.argsort(key, dim=1, stable=True), dim=1)
             evict = state.live & (rank < n_evict[:, None])
@@ -745,7 +909,8 @@ def emit(field: PuffField, state: PuffState, masses: Tensor, table_index: Tensor
     rank = (torch.cumsum(new, 1) - 1)[b, s]
     fb, fk = torch.nonzero(free, as_tuple=True)
     slot = torch.zeros(n_batch, capacity, dtype=torch.long).index_put(
-        (fb, (torch.cumsum(free, 1) - 1)[fb, fk]), fk)
+        (fb, (torch.cumsum(free, 1) - 1)[fb, fk]), fk
+    )
     at = (b, slot[b, rank])
     zero = torch.zeros(b.numel(), dtype=_DTYPE)
     state = replace(
@@ -763,8 +928,9 @@ def emit(field: PuffField, state: PuffState, masses: Tensor, table_index: Tensor
     return state, n_evict
 
 
-def advance(state: PuffState, tables: PuffTables, dt: float,
-            theta_w: Tensor | float, *, shear: bool = False) -> PuffState:
+def advance(
+    state: PuffState, tables: PuffTables, dt: float, theta_w: Tensor | float, *, shear: bool = False
+) -> PuffState:
     """Every live puff `dt` (s) older and moved along the wind `theta_w` (scalar or `(B,)`,
     radians counter-clockwise from east, toward) by its table's distance increment
     `x(a + dt) - x(a)`: exact for any `dt`, since `x` is the exact travel distance at the
@@ -792,23 +958,31 @@ def advance(state: PuffState, tables: PuffTables, dt: float,
     cos, sin = _wind(theta_w, n_batch, "advance")
     row = _table_rows(tables, n_batch, "advance")[:, None]
     age = state.age + dt
-    step = (tables.at_age(age, state.table, row)[0]
-            - tables.at_age(state.age, state.table, row)[0])
+    step = tables.at_age(age, state.table, row)[0] - tables.at_age(state.age, state.table, row)[0]
     disp = state.disp + step[..., None] * torch.stack([cos, sin], dim=-1)[:, None, :]
     moments = {}
     if shear:
         _, _, _, s_z, z_c, _ = tables.at_age(
-            torch.stack([state.age, state.age + dt / 2.0, age]), state.table, row)
+            torch.stack([state.age, state.age + dt / 2.0, age]), state.table, row
+        )
         q0, qm, q1 = s_z * s_z
-        rate = tables.shear_rate(torch.maximum(z_c[1], _SHEAR_Z_FACTOR * s_z[1]),
-                                 row.expand_as(state.age))
+        rate = tables.shear_rate(
+            torch.maximum(z_c[1], _SHEAR_Z_FACTOR * s_z[1]), row.expand_as(state.age)
+        )
         sxz = state.sxz + rate * dt * (q0 + 4.0 * qm + q1) / 6.0
-        sx2 = state.sx2_shear + 2.0 * rate * (state.sxz * dt
-                                              + rate * dt * dt * (q0 + 2.0 * qm) / 6.0)
-        moments = {"sxz": torch.where(state.live, sxz, state.sxz),
-                   "sx2_shear": torch.where(state.live, sx2, state.sx2_shear)}
-    return replace(state, age=torch.where(state.live, age, state.age),
-                   disp=torch.where(state.live[..., None], disp, state.disp), **moments)
+        sx2 = state.sx2_shear + 2.0 * rate * (
+            state.sxz * dt + rate * dt * dt * (q0 + 2.0 * qm) / 6.0
+        )
+        moments = {
+            "sxz": torch.where(state.live, sxz, state.sxz),
+            "sx2_shear": torch.where(state.live, sx2, state.sx2_shear),
+        }
+    return replace(
+        state,
+        age=torch.where(state.live, age, state.age),
+        disp=torch.where(state.live[..., None], disp, state.disp),
+        **moments,
+    )
 
 
 _COARSE_MARGIN_M = 1e-3
@@ -816,9 +990,17 @@ _COARSE_MARGIN_M = 1e-3
 wind-frame projection never drops a pair the exact cut keeps."""
 
 
-def _evaluate(field: PuffField, state: PuffState, tables: PuffTables, rec_xy: Tensor,
-              rec_z: Tensor | None, theta_w: Tensor | float, dt: float,
-              receptor_owner: Tensor | None, where: str) -> Tensor:
+def _evaluate(
+    field: PuffField,
+    state: PuffState,
+    tables: PuffTables,
+    rec_xy: Tensor,
+    rec_z: Tensor | None,
+    theta_w: Tensor | float,
+    dt: float,
+    receptor_owner: Tensor | None,
+    where: str,
+) -> Tensor:
     """`(B, R)`: the puffs at receptors `rec_xy` `(R, 2)` and heights `rec_z` `(R,)`, or at
     roof level `H_R` with each sub-source's clamp when `rec_z` is None.
 
@@ -875,28 +1057,49 @@ def _evaluate(field: PuffField, state: PuffState, tables: PuffTables, rec_xy: Te
     # every tensor that reaches the values below
     grad = torch.is_grad_enabled() and any(
         v is not None and v.requires_grad
-        for v in (state.mass, state.age, state.disp, tables.u, tables.t, tables.sigma_y,
-                  tables.sigma_z, tables.z_c, tables.p_z, tables.h_canopy, tables.h_abl,
-                  field.xy, field.weight, field.width, field.clamp, rec_xy, rec_z, cos, sin,
-                  state.sxz, state.sx2_shear))
+        for v in (
+            state.mass,
+            state.age,
+            state.disp,
+            tables.u,
+            tables.t,
+            tables.sigma_y,
+            tables.sigma_z,
+            tables.z_c,
+            tables.p_z,
+            tables.h_canopy,
+            tables.h_abl,
+            field.xy,
+            field.weight,
+            field.width,
+            field.clamp,
+            rec_xy,
+            rec_z,
+            cos,
+            sin,
+            state.sxz,
+            state.sx2_shear,
+        )
+    )
     # the active puffs, compacted once: puff n sits in instance bn[n], slot kn[n]
     with torch.no_grad():
-        bn, kn = torch.nonzero(state.live & (state.mass != 0) & (state.age > 0),
-                               as_tuple=True)
+        bn, kn = torch.nonzero(state.live & (state.mass != 0) & (state.age > 0), as_tuple=True)
     tab_n, row_n, age = state.table[bn, kn], row[bn], state.age[bn, kn]
     a_lo = torch.clamp(age - dt / 2.0, min=0.0)
     # the puff and its slug's ends, in one lookup
-    x3, lo, hi, frac = tables._travel(torch.cat([age, a_lo, age + dt / 2.0]),
-                                      tab_n.repeat(3), row_n.repeat(3))
+    x3, lo, hi, frac = tables._travel(
+        torch.cat([age, a_lo, age + dt / 2.0]), tab_n.repeat(3), row_n.repeat(3)
+    )
     x_a, x_lo, x_hi = x3.chunk(3)
-    lo, hi, frac = lo[:age.numel()], hi[:age.numel()], frac[:age.numel()]
+    lo, hi, frac = lo[: age.numel()], hi[: age.numel()], frac[: age.numel()]
     sigma_y = tables.sigma_y.reshape(-1)
     s_y = sigma_y[lo] + (sigma_y[hi] - sigma_y[lo]) * frac
     e_lo, e_hi = x_lo - x_a, x_hi - x_a
     with torch.no_grad():
         on = torch.nonzero(e_hi > e_lo, as_tuple=True)[0]
     bn, kn, tab_n, row_n, age, a_lo, x_a, s_y, e_lo, e_hi = (
-        v[on] for v in (bn, kn, tab_n, row_n, age, a_lo, x_a, s_y, e_lo, e_hi))
+        v[on] for v in (bn, kn, tab_n, row_n, age, a_lo, x_a, s_y, e_lo, e_hi)
+    )
     tau = age + dt / 2.0 - a_lo
     src, mass, disp = state.source[bn, kn], state.mass[bn, kn], state.disp[bn, kn]
     s_x = s_y
@@ -911,13 +1114,29 @@ def _evaluate(field: PuffField, state: PuffState, tables: PuffTables, rec_xy: Te
         var_z = s_za * s_za
         with torch.no_grad():
             spread_z = var_z > 0
-        beta = torch.where(spread_z, sxz / torch.where(spread_z, var_z,
-                                                       torch.ones_like(var_z)), 0.0)
+        beta = torch.where(
+            spread_z, sxz / torch.where(spread_z, var_z, torch.ones_like(var_z)), 0.0
+        )
         s_c = torch.sqrt(s_y * s_y + torch.clamp(sx2 - sxz * beta, min=0.0))
     with torch.no_grad():
-        pair_n, pair_i = _coarse_pairs(field, tables, bn, src, disp, tab_n, row_n, x_a,
-                                       s_x, e_lo, e_hi, cos, sin, rec_xy, receptor_owner,
-                                       slug)
+        pair_n, pair_i = _coarse_pairs(
+            field,
+            tables,
+            bn,
+            src,
+            disp,
+            tab_n,
+            row_n,
+            x_a,
+            s_x,
+            e_lo,
+            e_hi,
+            cos,
+            sin,
+            rec_xy,
+            receptor_owner,
+            slug,
+        )
         # chunks of whole pairs with at most `rows_per_chunk(1, 1)` sub-source pairs
         # (the cap's float64 temporaries per pair), each chunk accumulated into `out` in
         # pair order
@@ -925,8 +1144,7 @@ def _evaluate(field: PuffField, state: PuffState, tables: PuffTables, rec_xy: Te
         per_chunk = rows_per_chunk(1, 1, backward=grad)
         total = int(ends[-1]) if ends.numel() else 0
         marks = torch.arange(per_chunk, max(total, per_chunk), per_chunk, dtype=ends.dtype)
-        bounds = sorted({0, pair_n.numel(),
-                         *torch.searchsorted(ends, marks, right=True).tolist()})
+        bounds = sorted({0, pair_n.numel(), *torch.searchsorted(ends, marks, right=True).tolist()})
         if len(bounds) == 1:
             bounds = [0, 0]
 
@@ -948,9 +1166,8 @@ def _evaluate(field: PuffField, state: PuffState, tables: PuffTables, rec_xy: Te
         n, i = pair_n[j0:j1], pair_i[j0:j1]
         s = src[n]
         n_sub = field._count[s]
-        rep = torch.repeat_interleave(n_sub)        # pair of each sub-source pair
-        p = (field._start[s] - (torch.cumsum(n_sub, 0) - n_sub))[rep] + torch.arange(
-            rep.numel())
+        rep = torch.repeat_interleave(n_sub)  # pair of each sub-source pair
+        p = (field._start[s] - (torch.cumsum(n_sub, 0) - n_sub))[rep] + torch.arange(rep.numel())
         n, i = n[rep], i[rep]
         b = None if one else bn[n]
         c_b, s_b = (cos, sin) if one else (cos[b], sin[b])
@@ -976,28 +1193,47 @@ def _evaluate(field: PuffField, state: PuffState, tables: PuffTables, rec_xy: Te
             y_c = torch.clamp((w - _SQRT_2PI * sy) / 2.0, min=0.0)
             j = torch.nonzero(y.abs() - y_c <= cut * sy, as_tuple=True)[0]
         n, i, p, x, y, lo, hi, w, sy, cell, frac = (
-            v[j] for v in (n, i, p, x, y, lo, hi, w, sy, cell, frac))
+            v[j] for v in (n, i, p, x, y, lo, hi, w, sy, cell, frac)
+        )
         b = None if one else b[j]
         if field.shear:
-            c = mass[n] * field.weight[p] * crosswind_profile(y, sy, w) * _sheared_factor(
-                tables, cell, frac, x, lo, hi, s_c[n], beta[n],
-                h_c if one else h_c[b], h_abl if one else h_abl[b],
-                None if rec_z is None else rec_z[i],
-                clamp[0, p] if one else clamp[b, p])
+            c = (
+                mass[n]
+                * field.weight[p]
+                * crosswind_profile(y, sy, w)
+                * _sheared_factor(
+                    tables,
+                    cell,
+                    frac,
+                    x,
+                    lo,
+                    hi,
+                    s_c[n],
+                    beta[n],
+                    h_c if one else h_c[b],
+                    h_abl if one else h_abl[b],
+                    None if rec_z is None else rec_z[i],
+                    clamp[0, p] if one else clamp[b, p],
+                )
+            )
             return out.index_add(0, i if one else b * n_rec + i, c)
         if slug:
             root2 = math.sqrt(2.0) * s_y[n]
-            g_x = (torch.erf((x - lo) / root2) - torch.erf((x - hi) / root2)) / (
-                2.0 * (hi - lo))
+            g_x = (torch.erf((x - lo) / root2) - torch.erf((x - hi) / root2)) / (2.0 * (hi - lo))
         else:
             g_x = 1.0 / (tau[n] * tables._read(tables.u, cell, frac))
         if rec_z is None:
-            p_z = torch.minimum(tables._read(tables.p_z, cell, frac),
-                                clamp[0, p] if one else clamp[b, p])
+            p_z = torch.minimum(
+                tables._read(tables.p_z, cell, frac), clamp[0, p] if one else clamp[b, p]
+            )
         else:
-            p_z = vertical_profile(rec_z[i], tables._read(tables.z_c, cell, frac),
-                                   tables._read(tables.sigma_z, cell, frac),
-                                   h_c if one else h_c[b], h_abl if one else h_abl[b])
+            p_z = vertical_profile(
+                rec_z[i],
+                tables._read(tables.z_c, cell, frac),
+                tables._read(tables.sigma_z, cell, frac),
+                h_c if one else h_c[b],
+                h_abl if one else h_abl[b],
+            )
         c = mass[n] * field.weight[p] * g_x * crosswind_profile(y, sy, w) * p_z
         return out.index_add(0, i if one else b * n_rec + i, c)
 
@@ -1012,9 +1248,20 @@ def _evaluate(field: PuffField, state: PuffState, tables: PuffTables, rec_xy: Te
     return out.reshape(n_batch, n_rec)
 
 
-def _sheared_factor(tables: PuffTables, cell: Tensor, frac: Tensor, x: Tensor, lo: Tensor,
-                    hi: Tensor, s_c: Tensor, beta: Tensor, h_c: Tensor, h_abl: Tensor,
-                    z: Tensor | None, clamp: Tensor) -> Tensor:
+def _sheared_factor(
+    tables: PuffTables,
+    cell: Tensor,
+    frac: Tensor,
+    x: Tensor,
+    lo: Tensor,
+    hi: Tensor,
+    s_c: Tensor,
+    beta: Tensor,
+    h_c: Tensor,
+    h_abl: Tensor,
+    z: Tensor | None,
+    clamp: Tensor,
+) -> Tensor:
     """The along-wind times vertical factor (1/m^2) of a sheared puff at the pairs of
     `_evaluate` (its docstring): the receptor at along-wind offset `x` from the puff, the
     slug `[lo, hi]`, the conditional spread `s_c` and regression `beta` of the puff, the
@@ -1035,21 +1282,37 @@ def _sheared_factor(tables: PuffTables, cell: Tensor, frac: Tensor, x: Tensor, l
         var = 2.0 * torch.clamp(s_z, min=1e-100) ** 2
         share = torch.sigmoid(((h_c - z_c) ** 2 - (top - h_c) ** 2) / var - math.log(2.0))
         p_z = torch.minimum(tables._read(tables.p_z, cell, frac), clamp)
-        return p_z * ((1.0 - share) * g_x(beta * (h_c - z_c))
-                      + share * g_x(beta * (top - h_c)))
+        return p_z * ((1.0 - share) * g_x(beta * (h_c - z_c)) + share * g_x(beta * (top - h_c)))
 
     def g(s: Tensor) -> Tensor:
         return torch.exp(-0.5 * (s / s_z) ** 2)
 
     image = 2.0 * h_c - z_c
-    return (g(z - z_c) * g_x(beta * (z - z_c)) + g(z - image) * g_x(-beta * (z - image))
-            + g(top - z) * g_x(beta * (top - z))) / (_SQRT_2PI * s_z)
+    return (
+        g(z - z_c) * g_x(beta * (z - z_c))
+        + g(z - image) * g_x(-beta * (z - image))
+        + g(top - z) * g_x(beta * (top - z))
+    ) / (_SQRT_2PI * s_z)
 
 
-def _coarse_pairs(field: PuffField, tables: PuffTables, bn: Tensor, src: Tensor,
-                  disp: Tensor, tab_n: Tensor, row_n: Tensor, x_a: Tensor, s_x: Tensor,
-                  e_lo: Tensor, e_hi: Tensor, cos: Tensor, sin: Tensor, rec_xy: Tensor,
-                  receptor_owner: Tensor | None, slug: bool) -> tuple[Tensor, Tensor]:
+def _coarse_pairs(
+    field: PuffField,
+    tables: PuffTables,
+    bn: Tensor,
+    src: Tensor,
+    disp: Tensor,
+    tab_n: Tensor,
+    row_n: Tensor,
+    x_a: Tensor,
+    s_x: Tensor,
+    e_lo: Tensor,
+    e_hi: Tensor,
+    cos: Tensor,
+    sin: Tensor,
+    rec_xy: Tensor,
+    receptor_owner: Tensor | None,
+    slug: bool,
+) -> tuple[Tensor, Tensor]:
     """`(n, i)`, detached: the (active puff, receptor) pairs `_evaluate`'s coarse mask
     keeps, ordered by puff. The bounds are taken in each instance's wind frame (along `e =
     (cos, sin)`, across `(-sin, cos)`) and widened by `_COARSE_MARGIN_M`, so they hold every
@@ -1060,14 +1323,13 @@ def _coarse_pairs(field: PuffField, tables: PuffTables, bn: Tensor, src: Tensor,
     n_batch, n_src, cut = cos.shape[0], field.n_sources, field.cutoff_sigma
     c_d, s_d = cos.detach(), sin.detach()
     xy = field.xy.detach()
-    along_p = xy[:, 0] * c_d[:, None] + xy[:, 1] * s_d[:, None]            # (B, P)
+    along_p = xy[:, 0] * c_d[:, None] + xy[:, 1] * s_d[:, None]  # (B, P)
     across_p = xy[:, 1] * c_d[:, None] - xy[:, 0] * s_d[:, None]
     owner = field.owner.expand(n_batch, -1)
 
     def extent(v: Tensor, how: str, fill: float) -> Tensor:
         """`(B, S)`: the `how` of `v` `(B, P)` over each source's sub-sources."""
-        return torch.full((n_batch, n_src), fill, dtype=_DTYPE).scatter_reduce(
-            1, owner, v, how)
+        return torch.full((n_batch, n_src), fill, dtype=_DTYPE).scatter_reduce(1, owner, v, how)
 
     d = disp.detach()
     cb, sb = c_d[bn], s_d[bn]
@@ -1076,8 +1338,7 @@ def _coarse_pairs(field: PuffField, tables: PuffTables, bn: Tensor, src: Tensor,
     # the receptors read sigma_y anywhere up to the slug's far end: bound it by the
     # running maximum of the table's sigma_y there
     n_b, n_grid = tables.u.shape[1:]
-    far = torch.clamp(torch.ceil((x_a + e_hi).detach() / tables.step).long(), 0,
-                      n_grid - 1)
+    far = torch.clamp(torch.ceil((x_a + e_hi).detach() / tables.step).long(), 0, n_grid - 1)
     s_y_far = tables._sigma_y_reach[(tab_n * n_b + row_n) * n_grid + far]
     spread = cut * s_x.detach() if slug else 0.0
     m = _COARSE_MARGIN_M
@@ -1087,7 +1348,7 @@ def _coarse_pairs(field: PuffField, tables: PuffTables, bn: Tensor, src: Tensor,
     lo_c = extent(across_p, "amin", math.inf)[bn, src] + d_across - reach
     hi_c = extent(across_p, "amax", -math.inf)[bn, src] + d_across + reach
     rec = rec_xy.detach()
-    rec_along = rec[:, 0] * c_d[:, None] + rec[:, 1] * s_d[:, None]          # (B, R)
+    rec_along = rec[:, 0] * c_d[:, None] + rec[:, 1] * s_d[:, None]  # (B, R)
     rec_across = rec[:, 1] * c_d[:, None] - rec[:, 0] * s_d[:, None]
     n_rec, n_on = rec.shape[0], bn.numel()
     if n_on == 0:
@@ -1111,9 +1372,8 @@ def _coarse_pairs(field: PuffField, tables: PuffTables, bn: Tensor, src: Tensor,
         done = int(ends[a_ - 1]) if a_ else 0
         b_ = max(a_ + 1, int(torch.searchsorted(ends, done + budget, right=True)))
         cnt = count[a_:b_]
-        rep = torch.repeat_interleave(cnt)          # puff of each candidate, from a_
-        flat = order[(first[a_:b_] - (torch.cumsum(cnt, 0) - cnt))[rep]
-                     + torch.arange(rep.numel())]
+        rep = torch.repeat_interleave(cnt)  # puff of each candidate, from a_
+        flat = order[(first[a_:b_] - (torch.cumsum(cnt, 0) - cnt))[rep] + torch.arange(rep.numel())]
         rep += a_
         i = flat % n_rec if n_batch > 1 else flat
         rc = across[flat]
@@ -1127,9 +1387,16 @@ def _coarse_pairs(field: PuffField, tables: PuffTables, bn: Tensor, src: Tensor,
     return torch.cat(pair_n), torch.cat(pair_i)
 
 
-def roof_concentration(field: PuffField, state: PuffState, tables: PuffTables,
-                       receptors_xy: Tensor, theta_w: Tensor | float, dt: float, *,
-                       receptor_owner: Tensor | None = None) -> Tensor:
+def roof_concentration(
+    field: PuffField,
+    state: PuffState,
+    tables: PuffTables,
+    receptors_xy: Tensor,
+    theta_w: Tensor | float,
+    dt: float,
+    *,
+    receptor_owner: Tensor | None = None,
+) -> Tensor:
     """`(B, R)`: the puffs' concentration (kg/m3) at roof level `H_R` above
     `receptors_xy` `(R, 2)`, design Sect. 4.3: per sub-source `m w_i g_x f_y min(P_z,
     clamp_i)`, with `g_x` the slug of the puff's age `a`, `[x(a - dt/2), x(a + dt/2)]` along
@@ -1142,24 +1409,33 @@ def roof_concentration(field: PuffField, state: PuffState, tables: PuffTables,
     if receptor_owner is not None:
         receptor_owner = torch.as_tensor(receptor_owner, dtype=torch.long)
         if receptor_owner.shape != (receptors_xy.shape[0],):
-            raise ValueError(f"roof_concentration: receptor_owner must be (R,) = "
-                             f"({receptors_xy.shape[0]},), got "
-                             f"{tuple(receptor_owner.shape)}")
-    return _evaluate(field, state, tables, receptors_xy, None, theta_w, dt, receptor_owner,
-                     "roof_concentration")
+            raise ValueError(
+                f"roof_concentration: receptor_owner must be (R,) = "
+                f"({receptors_xy.shape[0]},), got "
+                f"{tuple(receptor_owner.shape)}"
+            )
+    return _evaluate(
+        field, state, tables, receptors_xy, None, theta_w, dt, receptor_owner, "roof_concentration"
+    )
 
 
-def concentration_at(field: PuffField, state: PuffState, tables: PuffTables,
-                     points: Tensor, theta_w: Tensor | float, dt: float) -> Tensor:
+def concentration_at(
+    field: PuffField,
+    state: PuffState,
+    tables: PuffTables,
+    points: Tensor,
+    theta_w: Tensor | float,
+    dt: float,
+) -> Tensor:
     """`(B, R)`: the puffs' concentration (kg/m3) at `points` `(R, 3)` (x, y, z in m), as
     `roof_concentration` but at each point's own height and without the clamp (SIRANE's
     roof-level device), and with no receptor excluded."""
     points = _f64(points)
     if points.ndim != 2 or points.shape[1] != 3:
-        raise ValueError(f"concentration_at: points must be (R, 3), got "
-                         f"{tuple(points.shape)}")
-    return _evaluate(field, state, tables, points[:, :2], points[:, 2], theta_w, dt, None,
-                     "concentration_at")
+        raise ValueError(f"concentration_at: points must be (R, 3), got {tuple(points.shape)}")
+    return _evaluate(
+        field, state, tables, points[:, :2], points[:, 2], theta_w, dt, None, "concentration_at"
+    )
 
 
 def pulse_mass(t: float, dt: float, start: Tensor, duration: Tensor, rate: Tensor) -> Tensor:
@@ -1210,6 +1486,7 @@ class PulseSource:
         )
         self.inputs = ("pulse.weights", "pulse.rate", "pulse.start", "pulse.duration")
         self.outputs = (f"{layer_name}.sources",)
+        self.output_units = {f"{layer_name}.sources": "kg/s"}
 
     def __repr__(self) -> str:
         return f"PulseSource(layer_name={self.layer_name!r}, n_streets={len(self.street_nodes)})"
@@ -1232,10 +1509,13 @@ class PulseSource:
                 f"expected ({len(self.street_nodes)})"
             )
         mass = pulse_mass(
-            ctx.t, ctx.dt, _f64(drivers["pulse.start"]), _f64(drivers["pulse.duration"]),
+            ctx.t,
+            ctx.dt,
+            _f64(drivers["pulse.start"]),
+            _f64(drivers["pulse.duration"]),
             _f64(drivers["pulse.rate"]),
         )
-        add = weights * (mass / ctx.dt).unsqueeze(-1)          # (B, n_s), kg/s
+        add = weights * (mass / ctx.dt).unsqueeze(-1)  # (B, n_s), kg/s
         full = torch.zeros((*add.shape[:-1], self.n_nodes), dtype=_DTYPE)
         full = full.index_add(-1, self.index, add)
         base = drivers.get(key)
@@ -1255,8 +1535,13 @@ class PulseSource:
 JUNCTION_SOURCES = ("upward", "net")
 """The junction source options of `PuffClosure` (as `street_steady_with_plume`'s)."""
 
-_RELEASE_KEYS = ("puff.release_xy", "puff.release_z", "puff.release_rate",
-                 "puff.release_start", "puff.release_duration")
+_RELEASE_KEYS = (
+    "puff.release_xy",
+    "puff.release_z",
+    "puff.release_rate",
+    "puff.release_start",
+    "puff.release_duration",
+)
 _CARRIED = ("puff.q", "puff.c_ext", "puff.time", "puff.pending", "puff.pending_time")
 _PUFF_DT_RTOL = 1e-9
 """Relative tolerance of `puff_dt` checks: a street step divides `puff_dt`, and the steps
@@ -1370,34 +1655,44 @@ class PuffClosure:
 
     integrates = True
 
-    def __init__(self, net: StreetNetwork, options: PuffOptions, *, meteo: str = "uniform",
-                 layer_name: str = "street") -> None:
+    def __init__(
+        self,
+        net: StreetNetwork,
+        options: PuffOptions,
+        *,
+        meteo: str = "uniform",
+        layer_name: str = "street",
+    ) -> None:
         if options.junction_source not in JUNCTION_SOURCES:
-            raise ValueError(f"PuffOptions: junction_source must be one of "
-                             f"{JUNCTION_SOURCES}, got {options.junction_source!r}")
+            raise ValueError(
+                f"PuffOptions: junction_source must be one of "
+                f"{JUNCTION_SOURCES}, got {options.junction_source!r}"
+            )
         if options.along_wind not in ALONG_WIND:
-            raise ValueError(f"PuffOptions: along_wind must be one of {ALONG_WIND}, got "
-                             f"{options.along_wind!r}")
+            raise ValueError(
+                f"PuffOptions: along_wind must be one of {ALONG_WIND}, got {options.along_wind!r}"
+            )
         if options.shear and options.along_wind != "sigma_y":
-            raise ValueError(_SHEAR_NEEDS_SIGMA_Y.format(where="PuffOptions",
-                                                         along_wind=options.along_wind))
+            raise ValueError(
+                _SHEAR_NEEDS_SIGMA_Y.format(where="PuffOptions", along_wind=options.along_wind)
+            )
         if int(options.capacity) < 1:
             raise ValueError(f"PuffOptions: capacity must be >= 1, got {options.capacity!r}")
         if options.retire not in RETIRE:
-            raise ValueError(f"PuffOptions: retire must be one of {RETIRE}, got "
-                             f"{options.retire!r}")
+            raise ValueError(f"PuffOptions: retire must be one of {RETIRE}, got {options.retire!r}")
         if not 0.0 <= options.drop_below < 1.0:
-            raise ValueError(f"PuffOptions: drop_below must be in [0, 1), got "
-                             f"{options.drop_below!r}")
+            raise ValueError(
+                f"PuffOptions: drop_below must be in [0, 1), got {options.drop_below!r}"
+            )
         if options.puff_dt is not None and not 0.0 < options.puff_dt < math.inf:
-            raise ValueError(f"PuffOptions: puff_dt must be None or a positive number of "
-                             f"seconds, got {options.puff_dt!r}")
+            raise ValueError(
+                f"PuffOptions: puff_dt must be None or a positive number of "
+                f"seconds, got {options.puff_dt!r}"
+            )
         if int(options.n_releases) < 0:
-            raise ValueError(f"PuffOptions: n_releases must be >= 0, got "
-                             f"{options.n_releases!r}")
+            raise ValueError(f"PuffOptions: n_releases must be >= 0, got {options.n_releases!r}")
         if meteo not in ("uniform", "per_street"):
-            raise ValueError(f"PuffClosure: meteo must be 'uniform' or 'per_street', got "
-                             f"{meteo!r}")
+            raise ValueError(f"PuffClosure: meteo must be 'uniform' or 'per_street', got {meteo!r}")
         kwargs = dict(options.table_kwargs)
         self.centre_c = float(kwargs.pop("centre_c", PLUME_CENTRE_C_M))
         self.table_kwargs = kwargs
@@ -1412,6 +1707,8 @@ class PuffClosure:
         self.extent = float(options.x_max) + (diagonal if options.retire == "domain" else 0.0)
         self.receptor_owner = torch.arange(self.n_streets)
         self.state_keys = (*(f"puff.{n}" for n in _STATE_FIELDS), *_CARRIED)
+        self.outputs = (f"{layer_name}.x_boundary",)
+        self.output_units = {f"{layer_name}.x_boundary": "kg/m3"}
         self.model = None
         self.wiring = None
         self.tables: PuffTables | None = None
@@ -1422,8 +1719,10 @@ class PuffClosure:
         self.last: dict = {}
 
     def __repr__(self) -> str:
-        return (f"PuffClosure(layer_name={self.layer_name!r}, n_streets={self.n_streets}, "
-                f"n_releases={self.n_releases})")
+        return (
+            f"PuffClosure(layer_name={self.layer_name!r}, n_streets={self.n_streets}, "
+            f"n_releases={self.n_releases})"
+        )
 
     def bind(self, model) -> None:
         """Read the flow wiring of `model` (`above_roof.roof_wiring`), whose coupling,
@@ -1431,8 +1730,10 @@ class PuffClosure:
         the model it builds. A `Model` built by hand around this closure must bind it."""
         wiring = roof_wiring(model, layer_name=self.layer_name)
         if wiring.n_streets != self.n_streets:
-            raise ValueError(f"PuffClosure: the model has {wiring.n_streets} streets, the "
-                             f"network {self.n_streets}")
+            raise ValueError(
+                f"PuffClosure: the model has {wiring.n_streets} streets, the "
+                f"network {self.n_streets}"
+            )
         self.model, self.wiring = model, wiring
 
     def initial_state(self) -> dict[str, Tensor]:
@@ -1442,15 +1743,19 @@ class PuffClosure:
         towards the next emission (`"puff.pending"` `(1, S)` kg per source,
         `"puff.pending_time"` `(1,)` s)."""
         self._require_bound()
-        n_q = sum(int(self.model.net.edge_index(kind).numel())
-                  for kind in self.model.transport[self.layer_name].flow_kinds)
+        n_q = sum(
+            int(self.model.net.edge_index(kind).numel())
+            for kind in self.model.transport[self.layer_name].flow_kinds
+        )
         n_src = self.n_streets + self.wiring.n_junctions + self.n_releases
-        return {**PuffState.empty((1,), self.options.capacity).to_state(),
-                "puff.q": torch.zeros(n_q, dtype=_DTYPE),
-                "puff.c_ext": torch.zeros(self.n_streets, dtype=_DTYPE),
-                "puff.time": torch.zeros(2, dtype=_DTYPE),
-                "puff.pending": torch.zeros(1, n_src, dtype=_DTYPE),
-                "puff.pending_time": torch.zeros(1, dtype=_DTYPE)}
+        return {
+            **PuffState.empty((1,), self.options.capacity).to_state(),
+            "puff.q": torch.zeros(n_q, dtype=_DTYPE),
+            "puff.c_ext": torch.zeros(self.n_streets, dtype=_DTYPE),
+            "puff.time": torch.zeros(2, dtype=_DTYPE),
+            "puff.pending": torch.zeros(1, n_src, dtype=_DTYPE),
+            "puff.pending_time": torch.zeros(1, dtype=_DTYPE),
+        }
 
     # ---------------------------------------------------------------- checks
     def _require_bound(self) -> None:
@@ -1465,24 +1770,31 @@ class PuffClosure:
                 f"PuffClosure: the street model has coupling={model.coupling!r}; the puff "
                 f"emission is the mass of one backward-Euler step from the step-start state, "
                 f"which needs coupling='pingpong' (a two-way link in noodl.couple.union "
-                f"re-steps the whole street model and is unaffected)")
+                f"re-steps the whole street model and is unaffected)"
+            )
         if model.substeps.get(name, 1) != 1:
             raise ValueError(
                 f"PuffClosure: transport layer {name!r} takes substeps="
                 f"{model.substeps[name]}; the puff emission is the mass of one "
-                f"backward-Euler step, so give it no substeps")
+                f"backward-Euler step, so give it no substeps"
+            )
         if model.reactions:
-            raise ValueError("PuffClosure: the street model carries a reaction; the puff "
-                             "mass account has no chemistry, build it with chemistry=None")
+            raise ValueError(
+                "PuffClosure: the street model carries a reaction; the puff "
+                "mass account has no chemistry, build it with chemistry=None"
+            )
         layer = model.transport[name]
         if f"{name}.removal" in drivers or layer.removal is not None:
             raise ValueError(
                 f"PuffClosure: transport layer {name!r} has a removal (the driver "
                 f"{name + '.removal'!r} or the layer's own); the puff mass account has no "
-                f"deposition, drop it")
+                f"deposition, drop it"
+            )
         if layer.scheme != "backward_euler":
-            raise ValueError(f"PuffClosure: transport layer {name!r} has scheme="
-                             f"{layer.scheme!r}; the puff emission needs scheme='backward_euler'")
+            raise ValueError(
+                f"PuffClosure: transport layer {name!r} has scheme="
+                f"{layer.scheme!r}; the puff emission needs scheme='backward_euler'"
+            )
 
     # ---------------------------------------------------------------- drivers
     @staticmethod
@@ -1492,23 +1804,26 @@ class PuffClosure:
         raw = drivers.get(key)
         if raw is None:
             if required:
-                hint = (" or pass PuffOptions(sigma_theta=...)" if key == "sigma_theta"
-                        else "")
-                raise KeyError(f"PuffClosure: the driver {key!r} is missing; the puff "
-                               f"tables need it{hint}")
+                hint = " or pass PuffOptions(sigma_theta=...)" if key == "sigma_theta" else ""
+                raise KeyError(
+                    f"PuffClosure: the driver {key!r} is missing; the puff tables need it{hint}"
+                )
             return None, None
         value = _f64(raw)
         if axis:
             if value.dim() == 0 or value.shape[-1] != axis:
-                raise ValueError(f"PuffClosure: under meteo='per_street' {key!r} needs a "
-                                 f"trailing axis of length {axis}, got {tuple(value.shape)}")
+                raise ValueError(
+                    f"PuffClosure: under meteo='per_street' {key!r} needs a "
+                    f"trailing axis of length {axis}, got {tuple(value.shape)}"
+                )
             with torch.no_grad():
                 uniform = bool((value == value[..., :1]).all())
             if not uniform:
                 raise ValueError(
                     f"PuffClosure: {key!r} differs along its street (or junction) axis; the "
                     f"puff tables take one meteorology per instance, so pass equal values "
-                    f"or build with meteo='uniform'")
+                    f"or build with meteo='uniform'"
+                )
             value = value[..., 0]
         return raw, value
 
@@ -1516,8 +1831,9 @@ class PuffClosure:
         per_street = self.meteo == "per_street"
         n_s = self.n_streets if per_street else 0
         n_j = self.wiring.n_junctions if per_street else 0
-        met = {key: self._instance(drivers, key, axis=n_s)
-               for key in ("u_star", "theta_w", "h_abl")}
+        met = {
+            key: self._instance(drivers, key, axis=n_s) for key in ("u_star", "theta_w", "h_abl")
+        }
         met["lmo"] = self._instance(drivers, "lmo", required=False, axis=n_s)
         if self.options.sigma_theta is None:
             met["sigma_theta"] = self._instance(drivers, "sigma_theta", axis=n_j)
@@ -1525,14 +1841,16 @@ class PuffClosure:
         rel = {}
         for key in keys if self.n_releases else ():
             if key not in drivers:
-                raise KeyError(f"PuffClosure: the driver {key!r} is missing; the model has "
-                               f"{self.n_releases} above-roof release(s)")
+                raise KeyError(
+                    f"PuffClosure: the driver {key!r} is missing; the model has "
+                    f"{self.n_releases} above-roof release(s)"
+                )
             rel[key] = _f64(drivers[key])
-            trailing = ((self.n_releases, 2) if key == "puff.release_xy"
-                        else (self.n_releases,))
-            if tuple(rel[key].shape[rel[key].dim() - len(trailing):]) != trailing:
-                raise ValueError(f"PuffClosure: {key!r} must end in {trailing}, got "
-                                 f"{tuple(rel[key].shape)}")
+            trailing = (self.n_releases, 2) if key == "puff.release_xy" else (self.n_releases,)
+            if tuple(rel[key].shape[rel[key].dim() - len(trailing) :]) != trailing:
+                raise ValueError(
+                    f"PuffClosure: {key!r} must end in {trailing}, got {tuple(rel[key].shape)}"
+                )
         return met, rel
 
     # ---------------------------------------------------------------- caches
@@ -1555,15 +1873,19 @@ class PuffClosure:
             return False
         for (old, value), raw in zip(key, raws, strict=True):
             if isinstance(raw, Tensor):
-                if old is not raw and (raw.requires_grad or not isinstance(old, Tensor)
-                                       or old.requires_grad):
+                if old is not raw and (
+                    raw.requires_grad or not isinstance(old, Tensor) or old.requires_grad
+                ):
                     return False
-                if (raw.dtype != value.dtype or raw.shape != value.shape
-                        or not torch.equal(value, raw.detach())):
+                if (
+                    raw.dtype != value.dtype
+                    or raw.shape != value.shape
+                    or not torch.equal(value, raw.detach())
+                ):
                     return False
             elif old is not raw and not (
-                    type(old) is type(raw) and isinstance(raw, (int, float))
-                    and old == raw):
+                type(old) is type(raw) and isinstance(raw, (int, float)) and old == raw
+            ):
                 return False
         return True
 
@@ -1579,8 +1901,9 @@ class PuffClosure:
 
     @staticmethod
     def _key(raws: tuple) -> tuple:
-        return tuple((raw, raw.detach().clone() if isinstance(raw, Tensor) else raw)
-                     for raw in raws)
+        return tuple(
+            (raw, raw.detach().clone() if isinstance(raw, Tensor) else raw) for raw in raws
+        )
 
     def _build(self, met: dict, rel: dict, *, new_run: bool, time: Tensor) -> bool:
         """Rebuild the tables and the field when their inputs changed; whether any was.
@@ -1609,16 +1932,29 @@ class PuffClosure:
                 centres = torch.cat([centres[:, None].expand(1, z.shape[0]), z.T])
             lmo = met["lmo"][1] if met["lmo"][1] is not None else math.inf
             self.tables = puff_tables(
-                centres=centres, u_star=met["u_star"][1], h_abl=met["h_abl"][1], lmo=lmo,
-                h_canopy=o.h_canopy, z0=o.z0, d=o.d, sigma_theta=sigma[1], x_max=self.extent,
-                **self.table_kwargs)
+                centres=centres,
+                u_star=met["u_star"][1],
+                h_abl=met["h_abl"][1],
+                lmo=lmo,
+                h_canopy=o.h_canopy,
+                z0=o.z0,
+                d=o.d,
+                sigma_theta=sigma[1],
+                x_max=self.extent,
+                **self.table_kwargs,
+            )
             self._table_key = self._key(raws)
             rebuilt = True
         theta = (met["theta_w"][0], grad)
         if not self._same(self._field_key, theta):
             self.field = PuffField.for_network(
-                self.net, theta_w=met["theta_w"][1], n_releases=self.n_releases,
-                along_wind=o.along_wind, cutoff_sigma=o.cutoff_sigma, shear=o.shear)
+                self.net,
+                theta_w=met["theta_w"][1],
+                n_releases=self.n_releases,
+                along_wind=o.along_wind,
+                cutoff_sigma=o.cutoff_sigma,
+                shear=o.shear,
+            )
             self._field_key = self._key(theta)
             rebuilt = True
         return rebuilt
@@ -1629,11 +1965,14 @@ class PuffClosure:
         try:
             batch = tuple(torch.broadcast_shapes(*shapes))
         except RuntimeError as exc:
-            raise ValueError(f"PuffClosure: the batch shapes of the state and drivers "
-                             f"{shapes} do not broadcast") from exc
+            raise ValueError(
+                f"PuffClosure: the batch shapes of the state and drivers {shapes} do not broadcast"
+            ) from exc
         if len(batch) > 1:
-            raise ValueError(f"PuffClosure: the batch must be () or (B,), got {batch}; "
-                             f"flatten a multi-dimensional batch to (B,)")
+            raise ValueError(
+                f"PuffClosure: the batch must be () or (B,), got {batch}; "
+                f"flatten a multi-dimensional batch to (B,)"
+            )
         return batch
 
     @staticmethod
@@ -1645,14 +1984,21 @@ class PuffClosure:
         if have == n_batch:
             return puff
         if have != 1:
-            raise ValueError(f"PuffClosure: the state's puffs have batch {have}, the drivers "
-                             f"{n_batch}")
+            raise ValueError(
+                f"PuffClosure: the state's puffs have batch {have}, the drivers {n_batch}"
+            )
         if bool(puff.live.any()):
-            raise ValueError(f"PuffClosure: the state's puffs are unbatched and some are "
-                             f"live, but the drivers have batch {n_batch}; start a batched "
-                             f"run from initial_state")
-        return PuffState(**{n: getattr(puff, n).expand(n_batch, *getattr(puff, n).shape[1:])
-                            .clone() for n in _STATE_FIELDS})
+            raise ValueError(
+                f"PuffClosure: the state's puffs are unbatched and some are "
+                f"live, but the drivers have batch {n_batch}; start a batched "
+                f"run from initial_state"
+            )
+        return PuffState(
+            **{
+                n: getattr(puff, n).expand(n_batch, *getattr(puff, n).shape[1:]).clone()
+                for n in _STATE_FIELDS
+            }
+        )
 
     def __call__(self, state, drivers, ctx=None):
         name = self.layer_name
@@ -1662,18 +2008,23 @@ class PuffClosure:
         else:
             self._check_model(drivers)
         if xb_key not in drivers:
-            raise KeyError(f"PuffClosure: the driver {xb_key!r} (the background C_bg, one "
-                           f"per street) is missing")
+            raise KeyError(
+                f"PuffClosure: the driver {xb_key!r} (the background C_bg, one "
+                f"per street) is missing"
+            )
         c_bg = _f64(drivers[xb_key])
         if c_bg.dim() == 0 or c_bg.shape[-1] != self.n_streets:
-            raise ValueError(f"PuffClosure: {xb_key!r} must be (..., {self.n_streets}), one "
-                             f"background per street, got {tuple(c_bg.shape)}")
+            raise ValueError(
+                f"PuffClosure: {xb_key!r} must be (..., {self.n_streets}), one "
+                f"background per street, got {tuple(c_bg.shape)}"
+            )
         met, rel = self._drivers(drivers, need_releases=ctx is not None)
         x = _f64(state[f"{name}.x"])
         shapes = [tuple(c_bg.shape[:-1]), tuple(x.shape[:-1])]
         shapes += [tuple(v.shape) for _, v in met.values() if v is not None]
-        shapes += [tuple(v.shape[:v.dim() - (2 if k == "puff.release_xy" else 1)])
-                   for k, v in rel.items()]
+        shapes += [
+            tuple(v.shape[: v.dim() - (2 if k == "puff.release_xy" else 1)]) for k, v in rel.items()
+        ]
         batch = self._batch(shapes)
         stored = state["puff.mass"].shape[0]
         if not batch and stored > 1:
@@ -1681,16 +2032,24 @@ class PuffClosure:
         n_batch = batch[0] if batch else 1
         puff = self._puffs(state, n_batch)
         time_in = state["puff.time"]
-        rebuilt = self._build(met, rel, new_run=ctx is not None and float(time_in[1]) == 0.0,
-                              time=time_in)
+        rebuilt = self._build(
+            met, rel, new_run=ctx is not None and float(time_in[1]) == 0.0, time=time_in
+        )
         theta = met["theta_w"][1]
 
         def per_instance(t: Tensor, tail: tuple[int, ...]) -> Tensor:
             return t.expand((*batch, *tail)).reshape(n_batch, *tail)
 
         def c_ext_of(puff: PuffState, dt: float) -> Tensor:
-            c = roof_concentration(self.field, puff, self.tables, self.receptors, theta, dt,
-                                   receptor_owner=self.receptor_owner)
+            c = roof_concentration(
+                self.field,
+                puff,
+                self.tables,
+                self.receptors,
+                theta,
+                dt,
+                receptor_owner=self.receptor_owner,
+            )
             return c_bg + (c if batch else c[0])
 
         puff_dt = self.options.puff_dt
@@ -1700,37 +2059,56 @@ class PuffClosure:
                 return {xb_key: c_bg.expand((*batch, self.n_streets))}
             return {xb_key: c_ext_of(puff, dt_prev if puff_dt is None else puff_dt)}
         if self.n_releases and ctx.t is None:
-            raise ValueError("PuffClosure: the releases need the step time; call "
-                             "Model.step(t=...)")
+            raise ValueError("PuffClosure: the releases need the step time; call Model.step(t=...)")
         if q_key not in drivers:
-            raise KeyError(f"PuffClosure: the driver {q_key!r} is missing; the flow closure "
-                           f"must run before the puff closure")
+            raise KeyError(
+                f"PuffClosure: the driver {q_key!r} is missing; the flow closure "
+                f"must run before the puff closure"
+            )
         dt = float(ctx.dt)
         if puff_dt is not None:
             n_steps = puff_dt / dt
             if abs(n_steps - round(n_steps)) > _PUFF_DT_RTOL * n_steps or round(n_steps) < 1:
-                raise ValueError(f"PuffClosure: the street step dt = {dt!r} s does not divide "
-                                 f"PuffOptions.puff_dt = {puff_dt!r} s; pick a step that does "
-                                 f"or puff_dt=None (one puff per step)")
+                raise ValueError(
+                    f"PuffClosure: the street step dt = {dt!r} s does not divide "
+                    f"PuffOptions.puff_dt = {puff_dt!r} s; pick a step that does "
+                    f"or puff_dt=None (one puff per step)"
+                )
         t_prev, dt_prev = (float(v) for v in state["puff.time"])
         # (1) the previous step's fluxes, the masses backward Euler moved over it
-        f_s, up, down = roof_fluxes(self.wiring, _f64(state["puff.q"]), x.unsqueeze(-1),
-                                    _f64(state["puff.c_ext"]).unsqueeze(-1),
-                                    c_bg.unsqueeze(-1))
+        f_s, up, down = roof_fluxes(
+            self.wiring,
+            _f64(state["puff.q"]),
+            x.unsqueeze(-1),
+            _f64(state["puff.c_ext"]).unsqueeze(-1),
+            c_bg.unsqueeze(-1),
+        )
         upward = self.options.junction_source == "upward"
         junction = up if upward else up - down
         n_j = self.wiring.n_junctions
-        parts = [per_instance(f_s[..., 0] * dt_prev, (self.n_streets,)),
-                 per_instance(junction[..., 0] * dt_prev, (n_j,))]
+        parts = [
+            per_instance(f_s[..., 0] * dt_prev, (self.n_streets,)),
+            per_instance(junction[..., 0] * dt_prev, (n_j,)),
+        ]
         release_xy = None
         if self.n_releases:
             r = self.n_releases
-            parts.append(per_instance(
-                pulse_mass(t_prev, dt_prev, rel["puff.release_start"],
-                           rel["puff.release_duration"], rel["puff.release_rate"]), (r,)))
+            parts.append(
+                per_instance(
+                    pulse_mass(
+                        t_prev,
+                        dt_prev,
+                        rel["puff.release_start"],
+                        rel["puff.release_duration"],
+                        rel["puff.release_rate"],
+                    ),
+                    (r,),
+                )
+            )
             release_xy = per_instance(rel["puff.release_xy"], (r, 2))
-        table_index = torch.cat([torch.zeros(self.n_streets + n_j, dtype=torch.long),
-                                 1 + torch.arange(self.n_releases)])
+        table_index = torch.cat(
+            [torch.zeros(self.n_streets + n_j, dtype=torch.long), 1 + torch.arange(self.n_releases)]
+        )
         masses = torch.cat(parts, dim=1)
         drawn = per_instance(down[..., 0].sum(-1) * dt_prev, ()) if upward else None
         # the emission interval: under `puff_dt` the step's masses join those accumulated
@@ -1747,9 +2125,11 @@ class PuffClosure:
         else:
             filled = float(pending_time[0]) + dt_prev
             if filled > puff_dt * (1.0 + _PUFF_DT_RTOL):
-                raise ValueError(f"PuffClosure: the street steps since the last emission "
-                                 f"span {filled!r} s, past PuffOptions.puff_dt = {puff_dt!r} "
-                                 f"s; keep a step that divides puff_dt within an interval")
+                raise ValueError(
+                    f"PuffClosure: the street steps since the last emission "
+                    f"span {filled!r} s, past PuffOptions.puff_dt = {puff_dt!r} "
+                    f"s; keep a step that divides puff_dt within an interval"
+                )
             pending = pending + masses
             age0, span = puff_dt / 2.0 - dt / 2.0, puff_dt
             if filled >= puff_dt * (1.0 - _PUFF_DT_RTOL):
@@ -1766,28 +2146,48 @@ class PuffClosure:
             if emitted is None:
                 evicted = torch.zeros(n_batch, dtype=torch.long)
             else:
-                puff, evicted = emit(field, puff, emitted, table_index, release_xy,
-                                     tables=tables, age=age0, theta_w=theta)
+                puff, evicted = emit(
+                    field,
+                    puff,
+                    emitted,
+                    table_index,
+                    release_xy,
+                    tables=tables,
+                    age=age0,
+                    theta_w=theta,
+                )
             if drawn is not None:
                 puff = replace(puff, mass_drawn_down=puff.mass_drawn_down + drawn)
             # (2) advance, (3) housekeep, (4) evaluate
             puff = advance(puff, tables, dt, theta, shear=shear)
-            puff = housekeep(field, puff, tables, drop_below=drop_below, retire=retire,
-                             theta_w=theta, span=span)
-            c = roof_concentration(field, puff, tables, self.receptors, theta, span,
-                                   receptor_owner=self.receptor_owner)
+            puff = housekeep(
+                field, puff, tables, drop_below=drop_below, retire=retire, theta_w=theta, span=span
+            )
+            c = roof_concentration(
+                field, puff, tables, self.receptors, theta, span, receptor_owner=self.receptor_owner
+            )
             return puff, c_bg + (c if batch else c[0]), evicted
 
         # under autograd the step is checkpointed (design Sect. 4.5): the graph keeps the
         # puff state of every step and the backward recomputes the step's puffs and pairs
         # (only when something reaching the step requires grad: a forward-only run outside
         # `torch.no_grad` records nothing and pays no checkpoint)
-        reaching = [*(getattr(puff, f.name) for f in fields(PuffState)),
-                    *(getattr(tables, f.name) for f in fields(PuffTables)),
-                    field.xy, field.weight, field.width, field.clamp,
-                    emitted, drawn, release_xy, theta, c_bg]
+        reaching = [
+            *(getattr(puff, f.name) for f in fields(PuffState)),
+            *(getattr(tables, f.name) for f in fields(PuffTables)),
+            field.xy,
+            field.weight,
+            field.width,
+            field.clamp,
+            emitted,
+            drawn,
+            release_xy,
+            theta,
+            c_bg,
+        ]
         recorded = torch.is_grad_enabled() and any(
-            isinstance(v, Tensor) and v.requires_grad for v in reaching)
+            isinstance(v, Tensor) and v.requires_grad for v in reaching
+        )
         if recorded and _CHECKPOINT:
             puff, c_ext, evicted = checkpoint(puff_step, puff, use_reentrant=False)
         else:
@@ -1796,9 +2196,15 @@ class PuffClosure:
         t_now = 0.0 if ctx.t is None else float(ctx.t)
         time_out = torch.tensor([t_now, dt], dtype=_DTYPE)
         self._times = (time_in, time_out)
-        return {xb_key: c_ext, **puff.to_state(), "puff.q": drivers[q_key],
-                "puff.c_ext": c_ext, "puff.time": time_out,
-                "puff.pending": pending, "puff.pending_time": pending_time}
+        return {
+            xb_key: c_ext,
+            **puff.to_state(),
+            "puff.q": drivers[q_key],
+            "puff.c_ext": c_ext,
+            "puff.time": time_out,
+            "puff.pending": pending,
+            "puff.pending_time": pending_time,
+        }
 
 
 def mass_in_streets(model, state, c_bg: Tensor, *, layer_name: str = "street") -> Tensor:
@@ -1813,8 +2219,9 @@ def mass_in_streets(model, state, c_bg: Tensor, *, layer_name: str = "street") -
     return excess.reshape(-1, layer.n_i).sum(-1)
 
 
-def pending_roof_mass(model, state, c_bg: Tensor, *, junction_source: str = "upward",
-                      layer_name: str = "street") -> tuple[Tensor, Tensor]:
+def pending_roof_mass(
+    model, state, c_bg: Tensor, *, junction_source: str = "upward", layer_name: str = "street"
+) -> tuple[Tensor, Tensor]:
     """`(emitted, drawn_down)`, each `(B,)`, kg: what the puff closure's next step will add
     to `mass_emitted` from the roof and junction fluxes of the last step, and to
     `mass_drawn_down`, computed as the closure does (`roof_fluxes` of `"puff.q"`,
@@ -1825,14 +2232,20 @@ def pending_roof_mass(model, state, c_bg: Tensor, *, junction_source: str = "upw
     explicit releases' mass of the last step is not included (it is `pulse_mass` over the
     last step). `drawn_down` is zero under `junction_source="net"`."""
     if junction_source not in JUNCTION_SOURCES:
-        raise ValueError(f"pending_roof_mass: junction_source must be one of "
-                         f"{JUNCTION_SOURCES}, got {junction_source!r}")
+        raise ValueError(
+            f"pending_roof_mass: junction_source must be one of "
+            f"{JUNCTION_SOURCES}, got {junction_source!r}"
+        )
     wiring = roof_wiring(model, layer_name=layer_name)
     dt_prev = float(state["puff.time"][1])
     x = _f64(state[f"{layer_name}.x"])
-    f_s, up, down = roof_fluxes(wiring, _f64(state["puff.q"]), x.unsqueeze(-1),
-                                _f64(state["puff.c_ext"]).unsqueeze(-1),
-                                _f64(c_bg).unsqueeze(-1))
+    f_s, up, down = roof_fluxes(
+        wiring,
+        _f64(state["puff.q"]),
+        x.unsqueeze(-1),
+        _f64(state["puff.c_ext"]).unsqueeze(-1),
+        _f64(c_bg).unsqueeze(-1),
+    )
     upward = junction_source == "upward"
     junction = up if upward else up - down
     emitted = (f_s.sum((-2, -1)) + junction.sum((-2, -1))) * dt_prev
@@ -1841,7 +2254,24 @@ def pending_roof_mass(model, state, c_bg: Tensor, *, junction_source: str = "upw
     return emitted, drawn.reshape(-1)
 
 
-__all__ = ["ALONG_WIND", "JUNCTION_SOURCES", "RETIRE", "PuffClosure", "PuffField", "PuffOptions",
-           "PuffState", "PuffTables", "PulseSource", "advance", "concentration_at", "emit",
-           "housekeep", "mass_in_streets", "pending_roof_mass", "puff_mass", "puff_tables",
-           "pulse_mass", "roof_concentration"]
+__all__ = [
+    "ALONG_WIND",
+    "JUNCTION_SOURCES",
+    "RETIRE",
+    "PuffClosure",
+    "PuffField",
+    "PuffOptions",
+    "PuffState",
+    "PuffTables",
+    "PulseSource",
+    "advance",
+    "concentration_at",
+    "emit",
+    "housekeep",
+    "mass_in_streets",
+    "pending_roof_mass",
+    "puff_mass",
+    "puff_tables",
+    "pulse_mass",
+    "roof_concentration",
+]

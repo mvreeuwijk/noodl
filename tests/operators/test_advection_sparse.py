@@ -39,8 +39,13 @@ def _random_layer(seed, *, conduction, kinetics, removal, n_species):
     if removal:
         kw["removal"] = torch.rand(4, K, generator=g, dtype=F64)
     layer = TransportLayer(
-        net, "c", capacity=torch.rand(4, generator=g, dtype=F64) + 0.5, flow_kind="flow",
-        boundary=["ambient"], n_species=K, transmission=torch.rand(6, generator=g, dtype=F64),
+        net,
+        "c",
+        capacity=torch.rand(4, generator=g, dtype=F64) + 0.5,
+        flow_kind="flow",
+        boundary=["ambient"],
+        n_species=K,
+        transmission=torch.rand(6, generator=g, dtype=F64),
         **kw,
     )
     q = torch.randn(3, 6, generator=g, dtype=F64)  # batch of 3 SIGNED flow fields
@@ -70,13 +75,19 @@ def _dense_from_coo(
 
 
 @pytest.mark.parametrize("seed", [0])
-@pytest.mark.parametrize("conduction,kinetics,removal,n_species", [
-    (False, False, False, 1), (True, False, False, 1), (False, True, True, 2),
-    (True, True, True, 3),
-])
+@pytest.mark.parametrize(
+    "conduction,kinetics,removal,n_species",
+    [
+        (False, False, False, 1),
+        (True, False, False, 1),
+        (False, True, True, 2),
+        (True, True, True, 3),
+    ],
+)
 def test_sparse_form_matches_the_dense_assembly(seed, conduction, kinetics, removal, n_species):
-    op = _random_layer(seed, conduction=conduction, kinetics=kinetics, removal=removal,
-                       n_species=n_species)
+    op = _random_layer(
+        seed, conduction=conduction, kinetics=kinetics, removal=removal, n_species=n_species
+    )
     row, col, values = op.assemble_sparse()
     m = op.shape[-1]
     assert row.dtype == torch.int64 and col.dtype == torch.int64
@@ -93,10 +104,14 @@ def test_sparse_form_matches_the_dense_assembly_with_a_self_loop_edge():
     net.add_edge("a", "b", kind="flow")
     net.add_edge("b", "ambient", kind="flow")
     net.add_edge("a", "a", kind="flow")  # self-loop
-    layer = TransportLayer(net, "c", capacity=torch.tensor([10.0, 20.0], dtype=F64),
-                           flow_kind="flow", boundary=["ambient"],
-                           transmission=torch.rand(4, generator=torch.Generator().manual_seed(3),
-                                                   dtype=F64))
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([10.0, 20.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["ambient"],
+        transmission=torch.rand(4, generator=torch.Generator().manual_seed(3), dtype=F64),
+    )
     q = torch.tensor([[0.3, -0.2, 0.1, 0.5], [-0.1, 0.4, -0.3, -0.2]], dtype=F64)
     op = layer._advection_operator(q)
     row, col, values = op.assemble_sparse()
@@ -115,8 +130,13 @@ def test_sparse_form_matches_the_dense_assembly_with_an_inactive_node():
     net.add_edge("ambient", "a", kind="flow")
     net.add_edge("a", "b", kind="flow")
     net.add_edge("b", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=torch.tensor([10.0, 20.0], dtype=F64),
-                           flow_kind="flow", boundary=["ambient"])
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([10.0, 20.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["ambient"],
+    )
     assert "isolated" in layer._inactive_names
     q = torch.tensor([0.3, -0.2, 0.1], dtype=F64)
     op = layer._advection_operator(q)
@@ -137,8 +157,13 @@ def test_sparse_form_matches_the_dense_assembly_with_a_zero_flow_edge():
     net.add_edge("ambient", "a", kind="flow")
     net.add_edge("a", "b", kind="flow")
     net.add_edge("b", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=torch.tensor([10.0, 20.0], dtype=F64),
-                           flow_kind="flow", boundary=["ambient"])
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([10.0, 20.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["ambient"],
+    )
     q = torch.tensor([0.3, 0.0, -0.4], dtype=F64)
     op = layer._advection_operator(q)
     row, col, values = op.assemble_sparse()
@@ -158,9 +183,15 @@ def test_sparse_form_matches_the_dense_assembly_for_a_batched_conductance_only_o
     net.add_edge("b", "ambient", kind="flow")
     net.add_edge("a", "b", kind="wall")
     conductance = torch.tensor([[2.0], [5.0], [0.5]], dtype=F64)  # (3, b_c=1), batched
-    layer = TransportLayer(net, "c", capacity=torch.tensor([10.0, 20.0], dtype=F64),
-                           flow_kind="flow", boundary=["ambient"],
-                           conduction_kind="wall", conductance=conductance)
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([10.0, 20.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["ambient"],
+        conduction_kind="wall",
+        conductance=conductance,
+    )
     q = torch.tensor([0.3, -0.2, 0.1], dtype=F64)
     op = layer._advection_operator(q)
     assert op.batch_shape == (3,)
@@ -204,8 +235,13 @@ def test_sparse_direct_matches_direct_for_the_affine_system_unbatched():
     net.add_edge("ambient", "a", kind="flow")
     net.add_edge("a", "b", kind="flow")
     net.add_edge("b", "ambient", kind="flow")
-    layer = TransportLayer(net, "c", capacity=torch.tensor([10.0, 20.0], dtype=F64),
-                           flow_kind="flow", boundary=["ambient"])
+    layer = TransportLayer(
+        net,
+        "c",
+        capacity=torch.tensor([10.0, 20.0], dtype=F64),
+        flow_kind="flow",
+        boundary=["ambient"],
+    )
     q = torch.tensor([0.3, -0.2, 0.1], dtype=F64)
     op = layer._advection_operator(q)
     system = ShiftedOperator.implicit_step(op, 0.5)

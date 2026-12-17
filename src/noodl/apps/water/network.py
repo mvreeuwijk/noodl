@@ -83,7 +83,7 @@ from noodl.elements.duct import Duct
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.layers.transport import TransportLayer, UndefinedSteadyState
 from noodl.model import Model
-from noodl.refs import drivers_from, state_from
+from noodl.refs import _clone_drivers, drivers_from, state_from
 from noodl.refs import initial_drivers as refs_initial_drivers
 from noodl.storage import LinearStorage
 from noodl.topology import Network
@@ -103,8 +103,14 @@ G = 9.80665
 _VALVES_MODELLED = ("TCV", "FCV", "PBV", "GPV", "PRV", "PSV")
 
 #: The layer's edge kind of each valve type.
-_VALVE_KINDS = {"TCV": "valve", "FCV": "fcv", "PBV": "pbv", "GPV": "gpv", "PRV": "prv",
-                "PSV": "psv"}
+_VALVE_KINDS = {
+    "TCV": "valve",
+    "FCV": "fcv",
+    "PBV": "pbv",
+    "GPV": "gpv",
+    "PRV": "prv",
+    "PSV": "psv",
+}
 
 
 def _valve_clash(a, b) -> bool:
@@ -336,13 +342,19 @@ class WaterNetwork:
         neither cut off nor without a head of its own, and the Newton solve finds its heads.
         """
         with_emitter = {e.node for e in self.emitters}
-        return (*self.reservoirs, *self.tanks,
-                *(j for j in self.junctions if j.name in with_emitter))
+        return (
+            *self.reservoirs,
+            *self.tanks,
+            *(j for j in self.junctions if j.name in with_emitter),
+        )
 
     def links(self) -> list:
         """Every link, in the kind order the layer's law list uses."""
-        return [*self.pipes, *self.pumps,
-                *(v for kind in _VALVES_MODELLED for v in self.valves_of(kind))]
+        return [
+            *self.pipes,
+            *self.pumps,
+            *(v for kind in _VALVES_MODELLED for v in self.valves_of(kind)),
+        ]
 
     def valves_of(self, kind: str) -> list:
         """The valves of EPANET type `kind`, in file order."""
@@ -416,7 +428,8 @@ class WaterNetwork:
                 )
             gpvs = {v.name for v in self.valves if v.kind.upper() == "GPV"}
             if control.setting is not None and (
-                    control.link not in valve_names | pump_names or control.link in gpvs):
+                control.link not in valve_names | pump_names or control.link in gpvs
+            ):
                 raise ValueError(
                     f"WaterNetwork: control on link {control.link!r} sets the numeric "
                     f"setting {control.setting!r}, which only a pump (its speed) or a valve "
@@ -436,8 +449,10 @@ class WaterNetwork:
                 )
 
         for pump in self.pumps:
-            for what, name in (("speed pattern", pump.speed_pattern),
-                               ("energy price pattern", pump.price_pattern)):
+            for what, name in (
+                ("speed pattern", pump.speed_pattern),
+                ("energy price pattern", pump.price_pattern),
+            ):
                 if name is not None and name not in self.patterns:
                     raise ValueError(
                         f"WaterNetwork: pump {pump.name!r} names the {what} {name!r}, which "
@@ -463,26 +478,36 @@ class WaterNetwork:
                         f"is not a link"
                     )
                 if premise.attribute in ("DAY", "POWER") or (
-                        premise.object == "NODE" and premise.attribute not in _NODE_PREMISES):
+                    premise.object == "NODE" and premise.attribute not in _NODE_PREMISES
+                ):
                     raise ValueError(
                         f"WaterNetwork: rule {rule.name!r} tests {premise.attribute}, which "
                         f"EPANET 2.2 reads in no rule premise on a {premise.object.lower()}"
                         f" (DEMAND, HEAD, LEVEL and PRESSURE of a node; FLOW, STATUS and "
-                        f"SETTING of a link; SYSTEM TIME, CLOCKTIME and DEMAND)")
-                if (premise.object == "LINK" and premise.attribute == "SETTING"
-                        and premise.id not in {v.name for v in self.valves
-                                               if v.kind.upper() != "GPV"}
-                        | {p.name for p in self.pumps}):
+                        f"SETTING of a link; SYSTEM TIME, CLOCKTIME and DEMAND)"
+                    )
+                if (
+                    premise.object == "LINK"
+                    and premise.attribute == "SETTING"
+                    and premise.id
+                    not in {v.name for v in self.valves if v.kind.upper() != "GPV"}
+                    | {p.name for p in self.pumps}
+                ):
                     raise ValueError(
                         f"WaterNetwork: rule {rule.name!r} tests the SETTING of link "
                         f"{premise.id!r}, which is a pipe or a GPV; only a pump's "
-                        f"or another valve's setting is one")
-                if (premise.object == "NODE" and premise.attribute == "DEMAND"
-                        and premise.id in {r.name for r in self.reservoirs}):
+                        f"or another valve's setting is one"
+                    )
+                if (
+                    premise.object == "NODE"
+                    and premise.attribute == "DEMAND"
+                    and premise.id in {r.name for r in self.reservoirs}
+                ):
                     raise ValueError(
                         f"WaterNetwork: rule {rule.name!r} tests the DEMAND of reservoir "
                         f"{premise.id!r}; only a junction's and a tank's demand is read "
-                        f"here (a tank's is its inflow)")
+                        f"here (a tank's is its inflow)"
+                    )
             gpvs = {v.name for v in self.valves if v.kind.upper() == "GPV"}
             checked = {p.name for p in self.pipes if p.status.upper() == "CV"}
             for action in (*rule.then_actions, *rule.else_actions):
@@ -494,74 +519,102 @@ class WaterNetwork:
                 if action.link in checked:
                     raise ValueError(
                         f"WaterNetwork: rule {rule.name!r} acts on pipe {action.link!r}, a "
-                        f"check valve, which EPANET 2.2 cannot control (error 207)")
-                if (action.attribute == "STATUS" and action.value == ACTIVE
-                        and action.link not in {v.name for v in self.valves}):
+                        f"check valve, which EPANET 2.2 cannot control (error 207)"
+                    )
+                if (
+                    action.attribute == "STATUS"
+                    and action.value == ACTIVE
+                    and action.link not in {v.name for v in self.valves}
+                ):
                     raise ValueError(
                         f"WaterNetwork: rule {rule.name!r} sets the status of link "
                         f"{action.link!r} to ACTIVE, which only a valve can take, not a pipe "
                         f"or a pump (on a valve EPANET's `takeactions` takes no action on "
-                        f"it, and neither does this)")
+                        f"it, and neither does this)"
+                    )
                 if action.attribute == "SETTING" and action.value < 0.0:
                     raise ValueError(
                         f"WaterNetwork: rule {rule.name!r} sets link {action.link!r} to the "
-                        f"negative setting {action.value!r} (EPANET error 202)")
+                        f"negative setting {action.value!r} (EPANET error 202)"
+                    )
                 if action.attribute == "SETTING" and action.link in gpvs:
                     raise ValueError(
                         f"WaterNetwork: rule {rule.name!r} sets a numeric setting on the "
                         f"GPV {action.link!r}, whose head loss is its curve (EPANET error "
-                        f"202)")
+                        f"202)"
+                    )
         if self.quality is not None:
             self._check_quality(self.quality, seen, link_names)
 
     def _check_quality(self, quality: WaterQuality, nodes: set[str], links: set[str]) -> None:
         """Refuse a `WaterQuality` that names what is not there, by name."""
         if quality.mode not in QUALITY_MODES:
-            raise ValueError(f"WaterNetwork: quality mode {quality.mode!r}; use "
-                             f"{', '.join(QUALITY_MODES)}")
+            raise ValueError(
+                f"WaterNetwork: quality mode {quality.mode!r}; use {', '.join(QUALITY_MODES)}"
+            )
         if quality.wall_order not in (0.0, 1.0):
-            raise ValueError(f"WaterNetwork: quality wall order {quality.wall_order!r}; "
-                             f"EPANET reads only 0 or 1 (error 213)")
+            raise ValueError(
+                f"WaterNetwork: quality wall order {quality.wall_order!r}; "
+                f"EPANET reads only 0 or 1 (error 213)"
+            )
         if quality.mode == "TRACE" and quality.trace_node not in nodes:
-            raise ValueError(f"WaterNetwork: quality mode TRACE names the node "
-                             f"{quality.trace_node!r}, which is not a node (EPANET error 212)")
+            raise ValueError(
+                f"WaterNetwork: quality mode TRACE names the node "
+                f"{quality.trace_node!r}, which is not a node (EPANET error 212)"
+            )
         for name in quality.initial:
             if name not in nodes:
-                raise ValueError(f"WaterNetwork: initial quality at node {name!r}, which is "
-                                 f"not a node")
+                raise ValueError(
+                    f"WaterNetwork: initial quality at node {name!r}, which is not a node"
+                )
         pipes = {p.name for p in self.pipes}
         for what, table in (("bulk", quality.pipe_bulk), ("wall", quality.pipe_wall)):
             for name in table:
                 if name not in pipes:
-                    raise ValueError(f"WaterNetwork: the {what} coefficient of pipe "
-                                     f"{name!r}, which is not a pipe")
+                    raise ValueError(
+                        f"WaterNetwork: the {what} coefficient of pipe "
+                        f"{name!r}, which is not a pipe"
+                    )
         tanks = {t.name for t in self.tanks}
         for name in quality.tank_bulk:
             if name not in tanks:
-                raise ValueError(f"WaterNetwork: the bulk coefficient of tank {name!r}, "
-                                 f"which is not a tank")
+                raise ValueError(
+                    f"WaterNetwork: the bulk coefficient of tank {name!r}, which is not a tank"
+                )
         for name, (model, _) in quality.mixing.items():
             if name not in tanks:
-                raise ValueError(f"WaterNetwork: mixing model of tank {name!r}, which is "
-                                 f"not a tank")
+                raise ValueError(
+                    f"WaterNetwork: mixing model of tank {name!r}, which is not a tank"
+                )
             if model not in MIXING_MODELS:
-                raise ValueError(f"WaterNetwork: tank {name!r} has the mixing model "
-                                 f"{model!r}; use {', '.join(MIXING_MODELS)}")
+                raise ValueError(
+                    f"WaterNetwork: tank {name!r} has the mixing model "
+                    f"{model!r}; use {', '.join(MIXING_MODELS)}"
+                )
         for source in quality.sources:
             if source.node not in nodes:
-                raise ValueError(f"WaterNetwork: quality source at node {source.node!r}, "
-                                 f"which is not a node")
+                raise ValueError(
+                    f"WaterNetwork: quality source at node {source.node!r}, which is not a node"
+                )
             if source.kind not in SOURCE_KINDS:
-                raise ValueError(f"WaterNetwork: quality source at {source.node!r} has the "
-                                 f"source type {source.kind!r}; use {', '.join(SOURCE_KINDS)}")
+                raise ValueError(
+                    f"WaterNetwork: quality source at {source.node!r} has the "
+                    f"source type {source.kind!r}; use {', '.join(SOURCE_KINDS)}"
+                )
             if source.pattern is not None and source.pattern not in self.patterns:
-                raise ValueError(f"WaterNetwork: quality source at {source.node!r} names "
-                                 f"pattern {source.pattern!r}, which has no [PATTERNS] entry")
-        for what, order, known in (("node", quality.node_order, nodes),
-                                   ("link", quality.link_order, links)):
+                raise ValueError(
+                    f"WaterNetwork: quality source at {source.node!r} names "
+                    f"pattern {source.pattern!r}, which has no [PATTERNS] entry"
+                )
+        for what, order, known in (
+            ("node", quality.node_order, nodes),
+            ("link", quality.link_order, links),
+        ):
             if order and set(order) != known:
-                raise ValueError(f"WaterNetwork: quality {what}_order does not list exactly "
-                                 f"the network's {what}s")
+                raise ValueError(
+                    f"WaterNetwork: quality {what}_order does not list exactly "
+                    f"the network's {what}s"
+                )
 
     def validate(self) -> None:
         """Refuse, BY NAME, everything this application does not model."""
@@ -584,7 +637,8 @@ class WaterNetwork:
                 if value < 0.0:
                     raise ValueError(
                         f"WaterNetwork: [STATUS] sets pump {name!r} to the speed {value!r}; "
-                        f"a speed is not negative (EPANET error 211)")
+                        f"a speed is not negative (EPANET error 211)"
+                    )
             elif name not in valve_names:
                 raise ValueError(
                     f"WaterNetwork: [STATUS] gives link {name!r} the setting {value!r}; "
@@ -597,27 +651,32 @@ class WaterNetwork:
                 raise ValueError(
                     f"WaterNetwork: tank {tank.name!r} has the initial level "
                     f"{tank.init_level} m outside its levels [{tank.min_level}, "
-                    f"{tank.max_level}] m")
+                    f"{tank.max_level}] m"
+                )
             if tank.volume_curve is None:
                 continue
             points = self.curves.get(tank.volume_curve)
             if not points:
                 raise ValueError(
                     f"WaterNetwork: tank {tank.name!r} names the volume curve "
-                    f"{tank.volume_curve!r}, which is not among the curves")
-            if len(points) < 2 or any(b[0] <= a[0] or b[1] < a[1]
-                                      for a, b in zip(points, points[1:], strict=False)):
+                    f"{tank.volume_curve!r}, which is not among the curves"
+                )
+            if len(points) < 2 or any(
+                b[0] <= a[0] or b[1] < a[1] for a, b in zip(points, points[1:], strict=False)
+            ):
                 raise ValueError(
                     f"WaterNetwork: tank {tank.name!r} has the volume curve "
                     f"{tank.volume_curve!r} with {len(points)} point(s); a volume curve needs "
                     f"at least two, with levels strictly increasing and volumes that do not "
-                    f"decrease (EPANET accepts a decreasing volume, which is not physical)")
+                    f"decrease (EPANET accepts a decreasing volume, which is not physical)"
+                )
             if tank.min_level < points[0][0] or tank.max_level > points[-1][0]:
                 raise ValueError(
                     f"WaterNetwork: tank {tank.name!r} has levels "
                     f"[{round(tank.min_level, 6)}, {round(tank.max_level, 6)}] m outside its "
                     f"volume curve {tank.volume_curve!r} (levels {points[0][0]} to "
-                    f"{points[-1][0]} m)")
+                    f"{points[-1][0]} m)"
+                )
         for pump in self.pumps:
             if not pump.speed > 0.0:
                 raise ValueError(
@@ -628,7 +687,8 @@ class WaterNetwork:
                 if not pump.power > 0.0:
                     raise ValueError(
                         f"WaterNetwork: pump {pump.name!r} has the power {pump.power!r} kW; "
-                        f"a constant-power pump needs a positive power (EPANET error 202)")
+                        f"a constant-power pump needs a positive power (EPANET error 202)"
+                    )
                 continue
             if pump.curve is None:
                 raise ValueError(
@@ -647,13 +707,16 @@ class WaterNetwork:
                 except ValueError as exc:
                     raise ValueError(
                         f"WaterNetwork: pump {pump.name!r}'s curve {pump.curve!r} has no "
-                        f"power-function fit h = h0 - r q^n: {exc}") from None
-            elif any(b[0] <= a[0] or b[1] >= a[1]
-                     for a, b in zip(points, points[1:], strict=False)):
+                        f"power-function fit h = h0 - r q^n: {exc}"
+                    ) from None
+            elif any(
+                b[0] <= a[0] or b[1] >= a[1] for a, b in zip(points, points[1:], strict=False)
+            ):
                 raise ValueError(
                     f"WaterNetwork: pump {pump.name!r}'s curve {pump.curve!r} must have its "
                     f"flows rising and its heads falling from point to point (EPANET "
-                    f"errors 227, 230)")
+                    f"errors 227, 230)"
+                )
         junction_names = {j.name for j in self.junctions}
         for valve in self.valves:
             kind = valve.kind.upper()
@@ -735,22 +798,28 @@ def twoloop() -> WaterNetwork:
     junctions = tuple(
         Junction(name, 0.0, demand * 1e-3)
         for name, demand in (
-            ("J1", 5.0), ("J2", 8.0), ("J3", 6.0),
-            ("J4", 10.0), ("J5", 7.0), ("J6", 9.0),
+            ("J1", 5.0),
+            ("J2", 8.0),
+            ("J3", 6.0),
+            ("J4", 10.0),
+            ("J5", 7.0),
+            ("J6", 9.0),
         )
     )
     pipes = tuple(
         WaterPipe(name, u, v, length, diameter, 130.0)
         for name, u, v, length, diameter in (
-            ("P1", "R1", "J1", 500.0, 0.300), ("P2", "J1", "J2", 400.0, 0.250),
-            ("P3", "J2", "J3", 350.0, 0.200), ("P4", "J3", "J1", 450.0, 0.200),
-            ("P5", "J3", "J4", 400.0, 0.250), ("P6", "J4", "J5", 350.0, 0.200),
-            ("P7", "J5", "J6", 300.0, 0.150), ("P8", "J6", "J3", 500.0, 0.200),
+            ("P1", "R1", "J1", 500.0, 0.300),
+            ("P2", "J1", "J2", 400.0, 0.250),
+            ("P3", "J2", "J3", 350.0, 0.200),
+            ("P4", "J3", "J1", 450.0, 0.200),
+            ("P5", "J3", "J4", 400.0, 0.250),
+            ("P6", "J4", "J5", 350.0, 0.200),
+            ("P7", "J5", "J6", 300.0, 0.150),
+            ("P8", "J6", "J3", 500.0, 0.200),
         )
     )
-    return WaterNetwork(
-        junctions=junctions, reservoirs=(Reservoir("R1", 50.0),), pipes=pipes
-    )
+    return WaterNetwork(junctions=junctions, reservoirs=(Reservoir("R1", 50.0),), pipes=pipes)
 
 
 #: Option values of `build_model(friction=...)` named for the reference model, normalised to
@@ -868,8 +937,7 @@ def build_model(
     """
     net.validate()
     if not valve_smoothing >= 0:
-        raise ValueError(f"build_model: valve_smoothing must be >= 0 (m), got "
-                         f"{valve_smoothing!r}")
+        raise ValueError(f"build_model: valve_smoothing must be >= 0 (m), got {valve_smoothing!r}")
     if tank_scheme not in ("forward_euler", "backward_euler", "trapezoidal"):
         raise ValueError(
             f"build_model: tank_scheme must be 'forward_euler', 'backward_euler' or "
@@ -877,28 +945,27 @@ def build_model(
         )
     held = tank_scheme == "forward_euler"
     if not held:
-        for flag, what in ((lambda t: t.volume_curve is not None, "a volume curve"),
-                           (lambda t: t.overflow, "overflow allowed")):
+        for flag, what in (
+            (lambda t: t.volume_curve is not None, "a volume curve"),
+            (lambda t: t.overflow, "overflow allowed"),
+        ):
             bad = [t.name for t in net.tanks if flag(t)]
             if bad:
                 raise ValueError(
                     f"build_model: tank(s) {bad} have {what}, which only "
                     f"tank_scheme='forward_euler' models (EPANET's step: a tank held through "
-                    f"the solve, then moved by volume and kept within its levels)")
+                    f"the solve, then moved by volume and kept within its levels)"
+                )
     if net.tanks and not held and quality is not None:
         raise ValueError(
             f"build_model: tank_scheme={tank_scheme!r} with quality is not implemented (the "
             f"quality layer treats tanks as boundaries); use tank_scheme='forward_euler'"
         )
     if pipe_form not in (None, "potential", "flow"):
-        raise ValueError(
-            f"build_model: pipe_form must be 'potential' or 'flow', got {pipe_form!r}"
-        )
+        raise ValueError(f"build_model: pipe_form must be 'potential' or 'flow', got {pipe_form!r}")
     headloss = headloss or net.headloss
     if headloss not in ("H-W", "D-W", "C-M"):
-        raise ValueError(
-            f"build_model: headloss must be 'H-W', 'D-W' or 'C-M', got {headloss!r}"
-        )
+        raise ValueError(f"build_model: headloss must be 'H-W', 'D-W' or 'C-M', got {headloss!r}")
     friction = _FRICTION_ALIASES.get(friction, friction)
     if pipe_form is None:
         pipe_form = "potential" if headloss == "D-W" and friction == "colebrook" else "flow"
@@ -907,11 +974,14 @@ def build_model(
             f"build_model: friction must be 'composite' or 'colebrook', got {friction!r}"
         )
     if pipe_form == "potential":
-        acted = ({a.link for r in net.rules for a in (*r.then_actions, *r.else_actions)}
-                 | {c.link for c in net.controls})
-        switched = [p.name for p in net.pipes
-                    if p.status.upper() != "OPEN" or p.name in net.initial_status
-                    or p.name in acted]
+        acted = {a.link for r in net.rules for a in (*r.then_actions, *r.else_actions)} | {
+            c.link for c in net.controls
+        }
+        switched = [
+            p.name
+            for p in net.pipes
+            if p.status.upper() != "OPEN" or p.name in net.initial_status or p.name in acted
+        ]
         if switched:
             raise ValueError(
                 f"build_model: pipe(s) {switched} are closed or check valves (a CLOSED or CV "
@@ -927,11 +997,13 @@ def build_model(
     if p_req is None:
         p_req = options.required_pressure
     if (pda or net.emitters) and any(
-            p.attribute == "DEMAND" for r in net.rules for p in r.premises):
+        p.attribute == "DEMAND" for r in net.rules for p in r.premises
+    ):
         raise ValueError(
             "build_model: a rule premise reads DEMAND, which `apply_rules` takes from the "
             "base demands in 'water.sources'; on a pressure-driven network or one with "
-            "emitters EPANET's demand is the delivered one, which is not read here")
+            "emitters EPANET's demand is the delivered one, which is not read here"
+        )
     if exponent is None:
         exponent = options.pressure_exponent
     if headloss in ("H-W", "C-M") and options.viscosity != 1.0:
@@ -968,8 +1040,11 @@ def build_model(
     # Each kind's columns of the per-link drivers, in `net.links()` (= layer column) order.
     link_slice: dict[str, slice] = {}
     start = 0
-    for kind, count in (("pipe", len(net.pipes)), ("pump", len(net.pumps)),
-                        *((_VALVE_KINDS[k], len(net.valves_of(k))) for k in _VALVES_MODELLED)):
+    for kind, count in (
+        ("pipe", len(net.pipes)),
+        ("pump", len(net.pumps)),
+        *((_VALVE_KINDS[k], len(net.valves_of(k))) for k in _VALVES_MODELLED),
+    ):
         link_slice[kind] = slice(start, start + count)
         start += count
 
@@ -990,7 +1065,8 @@ def build_model(
                     torch.tensor([p.diameter for p in net.pipes], dtype=F64),
                     torch.tensor([p.roughness for p in net.pipes], dtype=F64),
                     minor_loss=torch.tensor([p.minor_loss for p in net.pipes], dtype=F64),
-                    cfs_per_m3s=rounded_cfs_per_m3s(options.flow_units), kind="pipe",
+                    cfs_per_m3s=rounded_cfs_per_m3s(options.flow_units),
+                    kind="pipe",
                 )
             )
         elif headloss == "C-M":
@@ -1000,7 +1076,8 @@ def build_model(
                     torch.tensor([p.diameter for p in net.pipes], dtype=F64),
                     torch.tensor([p.roughness for p in net.pipes], dtype=F64),
                     minor_loss=torch.tensor([p.minor_loss for p in net.pipes], dtype=F64),
-                    cfs_per_m3s=rounded_cfs_per_m3s(options.flow_units), kind="pipe",
+                    cfs_per_m3s=rounded_cfs_per_m3s(options.flow_units),
+                    kind="pipe",
                 )
             )
         else:
@@ -1025,8 +1102,14 @@ def build_model(
                 )
                 laws.append(
                     CompositeDarcyWeisbach(
-                        lengths, diameters, roughness, minor_loss=minor,
-                        nu=nu_ref, cfs_per_m3s=cfs, scale=scale, kind="pipe",
+                        lengths,
+                        diameters,
+                        roughness,
+                        minor_loss=minor,
+                        nu=nu_ref,
+                        cfs_per_m3s=cfs,
+                        scale=scale,
+                        kind="pipe",
                     )
                 )
             else:
@@ -1039,10 +1122,16 @@ def build_model(
                 )
                 laws.append(
                     Duct(
-                        lengths, diameters, roughness,
+                        lengths,
+                        diameters,
+                        roughness,
                         # EPANET's minor loss K adds K V^2 / (2 g): Duct's sum_C term,
                         # which at rho' = 1/rho and dp = rho g h is exactly that head.
-                        sum_C=minor, rho=1.0 / rho, mu=nu, n_iter=12, kind="pipe",
+                        sum_C=minor,
+                        rho=1.0 / rho,
+                        mu=nu,
+                        n_iter=12,
+                        kind="pipe",
                     )
                 )
     if net.pipes and pipe_form == "flow":
@@ -1056,16 +1145,22 @@ def build_model(
         # kappa: each pipe's own head-loss slope at 1 ft/s, EPANET's first iterate
         # (`hydraul.c`, `initlinkflow`), in the layer's potential per m3/s.
         with torch.enable_grad():
-            q_ft = torch.tensor([torch.pi * p.diameter**2 / 4.0 * M_PER_FT for p in net.pipes],
-                                dtype=F64, requires_grad=True)
+            q_ft = torch.tensor(
+                [torch.pi * p.diameter**2 / 4.0 * M_PER_FT for p in net.pipes],
+                dtype=F64,
+                requires_grad=True,
+            )
             (slope,) = torch.autograd.grad(pipe.head_loss(q_ft).sum(), q_ft)
         laws[0] = FlowControlledPipe(
-            pipe, gradient_floor=RQTOL_FT_PER_CFS * M_PER_FT * epanet_cfs,
-            kappa=getattr(pipe, "scale", 1.0) * slope.detach(), links=link_slice["pipe"],
-            ends=[(node_names.index(link.u), node_names.index(link.v))
-                  for link in net.links()],
+            pipe,
+            gradient_floor=RQTOL_FT_PER_CFS * M_PER_FT * epanet_cfs,
+            kappa=getattr(pipe, "scale", 1.0) * slope.detach(),
+            links=link_slice["pipe"],
+            ends=[(node_names.index(link.u), node_names.index(link.v)) for link in net.links()],
             fixed=[node_names.index(n.name) for n in net.fixed_head_nodes()],
-            shut_links=shut_links, kind="pipe")
+            shut_links=shut_links,
+            kind="pipe",
+        )
     if net.pumps:
         pump_law, q_design_list = _pump_law(net, link_slice["pump"], scale, epanet_cfs)
         # kappa of a closed pump: 1 m per m3/s, the row `q` a closed pump had before. A pump
@@ -1074,14 +1169,19 @@ def build_model(
         # (which reads the residual norm), costs Net1's 24 h run 3246 Newton iterations
         # against 2952 in the potential pipe form (MEASURED, benchmarks/water_eps.py).
         pump_kappa = torch.full((len(net.pumps),), scale, dtype=F64)
-        laws.append(FlowControlledPump(
-            pump_law, gradient_floor=rqtol,
-            max_slope=CBIG_FT_PER_CFS * M_PER_FT * epanet_cfs * scale, kappa=pump_kappa,
-            links=link_slice["pump"],
-            ends=[(node_names.index(link.u), node_names.index(link.v))
-                  for link in net.links()],
-            fixed=[node_names.index(n.name) for n in net.fixed_head_nodes()],
-            shut_links=shut_links, kind="pump"))
+        laws.append(
+            FlowControlledPump(
+                pump_law,
+                gradient_floor=rqtol,
+                max_slope=CBIG_FT_PER_CFS * M_PER_FT * epanet_cfs * scale,
+                kappa=pump_kappa,
+                links=link_slice["pump"],
+                ends=[(node_names.index(link.u), node_names.index(link.v)) for link in net.links()],
+                fixed=[node_names.index(n.name) for n in net.fixed_head_nodes()],
+                shut_links=shut_links,
+                kind="pump",
+            )
+        )
     rounded_cfs = rounded_cfs_per_m3s(options.flow_units)
 
     def valve_terms(valves) -> dict:
@@ -1091,20 +1191,30 @@ def build_model(
         which gives each its start flow, 1 ft/s (`_Valve.start_flow`)."""
         diameter = torch.tensor([v.diameter for v in valves], dtype=F64)
         minor = scale * epanet_minor_coefficient(
-            torch.tensor([v.minor_loss for v in valves], dtype=F64), diameter, rounded_cfs)
+            torch.tensor([v.minor_loss for v in valves], dtype=F64), diameter, rounded_cfs
+        )
         q_ft = torch.pi * diameter**2 / 4.0 * M_PER_FT
-        return {"minor": minor, "kappa": torch.clamp(2.0 * minor * q_ft, min=scale),
-                "gradient_floor": rqtol, "diameter": diameter}
+        return {
+            "minor": minor,
+            "kappa": torch.clamp(2.0 * minor * q_ft, min=scale),
+            "gradient_floor": rqtol,
+            "diameter": diameter,
+        }
 
     if tcv:
-        laws.append(ThrottleValve(
-            cfs_per_m3s=rounded_cfs, scale=scale, links=link_slice["valve"], kind="valve",
-            **valve_terms(tcv)))
+        laws.append(
+            ThrottleValve(
+                cfs_per_m3s=rounded_cfs,
+                scale=scale,
+                links=link_slice["valve"],
+                kind="valve",
+                **valve_terms(tcv),
+            )
+        )
     if fcv:
         laws.append(FlowControlValve(links=link_slice["fcv"], kind="fcv", **valve_terms(fcv)))
     if pbv:
-        laws.append(BreakerValve(None, links=link_slice["pbv"], kind="pbv",
-                                 **valve_terms(pbv)))
+        laws.append(BreakerValve(None, links=link_slice["pbv"], kind="pbv", **valve_terms(pbv)))
     if gpv:
         curves = [net.curves[v.curve] for v in gpv]
         width = max(len(c) for c in curves)
@@ -1113,18 +1223,35 @@ def build_model(
         for i, points in enumerate(curves):
             flows[i, : len(points)] = torch.tensor([x for x, _ in points], dtype=F64)
             heads[i, : len(points)] = torch.tensor([y * scale for _, y in points], dtype=F64)
-        laws.append(GeneralPurposeValve(flows, heads, [len(c) for c in curves],
-                                        links=link_slice["gpv"], kind="gpv",
-                                        **valve_terms(gpv)))
+        laws.append(
+            GeneralPurposeValve(
+                flows,
+                heads,
+                [len(c) for c in curves],
+                links=link_slice["gpv"],
+                kind="gpv",
+                **valve_terms(gpv),
+            )
+        )
     elevation = {j.name: j.elevation for j in net.junctions}
-    for valves, cls, kind, end in ((prv, PressureReducingValve, "prv", "v"),
-                                   (psv, PressureSustainingValve, "psv", "u")):
+    for valves, cls, kind, end in (
+        (prv, PressureReducingValve, "prv", "v"),
+        (psv, PressureSustainingValve, "psv", "u"),
+    ):
         if valves:
             # the controlled node's elevation: a PRV's end node, a PSV's start node
             controlled = torch.tensor(
-                [elevation[getattr(v, end)] * scale for v in valves], dtype=F64)
-            laws.append(cls(controlled, smoothing=valve_smoothing * scale,
-                            links=link_slice[kind], kind=kind, **valve_terms(valves)))
+                [elevation[getattr(v, end)] * scale for v in valves], dtype=F64
+            )
+            laws.append(
+                cls(
+                    controlled,
+                    smoothing=valve_smoothing * scale,
+                    links=link_slice[kind],
+                    kind=kind,
+                    **valve_terms(valves),
+                )
+            )
 
     storages: list = []
     boundary = [r.name for r in net.reservoirs]
@@ -1133,21 +1260,39 @@ def build_model(
         if any(t.volume_curve is not None for t in net.tanks):
             # one storage for every tank, in tank order; a cylinder is the two-point curve
             # of its area, linear over every level it can take
-            curves = [net.curves[t.volume_curve] if t.volume_curve is not None else
-                      ((0.0, 0.0), (2.0 * t.max_level + 1.0,
-                                    torch.pi * t.diameter**2 / 4.0 * (2.0 * t.max_level + 1.0)))
-                      for t in net.tanks]
-            storages.append(TankVolumeCurve(
-                tank_idx, torch.tensor([t.elevation for t in net.tanks], dtype=F64),
-                [[x for x, _ in c] for c in curves], [[y for _, y in c] for c in curves],
-                head_scale=scale))
+            curves = [
+                net.curves[t.volume_curve]
+                if t.volume_curve is not None
+                else (
+                    (0.0, 0.0),
+                    (
+                        2.0 * t.max_level + 1.0,
+                        torch.pi * t.diameter**2 / 4.0 * (2.0 * t.max_level + 1.0),
+                    ),
+                )
+                for t in net.tanks
+            ]
+            storages.append(
+                TankVolumeCurve(
+                    tank_idx,
+                    torch.tensor([t.elevation for t in net.tanks], dtype=F64),
+                    [[x for x, _ in c] for c in curves],
+                    [[y for _, y in c] for c in curves],
+                    head_scale=scale,
+                )
+            )
         else:
-            storages.append(LinearStorage(
-                tank_idx,
-                torch.tensor([torch.pi * t.diameter**2 / 4.0 / scale for t in net.tanks],
-                             dtype=F64),
-                initial=torch.tensor([(t.elevation + t.init_level) * scale
-                                      for t in net.tanks], dtype=F64)))
+            storages.append(
+                LinearStorage(
+                    tank_idx,
+                    torch.tensor(
+                        [torch.pi * t.diameter**2 / 4.0 / scale for t in net.tanks], dtype=F64
+                    ),
+                    initial=torch.tensor(
+                        [(t.elevation + t.init_level) * scale for t in net.tanks], dtype=F64
+                    ),
+                )
+            )
         if held:
             boundary += [t.name for t in net.tanks]
     withdrawals: list = []
@@ -1156,12 +1301,12 @@ def build_model(
             raise ValueError("build_model: pda=True on a network with no junctions")
         withdrawals.append(
             PressureDrivenDemand(
-                torch.tensor(
-                    [node_names.index(j.name) for j in net.junctions], dtype=torch.long
-                ),
+                torch.tensor([node_names.index(j.name) for j in net.junctions], dtype=torch.long),
                 torch.tensor([j.demand for j in net.junctions], dtype=F64),
                 torch.tensor([j.elevation * scale for j in net.junctions], dtype=F64),
-                p_min=p_min * scale, p_req=p_req * scale, exponent=exponent,
+                p_min=p_min * scale,
+                p_req=p_req * scale,
+                exponent=exponent,
             )
         )
         notes["demand_model"] = (
@@ -1173,14 +1318,12 @@ def build_model(
         by_node = {j.name: j for j in net.junctions}
         withdrawals.append(
             EmitterOutflow(
-                torch.tensor([node_names.index(e.node) for e in net.emitters],
-                             dtype=torch.long),
+                torch.tensor([node_names.index(e.node) for e in net.emitters], dtype=torch.long),
                 # in the layer's potential (Pa for D-W): C (p / scale)^n = (C / scale^n) p^n
-                torch.tensor([e.coefficient / scale**exponent_e for e in net.emitters],
-                             dtype=F64),
-                torch.tensor([by_node[e.node].elevation * scale for e in net.emitters],
-                             dtype=F64),
-                exponent=exponent_e, dp_transition=1e-9 * scale,
+                torch.tensor([e.coefficient / scale**exponent_e for e in net.emitters], dtype=F64),
+                torch.tensor([by_node[e.node].elevation * scale for e in net.emitters], dtype=F64),
+                exponent=exponent_e,
+                dp_transition=1e-9 * scale,
             )
         )
         notes["emitters"] = (
@@ -1188,10 +1331,16 @@ def build_model(
             f"(EPANET's [EMITTERS] and EMITTER EXPONENT)"
         )
     layer = KirchhoffLayer(
-        graph, "water", laws, boundary=boundary, withdrawals=withdrawals,
+        graph,
+        "water",
+        laws,
+        boundary=boundary,
+        withdrawals=withdrawals,
         quantity="pressure" if headloss == "D-W" else "head",
-        unit="Pa" if headloss == "D-W" else "m", flow_unit="m3/s",
-        storage=storages, scheme=tank_scheme if net.tanks else "backward_euler",
+        unit="Pa" if headloss == "D-W" else "m",
+        flow_unit="m3/s",
+        storage=storages,
+        scheme=tank_scheme if net.tanks else "backward_euler",
     )
 
     layers: dict = {"water": layer}
@@ -1229,22 +1378,34 @@ def build_model(
         # the closure of the tanks, the controls, the rules and the pumps' speed patterns
         # (`model.control_closure`, also on a network without tanks)
         junction_names = {j.name for j in net.junctions}
-        if net.tanks and not held and any(
-                c.trigger == "node" and c.node in junction_names for c in net.controls):
+        if (
+            net.tanks
+            and not held
+            and any(c.trigger == "node" and c.node in junction_names for c in net.controls)
+        ):
             raise ValueError(
                 "build_model: a junction-pressure control acts after a solve, which the "
                 "implicit tank schemes' water_step does not repeat; use "
-                "tank_scheme='forward_euler' (water_run)")
-        kinds = ["PIPE" if isinstance(link, WaterPipe) else
-                 "PUMP" if isinstance(link, Pump) else "VALVE" for link in net.links()]
+                "tank_scheme='forward_euler' (water_run)"
+            )
+        kinds = [
+            "PIPE" if isinstance(link, WaterPipe) else "PUMP" if isinstance(link, Pump) else "VALVE"
+            for link in net.links()
+        ]
         elevation = {j.name: j.elevation for j in net.junctions}
         links = LinkData(
-            names=link_names, status=drivers[STATUS_KEY], kinds=kinds,
-            setting=drivers[SETTING_KEY], setting_scale=link_setting_scale(net, scale),
+            names=link_names,
+            status=drivers[STATUS_KEY],
+            kinds=kinds,
+            setting=drivers[SETTING_KEY],
+            setting_scale=link_setting_scale(net, scale),
             setting_tolerance=[_setting_tolerance(lk, scale) for lk in net.links()],
-            one_way=drivers[ONE_WAY_KEY])
+            one_way=drivers[ONE_WAY_KEY],
+        )
         control_closure = (TankLevels if (held or not net.tanks) else TankStorageControls)(
-            list(net.tanks), list(net.controls), [p.name for p in net.pumps],
+            list(net.tanks),
+            list(net.controls),
+            [p.name for p in net.pumps],
             links=links,
             tank_nodes=[node_names.index(t.name) for t in net.tanks],
             dt=net.hydraulic_timestep if dt is None else dt,
@@ -1252,14 +1413,17 @@ def build_model(
             head_scale=scale,
             tank_links=_tank_links(net),
             storage=storages[0] if net.tanks else None,
-            junctions={name: (node_names.index(name), elev)
-                       for name, elev in elevation.items()},
+            junctions={name: (node_names.index(name), elev) for name, elev in elevation.items()},
             start_clocktime=net.start_clocktime,
             rules=net.rules,
-            node_info={name: (node_names.index(name), elev)
-                       for name, elev in (*elevation.items(),
-                                          *((r.name, r.head) for r in net.reservoirs),
-                                          *((t.name, t.elevation) for t in net.tanks))},
+            node_info={
+                name: (node_names.index(name), elev)
+                for name, elev in (
+                    *elevation.items(),
+                    *((r.name, r.head) for r in net.reservoirs),
+                    *((t.name, t.elevation) for t in net.tanks),
+                )
+            },
             speed_patterns=speed_patterns,
         )
         closures.append(control_closure)
@@ -1291,11 +1455,7 @@ def build_model(
         interior = [node_names.index(j.name) for j in net.junctions]
         cap_i = capacity[interior]
         if bool((cap_i <= 0).any()):
-            bad = [
-                net.junctions[i].name
-                for i, value in enumerate(cap_i.tolist())
-                if value <= 0
-            ]
+            bad = [net.junctions[i].name for i, value in enumerate(cap_i.tolist()) if value <= 0]
             raise ValueError(
                 f"build_model: junction(s) {bad} touch no pipe, so their quality "
                 f"capacity is zero; a node with no volume cannot hold a concentration"
@@ -1328,11 +1488,21 @@ def build_model(
         # pipes, pumps and valves alike (a device is a zero-volume edge).
         transport_kinds = tuple(layer.kinds)
         layers["quality"] = TransportLayer(
-            graph, "quality", capacity=cap_i, flow_kind=transport_kinds,
-            boundary=boundary, n_species=1, removal=removal, scheme="backward_euler",
-            quantity="concentration", unit="kg/m3",
-            dilution=1.0, dilution_mode="withdrawal",
-            source_unit="kg/s", capacity_unit="m3", flow_unit="m3/s",
+            graph,
+            "quality",
+            capacity=cap_i,
+            flow_kind=transport_kinds,
+            boundary=boundary,
+            n_species=1,
+            removal=removal,
+            scheme="backward_euler",
+            quantity="concentration",
+            unit="kg/m3",
+            dilution=1.0,
+            dilution_mode="withdrawal",
+            source_unit="kg/s",
+            capacity_unit="m3",
+            flow_unit="m3/s",
         )
         drivers["quality.x_boundary"] = torch.zeros(len(boundary), dtype=F64)
         state["quality.x"] = torch.zeros(len(interior), dtype=F64)
@@ -1344,70 +1514,101 @@ def build_model(
     model.input_specs = {
         STATUS_KEY: dict(
             description="each link's status: CLOSED 0, OPEN 1, ACTIVE 2 (a valve acting on "
-                        "its setting)", over=link_names, ordering="model.link_names"),
+            "its setting)",
+            over=link_names,
+            ordering="model.link_names",
+        ),
         SETTING_KEY: dict(
             description="each link's setting: a pump's relative speed, a PBV's head drop, "
-                        "a PRV's or PSV's pressure head (the layer's potential unit), an "
-                        "FCV's flow (m3/s), a TCV's loss coefficient; unused for pipes and "
-                        "GPVs", over=link_names, ordering="model.link_names"),
+            "a PRV's or PSV's pressure head (the layer's potential unit), an "
+            "FCV's flow (m3/s), a TCV's loss coefficient; unused for pipes and "
+            "GPVs",
+            over=link_names,
+            ordering="model.link_names",
+        ),
         ONE_WAY_KEY: dict(
             description="each link's allowed flow direction: 0 both, +1 forward only, -1 "
-                        "reverse only", over=link_names, ordering="model.link_names"),
+            "reverse only",
+            over=link_names,
+            ordering="model.link_names",
+        ),
     }
     if net.tanks:
         model.input_specs[TANK_INFLOW_KEY] = dict(
             unit="m3/s",
             description="each tank's inflow (m3/s) of the previous solve, the one-second "
-                        "margin of the level controls; taken from the state's "
-                        "water.storage_flow when not given",
-            over=[t.name for t in net.tanks], ordering="net.tanks", required=False)
+            "margin of the level controls; taken from the state's "
+            "water.storage_flow when not given",
+            over=[t.name for t in net.tanks],
+            ordering="net.tanks",
+            required=False,
+        )
     if net.reservoirs and control_closure is not None:
         model.input_specs[RESERVOIR_HEAD_KEY] = dict(
             description="each reservoir's head (the layer's potential unit) in place of the "
-                        "built one; water_run sets it from the head patterns",
-            over=[r.name for r in net.reservoirs], ordering="net.reservoirs", required=False)
+            "built one; water_run sets it from the head patterns",
+            over=[r.name for r in net.reservoirs],
+            ordering="net.reservoirs",
+            required=False,
+        )
     if pda:
         model.input_specs[DEMAND_FACTOR_KEY] = dict(
             description="each junction's multiplier of its pressure-driven required demand; "
-                        "water_run sets it from the demand patterns",
-            over=[j.name for j in net.junctions], ordering="net.junctions", required=False)
+            "water_run sets it from the demand patterns",
+            over=[j.name for j in net.junctions],
+            ordering="net.junctions",
+            required=False,
+        )
     if net.quality is not None and net.quality.mode != "NONE":
         # EPANET's reaction coefficients (`water_run(quality=True)`, `QualityRouter`), SI per
         # second; their defaults are `quality_react.pipe_coefficients`/`tank_coefficients`
         pipes = [p.name for p in net.pipes]
         model.input_specs["quality.bulk_coefficient"] = dict(
             description="each pipe's bulk reaction coefficient, (quality unit)^(1-n)/s for "
-                        "the bulk order n (1/s for order 1); the file's BULK, else GLOBAL "
-                        "BULK, when not given", over=pipes, ordering="net.pipes",
-            required=False)
+            "the bulk order n (1/s for order 1); the file's BULK, else GLOBAL "
+            "BULK, when not given",
+            over=pipes,
+            ordering="net.pipes",
+            required=False,
+        )
         model.input_specs["quality.wall_coefficient"] = dict(
             description="each pipe's wall reaction coefficient, m/s for wall order 1, "
-                        "quality unit x L/m2/s for order 0; the file's WALL, else the "
-                        "ROUGHNESS CORRELATION's or GLOBAL WALL, when not given", over=pipes,
-            ordering="net.pipes", required=False)
+            "quality unit x L/m2/s for order 0; the file's WALL, else the "
+            "ROUGHNESS CORRELATION's or GLOBAL WALL, when not given",
+            over=pipes,
+            ordering="net.pipes",
+            required=False,
+        )
         if net.tanks:
             model.input_specs["quality.tank_coefficient"] = dict(
                 description="each tank's bulk reaction coefficient at the tank order, "
-                            "(quality unit)^(1-n)/s; the file's TANK, else GLOBAL BULK, "
-                            "when not given", over=[t.name for t in net.tanks],
-                ordering="net.tanks", required=False)
+                "(quality unit)^(1-n)/s; the file's TANK, else GLOBAL BULK, "
+                "when not given",
+                over=[t.name for t in net.tanks],
+                ordering="net.tanks",
+                required=False,
+            )
     if net.quality is not None and net.quality.mode == "CHEMICAL" and net.quality.sources:
         model.input_specs["quality.source_strength"] = dict(
             description="each node's quality source strength (read at the nodes with a "
-                        "[SOURCES] entry), in quality units, a MASS source's per second; "
-                        "the file's, when not given", over=node_names,
-            ordering="model.node_names", required=False)
+            "[SOURCES] entry), in quality units, a MASS source's per second; "
+            "the file's, when not given",
+            over=node_names,
+            ordering="model.node_names",
+            required=False,
+        )
     if TIME_KEY in drivers:
         model.input_specs[TIME_KEY] = dict(
             description="seconds since the simulation start, which the network's AT TIME and "
-                        "AT CLOCKTIME controls read (set it each step)")
+            "AT CLOCKTIME controls read (set it each step)"
+        )
     # `initial_state` starts from these flows (resistance-form pipes need a first iterate).
     model.initial_flows = state["water.q"].clone()
     model.control_closure = control_closure
     model.tank_scheme = tank_scheme
     model.head_scale = scale
     model.water_network = net
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     return model, state, drivers
 
 
@@ -1420,8 +1621,9 @@ def _tank_links(net: WaterNetwork) -> list[tuple[int, int, bool, str]]:
     reservoirs = {r.name for r in net.reservoirs}
     out = []
     for j, link in enumerate(net.links()):
-        kind = ("pipe" if isinstance(link, WaterPipe) else
-                "pump" if isinstance(link, Pump) else "valve")
+        kind = (
+            "pipe" if isinstance(link, WaterPipe) else "pump" if isinstance(link, Pump) else "valve"
+        )
         if link.u in tank:
             out.append((j, tank[link.u], True, kind))
         elif link.u not in reservoirs and link.v in tank:
@@ -1444,24 +1646,24 @@ def _pump_kind(net: WaterNetwork, pump: Pump) -> str:
 
 def power_curve(points) -> tuple[float, float, float]:
     """`(h0, r, n)` of EPANET 2.2's power-function pump curve ``h = h0 - r q^n`` through
-    `points` (`(flow, head)` pairs): one point, or three with the first at zero flow
-   .
+     `points` (`(flow, head)` pairs): one point, or three with the first at zero flow
+    .
 
-    One point ``(q1, h1)``: EPANET adds the points ``(0, 1.33334 h1)`` and ``(2 q1, 0)``
-    and fits the three (`three_point_curve`, whose exponent is 1.99998). Three points
-    ``(0, h0), (q1, h1), (q2, h2)``: ``n = ln((h0 - h2) / (h0 - h1)) / ln(q2 / q1)``,
-    ``r = (h0 - h1) / q1^n``. Raises `ValueError` where `powercurve` fails (EPANET's error
-    227): heads not falling or flows not rising by more than ``TINY``, or ``n`` outside
-    ``(0, 20]``. EPANET applies ``TINY`` to the file's units; here it applies to SI."""
+     One point ``(q1, h1)``: EPANET adds the points ``(0, 1.33334 h1)`` and ``(2 q1, 0)``
+     and fits the three (`three_point_curve`, whose exponent is 1.99998). Three points
+     ``(0, h0), (q1, h1), (q2, h2)``: ``n = ln((h0 - h2) / (h0 - h1)) / ln(q2 / q1)``,
+     ``r = (h0 - h1) / q1^n``. Raises `ValueError` where `powercurve` fails (EPANET's error
+     227): heads not falling or flows not rising by more than ``TINY``, or ``n`` outside
+     ``(0, 20]``. EPANET applies ``TINY`` to the file's units; here it applies to SI."""
     if len(points) == 1:
-        (q1, h1), = points
+        ((q1, h1),) = points
         h0, r, n = three_point_curve(torch.tensor(q1, dtype=F64), torch.tensor(h1, dtype=F64))
         return float(h0), float(r), float(n)
     (_, h0), (q1, h1), (q2, h2) = points
-    if (h0 < TINY or h0 - h1 < TINY or h1 - h2 < TINY or q1 < TINY
-            or q2 - q1 < TINY):
-        raise ValueError("its heads must fall and its flows rise from point to point "
-                         "(EPANET error 227)")
+    if h0 < TINY or h0 - h1 < TINY or h1 - h2 < TINY or q1 < TINY or q2 - q1 < TINY:
+        raise ValueError(
+            "its heads must fall and its flows rise from point to point (EPANET error 227)"
+        )
     n = math.log((h0 - h2) / (h0 - h1)) / math.log(q2 / q1)
     if not 0.0 < n <= 20.0:
         raise ValueError(f"its fitted exponent {n} is outside (0, 20] (EPANET error 227)")
@@ -1485,8 +1687,11 @@ def _pump_law(net: WaterNetwork, links: slice, scale: float, epanet_cfs: float):
             q0 = 1.0 / epanet_cfs
         else:
             points = net.curves[pump.curve]
-            q0 = points[len(points) // 2][0] if kind == "curve" else (
-                0.5 * (points[0][0] + points[-1][0]))
+            q0 = (
+                points[len(points) // 2][0]
+                if kind == "curve"
+                else (0.5 * (points[0][0] + points[-1][0]))
+            )
         q_design.append(q0 * pump.speed)
     single = sum(bool(cols) for cols in groups.values()) == 1
     own = links if single else None
@@ -1500,29 +1705,41 @@ def _pump_law(net: WaterNetwork, links: slice, scale: float, epanet_cfs: float):
             fits = [power_curve(net.curves[p.curve]) for p in pumps]
             # EPANET's Q0: the middle point of three, the point of one (`updatepumpparams`)
             design = [net.curves[p.curve][len(net.curves[p.curve]) // 2][0] for p in pumps]
-            curve = PumpCurve(torch.tensor([h0 * scale for h0, _, _ in fits], dtype=F64),
-                              torch.tensor([r * scale for _, r, _ in fits], dtype=F64),
-                              torch.tensor([n for _, _, n in fits], dtype=F64),
-                              speed=speed, design_flow=torch.tensor(design, dtype=F64),
-                              links=own, kind="pump")
+            curve = PumpCurve(
+                torch.tensor([h0 * scale for h0, _, _ in fits], dtype=F64),
+                torch.tensor([r * scale for _, r, _ in fits], dtype=F64),
+                torch.tensor([n for _, _, n in fits], dtype=F64),
+                speed=speed,
+                design_flow=torch.tensor(design, dtype=F64),
+                links=own,
+                kind="pump",
+            )
         elif kind == "segments":
             points = [net.curves[p.curve] for p in pumps]
             width = max(len(c) for c in points)
             flows = torch.full((len(pumps), width), torch.inf, dtype=F64)
             heads = torch.zeros((len(pumps), width), dtype=F64)
             for k, curve_points in enumerate(points):
-                flows[k, : len(curve_points)] = torch.tensor([x for x, _ in curve_points],
-                                                             dtype=F64)
+                flows[k, : len(curve_points)] = torch.tensor(
+                    [x for x, _ in curve_points], dtype=F64
+                )
                 heads[k, : len(curve_points)] = torch.tensor(
-                    [y * scale for _, y in curve_points], dtype=F64)
-            curve = PiecewisePumpCurve(flows, heads, [len(c) for c in points], speed=speed,
-                                       links=own, kind="pump")
+                    [y * scale for _, y in curve_points], dtype=F64
+                )
+            curve = PiecewisePumpCurve(
+                flows, heads, [len(c) for c in points], speed=speed, links=own, kind="pump"
+            )
         else:
             us = net.options.flow_units is None or net.options.flow_units in _US_UNITS
             curve = ConstantPowerPump(
                 torch.tensor([p.power for p in pumps], dtype=F64),
-                kw_per_hp=HP_TO_KW if us else KW_PER_HP, cfs_per_m3s=epanet_cfs,
-                scale=scale, speed=speed, links=own, kind="pump")
+                kw_per_hp=HP_TO_KW if us else KW_PER_HP,
+                cfs_per_m3s=epanet_cfs,
+                scale=scale,
+                speed=speed,
+                links=own,
+                kind="pump",
+            )
         parts.append((curve, cols))
     return (parts[0][0] if single else parts), q_design
 
@@ -1543,8 +1760,11 @@ def _link_drivers(net: WaterNetwork, scale: float) -> Drivers:
     setting = torch.zeros(len(links), dtype=F64)
     one_way = torch.zeros(len(links), dtype=F64)
     for i, link in enumerate(links):
-        kind = "PIPE" if isinstance(link, WaterPipe) else (
-            "PUMP" if isinstance(link, Pump) else link.kind.upper())
+        kind = (
+            "PIPE"
+            if isinstance(link, WaterPipe)
+            else ("PUMP" if isinstance(link, Pump) else link.kind.upper())
+        )
         unit = scale if kind in ("PBV", "PRV", "PSV") else 1.0
         if kind == "PIPE":
             if link.status.upper() == "CLOSED":
@@ -1595,9 +1815,10 @@ def initial_state(model: Model, *, values: Mapping | None = None) -> State:
         state[f"{name}.q"] = torch.zeros(len(layer.cols), dtype=F64)
         if layer.storage:
             state[f"{name}.storage_flow"] = torch.zeros(
-                sum(st.nodes.numel() for st in layer.storage), dtype=F64)
+                sum(st.nodes.numel() for st in layer.storage), dtype=F64
+            )
     if getattr(model, "initial_flows", None) is not None:
-        state["water.q"] = model.initial_flows.clone()   # `build_model`'s first iterate
+        state["water.q"] = model.initial_flows.clone()  # `build_model`'s first iterate
     for name, layer in model.transport.items():
         if layer.quantity != "concentration":
             raise ValueError(
@@ -1641,7 +1862,10 @@ def _set_tank_levels(model: Model, phi: Tensor, levels: Mapping) -> Tensor:
 
 
 def initial_drivers(
-    model: Model, *, values: Mapping | None = None, demand: Mapping | None = None,
+    model: Model,
+    *,
+    values: Mapping | None = None,
+    demand: Mapping | None = None,
 ) -> Drivers:
     """`build_model`'s driver template (copied), then `values` by name (see
     `noodl.refs.drivers_from`), then `demand`: `{junction: m3/s withdrawn}`, positive,
@@ -1674,9 +1898,12 @@ def link_setting_scale(net: WaterNetwork, head_scale: float) -> list[float]:
     """Per link (`net.links()` order), the layer's unit of its setting per SI unit: a PRV's,
     PSV's or PBV's head in the layer's potential (`head_scale`), 1 otherwise. Internal to
     `noodl.apps.water` (`TankLevels`' `LinkData.setting_scale`, the run's recorder)."""
-    return [head_scale if (not isinstance(link, (WaterPipe, Pump))
-                           and link.kind.upper() in ("PBV", "PRV", "PSV")) else 1.0
-            for link in net.links()]
+    return [
+        head_scale
+        if (not isinstance(link, (WaterPipe, Pump)) and link.kind.upper() in ("PBV", "PRV", "PSV"))
+        else 1.0
+        for link in net.links()
+    ]
 
 
 def _setting_tolerance(link, head_scale: float) -> float:
@@ -1692,8 +1919,9 @@ def _setting_tolerance(link, head_scale: float) -> float:
     return 1e-3
 
 
-def apply_rules(model: Model, state: State, drivers: Drivers, *, time,
-                step: float) -> tuple[State, Tensor]:
+def apply_rules(
+    model: Model, state: State, drivers: Drivers, *, time, step: float
+) -> tuple[State, Tensor]:
     """`(state, changed)`: `state` after the network's `[RULES]` are tested on it at `time` (s
     since the start) and the actions that stand are taken (EPANET 2.2's rule logic); `changed`
     says per instance whether any
@@ -1731,8 +1959,8 @@ def apply_rules(model: Model, state: State, drivers: Drivers, *, time,
 
 
 def apply_rules_with_states(
-    model: Model, state: State, drivers: Drivers, *, time, step: float,
-    solved: Tensor | None = None) -> tuple[State, Tensor, Tensor]:
+    model: Model, state: State, drivers: Drivers, *, time, step: float, solved: Tensor | None = None
+) -> tuple[State, Tensor, Tensor]:
     """`apply_rules`, with the links' solved states `solved` (`solved_link_states`) given:
     within one hydraulic step EPANET checks the rules on the step's one solution, the tanks
     moved on (`hydraul.c`, `ruletimestep`), so `water_run` computes them once per step. Also
@@ -1742,9 +1970,11 @@ def apply_rules_with_states(
     closure = model.control_closure
     rules = () if closure is None else closure.rules
     if not rules:
-        return (state, torch.zeros((), dtype=torch.bool),
-                torch.zeros(state["water.q"].shape[:-1] + (len(model.link_names),),
-                            dtype=torch.bool))
+        return (
+            state,
+            torch.zeros((), dtype=torch.bool),
+            torch.zeros(state["water.q"].shape[:-1] + (len(model.link_names),), dtype=torch.bool),
+        )
     premises = [p for r in rules for p in r.premises]
     with torch.no_grad():
         if solved is None:
@@ -1755,8 +1985,11 @@ def apply_rules_with_states(
         time = torch.as_tensor(time, dtype=F64)
         n = len(closure.link_names)
         batch = torch.broadcast_shapes(
-            *(a.shape[:-1] for a in arrays.values()), carried_status.shape[:-1],
-            carried_setting.shape[:-1], time.shape)
+            *(a.shape[:-1] for a in arrays.values()),
+            carried_status.shape[:-1],
+            carried_setting.shape[:-1],
+            time.shape,
+        )
 
         def rows(t: Tensor) -> Tensor:
             return t.expand(batch + t.shape[-1:]).reshape(-1, t.shape[-1])
@@ -1767,21 +2000,30 @@ def apply_rules_with_states(
         solved_rows = rows(solved)
         new_status, new_setting, acted = [], [], []
         for b in range(status_rows.shape[0]):
-            snapshot = {a: {i: float(flat[a][b, k]) for k, i in enumerate(ids)}
-                        for a, ids in names.items()}
-            actions = evaluate_rules(rules, snapshot, time=float(times[b]), step=step,
-                                     clocktime=closure.start_clocktime)
+            snapshot = {
+                a: {i: float(flat[a][b, k]) for k, i in enumerate(ids)} for a, ids in names.items()
+            }
+            actions = evaluate_rules(
+                rules, snapshot, time=float(times[b]), step=step, clocktime=closure.start_clocktime
+            )
             st, se, taken = take_actions_per_link(
-                actions, status=status_rows[b], setting=setting_rows[b],
-                link_names=closure.link_names, link_kinds=closure.link_kinds,
+                actions,
+                status=status_rows[b],
+                setting=setting_rows[b],
+                link_names=closure.link_names,
+                link_kinds=closure.link_kinds,
                 setting_scale=closure.setting_scale,
-                setting_tolerance=closure.setting_tolerance, solved=solved_rows[b])
+                setting_tolerance=closure.setting_tolerance,
+                solved=solved_rows[b],
+            )
             new_status.append(st)
             new_setting.append(se)
             acted.append(taken)
-    out = {**state,
-           "water.link_status": torch.stack(new_status).reshape(batch + (n,)),
-           "water.link_setting": torch.stack(new_setting).reshape(batch + (n,))}
+    out = {
+        **state,
+        "water.link_status": torch.stack(new_status).reshape(batch + (n,)),
+        "water.link_setting": torch.stack(new_setting).reshape(batch + (n,)),
+    }
     acted = torch.stack(acted).reshape(batch + (n,))
     return out, acted.any(dim=-1), acted
 
@@ -1795,8 +2037,11 @@ def solved_link_states(model: Model, state: State, drivers: Drivers) -> Tensor:
     carried.) Internal to `noodl.apps.water` (run support)."""
     closure = model.control_closure
     codes = link_states(model, state, drivers)
-    fcv = [model.link_names.index(v.name) for v in model.water_network.valves
-           if v.kind.upper() == "FCV"]
+    fcv = [
+        model.link_names.index(v.name)
+        for v in model.water_network.valves
+        if v.kind.upper() == "FCV"
+    ]
     if fcv:
         ends = torch.tensor(link_topology(model)[0], dtype=torch.long)
         phi = state["water.phi"].detach()
@@ -1804,8 +2049,11 @@ def solved_link_states(model: Model, state: State, drivers: Drivers) -> Tensor:
         q = state["water.q"].detach()[..., fcv]
         reversed_ = (dp < -HTOL * closure.head_scale) | (q < -_QTOL)
         codes = codes.clone()
-        codes[..., fcv] = torch.where(reversed_ & (codes[..., fcv] == ACTIVE),
-                                      torch.full_like(codes[..., fcv], OPEN), codes[..., fcv])
+        codes[..., fcv] = torch.where(
+            reversed_ & (codes[..., fcv] == ACTIVE),
+            torch.full_like(codes[..., fcv], OPEN),
+            codes[..., fcv],
+        )
     return codes
 
 
@@ -1824,8 +2072,7 @@ def _rule_readings(closure, premises, state, drivers, solved):
     names: dict[str, list[str]] = {}
 
     def ids_of(attribute, object_):
-        return sorted({p.id for p in premises
-                       if p.attribute == attribute and p.object == object_})
+        return sorted({p.id for p in premises if p.attribute == attribute and p.object == object_})
 
     phi = state["water.phi"].detach() / closure.head_scale
     for attribute in ("HEAD", "LEVEL", "PRESSURE"):
@@ -1833,8 +2080,8 @@ def _rule_readings(closure, premises, state, drivers, solved):
         if ids:
             idx = [closure.node_info[i][0] for i in ids]
             elevation = torch.tensor(
-                [0.0 if attribute == "HEAD" else closure.node_info[i][1] for i in ids],
-                dtype=F64)
+                [0.0 if attribute == "HEAD" else closure.node_info[i][1] for i in ids], dtype=F64
+            )
             arrays[attribute], names[attribute] = phi[..., idx] - elevation, ids
     ids = ids_of("DEMAND", "NODE")
     system = any(p.object == "SYSTEM" and p.attribute == "DEMAND" for p in premises)
@@ -1850,8 +2097,7 @@ def _rule_readings(closure, premises, state, drivers, solved):
             ids = [*ids, ""]
             junctions = [index for index, _ in closure.junctions.values()]
             columns.append(torch.clamp(-sources[..., junctions], min=0.0).sum(-1))
-        arrays["DEMAND"], names["DEMAND"] = torch.stack(
-            torch.broadcast_tensors(*columns), -1), ids
+        arrays["DEMAND"], names["DEMAND"] = torch.stack(torch.broadcast_tensors(*columns), -1), ids
     ids = ids_of("FLOW", "LINK")
     if ids:
         idx = [closure.link_names.index(i) for i in ids]
@@ -1872,7 +2118,8 @@ def _rule_readings(closure, premises, state, drivers, solved):
         shut = pump & (status[..., idx] <= CLOSED)
         # a valve whose status is fixed (OPEN or CLOSED) has no setting: EPANET's MISSING
         fixed = torch.tensor([closure.link_kinds[j] == "VALVE" for j in idx]) & (
-            status[..., idx] != ACTIVE)
+            status[..., idx] != ACTIVE
+        )
         value = torch.where(shut, torch.zeros_like(value), value)
         arrays["SETTING"] = torch.where(fixed, torch.full_like(value, torch.nan), value)
         names["SETTING"] = ids
@@ -1940,15 +2187,16 @@ def pattern_factor(net, pattern: str | None, time: float) -> float:
     if pattern is None:
         return 1.0
     if pattern not in net.patterns:
-        raise KeyError(f"pattern_factor: {pattern!r} is not a pattern of this network "
-                       f"({sorted(net.patterns)})")
+        raise KeyError(
+            f"pattern_factor: {pattern!r} is not a pattern of this network ({sorted(net.patterns)})"
+        )
     values = net.patterns[pattern]
-    return float(values[pattern_period(net, int(round(time))) % len(values)])
+    return float(values[pattern_period(net, round(time)) % len(values)])
 
 
 def pattern_period(net, t: int) -> int:
     """EPANET's elapsed pattern periods at `t` s (`demands`: `(Htime + Pstart) / Pstep`)."""
-    return (t + int(round(net.pattern_start))) // int(round(net.pattern_timestep))
+    return (t + round(net.pattern_start)) // round(net.pattern_timestep)
 
 
 # ----------------------------------------------------------------------------------------
@@ -1965,14 +2213,19 @@ def with_tank_inflow(model: Model, state: State, drivers: Drivers) -> Drivers:
     At a step's start that is exactly the previous solve's inflow, and at `initial_state` it
     is zero, as EPANET's at t = 0. A network without tanks takes no margin."""
     closure = model.control_closure
-    if (closure is None or closure.storage is None or TANK_INFLOW_KEY in drivers
-            or "water.storage_flow" not in state):
+    if (
+        closure is None
+        or closure.storage is None
+        or TANK_INFLOW_KEY in drivers
+        or "water.storage_flow" not in state
+    ):
         return drivers
     return {**drivers, TANK_INFLOW_KEY: state["water.storage_flow"].detach()}
 
 
-def water_steady_and_cut_off(model: Model, state: State, drivers: Drivers,
-                             **solve_kwargs) -> tuple[State, tuple]:
+def water_steady_and_cut_off(
+    model: Model, state: State, drivers: Drivers, **solve_kwargs
+) -> tuple[State, tuple]:
     """`(state, (drivers, limit))`: `water_steady`, with the cut-off analysis of its last solve
     (`cut_off_plan`: the drivers it solved with, the tank inflow margin among them
     (`with_tank_inflow`), and `limit`), which `link_states_from_cut_off` takes instead of
@@ -1990,24 +2243,33 @@ def water_steady_and_cut_off(model: Model, state: State, drivers: Drivers,
         with closure.held_controls():
             plan.clear()
             result = _solve_steady(
-                model, {**result, "water.link_status": status, "water.link_setting": setting},
-                drivers, plan=plan, **solve_kwargs)
+                model,
+                {**result, "water.link_status": status, "water.link_setting": setting},
+                drivers,
+                plan=plan,
+                **solve_kwargs,
+            )
     # the last solve may have settled: test it before giving up
     status, setting, changed = closure.pressure_switch(result)
     if not bool(changed.any()):
         return result, tuple(plan)
-    moved = ((status != result["water.link_status"])
-             | (setting != result["water.link_setting"])).reshape(-1, status.shape[-1]).any(0)
+    moved = (
+        ((status != result["water.link_status"]) | (setting != result["water.link_setting"]))
+        .reshape(-1, status.shape[-1])
+        .any(0)
+    )
     links = [n for n, m in zip(model.link_names, moved.tolist(), strict=True) if m]
     nodes = sorted({c.node for c in closure.pressure_controls if c.link in links})
     raise RuntimeError(
         f"water_steady: the junction-pressure controls kept switching link(s) {links} "
         f"(tested at junction(s) {nodes}) through {MAX_PRESSURE_SWITCHES} solves; they have "
-        f"no consistent state")
+        f"no consistent state"
+    )
 
 
-def _solve_steady(model: Model, state: State, drivers: Drivers, *, plan: list | None = None,
-                  **solve_kwargs) -> State:
+def _solve_steady(
+    model: Model, state: State, drivers: Drivers, *, plan: list | None = None, **solve_kwargs
+) -> State:
     """One `water_steady` solve (see there), the controls as `state` and `drivers` give
     them; `plan`, when given, receives the solve's `(drivers, limit)` (`cut_off_plan`)."""
     seed = getattr(model, "initial_flows", None)
@@ -2039,7 +2301,8 @@ def _solve_steady(model: Model, state: State, drivers: Drivers, *, plan: list | 
             f"zero) so the tracer has nowhere to go. Give the water quality a bulk decay "
             f"(quality > 0, which reads such a node as 0), or step the quality in time "
             f"from an initial concentration. Underlying error: {exc}",
-            layer=exc.layer, nodes=exc.nodes,
+            layer=exc.layer,
+            nodes=exc.nodes,
         ) from exc
     _refuse_pump_overflow(model, result, drivers)
     refuse_wrong_way(model, result, drivers, "water_steady")
@@ -2107,11 +2370,13 @@ def link_states(model: Model, state: State, drivers: Drivers) -> Tensor:
     """
     drivers = with_tank_inflow(model, state, drivers)
     return link_states_from_cut_off(
-        model, state, *cut_off_plan(model, state, drivers, "link_states"))
+        model, state, *cut_off_plan(model, state, drivers, "link_states")
+    )
 
 
-def link_states_from_cut_off(model: Model, state: State, drivers: Drivers, limit, *,
-                             valves: bool = True) -> Tensor:
+def link_states_from_cut_off(
+    model: Model, state: State, drivers: Drivers, limit, *, valves: bool = True
+) -> Tensor:
     """`link_states` with the cut-off analysis `(drivers, limit)` of the solve given
     (`water_steady_and_cut_off`). With `valves=False` an ACTIVE PRV or PSV keeps its code
     ACTIVE instead of the state its residual selects (the pumps' and pipes' codes are the
@@ -2135,14 +2400,21 @@ def link_states_from_cut_off(model: Model, state: State, drivers: Drivers, limit
         if bool(undecided.any()):
             ends = torch.tensor(link_topology(model)[0], dtype=torch.long)
             phi = state["water.phi"].detach()
-            if ("pipe" in layer.kinds and law.shut_links is not None
-                    and isinstance(layer.law_for("pipe")[0], FlowControlledPipe)):
+            if (
+                "pipe" in layer.kinds
+                and law.shut_links is not None
+                and isinstance(layer.law_for("pipe")[0], FlowControlledPipe)
+            ):
                 # the check valves this state shuts, as the solve's own evaluation records
                 # them for the pumps' cut-off test (`ShutLinks`)
                 pipes, pcols = layer.law_for("pipe")
                 with torch.no_grad():
-                    pipes(phi[..., ends[pcols, 0]] - phi[..., ends[pcols, 1]],
-                          q[..., pcols].detach(), drivers, None)
+                    pipes(
+                        phi[..., ends[pcols, 0]] - phi[..., ends[pcols, 1]],
+                        q[..., pcols].detach(),
+                        drivers,
+                        None,
+                    )
             dp = phi[..., ends[cols, 0]] - phi[..., ends[cols, 1]]
             held = drivers
             closure = model.control_closure
@@ -2168,8 +2440,15 @@ def link_states_from_cut_off(model: Model, state: State, drivers: Drivers, limit
     return out.detach().to(torch.long)
 
 
-def water_step(model: Model, state: State, drivers: Drivers, dt: float, *,
-               scheme: str = "backward_euler", **solve_kwargs) -> State:
+def water_step(
+    model: Model,
+    state: State,
+    drivers: Drivers,
+    dt: float,
+    *,
+    scheme: str = "backward_euler",
+    **solve_kwargs,
+) -> State:
     """One step of `dt` (s) of a model built with `tank_scheme="backward_euler"` or
     `"trapezoidal"`: `Model.step` with `water_steady`'s Newton defaults and pump check, the
     tank levels stepped implicitly (`LinearStorage`, `scheme` `"backward_euler"` or

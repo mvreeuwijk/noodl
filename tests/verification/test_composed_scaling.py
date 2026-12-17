@@ -192,7 +192,11 @@ def test_thermal_composed_configuration_steps_and_differentiates_on_a_small_mode
     through both of them.
     """
     model = build_composed(
-        n_buildings=2, building_nodes=12, street_nodes=6, sewer_nodes=5, ensemble=2,
+        n_buildings=2,
+        building_nodes=12,
+        street_nodes=6,
+        sewer_nodes=5,
+        ensemble=2,
         thermal=True,
     )
     assert model.model is not None and model.thermal is not None
@@ -202,7 +206,7 @@ def test_thermal_composed_configuration_steps_and_differentiates_on_a_small_mode
     phi, x, diagnostics = run_steps(model, 2, differentiable=False, thermal=True)
     assert phi.shape == (2, model.net.n)
     assert x.shape == (2, model.transport.n_i + model.thermal.n_i)
-    assert diagnostics["newton_iterations"] > 0     # not warm-started into a no-op solve
+    assert diagnostics["newton_iterations"] > 0  # not warm-started into a no-op solve
 
     sources = model.sources.detach().clone().requires_grad_(True)
     phi, x, _ = run_steps(model, 2, differentiable=True, sources=sources, thermal=True)

@@ -21,8 +21,14 @@ from noodl.apps.electrical.modelica.assemble import CircuitNames, Column
 from noodl.apps.electrical.modelica.run import extrapolate, simulate_circuit
 from noodl.apps.electrical.modelica.schema import ModelicaImportError
 
-__all__ = ["CircuitNames", "Column", "ModelicaImportError", "extrapolate",
-           "read_modelica_circuit", "simulate_circuit"]
+__all__ = [
+    "CircuitNames",
+    "Column",
+    "ModelicaImportError",
+    "extrapolate",
+    "read_modelica_circuit",
+    "simulate_circuit",
+]
 
 
 def read_modelica_circuit(path: str | Path, *, substeps: int = 1, omit: Iterable[str] = ()):

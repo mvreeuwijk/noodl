@@ -40,7 +40,12 @@ def test_quick_run_writes_one_row_per_solver_with_expected_keys(tmp_path) -> Non
 
     machine = result["machine"]
     expected_machine_keys = (
-        "torch_version", "num_threads", "platform", "timestamp", "noodl_file", "git_commit",
+        "torch_version",
+        "num_threads",
+        "platform",
+        "timestamp",
+        "noodl_file",
+        "git_commit",
     )
     for key in expected_machine_keys:
         assert key in machine
@@ -71,7 +76,12 @@ def test_machine_block_has_the_expected_keys() -> None:
     """Unit-level check of `machine_block` alone, independent of a full `--quick` run."""
     machine = machine_block()
     assert set(machine) == {
-        "torch_version", "num_threads", "platform", "python_version", "timestamp", "noodl_file",
+        "torch_version",
+        "num_threads",
+        "platform",
+        "python_version",
+        "timestamp",
+        "noodl_file",
         "git_commit",
     }
     assert isinstance(machine["num_threads"], int)

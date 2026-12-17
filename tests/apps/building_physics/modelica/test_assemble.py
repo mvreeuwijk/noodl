@@ -108,9 +108,11 @@ def test_ramp_on_a_boundary_pressure_becomes_the_driver_series():
     j = air.bound.tolist().index(names.nodes["bouA"])
     # Sources.mo:244-252 with height 10, duration 30, offset 101325, startTime 10, as gauge
     # pressure relative to p_default.
-    expected = torch.where(t < 10.0, torch.zeros_like(t),
-                           torch.where(t < 40.0, (t - 10.0) * 10.0 / 30.0,
-                                       torch.full_like(t, 10.0)))
+    expected = torch.where(
+        t < 10.0,
+        torch.zeros_like(t),
+        torch.where(t < 40.0, (t - 10.0) * 10.0 / 30.0, torch.full_like(t, 10.0)),
+    )
     assert torch.allclose(series[:, j], expected, rtol=0.0, atol=1e-10)
     k = air.bound.tolist().index(names.nodes["bouB"])
     assert torch.all(series[:, k] == 0.0)
@@ -118,8 +120,9 @@ def test_ramp_on_a_boundary_pressure_becomes_the_driver_series():
     ((col, sign),) = names.edges["ori"]
     rho = 1.2  # Buildings.Media.Air rho_default (Air.mo:43-45, 210-215)
     C = 0.65 * 0.01 * math.sqrt(2.0 / rho)
-    assert float(sign * hist["air.q"][-1, col]) == pytest.approx(rho * C * math.sqrt(10.0),
-                                                                rel=1e-12)
+    assert float(sign * hist["air.q"][-1, col]) == pytest.approx(
+        rho * C * math.sqrt(10.0), rel=1e-12
+    )
     assert float(hist["air.q"][0, col]) == 0.0
 
 
@@ -171,10 +174,8 @@ def test_zonal_flows_are_prescribed_directional_edges_and_carry_moisture():
     # here p_start = p_default in both rooms.
     m = 1.0 * 5.0 / 3600.0 * 1.2
     n = names.times.numel()
-    assert torch.allclose(sa * hist["air.q"][:, za], torch.full((n,), m, dtype=F64),
-                          rtol=1e-12)
-    assert torch.allclose(sb * hist["air.q"][:, zb], torch.full((n,), -m, dtype=F64),
-                          rtol=1e-12)
+    assert torch.allclose(sa * hist["air.q"][:, za], torch.full((n,), m, dtype=F64), rtol=1e-12)
+    assert torch.allclose(sb * hist["air.q"][:, zb], torch.full((n,), -m, dtype=F64), rtol=1e-12)
     (fa, s1), (fb, s2) = names.edges["floExc"]
     assert torch.allclose(s1 * hist["air.q"][:, fa], torch.full((n,), 0.02, dtype=F64))
     assert torch.allclose(s2 * hist["air.q"][:, fb], torch.full((n,), -0.02, dtype=F64))
@@ -244,8 +245,9 @@ def test_gradient_through_elements_in_series_matches_finite_differences(element)
     coupling tolerance (measured 4.3e-7 and 5.0e-7 relative). With the run's transport flow
     (`"thermal.q"`) detached, oriChiTop's gradient is 2.1e-5 instead of -0.1547 (measured): the
     path through roo's pressure alone is that small, so a dropped series path fails here."""
-    model, state, drivers, names = _read_modelica(DATA / "ChimneyShaftNoVolume.json",
-                                                  return_names=True)
+    model, state, drivers, names = _read_modelica(
+        DATA / "ChimneyShaftNoVolume.json", return_names=True
+    )
     state = _initial_air(model, _storage(model), state, step_drivers(drivers, names.times, 0.0))
     d = step_drivers(drivers, names.times, 7.2)
     el, _ = model.kirchhoff["air"].law_for(names.kinds[element][0])
@@ -266,8 +268,9 @@ def test_gradient_through_elements_in_series_matches_finite_differences(element)
 def test_the_junction_fill_keeps_the_backward_pass_quasi_steady():
     """The quasi-steady route (no storage): the backward pass goes through the junctions'
     upwind fill (`_Series.fill`), which once modified a tensor its own gather had saved."""
-    model, state, drivers, names = read_modelica(DATA / "ChimneyShaftNoVolume.json",
-                                                 return_names=True)
+    model, state, drivers, names = read_modelica(
+        DATA / "ChimneyShaftNoVolume.json", return_names=True
+    )
     d = step_drivers(drivers, names.times, 7.2)
     el, _ = model.kirchhoff["air"].law_for(names.kinds["oriChiTop"][0])
     el.C.requires_grad_(True)
@@ -297,8 +300,9 @@ def test_the_actual_column_density_is_the_upwind_end_of_its_path():
     """The shaft column's head uses roo's density while the shaft flow is upward (from roo,
     the path's source) and, when it reverses, that of the air coming down through the
     junction: the far end of the run, bou0 (graph.py, "Flow elements in series")."""
-    model, state, drivers, names = read_modelica(DATA / "ChimneyShaftNoVolume.json",
-                                                 return_names=True)
+    model, state, drivers, names = read_modelica(
+        DATA / "ChimneyShaftNoVolume.json", return_names=True
+    )
     (kind,) = names.kinds["oriChiBot"]
     zone = next(c for c in model.closures if type(c).__name__ == "_ZoneStateClosure")
     (drive,) = (h for h in zone.heads if h.kind == kind)
@@ -308,11 +312,13 @@ def test_the_actual_column_density_is_the_upwind_end_of_its_path():
     T[names.nodes["roo"]], T[names.nodes["bou0"]] = 293.15, 273.15
     up = {**base, "T": T, "air.forward": torch.ones_like(base["air.forward"])}
     down = {**up, "air.forward": torch.zeros_like(base["air.forward"])}
+
     # -h g rho of the 3 m shaft (sign -1 on oriChiBot's path): air at 293.15 K going up, at
     # 273.15 K coming down; MBL's density_pTX(p_default, T, X_w = 0) for SimpleAir.
     def head(T_K: float) -> float:
-        rho = _moist_air_buoyancy_density(torch.tensor(T_K, dtype=F64),
-                                          torch.tensor(0.0, dtype=F64))
+        rho = _moist_air_buoyancy_density(
+            torch.tensor(T_K, dtype=F64), torch.tensor(0.0, dtype=F64)
+        )
         return -3.0 * 9.80665 * float(rho)
 
     assert drive(up).item() == pytest.approx(head(293.15), rel=1e-15)
@@ -331,12 +337,12 @@ def test_the_start_takes_the_flow_directions_its_own_flows_give():
     shaft holds the outside air coming down (`actual`). From the closure's first guess, flow
     upward, the start is solved again with the downward direction: MBL's -0.04398 kg/s (the
     upward guess alone gives a lighter shaft and a smaller flow)."""
-    model, state, drivers, names = _read_modelica(DATA / "ChimneyShaftNoVolume.json",
-                                                  return_names=True)
+    model, state, drivers, names = _read_modelica(
+        DATA / "ChimneyShaftNoVolume.json", return_names=True
+    )
     out = simulate(model, state, drivers, names.times[:1], scheme="midpoint")
     ((col, sign),) = names.edges["oriChiBot"]
-    assert sign * out["air.q"][0, col].item() == pytest.approx(-0.04397898789993136,
-                                                               rel=1e-12)
+    assert sign * out["air.q"][0, col].item() == pytest.approx(-0.04397898789993136, rel=1e-12)
 
 
 def test_a_flow_direction_that_does_not_settle_is_refused_by_name(tmp_path):
@@ -365,8 +371,9 @@ def test_a_jump_moved_to_the_end_of_a_run_starts_the_next_step_at_it(monkeypatch
     from noodl.apps.building_physics.modelica import run
 
     monkeypatch.setattr(run, "SWITCH_MARGIN", 0.5)
-    model, state, drivers, names = _read_modelica(DATA / "ChimneyShaftNoVolume.json",
-                                                  return_names=True)
+    model, state, drivers, names = _read_modelica(
+        DATA / "ChimneyShaftNoVolume.json", return_names=True
+    )
     restarts: list[bool] = []
     original = run._Midpoint._start_with_directions
 
@@ -384,8 +391,9 @@ def test_a_jump_moved_to_the_end_of_a_run_starts_the_next_step_at_it(monkeypatch
 def test_a_run_in_series_advects_as_one_edge():
     """The transport layers take the run roo -> bou0 as one edge carrying oriChiBot's flow:
     the junction is no node of theirs, and their flows are the closure's `"<layer>.q"`."""
-    model, state, drivers, names = read_modelica(DATA / "ChimneyShaftNoVolume.json",
-                                                 return_names=True)
+    model, state, drivers, names = read_modelica(
+        DATA / "ChimneyShaftNoVolume.json", return_names=True
+    )
     th = model.transport["thermal"]
     (junction,) = names.junctions
     assert names.nodes[junction] not in th.interior_idx.tolist()
@@ -470,17 +478,21 @@ def test_fused_column_chain_holds_the_hydrostatic_balance_at_zero_flow():
 def _with_supply(m_flow: float) -> dict:
     doc = _doc("zone_two_orifices.json")
     doc["components"][2]["parameters"]["nPorts"] = 3
-    doc["components"].append({
-        "name": "sup", "class": "Buildings.Fluid.Sources.MassFlowSource_T",
-        "parameters": {"m_flow": m_flow, "T": 310.0, "nPorts": 1},
-    })
+    doc["components"].append(
+        {
+            "name": "sup",
+            "class": "Buildings.Fluid.Sources.MassFlowSource_T",
+            "parameters": {"m_flow": m_flow, "T": 310.0, "nPorts": 1},
+        }
+    )
     doc["connections"].append(["sup.ports[1]", "vol.ports[3]"])
     return doc
 
 
 def test_mass_flow_source_injects_mass_and_enthalpy(tmp_path):
-    model, state, drivers, names = read_modelica(_write(tmp_path, _with_supply(0.01)),
-                                                 return_names=True)
+    model, state, drivers, names = read_modelica(
+        _write(tmp_path, _with_supply(0.01)), return_names=True
+    )
     i = names.nodes["vol"]
     cp = 1006.0 * 0.99 + 1860.0 * 0.01  # Air.mo:567-575 at X_default
     assert float(drivers["air.sources"][i]) == pytest.approx(0.01)
@@ -494,8 +506,9 @@ def test_an_extracting_mass_flow_source_draws_the_zones_own_air(tmp_path):
     """A negative `m_flow` draws air out of the volume, which (Modelica's stream semantics)
     enters the source at the volume's own state: nothing at the source's 310 K, and the
     closure's sink `cp e T` at the zone's temperature instead."""
-    model, state, drivers, names = read_modelica(_write(tmp_path, _with_supply(-0.01)),
-                                                 return_names=True)
+    model, state, drivers, names = read_modelica(
+        _write(tmp_path, _with_supply(-0.01)), return_names=True
+    )
     i = names.nodes["vol"]
     cp = 1006.0 * 0.99 + 1860.0 * 0.01  # Air.mo:567-575 at X_default
     assert float(drivers["air.sources"][i]) == pytest.approx(-0.01)
@@ -512,8 +525,7 @@ def test_an_extracting_mass_flow_source_draws_the_zones_own_air(tmp_path):
 
 def test_an_extracting_trace_substance_source_is_refused(tmp_path):
     doc = _with_supply(-0.01)
-    doc["components"][-1]["class"] = (
-        "Buildings.Fluid.Sources.TraceSubstancesFlowSource")
+    doc["components"][-1]["class"] = "Buildings.Fluid.Sources.TraceSubstancesFlowSource"
     with pytest.raises(ModelicaImportError, match="sup .*negative"):
         read_modelica(_write(tmp_path, doc))
 
@@ -529,18 +541,26 @@ def test_outside_without_weather_signals_is_refused(tmp_path):
 def _two_boundaries(element: dict, signals=(), dp: float = 5.0) -> dict:
     doc = _doc("ramp_boundary.json")
     doc["components"] = [
-        {"name": "bouA", "class": "Buildings.Fluid.Sources.Boundary_pT",
-         "parameters": {"p": P_DEFAULT + dp, "T": 293.15, "nPorts": 2}},
-        {"name": "bouB", "class": "Buildings.Fluid.Sources.Boundary_pT",
-         "parameters": {"p": P_DEFAULT, "T": 293.15, "nPorts": 2}},
+        {
+            "name": "bouA",
+            "class": "Buildings.Fluid.Sources.Boundary_pT",
+            "parameters": {"p": P_DEFAULT + dp, "T": 293.15, "nPorts": 2},
+        },
+        {
+            "name": "bouB",
+            "class": "Buildings.Fluid.Sources.Boundary_pT",
+            "parameters": {"p": P_DEFAULT, "T": 293.15, "nPorts": 2},
+        },
         element,
     ]
-    ports = (("port_a1", "port_b2"), ("port_b1", "port_a2")) if "Door" in element["class"] \
+    ports = (
+        (("port_a1", "port_b2"), ("port_b1", "port_a2"))
+        if "Door" in element["class"]
         else (("port_a",), ("port_b",))
-    doc["connections"] = (
-        [[f"bouA.ports[{i + 1}]", f"el.{p}"] for i, p in enumerate(ports[0])]
-        + [[f"el.{p}", f"bouB.ports[{i + 1}]"] for i, p in enumerate(ports[1])]
     )
+    doc["connections"] = [[f"bouA.ports[{i + 1}]", f"el.{p}"] for i, p in enumerate(ports[0])] + [
+        [f"el.{p}", f"bouB.ports[{i + 1}]"] for i, p in enumerate(ports[1])
+    ]
     doc["signals"] = list(signals)
     doc["experiment"]["StopTime"] = 2.0
     return doc
@@ -554,25 +574,32 @@ _CVAL_DOOR = 0.65 * 0.9 * 2.1 * math.sqrt(2.0 / 1.2)  # DoorOpen.mo:27, Door.mo:
     ("cls", "params", "expected"),
     [
         # Point_m_flow.mo:4-5: k = mMea/dpMea^m.
-        ("Point_m_flow", {"dpMea_nominal": 10.0, "mMea_flow_nominal": 0.02, "m": 0.6},
-         0.02 * 0.5**0.6),
+        (
+            "Point_m_flow",
+            {"dpMea_nominal": 10.0, "mMea_flow_nominal": 0.02, "m": 0.6},
+            0.02 * 0.5**0.6,
+        ),
         # Points_m_flow.mo: the fit passes through its first point (5 Pa, 0.01 kg/s).
-        ("Points_m_flow", {"dpMea_nominal": [5.0, 20.0], "mMea_flow_nominal": [0.01, 0.03]},
-         0.01),
+        ("Points_m_flow", {"dpMea_nominal": [5.0, 20.0], "mMea_flow_nominal": [0.01, 0.03]}, 0.01),
         # Coefficient_V_flow.mo:4: m_flow = rho_default*C*dp^m.
         ("Coefficient_V_flow", {"C": 0.01, "m": 0.6}, 1.2 * 0.01 * 5.0**0.6),
         # A collinear table: the monotone Hermite spline is the line itself.
-        ("Table_m_flow", {"dpMea_nominal": [-10.0, 0.0, 10.0],
-                          "mMea_flow_nominal": [-0.02, 0.0, 0.02]}, 0.01),
-        ("Table_V_flow", {"dpMea_nominal": [-10.0, 0.0, 10.0],
-                          "VMea_flow_nominal": [-0.02, 0.0, 0.02]}, 1.2 * 0.01),
+        (
+            "Table_m_flow",
+            {"dpMea_nominal": [-10.0, 0.0, 10.0], "mMea_flow_nominal": [-0.02, 0.0, 0.02]},
+            0.01,
+        ),
+        (
+            "Table_V_flow",
+            {"dpMea_nominal": [-10.0, 0.0, 10.0], "VMea_flow_nominal": [-0.02, 0.0, 0.02]},
+            1.2 * 0.01,
+        ),
         # Equal temperatures: no buoyancy term, the two edges share the orifice flow
         # (Door.mo:64-65 with mABt = 0).
         ("DoorOpen", {}, 1.2 * _CVAL_DOOR * math.sqrt(5.0)),
     ],
 )
-def test_one_way_classes_and_open_door_between_two_boundaries(tmp_path, cls, params,
-                                                               expected):
+def test_one_way_classes_and_open_door_between_two_boundaries(tmp_path, cls, params, expected):
     doc = _two_boundaries({"name": "el", "class": _M + cls, "parameters": params})
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     hist = simulate(model, state, drivers, names.times[:2])
@@ -581,17 +608,25 @@ def test_one_way_classes_and_open_door_between_two_boundaries(tmp_path, cls, par
 
 
 def test_operable_and_discretised_doors_build_and_follow_their_signal(tmp_path):
-    y = [{"name": "y", "class": "Modelica.Blocks.Sources.Step",
-          "parameters": {"startTime": 1.0}, "drives": "el.y"}]
-    doc = _two_boundaries({"name": "el", "class": _M + "DoorOperable",
-                           "parameters": {"LClo": 0.001}}, y)
+    y = [
+        {
+            "name": "y",
+            "class": "Modelica.Blocks.Sources.Step",
+            "parameters": {"startTime": 1.0},
+            "drives": "el.y",
+        }
+    ]
+    doc = _two_boundaries(
+        {"name": "el", "class": _M + "DoorOperable", "parameters": {"LClo": 0.001}}, y
+    )
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     hist = simulate(model, state, drivers, names.times)
     net = sum(s * hist["air.q"][:, c] for c, s in names.edges["el"])
     assert float(net[2]) == pytest.approx(1.2 * _CVAL_DOOR * math.sqrt(5.0), rel=1e-10)
     assert 0.0 < float(net[0]) < 0.1 * float(net[2])  # closed crack before the step
-    doc = _two_boundaries({"name": "el", "class": _M + "DoorDiscretizedOpen",
-                           "parameters": {"nCom": 3}})
+    doc = _two_boundaries(
+        {"name": "el", "class": _M + "DoorDiscretizedOpen", "parameters": {"nCom": 3}}
+    )
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     assert len(names.edges["el"]) == 2  # its two port streams, nCom = 3 inside
     hist = simulate(model, state, drivers, names.times[:1])
@@ -620,10 +655,18 @@ def test_boundary_temperature_and_concentration_inputs_reach_the_zone(tmp_path):
     doc["medium"]["extraPropertiesNames"] = ["CO2"]
     doc["components"][0]["parameters"].update({"use_T_in": True, "use_C_in": True})
     doc["signals"] = [
-        {"name": "TIn", "class": "Modelica.Blocks.Sources.Constant",
-         "parameters": {"k": 313.15}, "drives": "bouA.T_in"},
-        {"name": "CIn", "class": "Modelica.Blocks.Sources.Constant",
-         "parameters": {"k": 4e-4}, "drives": "bouA.C_in[1]"},
+        {
+            "name": "TIn",
+            "class": "Modelica.Blocks.Sources.Constant",
+            "parameters": {"k": 313.15},
+            "drives": "bouA.T_in",
+        },
+        {
+            "name": "CIn",
+            "class": "Modelica.Blocks.Sources.Constant",
+            "parameters": {"k": 4e-4},
+            "drives": "bouA.C_in[1]",
+        },
     ]
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     t = names.times[:31]
@@ -634,8 +677,7 @@ def test_boundary_temperature_and_concentration_inputs_reach_the_zone(tmp_path):
     # The zone mass at its quasi-steady pressure (assemble "Capacities"; Air.mo:210-215).
     rho = 1.2 * float(hist["p"][0, i]) / 101325.0
     decay = torch.exp(-F * t / (rho * 10.0))
-    assert torch.allclose(hist["T"][:, i], 313.15 + (293.15 - 313.15) * decay, rtol=0.0,
-                          atol=1e-7)
+    assert torch.allclose(hist["T"][:, i], 313.15 + (293.15 - 313.15) * decay, rtol=0.0, atol=1e-7)
     assert torch.allclose(hist["C"][:, i, 0], 4e-4 * (1.0 - decay), rtol=0.0, atol=1e-13)
 
 
@@ -653,10 +695,18 @@ def test_a_stiff_zone_follows_a_ramping_boundary_with_its_own_lag(tmp_path):
     doc["components"][2]["parameters"]["V"] = 0.1
     ramp = "Modelica.Blocks.Sources.Ramp"
     doc["signals"] = [
-        {"name": "TIn", "class": ramp, "drives": "bouA.T_in",
-         "parameters": {"height": 10.0, "duration": 600.0, "offset": 293.15}},
-        {"name": "CIn", "class": ramp, "drives": "bouA.C_in[1]",
-         "parameters": {"height": 4e-4, "duration": 600.0, "offset": 0.0}},
+        {
+            "name": "TIn",
+            "class": ramp,
+            "drives": "bouA.T_in",
+            "parameters": {"height": 10.0, "duration": 600.0, "offset": 293.15},
+        },
+        {
+            "name": "CIn",
+            "class": ramp,
+            "drives": "bouA.C_in[1]",
+            "parameters": {"height": 4e-4, "duration": 600.0, "offset": 0.0},
+        },
     ]
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     t = names.times
@@ -667,8 +717,7 @@ def test_a_stiff_zone_follows_a_ramping_boundary_with_its_own_lag(tmp_path):
     tau = 1.2 * float(hist["p"][0, i]) / 101325.0 * 0.1 / F
     assert 5.0 < tau < 10.0
     lag = tau * (1.0 - torch.exp(-t / tau))
-    assert torch.allclose(hist["T"][:, i], 293.15 + 10.0 / 600.0 * (t - lag), rtol=0.0,
-                          atol=1e-7)
+    assert torch.allclose(hist["T"][:, i], 293.15 + 10.0 / 600.0 * (t - lag), rtol=0.0, atol=1e-7)
     assert torch.allclose(hist["C"][:, i, 0], 4e-4 / 600.0 * (t - lag), rtol=0.0, atol=1e-13)
 
 
@@ -684,28 +733,52 @@ def test_a_stiff_zone_follows_a_curved_boundary_with_its_own_lag(tmp_path):
     doc = _doc("zonal_flow.json")
     doc["experiment"].update({"StopTime": 1200.0, "Interval": 60.0})
     doc["components"] = [
-        {"name": "bou", "class": "Buildings.Fluid.Sources.Boundary_pT",
-         "parameters": {"p": P_DEFAULT, "T": 293.15, "nPorts": 2, "use_T_in": True}},
-        {"name": "vol", "class": "Buildings.Fluid.MixingVolumes.MixingVolume",
-         "parameters": {"V": 0.1, "T_start": 293.15, "nPorts": 2, "m_flow_nominal": 0.001,
-                        "energyDynamics": "Modelica.Fluid.Types.Dynamics.FixedInitial"}},
+        {
+            "name": "bou",
+            "class": "Buildings.Fluid.Sources.Boundary_pT",
+            "parameters": {"p": P_DEFAULT, "T": 293.15, "nPorts": 2, "use_T_in": True},
+        },
+        {
+            "name": "vol",
+            "class": "Buildings.Fluid.MixingVolumes.MixingVolume",
+            "parameters": {
+                "V": 0.1,
+                "T_start": 293.15,
+                "nPorts": 2,
+                "m_flow_nominal": 0.001,
+                "energyDynamics": "Modelica.Fluid.Types.Dynamics.FixedInitial",
+            },
+        },
         {"name": "floExc", "class": _M + "ZonalFlow_m_flow", "parameters": {}},
     ]
-    doc["connections"] = [["floExc.port_a1", "bou.ports[1]"], ["floExc.port_b1", "vol.ports[1]"],
-                          ["floExc.port_a2", "vol.ports[2]"], ["floExc.port_b2", "bou.ports[2]"]]
+    doc["connections"] = [
+        ["floExc.port_a1", "bou.ports[1]"],
+        ["floExc.port_b1", "vol.ports[1]"],
+        ["floExc.port_a2", "vol.ports[2]"],
+        ["floExc.port_b2", "bou.ports[2]"],
+    ]
     doc["signals"] = [
-        {"name": "TIn", "class": "Modelica.Blocks.Sources.Sine", "drives": "bou.T_in",
-         "parameters": {"amplitude": 5.0, "f": 1.0 / 1200.0, "offset": 293.15}},
-        {"name": "F", "class": "Modelica.Blocks.Sources.Constant", "parameters": {"k": 0.02},
-         "drives": ["floExc.mAB_flow", "floExc.mBA_flow"]},
+        {
+            "name": "TIn",
+            "class": "Modelica.Blocks.Sources.Sine",
+            "drives": "bou.T_in",
+            "parameters": {"amplitude": 5.0, "f": 1.0 / 1200.0, "offset": 293.15},
+        },
+        {
+            "name": "F",
+            "class": "Modelica.Blocks.Sources.Constant",
+            "parameters": {"k": 0.02},
+            "drives": ["floExc.mAB_flow", "floExc.mBA_flow"],
+        },
     ]
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     t = names.times
     hist = simulate(model, state, drivers, t, scheme="midpoint")
     i = names.nodes["vol"]
     k, w = 0.02 / (1.2 * 0.1), 2 * math.pi / 1200.0
-    exact = 293.15 + 5.0 * k / (k * k + w * w) * (k * torch.sin(w * t) - w * torch.cos(w * t)
-                                                  + w * torch.exp(-k * t))
+    exact = 293.15 + 5.0 * k / (k * k + w * w) * (
+        k * torch.sin(w * t) - w * torch.cos(w * t) + w * torch.exp(-k * t)
+    )
     assert float((hist["T"][:, i] - exact).abs().max()) <= 5e-5
 
 
@@ -718,18 +791,37 @@ def test_a_thermal_removal_driver_acts_in_every_scheme(tmp_path, scheme):
     doc = _doc("zonal_flow.json")
     doc["experiment"].update({"StopTime": 600.0, "Interval": 60.0})
     doc["components"] = [
-        {"name": "bou", "class": "Buildings.Fluid.Sources.Boundary_pT",
-         "parameters": {"p": P_DEFAULT, "T": 293.15, "nPorts": 2}},
-        {"name": "vol", "class": "Buildings.Fluid.MixingVolumes.MixingVolume",
-         "parameters": {"V": 1.0, "T_start": 293.15, "nPorts": 2, "m_flow_nominal": 0.001,
-                        "energyDynamics": "Modelica.Fluid.Types.Dynamics.FixedInitial"}},
+        {
+            "name": "bou",
+            "class": "Buildings.Fluid.Sources.Boundary_pT",
+            "parameters": {"p": P_DEFAULT, "T": 293.15, "nPorts": 2},
+        },
+        {
+            "name": "vol",
+            "class": "Buildings.Fluid.MixingVolumes.MixingVolume",
+            "parameters": {
+                "V": 1.0,
+                "T_start": 293.15,
+                "nPorts": 2,
+                "m_flow_nominal": 0.001,
+                "energyDynamics": "Modelica.Fluid.Types.Dynamics.FixedInitial",
+            },
+        },
         {"name": "floExc", "class": _M + "ZonalFlow_m_flow", "parameters": {}},
     ]
-    doc["connections"] = [["floExc.port_a1", "bou.ports[1]"], ["floExc.port_b1", "vol.ports[1]"],
-                          ["floExc.port_a2", "vol.ports[2]"], ["floExc.port_b2", "bou.ports[2]"]]
+    doc["connections"] = [
+        ["floExc.port_a1", "bou.ports[1]"],
+        ["floExc.port_b1", "vol.ports[1]"],
+        ["floExc.port_a2", "vol.ports[2]"],
+        ["floExc.port_b2", "bou.ports[2]"],
+    ]
     doc["signals"] = [
-        {"name": "F", "class": "Modelica.Blocks.Sources.Constant", "parameters": {"k": 0.02},
-         "drives": ["floExc.mAB_flow", "floExc.mBA_flow"]},
+        {
+            "name": "F",
+            "class": "Modelica.Blocks.Sources.Constant",
+            "parameters": {"k": 0.02},
+            "drives": ["floExc.mAB_flow", "floExc.mBA_flow"],
+        },
     ]
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     r = 1e-3
@@ -758,8 +850,9 @@ def test_heat_and_moisture_relax_with_the_moist_air_heat_carrier():
     # 1.2e-7 K). With one common cp the difference would be 1.7e-3 K off it here.
     runs = []
     for r in (1, 2):
-        model, state, drivers, names = read_modelica(FIX / "zonal_flow.json",
-                                                     return_names=True, substeps=r)
+        model, state, drivers, names = read_modelica(
+            FIX / "zonal_flow.json", return_names=True, substeps=r
+        )
         runs.append(simulate(model, state, drivers, names.times, scheme="midpoint"))
     hist = extrapolate(*runs)
     iA, iB = names.nodes["rooA"], names.nodes["rooB"]
@@ -775,9 +868,14 @@ def test_heat_and_moisture_relax_with_the_moist_air_heat_carrier():
 
     def rhs(y):
         TA, TB, XA, XB = y
-        return np.array([F * cp(XB) * (TB - TA) / (MA * cp(XA)),
-                         F * cp(XA) * (TA - TB) / (MB * cp(XB)),
-                         F * (XB - XA) / MA, F * (XA - XB) / MB])
+        return np.array(
+            [
+                F * cp(XB) * (TB - TA) / (MA * cp(XA)),
+                F * cp(XA) * (TA - TB) / (MB * cp(XB)),
+                F * (XB - XA) / MA,
+                F * (XA - XB) / MB,
+            ]
+        )
 
     y, h, ref = np.array([303.15, 293.15, 0.015, 0.01]), 0.01, [np.array([303.15, 293.15])]
     for _ in range(names.times.numel() - 1):
@@ -796,12 +894,22 @@ def test_heat_and_moisture_relax_with_the_moist_air_heat_carrier():
 def test_unbalanced_closed_zone_groups_are_refused_by_name(tmp_path):
     doc = _doc("zonal_flow.json")
     doc["signals"][1]["drives"] = "floExc.mAB_flow"
-    doc["signals"].append({"name": "m_flow2", "class": "Modelica.Blocks.Sources.Constant",
-                           "parameters": {"k": 0.01}, "drives": "floExc.mBA_flow"})
+    doc["signals"].append(
+        {
+            "name": "m_flow2",
+            "class": "Modelica.Blocks.Sources.Constant",
+            "parameters": {"k": 0.01},
+            "drives": "floExc.mBA_flow",
+        }
+    )
     doc["components"][0]["parameters"]["nPorts"] = 5
-    doc["components"].append({
-        "name": "sou", "class": "Buildings.Fluid.Sources.TraceSubstancesFlowSource",
-        "parameters": {"nPorts": 1, "m_flow": 1e-6, "substanceName": "CO2"}})
+    doc["components"].append(
+        {
+            "name": "sou",
+            "class": "Buildings.Fluid.Sources.TraceSubstancesFlowSource",
+            "parameters": {"nPorts": 1, "m_flow": 1e-6, "substanceName": "CO2"},
+        }
+    )
     doc["medium"]["extraPropertiesNames"] = ["CO2"]
     doc["connections"].append(["sou.ports[1]", "rooA.ports[5]"])
     with pytest.raises(ModelicaImportError) as exc:
@@ -814,8 +922,14 @@ def test_unbalanced_closed_zone_groups_are_refused_by_name(tmp_path):
 def test_equal_constants_on_both_zonal_directions_count_as_balanced(tmp_path):
     doc = _doc("zonal_flow.json")
     doc["signals"][1]["drives"] = "floExc.mAB_flow"
-    doc["signals"].append({"name": "m_flow2", "class": "Modelica.Blocks.Sources.Constant",
-                           "parameters": {"k": 0.02}, "drives": "floExc.mBA_flow"})
+    doc["signals"].append(
+        {
+            "name": "m_flow2",
+            "class": "Modelica.Blocks.Sources.Constant",
+            "parameters": {"k": 0.02},
+            "drives": "floExc.mBA_flow",
+        }
+    )
     _model, _state, _drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     assert names.air_references == ("rooA", "rooB")
 
@@ -846,8 +960,14 @@ def test_iteration_converges_to_the_tight_tolerances():
             assert model.iterate_tol["species"] == pytest.approx(1e-12)
         d = step_drivers(drivers, names.times, float(names.times[1]))
         diag: dict = {}
-        model.step(state, d, float(names.times[1] - names.times[0]), diagnostics=diag,
-                   atol=1e-13, rtol=1e-12)
+        model.step(
+            state,
+            d,
+            float(names.times[1] - names.times[0]),
+            diagnostics=diag,
+            atol=1e-13,
+            rtol=1e-12,
+        )
         assert bool(diag["converged"].all())
         assert diag["passes"] < model.iterate_max
 
@@ -909,8 +1029,12 @@ def _chain_doc(**edits):
 
 
 def test_math_block_loop_is_refused(tmp_path):
-    doc = _chain_doc(gai={"drives": ["prod.u2", "add.u2"]}, pAmb={"drives": "sum.u[1]"},
-                     add={"drives": ["bouA.p_in", "gai.u"]}, ste=None)
+    doc = _chain_doc(
+        gai={"drives": ["prod.u2", "add.u2"]},
+        pAmb={"drives": "sum.u[1]"},
+        add={"drives": ["bouA.p_in", "gai.u"]},
+        ste=None,
+    )
     with pytest.raises(ModelicaImportError, match=r"add \(Modelica.Blocks.Math.Add\).*loop"):
         read_modelica(_write(tmp_path, doc))
 
@@ -950,10 +1074,18 @@ def test_a_heat_pulse_inside_one_step_delivers_its_energy(tmp_path):
     zero on every other, and the zone gains its 300 J, `T = T_start + 300 / (V rho cp)` from
     the step on."""
     doc = _doc("heat_flow.json")
-    doc["signals"][0] = {"name": "one", "class": "Modelica.Blocks.Sources.Pulse",
-                         "parameters": {"amplitude": 1.0, "width": 3.0, "period": 100.0,
-                                        "startTime": 23.0, "nperiod": 1},
-                         "drives": "gai.u"}
+    doc["signals"][0] = {
+        "name": "one",
+        "class": "Modelica.Blocks.Sources.Pulse",
+        "parameters": {
+            "amplitude": 1.0,
+            "width": 3.0,
+            "period": 100.0,
+            "startTime": 23.0,
+            "nperiod": 1,
+        },
+        "drives": "gai.u",
+    }
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     t = names.times
     grid = drivers["series:time"]
@@ -1003,13 +1135,13 @@ def test_ramp_corners_are_grid_kinks_and_air_sources_have_point_values():
     grid = drivers["series:time"]
     (i,) = torch.nonzero(drivers["series:air.sources"][-1]).flatten().tolist()
     ramp = 0.01 * torch.clamp((grid - 1800.0) / 3600.0, 0.0, 1.0)
-    assert torch.allclose(drivers["series:air.sources_point"][:, i], ramp, rtol=1e-13,
-                          atol=1e-18)
+    assert torch.allclose(drivers["series:air.sources_point"][:, i], ramp, rtol=1e-13, atol=1e-18)
     k = grid.tolist().index(1814.4)  # the first step of the ramp: mean of 0 .. ramp(1814.4)
-    assert float(drivers["series:air.sources"][k, i]) == pytest.approx(0.5 * float(ramp[k]),
-                                                                      rel=1e-12)
+    assert float(drivers["series:air.sources"][k, i]) == pytest.approx(
+        0.5 * float(ramp[k]), rel=1e-12
+    )
     for key in ("series:time", "series:jumps", "series:kinks"):
-        assert key[len("series:"):] not in step_drivers(drivers, grid, 1800.0)
+        assert key[len("series:") :] not in step_drivers(drivers, grid, 1800.0)
 
 
 def test_the_driver_grid_at_two_substeps_is_the_base_grid_halved():
@@ -1064,8 +1196,9 @@ def test_boundary_wired_straight_to_a_volume_sets_its_pressure():
     assert names.attached == {"bou": "volA"}
     hist = simulate(model, state, drivers, names.times)
     iA, iB = names.nodes["volA"], names.nodes["volB"]
-    assert torch.allclose(hist["p"][:, iA], torch.full_like(hist["p"][:, iA], 101327.0),
-                          rtol=0.0, atol=1e-9)
+    assert torch.allclose(
+        hist["p"][:, iA], torch.full_like(hist["p"][:, iA], 101327.0), rtol=0.0, atol=1e-9
+    )
     (c_ab, s_ab), (c_ba, s_ba) = names.edges["doo"]
     net = s_ab * hist["air.q"][:, c_ab] + s_ba * hist["air.q"][:, c_ba]
     assert float(net.abs().max()) < 1e-12
@@ -1078,15 +1211,19 @@ def test_attached_boundary_in_a_group_with_another_boundary_is_refused(tmp_path)
     doc = _doc("attached_boundary.json")
     doc["components"][2]["parameters"]["nPorts"] = 3
     doc["components"] += [
-        {"name": "bouX", "class": "Buildings.Fluid.Sources.Boundary_pT",
-         "parameters": {"nPorts": 1}},
-        {"name": "oriX", "class": "Buildings.Airflow.Multizone.Orifice",
-         "parameters": {"A": 0.01}},
+        {
+            "name": "bouX",
+            "class": "Buildings.Fluid.Sources.Boundary_pT",
+            "parameters": {"nPorts": 1},
+        },
+        {"name": "oriX", "class": "Buildings.Airflow.Multizone.Orifice", "parameters": {"A": 0.01}},
     ]
     doc["connections"] += [["volB.ports[3]", "oriX.port_a"], ["oriX.port_b", "bouX.ports[1]"]]
-    with pytest.raises(ModelicaImportError,
-                       match=r"bou \(Buildings.Fluid.Sources.Boundary_pT\): wired straight to "
-                             r"volA"):
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"bou \(Buildings.Fluid.Sources.Boundary_pT\): wired straight to "
+        r"volA",
+    ):
         read_modelica(_write(tmp_path, doc))
 
 
@@ -1100,8 +1237,12 @@ def test_gauge_reference_is_the_first_boundary_pressure(tmp_path):
     for c in doc["components"]:
         if c["name"] == "bouOut":
             c["parameters"]["p"] = 100000.0
-    doc["signals"][0] = {"name": "yDoo", "class": "Modelica.Blocks.Sources.Constant",
-                         "parameters": {"k": 1.0}, "drives": "dooDis.y"}
+    doc["signals"][0] = {
+        "name": "yDoo",
+        "class": "Modelica.Blocks.Sources.Constant",
+        "parameters": {"k": 1.0},
+        "drives": "dooDis.y",
+    }
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     assert names.p_ref == 100000.0
     assert torch.equal(drivers["air.phi_boundary"], torch.zeros(1, dtype=F64))
@@ -1140,8 +1281,9 @@ def test_modelica_names_requires_its_gauge_reference():
     from noodl.apps.building_physics.modelica import ModelicaNames
 
     with pytest.raises(TypeError, match="p_ref"):
-        ModelicaNames(edges={}, nodes={}, kinds={}, times=torch.zeros(1, dtype=F64),
-                      air_references=())
+        ModelicaNames(
+            edges={}, nodes={}, kinds={}, times=torch.zeros(1, dtype=F64), air_references=()
+        )
 
 
 # One-way elements with a parameter MBL declares without a default: the export must carry
@@ -1158,16 +1300,18 @@ _ONE_WAY_REQUIRED = [
 ]
 
 
-@pytest.mark.parametrize(("cls", "params", "missing"), _ONE_WAY_REQUIRED,
-                         ids=[c for c, _, _ in _ONE_WAY_REQUIRED])
-def test_a_one_way_element_without_a_required_parameter_is_refused(tmp_path, cls, params,
-                                                                   missing):
+@pytest.mark.parametrize(
+    ("cls", "params", "missing"), _ONE_WAY_REQUIRED, ids=[c for c, _, _ in _ONE_WAY_REQUIRED]
+)
+def test_a_one_way_element_without_a_required_parameter_is_refused(tmp_path, cls, params, missing):
     doc = _doc("two_zones_orifice.json")
     doc["components"][2]["class"] = f"Buildings.Airflow.Multizone.{cls}"
     doc["components"][2]["parameters"] = dict(params)
-    with pytest.raises(ModelicaImportError,
-                       match=rf"ori \(Buildings\.Airflow\.Multizone\.{cls}\): parameter "
-                             rf"'{missing}' is required"):
+    with pytest.raises(
+        ModelicaImportError,
+        match=rf"ori \(Buildings\.Airflow\.Multizone\.{cls}\): parameter "
+        rf"'{missing}' is required",
+    ):
         read_modelica(_write(tmp_path, doc))
 
 
@@ -1190,8 +1334,12 @@ def test_two_signals_driving_one_input_are_refused(tmp_path):
     [
         ("zone_two_orifices.json", "vol", {"V": None}, r"vol .*parameter 'V' is required"),
         ("zone_two_orifices.json", "vol", {"V": 0.0}, r"vol .*volume must be positive"),
-        ("delay_zone.json", "del", {"m_flow_nominal": None},
-         r"del .*parameter 'm_flow_nominal' is required"),
+        (
+            "delay_zone.json",
+            "del",
+            {"m_flow_nominal": None},
+            r"del .*parameter 'm_flow_nominal' is required",
+        ),
     ],
     ids=["no-V", "zero-V", "delay-no-m_flow_nominal"],
 )
@@ -1230,25 +1378,31 @@ def test_a_sub_interval_takes_the_hermite_value_and_slope_of_a_boundary():
         assert float(d["thermal.x_boundary"]) == pytest.approx(f(time), rel=1e-12)
         for side in ("left", "right"):
             assert float(d[boundary_rate_key("thermal.x_boundary", side)]) == pytest.approx(
-                df(time), rel=1e-12)
+                df(time), rel=1e-12
+            )
         assert float(d[boundary_rate_key("thermal.x_boundary", "left")]) != pytest.approx(
-            float(df(20.0)), rel=1e-6)
+            float(df(20.0)), rel=1e-6
+        )
 
 
 # --------------------------------------------------------------- zero-resistance connections
 _FIXED = "Buildings.Fluid.FixedResistances."
-_SHORT = {"PressureDrop": {"dp_nominal": 0.0, "m_flow_nominal": 0.1},
-          "LosslessPipe": {"m_flow_nominal": 0.1}}
+_SHORT = {
+    "PressureDrop": {"dp_nominal": 0.0, "m_flow_nominal": 0.1},
+    "LosslessPipe": {"m_flow_nominal": 0.1},
+}
 
 
 @pytest.mark.parametrize("short", sorted(_SHORT))
 def test_a_zero_resistance_connection_is_a_wire(tmp_path, short):
     # bouA -> ori -> res -> bouB: the same flows as bouA -> ori -> bouB.
     doc = _doc("two_zones_orifice.json")
-    doc["components"].append({"name": "res", "class": _FIXED + short,
-                              "parameters": _SHORT[short]})
-    doc["connections"] = [["bouA.ports[1]", "ori.port_a"], ["ori.port_b", "res.port_a"],
-                          ["res.port_b", "bouB.ports[1]"]]
+    doc["components"].append({"name": "res", "class": _FIXED + short, "parameters": _SHORT[short]})
+    doc["connections"] = [
+        ["bouA.ports[1]", "ori.port_a"],
+        ["ori.port_b", "res.port_a"],
+        ["res.port_b", "bouB.ports[1]"],
+    ]
     model, state, drivers, names = read_modelica(_write(tmp_path, doc), return_names=True)
     hist = simulate(model, state, drivers, names.times[:3])
     ref_model, ref_state, ref_drivers, ref_names = _load("two_zones_orifice.json")
@@ -1260,19 +1414,31 @@ def test_a_zero_resistance_connection_is_a_wire(tmp_path, short):
 
 def test_a_pressure_drop_with_a_resistance_is_refused(tmp_path):
     doc = _doc("two_zones_orifice.json")
-    doc["components"].append({"name": "res", "class": _FIXED + "PressureDrop",
-                              "parameters": {"dp_nominal": 10.0, "m_flow_nominal": 0.1}})
-    doc["connections"] = [["bouA.ports[1]", "ori.port_a"], ["ori.port_b", "res.port_a"],
-                          ["res.port_b", "bouB.ports[1]"]]
-    with pytest.raises(ModelicaImportError, match=r"res \(.*PressureDrop\): dp_nominal = 10.0; "
-                                                  r"only a zero-resistance connection"):
+    doc["components"].append(
+        {
+            "name": "res",
+            "class": _FIXED + "PressureDrop",
+            "parameters": {"dp_nominal": 10.0, "m_flow_nominal": 0.1},
+        }
+    )
+    doc["connections"] = [
+        ["bouA.ports[1]", "ori.port_a"],
+        ["ori.port_b", "res.port_a"],
+        ["res.port_b", "bouB.ports[1]"],
+    ]
+    with pytest.raises(
+        ModelicaImportError,
+        match=r"res \(.*PressureDrop\): dp_nominal = 10.0; "
+        r"only a zero-resistance connection",
+    ):
         read_modelica(_write(tmp_path, doc))
 
 
 def test_a_short_between_two_boundaries_is_refused(tmp_path):
     doc = _doc("two_zones_orifice.json")
-    doc["components"].append({"name": "res", "class": _FIXED + "LosslessPipe",
-                              "parameters": {"m_flow_nominal": 0.1}})
+    doc["components"].append(
+        {"name": "res", "class": _FIXED + "LosslessPipe", "parameters": {"m_flow_nominal": 0.1}}
+    )
     doc["connections"].append(["bouA.ports[1]", "res.port_a"])
     doc["connections"].append(["res.port_b", "bouB.ports[1]"])
     with pytest.raises(ModelicaImportError, match="connected directly to each other"):

@@ -185,9 +185,7 @@ def _timed_backward(model) -> float:
     is timed, matching `benchmarks.composed_model.workload_backward`.
     """
     sources = model.sources.detach().clone().requires_grad_(True)
-    phi, _q = model.layer.solve(
-        model.phi_boundary, model.drivers, sources, differentiable=True
-    )
+    phi, _q = model.layer.solve(model.phi_boundary, model.drivers, sources, differentiable=True)
     loss = phi[..., model.layer.interior].sum()
     elapsed, _ = time_call(loss.backward)
     return elapsed

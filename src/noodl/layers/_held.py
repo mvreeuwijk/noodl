@@ -35,8 +35,9 @@ class _HeldMixin:
             if v is not None:
                 pos = self._storage_positions[j]
                 v = torch.as_tensor(v, device=pos.device)
-                held.append((j, pos, v.expand(v.shape[:-1] + pos.shape) if v.dim()
-                             else v.expand(pos.shape)))
+                held.append(
+                    (j, pos, v.expand(v.shape[:-1] + pos.shape) if v.dim() else v.expand(pos.shape))
+                )
         if not held:
             return None
         batch = broadcast_shapes(*(v.shape[:-1] for _, _, v in held))
@@ -51,13 +52,17 @@ class _HeldMixin:
                 differ = (v.to(dtype) != value[..., pos]).reshape(-1, pos.numel()).any(0)
                 if bool(differ.any()):
                     row = pos[differ.nonzero()[0, 0]]
-                    names = [f"{type(self._storage[k]).__name__} (storage {k})"
-                             for k, p, _ in held if bool((p == row).any())]
+                    names = [
+                        f"{type(self._storage[k]).__name__} (storage {k})"
+                        for k, p, _ in held
+                        if bool((p == row).any())
+                    ]
                     node = self.net.nodes[int(self.interior[row])]
                     raise ValueError(
                         f"KirchhoffLayer {self.name!r}: the storage entries at node "
                         f"{node!r} hold different initial potentials ({', '.join(names)}); "
-                        f"mode='initial' holds a node at one value")
+                        f"mode='initial' holds a node at one value"
+                    )
         return rows, value
 
     def _held(self, found, u: FlowUnknowns) -> _Held:
@@ -118,15 +123,17 @@ class _HeldMixin:
         if w is not None:
             imbalance = imbalance - w
         imbalance = torch.where(rows, imbalance, torch.zeros_like(imbalance))
-        caps = [st.capacity(phi[..., st.nodes], phi[..., st.nodes], drivers)
-                for st in self._storage]
+        caps = [
+            st.capacity(phi[..., st.nodes], phi[..., st.nodes], drivers) for st in self._storage
+        ]
         total = self._scatter_storage(lambda j, st: caps[j])
         count = self._scatter_storage(lambda j, st: torch.ones_like(caps[j]))
         parts = []
         for cap, pos in zip(caps, self._storage_positions, strict=True):
             tot = total[..., pos]
-            share = torch.where(tot != 0, cap / torch.where(tot != 0, tot, 1.0),
-                                1.0 / count[..., pos])
+            share = torch.where(
+                tot != 0, cap / torch.where(tot != 0, tot, 1.0), 1.0 / count[..., pos]
+            )
             parts.append(share * imbalance[..., pos])
         batch = broadcast_shapes(*(p.shape[:-1] for p in parts))
         return torch.cat([p.expand(batch + p.shape[-1:]) for p in parts], dim=-1)

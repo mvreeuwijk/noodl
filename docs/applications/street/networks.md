@@ -27,20 +27,25 @@ How street directions come from the coordinates is `street_direction`:
 import math
 from noodl.apps.street_aq import Street, StreetNetwork, build_model, street_index
 
-x = {"a": 0.0, "b": 200.0, "c": 200.0, "d": 400.0}    # junction coordinates, m
+x = {"a": 0.0, "b": 200.0, "c": 200.0, "d": 400.0}  # junction coordinates, m
 y = {"a": 0.0, "b": 0.0, "c": 150.0, "d": 0.0}
+
 
 def street(name, u, v, width, height):
     return Street(name, u, v, math.hypot(x[v] - x[u], y[v] - y[u]), width, height)
 
+
 net = StreetNetwork(
-    streets=[street("main_w", "a", "b", 20.0, 18.0),
-             street("main_e", "b", "d", 20.0, 18.0),
-             street("side", "b", "c", 12.0, 15.0)],
-    x=x, y=y,
+    streets=[
+        street("main_w", "a", "b", 20.0, 18.0),
+        street("main_e", "b", "d", 20.0, 18.0),
+        street("side", "b", "c", 12.0, 15.0),
+    ],
+    x=x,
+    y=y,
 )
 model, state, drivers = build_model(net)
-street_index(model)                           # {'main_w': 0, 'main_e': 1, 'side': 2}
+street_index(model)  # {'main_w': 0, 'main_e': 1, 'side': 2}
 ```
 
 `build_model` creates one `atmosphere` boundary node plus one node per street, then, for every junction, directed `route` edges between all distinct street ends meeting there, two `vent` edges per (street, end), and two `exchange` edges per street. A `TransportLayer` and a `StreetFlows` closure are wrapped into a `Model`. `street_index(model)` maps street name to row index of `"street.x"`.
@@ -94,7 +99,10 @@ passes):
 ```python
 import torch
 from noodl.apps.street_aq import (
-    build_model, initial_drivers, photostationary_for_streets, street_steady,
+    build_model,
+    initial_drivers,
+    photostationary_for_streets,
+    street_steady,
 )
 
 DT = torch.float64
@@ -102,14 +110,18 @@ DT = torch.float64
 reaction = photostationary_for_streets(("no", "no2", "o3"))
 model, state, _ = build_model(net, species=("no", "no2", "o3"), chemistry=reaction)
 street = model.refs.street
-drivers = initial_drivers(model, values={
-    street.sources: {"main_w": {"no": 2.0e-3, "no2": 4.0e-4}},       # kg/s, by species
-    street.boundary_concentration: {"atmosphere": {"o3": 8.0e-8}},    # ozone aloft, kg/m3
-    "U_ref": torch.tensor(3.0, dtype=DT), "theta_w": torch.tensor(0.0, dtype=DT),
-    "h_abl": torch.tensor(800.0, dtype=DT),
-    "J_NO2": torch.tensor(5.0e-3, dtype=DT),                          # photolysis, 1/s
-    "temperature": torch.tensor(293.15, dtype=DT),                    # K
-})
+drivers = initial_drivers(
+    model,
+    values={
+        street.sources: {"main_w": {"no": 2.0e-3, "no2": 4.0e-4}},  # kg/s, by species
+        street.boundary_concentration: {"atmosphere": {"o3": 8.0e-8}},  # ozone aloft, kg/m3
+        "U_ref": torch.tensor(3.0, dtype=DT),
+        "theta_w": torch.tensor(0.0, dtype=DT),
+        "h_abl": torch.tensor(800.0, dtype=DT),
+        "J_NO2": torch.tensor(5.0e-3, dtype=DT),  # photolysis, 1/s
+        "temperature": torch.tensor(293.15, dtype=DT),  # K
+    },
+)
 solved = street_steady(model, state, drivers, reaction=reaction, tol=1e-18, max_iter=200)
 print(street.concentration.named(solved[street.concentration])["main_w"].shape)  # NO, NO2, O3
 ```

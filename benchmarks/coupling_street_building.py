@@ -33,7 +33,10 @@ from noodl.couple import (
 F64 = torch.float64
 PRJ = (
     Path(__file__).resolve().parent.parent
-    / "tests" / "data" / "contam" / "valThreeZonesWthCtm-UseApi.prj"
+    / "tests"
+    / "data"
+    / "contam"
+    / "valThreeZonesWthCtm-UseApi.prj"
 )
 N_HOURS = 6
 
@@ -46,7 +49,8 @@ def small_street() -> StreetNetwork:
         streets=[
             Street(n, a, b, math.hypot(x[b] - x[a], y[b] - y[a]), 2.0, 3.0) for n, a, b in spec
         ],
-        x=x, y=y,
+        x=x,
+        y=y,
     )
 
 
@@ -60,21 +64,28 @@ def build_city(batch_size: int):
     for s in net.streets:
         sources[:, graph.node_index(s.name)] = 1.0e-7
     street_drivers = dict(street_drivers)
-    street_drivers.update({
-        "street.x_boundary": torch.full((batch_size, 1), 2.0e-8, dtype=F64),
-        "street.sources": sources,
-        "U_ref": torch.linspace(1.0, 4.0, batch_size, dtype=F64),
-        "theta_w": torch.zeros(batch_size, dtype=F64),
-        "h_abl": torch.full((batch_size,), 1200.0, dtype=F64),
-    })
+    street_drivers.update(
+        {
+            "street.x_boundary": torch.full((batch_size, 1), 2.0e-8, dtype=F64),
+            "street.sources": sources,
+            "U_ref": torch.linspace(1.0, 4.0, batch_size, dtype=F64),
+            "theta_w": torch.zeros(batch_size, dtype=F64),
+            "h_abl": torch.full((batch_size,), 1200.0, dtype=F64),
+        }
+    )
     street_state = {"street.x": torch.zeros(batch_size, len(net.streets), dtype=F64)}
     project = read_prj(PRJ)
     building_model, building_state, building_drivers = project_to_model(project)
     building_state = {k: v.expand(batch_size, *v.shape).clone() for k, v in building_state.items()}
     link = ValueLink(
-        from_model="street", from_key="street.x", from_index=street_index(street_model)["r2"],
-        to_model="building", to_key="species.x_boundary", to_index=0,
-        convert=CONCENTRATION_TO_MASS_FRACTION, two_way=True,
+        from_model="street",
+        from_key="street.x",
+        from_index=street_index(street_model)["r2"],
+        to_model="building",
+        to_key="species.x_boundary",
+        to_index=0,
+        convert=CONCENTRATION_TO_MASS_FRACTION,
+        two_way=True,
     )
     aliases = [
         DriverAlias(source=("street", "U_ref"), targets=(("building", "V_met", None),)),
@@ -84,9 +95,14 @@ def build_city(batch_size: int):
         ),
     ]
     return union(
-        {"street": (street_model, street_state, street_drivers),
-         "building": (building_model, building_state, building_drivers)},
-        shared=[link, *aliases], substeps={"building": 60}, iterate_rtol=1e-8, iterate_max=50,
+        {
+            "street": (street_model, street_state, street_drivers),
+            "building": (building_model, building_state, building_drivers),
+        },
+        shared=[link, *aliases],
+        substeps={"building": 60},
+        iterate_rtol=1e-8,
+        iterate_max=50,
     )
 
 
@@ -104,8 +120,13 @@ def run(batch_size: int) -> tuple[float, int]:
 if __name__ == "__main__":
     batch_sizes = [int(a) for a in sys.argv[1:]] or [1, 10, 100]
     for b in batch_sizes:
-        print(f"batch_size={b}: running {N_HOURS} coupled hours (60 building sub-steps each) ...",
-              flush=True)
+        print(
+            f"batch_size={b}: running {N_HOURS} coupled hours (60 building sub-steps each) ...",
+            flush=True,
+        )
         elapsed, passes = run(b)
-        print(f"batch_size={b}: {N_HOURS} coupled hours (60 building sub-steps each) in "
-              f"{elapsed:.3f} s, {passes} outer passes total", flush=True)
+        print(
+            f"batch_size={b}: {N_HOURS} coupled hours (60 building sub-steps each) in "
+            f"{elapsed:.3f} s, {passes} outer passes total",
+            flush=True,
+        )

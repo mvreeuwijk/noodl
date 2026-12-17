@@ -93,7 +93,7 @@ def test_implicit_solve_ignores_a_grad_requiring_but_functionally_unused_paramet
     x0 = torch.zeros(2, 1, dtype=torch.float64)
 
     def residual(x, a_, b_):
-        return x - a_                                          # b_ is NEVER read
+        return x - a_  # b_ is NEVER read
 
     def jacobian(x, a_, b_):
         return torch.ones_like(x).unsqueeze(-1)
@@ -113,7 +113,7 @@ def test_implicit_solve_mixed_used_and_unused_parameters():
     x0 = torch.zeros(2, 1, dtype=torch.float64)
 
     def residual(x, a_, b_):
-        return x - a_                                          # b_ is NEVER read
+        return x - a_  # b_ is NEVER read
 
     def jacobian(x, a_, b_):
         return torch.ones_like(x).unsqueeze(-1)
@@ -149,8 +149,14 @@ def test_newton_result_into_writes_the_status_keys():
     from noodl.solvers.newton import NewtonResult
 
     x = torch.zeros(2)
-    result = NewtonResult(x, torch.tensor(True), 3, torch.tensor(0.5),
-                          linear_iterations=torch.tensor(7), backend="gmres")
+    result = NewtonResult(
+        x,
+        torch.tensor(True),
+        3,
+        torch.tensor(0.5),
+        linear_iterations=torch.tensor(7),
+        backend="gmres",
+    )
     diag: dict = {}
     result.into(diag, method="auto")
     assert diag["newton_iterations"] == 3 and diag["method"] == "auto"

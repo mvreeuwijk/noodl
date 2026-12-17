@@ -71,9 +71,7 @@ def test_a_duplicate_link_name_is_refused():
 
 def test_a_link_naming_an_unknown_node_is_refused():
     with pytest.raises(ValueError, match=r"link 'P1' names node 'Nowhere'"):
-        _minimal(
-            pipes=(WaterPipe("P1", "R1", "Nowhere", 500.0, 0.3, 130.0),)
-        ).validate()
+        _minimal(pipes=(WaterPipe("P1", "R1", "Nowhere", 500.0, 0.3, 130.0),)).validate()
 
 
 def test_a_network_with_no_fixed_head_node_is_refused():
@@ -85,39 +83,38 @@ def test_a_network_with_no_fixed_head_node_is_refused():
 
 
 @pytest.mark.parametrize(
-    "length, diameter, roughness", [(0.0, 0.3, 130.0), (500.0, 0.0, 130.0),
-                                    (500.0, 0.3, 0.0)]
+    "length, diameter, roughness", [(0.0, 0.3, 130.0), (500.0, 0.0, 130.0), (500.0, 0.3, 0.0)]
 )
 def test_a_non_positive_pipe_property_is_refused(length, diameter, roughness):
     with pytest.raises(ValueError, match="must have positive length"):
-        _minimal(
-            pipes=(WaterPipe("P1", "R1", "J1", length, diameter, roughness),)
-        ).validate()
+        _minimal(pipes=(WaterPipe("P1", "R1", "J1", length, diameter, roughness),)).validate()
 
 
 @pytest.mark.parametrize("status", ["CLOSED", "CV"])
 def test_a_closed_pipe_or_check_valve_is_valid(status):
-    _minimal(
-        pipes=(WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0, status=status),)
-    ).validate()
+    _minimal(pipes=(WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0, status=status),)).validate()
 
 
-@pytest.mark.parametrize("link, value, match", [
-    ("P1", "AJAR", "only OPEN, CLOSED, ACTIVE"),
-    ("P1", "ACTIVE", "only a valve can take"),
-    ("PU1", -0.5, "a speed is not negative"),
-])
+@pytest.mark.parametrize(
+    "link, value, match",
+    [
+        ("P1", "AJAR", "only OPEN, CLOSED, ACTIVE"),
+        ("P1", "ACTIVE", "only a valve can take"),
+        ("PU1", -0.5, "a speed is not negative"),
+    ],
+)
 def test_an_unmodelled_status_line_is_refused(link, value, match):
     with pytest.raises(ValueError, match=match):
-        _minimal(pumps=(Pump("PU1", "R1", "J1", "C1"),), curves={"C1": ((0.004, 10.0),)},
-                 initial_status={link: value}).validate()
+        _minimal(
+            pumps=(Pump("PU1", "R1", "J1", "C1"),),
+            curves={"C1": ((0.004, 10.0),)},
+            initial_status={link: value},
+        ).validate()
 
 
 def test_an_unknown_pipe_status_is_refused():
     with pytest.raises(ValueError, match="only OPEN, CLOSED and CV"):
-        _minimal(
-            pipes=(WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0, status="AJAR"),)
-        ).validate()
+        _minimal(pipes=(WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0, status="AJAR"),)).validate()
 
 
 def test_a_constant_power_pump_needs_a_positive_power():
@@ -140,19 +137,25 @@ def test_a_multipoint_pump_curve_needs_falling_heads_and_rising_flows():
     """EPANET refuses a segmented pump curve whose heads do not fall (error 227) or whose
     flows do not rise (error 230)."""
     pumps = (Pump("PU1", "R1", "J1", "C1"),)
-    _minimal(pumps=pumps, curves={"C1": ((0.0, 100.0), (0.05, 80.0), (0.1, 40.0),
-                                         (0.15, 0.0))}).validate()
-    for points in (((0.0, 100.0), (0.05, 80.0), (0.1, 80.0), (0.15, 0.0)),
-                   ((0.0, 100.0), (0.05, 80.0), (0.05, 40.0), (0.15, 0.0))):
+    _minimal(
+        pumps=pumps, curves={"C1": ((0.0, 100.0), (0.05, 80.0), (0.1, 40.0), (0.15, 0.0))}
+    ).validate()
+    for points in (
+        ((0.0, 100.0), (0.05, 80.0), (0.1, 80.0), (0.15, 0.0)),
+        ((0.0, 100.0), (0.05, 80.0), (0.05, 40.0), (0.15, 0.0)),
+    ):
         with pytest.raises(ValueError, match="flows rising and its heads falling"):
             _minimal(pumps=pumps, curves={"C1": points}).validate()
 
 
-@pytest.mark.parametrize("points, match", [
-    (((0.0, 30.0), (0.1, 31.0), (0.2, 10.0)), "EPANET error 227"),     # heads rise
-    (((0.0, 30.0), (0.1, 10.0), (0.1000001, 9.0)), "EPANET error 227"),  # flows too close
-    (((0.0, 30.0), (0.1, 29.99999), (0.2, 0.0)), r"exponent .* outside \(0, 20\]"),
-])
+@pytest.mark.parametrize(
+    "points, match",
+    [
+        (((0.0, 30.0), (0.1, 31.0), (0.2, 10.0)), "EPANET error 227"),  # heads rise
+        (((0.0, 30.0), (0.1, 10.0), (0.1000001, 9.0)), "EPANET error 227"),  # flows too close
+        (((0.0, 30.0), (0.1, 29.99999), (0.2, 0.0)), r"exponent .* outside \(0, 20\]"),
+    ],
+)
 def test_a_three_point_curve_without_a_power_fit_is_refused(points, match):
     """EPANET's `powercurve` (`input3.c`) fails, and EPANET stops with error 227."""
     with pytest.raises(ValueError, match=match):
@@ -167,8 +170,10 @@ def test_a_three_point_curve_takes_its_fitted_exponent():
     assert (h0, r) == pytest.approx((104.0, 12.0 / 2000.0**n), rel=1e-15)
 
 
-@pytest.mark.parametrize("kind, u, v", [("PRV", "J1", "R1"), ("PSV", "R1", "J1"),
-                                        ("PRV", "J1", "T1"), ("PSV", "T1", "J1")])
+@pytest.mark.parametrize(
+    "kind, u, v",
+    [("PRV", "J1", "R1"), ("PSV", "R1", "J1"), ("PRV", "J1", "T1"), ("PSV", "T1", "J1")],
+)
 def test_a_pressure_valve_controlling_a_reservoir_or_tank_is_refused(kind, u, v):
     """A PRV holds its end node's head, a PSV its start node's: a reservoir's or tank's
     head is fixed already (EPANET refuses either, error 219)."""
@@ -182,25 +187,29 @@ def test_a_pressure_valve_controlling_a_reservoir_or_tank_is_refused(kind, u, v)
 def test_a_pressure_valve_needs_a_non_negative_setting(kind):
     junctions = (Junction("J1", 0.0, 0.005), Junction("J2", 0.0, 0.0))
     with pytest.raises(ValueError, match=rf"{kind} 'V1' needs a pressure setting"):
-        _minimal(junctions=junctions,
-                 valves=(Valve("V1", "J1", "J2", 0.2, kind, -1.0),)).validate()
+        _minimal(junctions=junctions, valves=(Valve("V1", "J1", "J2", 0.2, kind, -1.0),)).validate()
 
 
-@pytest.mark.parametrize("first, second", [
-    (("PRV", "J1", "J2"), ("PRV", "J3", "J2")),   # two PRVs sharing their end node
-    (("PRV", "J1", "J2"), ("PRV", "J2", "J3")),   # two PRVs in series
-    (("PSV", "J1", "J2"), ("PSV", "J1", "J3")),   # two PSVs sharing their start node
-    (("PSV", "J1", "J2"), ("PSV", "J3", "J1")),   # two PSVs in series
-    (("PRV", "J1", "J2"), ("PSV", "J2", "J3")),   # a PSV starting at a PRV's end
-    (("FCV", "J1", "J2"), ("PSV", "J2", "J3")),   # a PSV starting at an FCV's end
-    (("FCV", "J2", "J3"), ("PRV", "J1", "J2")),   # a PRV ending at an FCV's start
-])
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        (("PRV", "J1", "J2"), ("PRV", "J3", "J2")),  # two PRVs sharing their end node
+        (("PRV", "J1", "J2"), ("PRV", "J2", "J3")),  # two PRVs in series
+        (("PSV", "J1", "J2"), ("PSV", "J1", "J3")),  # two PSVs sharing their start node
+        (("PSV", "J1", "J2"), ("PSV", "J3", "J1")),  # two PSVs in series
+        (("PRV", "J1", "J2"), ("PSV", "J2", "J3")),  # a PSV starting at a PRV's end
+        (("FCV", "J1", "J2"), ("PSV", "J2", "J3")),  # a PSV starting at an FCV's end
+        (("FCV", "J2", "J3"), ("PRV", "J1", "J2")),  # a PRV ending at an FCV's start
+    ],
+)
 def test_pressure_valves_sharing_a_controlled_node_are_refused(first, second):
     """EPANET 2.2's own refusals (`valvecheck`, error 220): each pair holds one node's head
     twice, or a head and a flow through one node. The error names both valves."""
     junctions = tuple(Junction(n, 0.0, 0.0) for n in ("J1", "J2", "J3"))
-    valves = (Valve("V1", *first[1:], 0.2, first[0], 1.0),
-              Valve("V2", *second[1:], 0.2, second[0], 1.0))
+    valves = (
+        Valve("V1", *first[1:], 0.2, first[0], 1.0),
+        Valve("V2", *second[1:], 0.2, second[0], 1.0),
+    )
     with pytest.raises(ValueError, match=r"'V2'.*'V1'"):
         _minimal(junctions=junctions, valves=valves).validate()
 
@@ -210,15 +219,19 @@ def test_a_pbv_needs_a_non_negative_setting():
         _minimal(valves=(Valve("V1", "R1", "J1", 0.2, "PBV", -1.0),)).validate()
 
 
-@pytest.mark.parametrize("curves, match", [
-    ({}, r"has no \[CURVES\] entry"),
-    ({"HL": ((0.0, 0.0),)}, "at least two points"),
-    ({"HL": ((0.0, 0.0), (0.0, 1.0))}, "increasing flows"),
-])
+@pytest.mark.parametrize(
+    "curves, match",
+    [
+        ({}, r"has no \[CURVES\] entry"),
+        ({"HL": ((0.0, 0.0),)}, "at least two points"),
+        ({"HL": ((0.0, 0.0), (0.0, 1.0))}, "increasing flows"),
+    ],
+)
 def test_a_gpv_needs_a_head_loss_curve(curves, match):
     with pytest.raises(ValueError, match=match):
-        _minimal(valves=(Valve("V1", "R1", "J1", 0.2, "GPV", 0.0, curve="HL"),),
-                 curves=curves).validate()
+        _minimal(
+            valves=(Valve("V1", "R1", "J1", 0.2, "GPV", 0.0, curve="HL"),), curves=curves
+        ).validate()
 
 
 def test_an_unknown_valve_type_is_refused():
@@ -234,9 +247,13 @@ def test_an_unmodelled_headloss_formula_is_refused():
 def test_every_control_form_is_accepted():
     """Time, clock-time, tank, junction and (with a pipe or a pump as its link) every
     control the reader reads is modelled."""
-    _minimal(controls=(Control("P1", OPEN, None, "node", "J1", False, 1.0),
-                       Control("P1", 0, None, "time", value=3600.0),
-                       Control("P1", 0, None, "clocktime", value=21600.0))).validate()
+    _minimal(
+        controls=(
+            Control("P1", OPEN, None, "node", "J1", False, 1.0),
+            Control("P1", 0, None, "time", value=3600.0),
+            Control("P1", 0, None, "clocktime", value=21600.0),
+        )
+    ).validate()
     _minimal(
         tanks=(Tank("T1", 10.0, 5.0, 1.0, 9.0, 3.0),),
         controls=(Control("P1", OPEN, None, "node", "T1", False, 1.0),),
@@ -257,8 +274,13 @@ def test_the_builder_returns_a_model_a_state_and_drivers():
     assert model.link_names == ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"]
     assert [model.net.nodes[i] for i in model.kirchhoff["water"].bound] == ["R1"]
     assert set(state) == {"water.phi", "water.q"}
-    assert set(drivers) == {"water.phi_boundary", "water.sources", "water.status",
-                            "water.setting", "water.one_way"}
+    assert set(drivers) == {
+        "water.phi_boundary",
+        "water.sources",
+        "water.status",
+        "water.setting",
+        "water.one_way",
+    }
     assert float(drivers["water.phi_boundary"][0]) == 50.0
     assert model.head_scale == 1.0
 
@@ -277,8 +299,7 @@ def test_the_two_loop_solves_to_the_measured_heads():
     model, state, drivers = build_model(twoloop())
     final = water_steady(model, state, drivers)
     assert final["water.phi"].tolist() == pytest.approx(
-        [49.267724991, 48.877301673, 48.430865920, 48.213849910, 48.117097853,
-         48.122916699, 50.0],
+        [49.267724991, 48.877301673, 48.430865920, 48.213849910, 48.117097853, 48.122916699, 50.0],
         abs=1e-9,
     )
 
@@ -288,7 +309,9 @@ def test_the_solved_residual_is_at_the_newton_tolerance():
     final = water_steady(model, state, drivers)
     layer = model.kirchhoff["water"]
     residual = layer.residual(
-        final["water.phi"][..., layer.interior], drivers["water.phi_boundary"], {},
+        final["water.phi"][..., layer.interior],
+        drivers["water.phi_boundary"],
+        {},
         drivers["water.sources"],
     )
     assert float(residual.abs().max()) < 1e-11
@@ -303,8 +326,7 @@ def test_the_two_pipe_forms_give_the_same_solution():
     torch.testing.assert_close(a["water.phi"], b["water.phi"], rtol=0, atol=1e-12)
     torch.testing.assert_close(a["water.q"], b["water.q"], rtol=0, atol=1e-14)
     layer = flow[0].kirchhoff["water"]
-    kcl = layer.net_outflow(b["water.q"])[layer.interior] - flow[2]["water.sources"][
-        layer.interior]
+    kcl = layer.net_outflow(b["water.q"])[layer.interior] - flow[2]["water.sources"][layer.interior]
     assert float(kcl.abs().max()) < 1e-11
 
 
@@ -327,9 +349,7 @@ def test_darcy_weisbach_switches_the_layer_to_pressure():
 
 
 def test_pda_replaces_the_nodal_sources_with_a_withdrawal():
-    model, _, drivers = build_model(
-        twoloop(), pda=True, p_min=0.0, p_req=60.0
-    )
+    model, _, drivers = build_model(twoloop(), pda=True, p_min=0.0, p_req=60.0)
     assert float(drivers["water.sources"].abs().max()) == 0.0
     sources = model.kirchhoff["water"]._withdrawals
     assert len(sources) == 1
@@ -354,9 +374,7 @@ def test_a_junction_capacity_is_half_of_every_incident_pipe():
     net = twoloop()
     volume = {p.name: torch.pi * p.diameter**2 / 4.0 * p.length for p in net.pipes}
     expected = 0.5 * (volume["P1"] + volume["P2"] + volume["P4"])
-    assert float(model.transport["quality"].capacity[0]) == pytest.approx(
-        expected, rel=1e-14
-    )
+    assert float(model.transport["quality"].capacity[0]) == pytest.approx(expected, rel=1e-14)
 
 
 def test_a_junction_touching_no_pipe_is_refused_for_quality():
@@ -392,7 +410,9 @@ def test_pda_defaults_from_the_networks_own_options():
     net = dataclasses.replace(
         twoloop(),
         options=WaterOptions(
-            demand_model="PDA", minimum_pressure=0.0, required_pressure=60.0,
+            demand_model="PDA",
+            minimum_pressure=0.0,
+            required_pressure=60.0,
             pressure_exponent=0.5,
         ),
     )
@@ -434,9 +454,7 @@ def _hand_head_losses(q, length, diameter, eps, nu, g=9.80665):
     rel = eps / diameter
     root = 8.0
     for _ in range(200):
-        root = 1.14 - 2.0 * math.log10(rel) - 2.0 * math.log10(
-            1.0 + 9.3 / (reynolds * rel / root)
-        )
+        root = 1.14 - 2.0 * math.log10(rel) - 2.0 * math.log10(1.0 + 9.3 / (reynolds * rel / root))
     swamee = 0.25 / math.log10(rel / 3.7 + 5.74 / reynolds**0.9) ** 2
     scale = length / diameter * velocity**2 / (2.0 * g)
     return reynolds, scale / root**2, scale * swamee
@@ -467,12 +485,8 @@ def _single_pipe_loss(net, **kw):
     return float(head[names.index("R1")] - head[names.index("J1")])
 
 
-@pytest.mark.parametrize(
-    "gravity, viscosity", [(1.0, 1.0), (1.1, 1.0), (1.0, 1.5), (1.1, 1.5)]
-)
-def test_darcy_weisbach_head_loss_matches_the_hand_computed_epanet_value(
-    gravity, viscosity
-):
+@pytest.mark.parametrize("gravity, viscosity", [(1.0, 1.0), (1.1, 1.0), (1.0, 1.5), (1.1, 1.5)])
+def test_darcy_weisbach_head_loss_matches_the_hand_computed_epanet_value(gravity, viscosity):
     """The default friction law is EPANET's: Swamee-Jain at this Re, with EPANET's own
     water (1.1e-5 ft2/s x VISCOSITY) and 32.2 ft/s2. Flows are m3/s and heads metres;
     SPECIFIC GRAVITY changes only the pressure scale, never the head loss."""
@@ -485,12 +499,8 @@ def test_darcy_weisbach_head_loss_matches_the_hand_computed_epanet_value(
     assert loss == pytest.approx(swamee_jain, rel=1e-9)
 
 
-@pytest.mark.parametrize(
-    "gravity, viscosity", [(1.0, 1.0), (1.1, 1.0), (1.0, 1.5), (1.1, 1.5)]
-)
-def test_the_colebrook_option_matches_the_hand_computed_colebrook_value(
-    gravity, viscosity
-):
+@pytest.mark.parametrize("gravity, viscosity", [(1.0, 1.0), (1.1, 1.0), (1.0, 1.5), (1.1, 1.5)])
+def test_the_colebrook_option_matches_the_hand_computed_colebrook_value(gravity, viscosity):
     """`friction="colebrook"` keeps the generic `Duct`: Colebrook, water at
     1.002e-3 / 998.2 m2/s x VISCOSITY, standard gravity."""
     net = _single_dw_pipe(WaterOptions(specific_gravity=gravity, viscosity=viscosity))
@@ -509,9 +519,7 @@ def test_a_darcy_weisbach_pipe_carries_its_minor_loss(gravity):
     cfs), which is ``8 / (32.2 pi^2)`` rounded to four figures (`input1.c`)."""
     net = _single_dw_pipe(WaterOptions(specific_gravity=gravity), minor_loss=5.0)
     loss = _single_pipe_loss(net)
-    _, _, friction = _hand_head_losses(
-        0.05, 500.0, 0.3, 0.26e-3, EPANET_NU_SI, g=EPANET_G_SI
-    )
+    _, _, friction = _hand_head_losses(0.05, 500.0, 0.3, 0.26e-3, EPANET_NU_SI, g=EPANET_G_SI)
     q_cfs = 0.05 / 0.3048**3
     minor = 0.3048 * 0.02517 * 5.0 / (0.3 / 0.3048) ** 4 * q_cfs**2
     velocity = 0.05 / (math.pi * 0.3**2 / 4.0)
@@ -536,11 +544,9 @@ def test_a_non_default_viscosity_and_gravity_reach_the_darcy_weisbach_elements()
     """EPANET's law takes nu = 1.1e-5 ft2/s x VISCOSITY and works in head x rho g; the
     Colebrook Duct works in mass-flow form, fed rho' = 1/rho and mu' = nu, so it returns
     the VOLUMETRIC flow the water layer balances, with Re = V D / nu."""
-    net = dataclasses.replace(
-        twoloop(), options=WaterOptions(specific_gravity=1.1, viscosity=1.5)
-    )
+    net = dataclasses.replace(twoloop(), options=WaterOptions(specific_gravity=1.1, viscosity=1.5))
     model, _, _ = build_model(net, headloss="D-W")
-    pipe = model.kirchhoff["water"]._laws[0].pipe   # the resistance form wraps it
+    pipe = model.kirchhoff["water"]._laws[0].pipe  # the resistance form wraps it
     assert pipe.nu == pytest.approx(EPANET_NU_SI * 1.5, rel=1e-15)
     assert pipe.scale == pytest.approx(998.2 * 1.1 * 9.80665, rel=1e-15)
     assert pipe.cfs_per_m3s == pytest.approx(1.0 / 0.3048**3, rel=1e-15)
@@ -553,24 +559,25 @@ def test_a_non_default_viscosity_and_gravity_reach_the_darcy_weisbach_elements()
 
 @pytest.mark.parametrize("friction", ["swamee"])
 def test_an_unknown_friction_law_is_refused(friction):
-    with pytest.raises(ValueError, match=rf"friction must be 'composite' or 'colebrook', got "
-                                         rf"'{friction}'"):
+    with pytest.raises(
+        ValueError,
+        match=rf"friction must be 'composite' or 'colebrook', got "
+        rf"'{friction}'",
+    ):
         build_model(twoloop(), headloss="D-W", friction=friction)
 
 
 def test_a_files_flow_units_select_epanets_rounded_cfs_factor(tmp_path):
     """An LPS file reaches EPANET as q / 28.317 cfs, not q / 28.3168466: both the D-W and the
     H-W pipe laws take that factor; a network without a flow unit keeps the exact one."""
-    net = dataclasses.replace(
-        twoloop(), headloss="D-W", options=WaterOptions(flow_units="LPS")
-    )
+    net = dataclasses.replace(twoloop(), headloss="D-W", options=WaterOptions(flow_units="LPS"))
     model, _, _ = build_model(net)
-    pipe = model.kirchhoff["water"]._laws[0].pipe   # the resistance form wraps it
+    pipe = model.kirchhoff["water"]._laws[0].pipe  # the resistance form wraps it
     assert pipe.cfs_per_m3s == pytest.approx(1000.0 / 28.317, rel=1e-15)
     model, _, _ = build_model(dataclasses.replace(net, headloss="H-W"))
     pipe = model.kirchhoff["water"]._laws[0].pipe
     assert pipe.cfs_per_m3s == pytest.approx(1000.0 / 28.317, rel=1e-15)
-    model, _, _ = build_model(twoloop())         # no file flow unit: the exact conversion
+    model, _, _ = build_model(twoloop())  # no file flow unit: the exact conversion
     assert model.kirchhoff["water"]._laws[0].pipe.cfs_per_m3s is None
 
 
@@ -608,9 +615,7 @@ def test_link_table_writes_every_link(tmp_path):
     rows = link_table(model, final, path=path)
     assert [row["link"] for row in rows] == list(model.link_names)
     assert rows[0]["flow"] == pytest.approx(0.045, abs=1e-12)
-    assert rows[0]["velocity"] == pytest.approx(
-        0.045 / (torch.pi * 0.3**2 / 4.0), rel=1e-12
-    )
+    assert rows[0]["velocity"] == pytest.approx(0.045 / (torch.pi * 0.3**2 / 4.0), rel=1e-12)
     with path.open(newline="") as handle:
         written = list(csv.DictReader(handle))
     assert len(written) == 8
@@ -675,8 +680,9 @@ def _pump_feeding_pda():
 
 @pytest.mark.parametrize("pipe_form", ["flow", "potential"])
 def test_a_pump_feeding_pressure_driven_demand_converges(pipe_form):
-    model, state, drivers = build_model(_pump_feeding_pda(), pda=True, p_req=60.0,
-                                        pipe_form=pipe_form)
+    model, state, drivers = build_model(
+        _pump_feeding_pda(), pda=True, p_req=60.0, pipe_form=pipe_form
+    )
     out = water_steady(model, state, drivers)
     phi, q = out["water.phi"], out["water.q"]
     # the pump lifts B above A by its own curve's gain at its own flow
@@ -700,7 +706,8 @@ def test_a_pump_held_beyond_shut_off_is_shut_with_no_flow(pipe_form):
         junctions=(Junction("J", 0.0, 0.0),),
         reservoirs=(Reservoir("R1", 50.0), Reservoir("R2", 100.0)),
         pipes=(WaterPipe("P", "J", "R2", 500.0, 0.3, 130.0),),
-        pumps=(Pump("PU", "R1", "J", "C1"),), curves={"C1": ((0.004, 10.0),)},
+        pumps=(Pump("PU", "R1", "J", "C1"),),
+        curves={"C1": ((0.004, 10.0),)},
     )
     model, state, drivers = build_model(net, pipe_form=pipe_form)
     out = water_steady(model, state, drivers)
@@ -716,7 +723,8 @@ def test_a_pump_at_speed_zero_is_closed():
     net = WaterNetwork(
         junctions=(Junction("J", 0.0, 0.0),),
         reservoirs=(Reservoir("R1", 50.0),),
-        pumps=(Pump("PU", "R1", "J", "C1"),), curves={"C1": ((0.004, 10.0),)},
+        pumps=(Pump("PU", "R1", "J", "C1"),),
+        curves={"C1": ((0.004, 10.0),)},
     )
     model, state, drivers = build_model(net)
     drivers = {**drivers, "water.setting": torch.zeros(1, dtype=F64)}
@@ -734,7 +742,8 @@ def test_a_zero_demand_junction_fed_only_by_a_pump_sits_at_its_shut_off_head():
     net = WaterNetwork(
         junctions=(Junction("J", 0.0, 0.0),),
         reservoirs=(Reservoir("R1", 50.0),),
-        pumps=(Pump("PU", "R1", "J", "C1"),), curves={"C1": ((0.004, 10.0),)},
+        pumps=(Pump("PU", "R1", "J", "C1"),),
+        curves={"C1": ((0.004, 10.0),)},
     )
     model, state, drivers = build_model(net)
     out = water_steady(model, state, drivers)
@@ -746,10 +755,11 @@ def test_a_zero_demand_junction_fed_only_by_a_pump_sits_at_its_shut_off_head():
 # ---------------------------------------------------------- quality: constant-tracer invariants
 def _device_network(device):
     """R - pipe - A - DEVICE - B - pipe - C, demands at A and C."""
-    junctions = (Junction("A", 0.0, 0.005), Junction("B", 0.0, 0.0),
-                 Junction("C", 0.0, 0.004))
-    pipes = (WaterPipe("P1", "R", "A", 500.0, 0.3, 130.0),
-             WaterPipe("P2", "B", "C", 500.0, 0.3, 130.0))
+    junctions = (Junction("A", 0.0, 0.005), Junction("B", 0.0, 0.0), Junction("C", 0.0, 0.004))
+    pipes = (
+        WaterPipe("P1", "R", "A", 500.0, 0.3, 130.0),
+        WaterPipe("P2", "B", "C", 500.0, 0.3, 130.0),
+    )
     kwargs = {}
     if device == "tcv":
         kwargs["valves"] = (Valve("V", "A", "B", 0.2, "TCV", 5.0),)
@@ -761,8 +771,9 @@ def _device_network(device):
     else:
         kwargs["pumps"] = (Pump("PU", "A", "B", "C1"),)
         kwargs["curves"] = {"C1": ((0.004, 10.0),)}
-    return WaterNetwork(junctions=junctions, reservoirs=(Reservoir("R", 50.0),),
-                        pipes=pipes, **kwargs)
+    return WaterNetwork(
+        junctions=junctions, reservoirs=(Reservoir("R", 50.0),), pipes=pipes, **kwargs
+    )
 
 
 @pytest.mark.parametrize("pda", [False, True])
@@ -791,11 +802,12 @@ def test_a_constant_tracer_is_preserved_under_pressure_driven_demand():
 # stay at 100 in steady state, however the hydraulics are written.
 def _tank_device_network(device):
     """R - pipe - A - DEVICE - B - pipe - C - pipe - T (tank), demands at A and C."""
-    junctions = (Junction("A", 0.0, 0.003), Junction("B", 0.0, 0.0),
-                 Junction("C", 0.0, 0.002))
-    pipes = (WaterPipe("P1", "R", "A", 500.0, 0.3, 130.0),
-             WaterPipe("P2", "B", "C", 500.0, 0.3, 130.0),
-             WaterPipe("P3", "C", "T", 300.0, 0.3, 130.0))
+    junctions = (Junction("A", 0.0, 0.003), Junction("B", 0.0, 0.0), Junction("C", 0.0, 0.002))
+    pipes = (
+        WaterPipe("P1", "R", "A", 500.0, 0.3, 130.0),
+        WaterPipe("P2", "B", "C", 500.0, 0.3, 130.0),
+        WaterPipe("P3", "C", "T", 300.0, 0.3, 130.0),
+    )
     kwargs = {}
     if device == "pbv":
         kwargs["valves"] = (Valve("V", "A", "B", 0.2, "PBV", 3.0),)
@@ -804,10 +816,14 @@ def _tank_device_network(device):
         kwargs["curves"] = {"G": ((0.001, 1.0), (0.01, 5.0))}
     else:
         kwargs["valves"] = (Valve("V", "A", "B", 0.2, "TCV", 5.0),)
-    tank = Tank("T", elevation=40.0, init_level=5.0, min_level=0.0, max_level=10.0,
-                diameter=10.0)
-    return WaterNetwork(junctions=junctions, reservoirs=(Reservoir("R", 60.0),),
-                        tanks=(tank,), pipes=pipes, **kwargs)
+    tank = Tank("T", elevation=40.0, init_level=5.0, min_level=0.0, max_level=10.0, diameter=10.0)
+    return WaterNetwork(
+        junctions=junctions,
+        reservoirs=(Reservoir("R", 60.0),),
+        tanks=(tank,),
+        pipes=pipes,
+        **kwargs,
+    )
 
 
 @pytest.mark.parametrize("pda", [False, True])
@@ -829,12 +845,12 @@ def test_a_constant_tracer_is_preserved_with_a_tank_every_pipe_form_and_valve(
 def test_storage_tanks_with_quality_are_refused_explicitly(pda):
     kwargs = {"pda": True, "p_req": 15.0} if pda else {}
     with pytest.raises(ValueError, match="tank_scheme='backward_euler' with quality"):
-        build_model(_tank_device_network("tcv"), quality=0.0, tank_scheme="backward_euler",
-                    **kwargs)
+        build_model(
+            _tank_device_network("tcv"), quality=0.0, tank_scheme="backward_euler", **kwargs
+        )
 
 
-@pytest.mark.parametrize("scheme, interior", [("forward_euler", False),
-                                              ("backward_euler", True)])
+@pytest.mark.parametrize("scheme, interior", [("forward_euler", False), ("backward_euler", True)])
 def test_a_pressure_valve_leaves_the_tank_scheme_alone(scheme, interior):
     """A PRV's controlled elevations once took the name of the tank-scheme flag in
     `build_model`, so a network with a PRV and a tank stepped inside the solve held its tank
@@ -842,8 +858,10 @@ def test_a_pressure_valve_leaves_the_tank_scheme_alone(scheme, interior):
     net = _minimal(
         junctions=(Junction("J1", 0.0, 0.001), Junction("J2", 5.0, 0.0)),
         tanks=(Tank("T1", 10.0, 2.0, 0.0, 5.0, 10.0),),
-        pipes=(WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0),
-               WaterPipe("P2", "J2", "T1", 500.0, 0.3, 130.0)),
+        pipes=(
+            WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0),
+            WaterPipe("P2", "J2", "T1", 500.0, 0.3, 130.0),
+        ),
         valves=(Valve("V1", "J1", "J2", 0.2, "PRV", 30.0),),
     )
     model, _, _ = build_model(net, tank_scheme=scheme)
@@ -860,9 +878,13 @@ def test_a_pump_iterate_on_its_floor_tangent_with_reverse_flow_still_converges(r
     or shut beyond its shut-off head under R2 at 100 m."""
     pipes = () if r2 is None else (WaterPipe("P", "J", "R2", 500.0, 0.3, 130.0),)
     reservoirs = (Reservoir("R1", 50.0),) + (() if r2 is None else (Reservoir("R2", r2),))
-    net = WaterNetwork(junctions=(Junction("J", 0.0, 0.002),), reservoirs=reservoirs,
-                       pipes=pipes, pumps=(Pump("PU", "R1", "J", "C1"),),
-                       curves={"C1": ((0.004, 10.0),)})
+    net = WaterNetwork(
+        junctions=(Junction("J", 0.0, 0.002),),
+        reservoirs=reservoirs,
+        pipes=pipes,
+        pumps=(Pump("PU", "R1", "J", "C1"),),
+        curves={"C1": ((0.004, 10.0),)},
+    )
     model, state, drivers = build_model(net)
     reference = water_steady(model, state, drivers)
     law, cols = model.kirchhoff["water"].law_for("pump")
@@ -873,12 +895,14 @@ def test_a_pump_iterate_on_its_floor_tangent_with_reverse_flow_still_converges(r
     adversarial["water.phi"][model.node_names.index("J")] = 50.0 + shut_off - 5e-4
     adversarial["water.phi"][model.node_names.index("R1")] = 50.0
     r = float(law.residual(torch.tensor([-(shut_off - 5e-4)], dtype=F64), q0, drivers, None))
-    assert 0.0 < r < -float(law.kappa[0]) * float(q0)       # the iterate is the one asked
+    assert 0.0 < r < -float(law.kappa[0]) * float(q0)  # the iterate is the one asked
     final = water_steady(model, adversarial, drivers)
     torch.testing.assert_close(final["water.phi"], reference["water.phi"], rtol=0, atol=1e-9)
     torch.testing.assert_close(final["water.q"], reference["water.q"], rtol=0, atol=1e-12)
-    assert link_states(model, final, drivers).tolist() == link_states(
-        model, reference, drivers).tolist()
+    assert (
+        link_states(model, final, drivers).tolist()
+        == link_states(model, reference, drivers).tolist()
+    )
 
 
 def test_the_shut_check_valves_reach_only_the_pump_evaluation_they_were_made_for():
@@ -888,9 +912,12 @@ def test_the_shut_check_valves_reach_only_the_pump_evaluation_they_were_made_for
     net = WaterNetwork(
         junctions=(Junction("J", 0.0, 0.0005), Junction("K", 0.0, 0.0)),
         reservoirs=(Reservoir("R1", 50.0), Reservoir("R2", 100.0)),
-        pipes=(WaterPipe("P1", "J", "K", 100.0, 0.3, 130.0),
-               WaterPipe("P2", "K", "R2", 100.0, 0.3, 130.0, status="CV")),
-        pumps=(Pump("PU", "R1", "J", "C1"),), curves={"C1": ((0.004, 10.0),)},
+        pipes=(
+            WaterPipe("P1", "J", "K", 100.0, 0.3, 130.0),
+            WaterPipe("P2", "K", "R2", 100.0, 0.3, 130.0, status="CV"),
+        ),
+        pumps=(Pump("PU", "R1", "J", "C1"),),
+        curves={"C1": ((0.004, 10.0),)},
     )
     model, state, drivers = build_model(net)
     layer = model.kirchhoff["water"]

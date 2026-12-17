@@ -79,8 +79,7 @@ RECT = "RECT_CLOSED   0.6          0.8        0          0          1"
 
 def build(tmp_path, *, evap=0.0, shape1=OPEN, shape2=CIRCLE, seep1=0.0, seep2=0.0, **kwargs):
     path = tmp_path / "net.inp"
-    path.write_text(NET.format(evap=evap, shape1=shape1, shape2=shape2, seep1=seep1,
-                               seep2=seep2))
+    path.write_text(NET.format(evap=evap, shape1=shape1, shape2=shape2, seep1=seep1, seep2=seep2))
     net, _, _ = read_swmm_inp(path)
     return net, build_model(net, **kwargs)
 
@@ -92,10 +91,11 @@ def test_a_tabular_curve_gives_the_banks_of_exfil_init_state():
     curve = ("tabular", (0.0, 0.3, 0.6, 1.2, 2.0), (8.0, 8.0, 20.0, 35.0, 35.0))
     bottom, low, high, top = exfiltration_geometry(curve, us_units=False)
     assert (bottom, low, high, top) == pytest.approx(
-        (8 / LCF**2, 0.3 / LCF, 1.2 / LCF, 35 / LCF**2))
+        (8 / LCF**2, 0.3 / LCF, 1.2 / LCF, 35 / LCF**2)
+    )
     shifted = ("tabular", (0.1, 0.6, 1.2), (4.0, 20.0, 35.0))
-    assert exfiltration_geometry(shifted, us_units=True)[0] == 0.0          # table_lookupEx
-    shrinking = ("tabular", (0.0, 1.0, 2.0), (8.0, 10.0, 6.0))             # a < alast: stop
+    assert exfiltration_geometry(shifted, us_units=True)[0] == 0.0  # table_lookupEx
+    shrinking = ("tabular", (0.0, 1.0, 2.0), (8.0, 10.0, 6.0))  # a < alast: stop
     assert exfiltration_geometry(shrinking, us_units=True)[3] == pytest.approx(10 / LCF**2)
 
 
@@ -111,7 +111,8 @@ def test_the_other_shapes_have_a0_for_a_bottom_and_banks_from_the_floor():
     assert exfiltration_geometry(("functional", 20.0, 1.5, 5.0), us_units=False)[0] == 5.0
     assert exfiltration_geometry(("functional", 20.0, 0.0, 5.0), us_units=False)[0] == 25.0
     assert exfiltration_geometry(("conical", 4.0, 2.0, 0.5), us_units=False)[0] == pytest.approx(
-        math.pi * 2.0 * 1.0)
+        math.pi * 2.0 * 1.0
+    )
     with pytest.raises(ValueError, match="paraboloid"):
         exfiltration_geometry(("paraboloid", 2.0, 1.0, 3.0), us_units=False)
 
@@ -131,9 +132,14 @@ def test_the_seepage_depth_limit_is_each_sections_widest_point(tmp_path):
 # ----------------------------------------------------------------------------- the climate
 def hydrology(kind="constant", monthly=(0.0,) * 12, start=(2026, 1, 31, 23, 59), adjust=None):
     return Hydrology(
-        gages=(), subcatchments=(), start=datetime.datetime(*start), total_duration=3600.0,
-        us_units=False, evaporation=Evaporation(kind, monthly),
-        adjustments=Adjustments(evaporation=adjust or (0.0,) * 12))
+        gages=(),
+        subcatchments=(),
+        start=datetime.datetime(*start),
+        total_duration=3600.0,
+        us_units=False,
+        evaporation=Evaporation(kind, monthly),
+        adjustments=Adjustments(evaporation=adjust or (0.0,) * 12),
+    )
 
 
 def test_the_clock_reads_the_month_at_the_start_of_the_step():
@@ -144,8 +150,8 @@ def test_the_clock_reads_the_month_at_the_start_of_the_step():
     clock = ClimateClock(hydrology("monthly", jan_feb, adjust=(0.0, 0.5) + (0.0,) * 10))
     ucf = 26334720.0
     assert clock.at(0.0, 5000.0) == ClimateValues(1.0 / ucf, 1.0, 1.0, 1.0)
-    assert clock.at(59_000.0, 64_000.0).evap == pytest.approx(1.0 / ucf)   # 23:59:59.001
-    assert clock.at(59_999.0, 64_999.0).evap == pytest.approx(2.5 / ucf)   # 00:00:00.000
+    assert clock.at(59_000.0, 64_000.0).evap == pytest.approx(1.0 / ucf)  # 23:59:59.001
+    assert clock.at(59_999.0, 64_999.0).evap == pytest.approx(2.5 / ucf)  # 00:00:00.000
     assert evaporation_can_be_positive(hydrology("monthly", jan_feb))
     assert not evaporation_can_be_positive(hydrology())
     assert evaporation_can_be_positive(hydrology(adjust=(0.0, 0.2) + (0.0,) * 10))
@@ -171,8 +177,7 @@ def test_with_subcatchments_the_clock_follows_the_runoff_model():
 
 # ---------------------------------------------------------------------------- the storage
 def unit(curve=("cylindrical", 4.0, 3.0), fevap=0.0, exfiltration=None):
-    return storage_unit("S", 0.0, 3.0, curve, evaporation_factor=fevap,
-                        exfiltration=exfiltration)
+    return storage_unit("S", 0.0, 3.0, curve, evaporation_factor=fevap, exfiltration=exfiltration)
 
 
 def clim(evap=2.0e-7, hydcon=1.0, infil=1.0, recovery=1.0):
@@ -181,6 +186,7 @@ def clim(evap=2.0e-7, hydcon=1.0, infil=1.0, recovery=1.0):
 
 def losses_of(manhole):
     from noodl.apps.sewer.storage import StorageCurves
+
     curves = StorageCurves([manhole.storage], torch.tensor([3.0], dtype=F64))
     return StorageLosses([manhole], curves)
 
@@ -193,8 +199,8 @@ def test_a_storage_unit_evaporates_fevap_times_the_rate_times_its_area():
     depth = torch.tensor([0.4 / LCF], dtype=F64)
     rate = s.rates(depth, 5.0, clim())
     assert rate.item() * LCF**3 == pytest.approx(1.5 * 2.0e-7 * area)
-    dry = s.rates(torch.tensor([2.0e-7], dtype=F64), 5.0, clim())     # V = 4e-5 ft3 < FUDGE
-    assert dry.item() == pytest.approx(1.5 * 2.0e-7 / LCF)                # not times the area
+    dry = s.rates(torch.tensor([2.0e-7], dtype=F64), 5.0, clim())  # V = 4e-5 ft3 < FUDGE
+    assert dry.item() == pytest.approx(1.5 * 2.0e-7 / LCF)  # not times the area
     assert losses_of(unit()).rates(depth, 5.0, clim()).item() == 0.0
 
 
@@ -202,7 +208,7 @@ def test_the_loss_over_a_step_cannot_exceed_the_stored_volume():
     """node.c:1096-1101: evaporation and exfiltration are scaled together."""
     s = losses_of(unit(fevap=1.0, exfiltration=Exfiltration(conductivity=1.0e-3)))
     depth = torch.tensor([0.01 / LCF], dtype=F64)
-    volume = math.pi * 2.0 * 1.5 * 0.01 / QCF          # SI: UCF(VOLUME) = 0.02832
+    volume = math.pi * 2.0 * 1.5 * 0.01 / QCF  # SI: UCF(VOLUME) = 0.02832
     rate = s.rates(depth, 5.0, clim(evap=1.0e-3))
     assert rate.item() * 5.0 == pytest.approx(volume)
 
@@ -210,7 +216,7 @@ def test_the_loss_over_a_step_cannot_exceed_the_stored_volume():
 def test_a_constant_exfiltration_is_ksat_over_the_bottom_and_the_banks():
     """exfil.c:158-182: Ksat hydconFactor times the bottom area, and over the surface area
     beyond it (a CONICAL unit's quadratic area has a bottom of a0 and banks above)."""
-    ks = 2.0e-5                                                         # m/s
+    ks = 2.0e-5  # m/s
     s = losses_of(unit(("conical", 4.0, 2.0, 0.5), exfiltration=Exfiltration(conductivity=ks)))
     y = 0.8
     area = math.pi * 2 * 1 + y * (2 * math.pi * 1 * 0.5) + y * y * (math.pi * 0.5 * 0.25)
@@ -240,21 +246,30 @@ def test_the_network_refuses_what_it_cannot_lose(tmp_path):
     net, _ = build(tmp_path)
     plain = Manhole("J", 0.0, ground=1.0)
     for bad, match in (
-            (Pipe("P", "J1", "Outfall", 1.0, 0.3, 0.013, 0.01, seepage=-1.0), "seepage"),
-            (Pipe("P", "J1", "Outfall", 1.0, 0.3, 0.013, 0.01, seepage=math.inf), "seepage")):
+        (Pipe("P", "J1", "Outfall", 1.0, 0.3, 0.013, 0.01, seepage=-1.0), "seepage"),
+        (Pipe("P", "J1", "Outfall", 1.0, 0.3, 0.013, 0.01, seepage=math.inf), "seepage"),
+    ):
         with pytest.raises(ValueError, match=match):
-            SewerNetwork(manholes=net.manholes, pipes=(bad,), outfalls=net.outfalls,
-                         routing="dynamic_wave").validate()
+            SewerNetwork(
+                manholes=net.manholes, pipes=(bad,), outfalls=net.outfalls, routing="dynamic_wave"
+            ).validate()
     for manhole, match in (
-            (unit(exfiltration=Exfiltration(conductivity=0.0)), "exfiltration needs"),
-            (unit(exfiltration=Exfiltration(conductivity=1e-5, initial_deficit=1.5)),
-             "exfiltration needs"),
-            (unit(("paraboloid", 2.0, 1.0, 3.0),
-                  exfiltration=Exfiltration(conductivity=1e-5)), "PARABOLOID"),
-            (unit(fevap=math.nan), "evaporation_factor"),
-            (Manhole("J", 0.0, ground=1.0, evaporation_factor=1.0), "not a storage unit"),
-            (Manhole("J", 0.0, ground=1.0, exfiltration=Exfiltration(conductivity=1e-5)),
-             "not a storage unit")):
+        (unit(exfiltration=Exfiltration(conductivity=0.0)), "exfiltration needs"),
+        (
+            unit(exfiltration=Exfiltration(conductivity=1e-5, initial_deficit=1.5)),
+            "exfiltration needs",
+        ),
+        (
+            unit(("paraboloid", 2.0, 1.0, 3.0), exfiltration=Exfiltration(conductivity=1e-5)),
+            "PARABOLOID",
+        ),
+        (unit(fevap=math.nan), "evaporation_factor"),
+        (Manhole("J", 0.0, ground=1.0, evaporation_factor=1.0), "not a storage unit"),
+        (
+            Manhole("J", 0.0, ground=1.0, exfiltration=Exfiltration(conductivity=1e-5)),
+            "not a storage unit",
+        ),
+    ):
         with pytest.raises(ValueError, match=match):
             dataclass_net(net, manhole).validate()
     assert plain.evaporation_factor == 0.0
@@ -262,9 +277,11 @@ def test_the_network_refuses_what_it_cannot_lose(tmp_path):
     with pytest.raises(ValueError, match="storage unit"):
         kinematic.validate()
     seeping = SewerNetwork(
-        manholes=net.manholes, pipes=(Pipe("P", "J1", "Outfall", 100.0, 0.3, 0.013, 0.01,
-                                           seepage=1e-6),), outfalls=net.outfalls,
-        routing="kinematic_wave")
+        manholes=net.manholes,
+        pipes=(Pipe("P", "J1", "Outfall", 100.0, 0.3, 0.013, 0.01, seepage=1e-6),),
+        outfalls=net.outfalls,
+        routing="kinematic_wave",
+    )
     with pytest.raises(ValueError, match="seepage"):
         seeping.validate()
 
@@ -272,9 +289,14 @@ def test_the_network_refuses_what_it_cannot_lose(tmp_path):
 def dataclass_net(net, manhole, routing="dynamic_wave"):
     """`net` with its first manhole replaced by `manhole`."""
     manhole = dataclasses.replace(manhole, name="J1")
-    return SewerNetwork(manholes=(manhole, *net.manholes[1:]), pipes=net.pipes,
-                        outfalls=net.outfalls, routing=routing, geometry=net.geometry,
-                        dynamic_wave=net.dynamic_wave)
+    return SewerNetwork(
+        manholes=(manhole, *net.manholes[1:]),
+        pipes=net.pipes,
+        outfalls=net.outfalls,
+        routing=routing,
+        geometry=net.geometry,
+        dynamic_wave=net.dynamic_wave,
+    )
 
 
 def test_a_lossless_network_builds_none_of_it(tmp_path):
@@ -289,7 +311,7 @@ def test_a_network_with_losses_carries_the_link_depth_and_the_climate_drivers(tm
     hyd = model.dynamic_wave
     assert hyd.has_wet_losses and "sewer.pipe_depth" in hyd.state_keys
     assert state["sewer.pipe_depth"].shape == (2,)
-    assert drivers["evap_rate"].item() == pytest.approx(1000.0 / 86.4e6)   # mm/day to m/s
+    assert drivers["evap_rate"].item() == pytest.approx(1000.0 / 86.4e6)  # mm/day to m/s
     assert drivers["hydcon"].item() == 1.0
     with pytest.raises(KeyError, match="evap_rate"):
         hyd(state, {k: v for k, v in drivers.items() if k != "evap_rate"})
@@ -299,12 +321,16 @@ def test_a_network_with_losses_carries_the_link_depth_and_the_climate_drivers(tm
 
 def test_a_closure_without_the_storage_driver_names_it(tmp_path):
     text = NET.format(evap=1000.0, shape1=OPEN, shape2=CIRCLE, seep1=0.0, seep2=0.0)
-    text = text.replace("[OUTFALLS]", "[STORAGE]\nS1 9.0 3 0 CYLINDRICAL 4 3 0 0 1.5\n\n"
-                                      "[OUTFALLS]").replace(
-        "J2               9.4        3          0          0          0\n", "")
-    text = text.replace("J2               FLOW", "S1               FLOW").replace(
-        "C1               J1               J2", "C1               J1               S1").replace(
-        "C2               J2               Outfall", "C2               S1               Outfall")
+    text = text.replace(
+        "[OUTFALLS]", "[STORAGE]\nS1 9.0 3 0 CYLINDRICAL 4 3 0 0 1.5\n\n[OUTFALLS]"
+    ).replace("J2               9.4        3          0          0          0\n", "")
+    text = (
+        text.replace("J2               FLOW", "S1               FLOW")
+        .replace("C1               J1               J2", "C1               J1               S1")
+        .replace(
+            "C2               J2               Outfall", "C2               S1               Outfall"
+        )
+    )
     path = tmp_path / "s.inp"
     path.write_text(text)
     net, _, _ = read_swmm_inp(path)
@@ -316,12 +342,16 @@ def test_a_closure_without_the_storage_driver_names_it(tmp_path):
 
 def test_water_quality_with_storage_losses_is_refused_by_name(tmp_path):
     text = NET.format(evap=1000.0, shape1=CIRCLE, shape2=CIRCLE, seep1=0.0, seep2=0.0)
-    text = text.replace("[OUTFALLS]", "[STORAGE]\nS1 9.0 3 0 CYLINDRICAL 4 3 0 0 1.5\n\n"
-                                      "[OUTFALLS]").replace(
-        "J2               9.4        3          0          0          0\n", "")
-    text = text.replace("J2               FLOW", "S1               FLOW").replace(
-        "C1               J1               J2", "C1               J1               S1").replace(
-        "C2               J2               Outfall", "C2               S1               Outfall")
+    text = text.replace(
+        "[OUTFALLS]", "[STORAGE]\nS1 9.0 3 0 CYLINDRICAL 4 3 0 0 1.5\n\n[OUTFALLS]"
+    ).replace("J2               9.4        3          0          0          0\n", "")
+    text = (
+        text.replace("J2               FLOW", "S1               FLOW")
+        .replace("C1               J1               J2", "C1               J1               S1")
+        .replace(
+            "C2               J2               Outfall", "C2               S1               Outfall"
+        )
+    )
     path = tmp_path / "s.inp"
     path.write_text(text)
     net, _, _ = read_swmm_inp(path)
@@ -333,16 +363,27 @@ def _tracer_steps(tmp_path, seep, steps=24, c=0.1, contents=50.0):
     """A tracer at the uniform concentration `c` (kg/m3) everywhere (inflows and contents) in
     the circular two-conduit network with C1 seeping at `seep` mm/hr: per step the
     junctions' tracer concentration and amount (kg) and quality volume (m3)."""
-    net, (model, state, drivers) = build(tmp_path, shape1=CIRCLE, seep1=seep, quality=True,
-                                         species=("tracer",), iterate_tol=1e-11, iterate_max=500)
+    net, (model, state, drivers) = build(
+        tmp_path,
+        shape1=CIRCLE,
+        seep1=seep,
+        quality=True,
+        species=("tracer",),
+        iterate_tol=1e-11,
+        iterate_max=500,
+    )
     load = torch.zeros(model.net.n, dtype=F64)
     load[: len(model.dynamic_wave.junction_names)] = c
     drivers = dict(drivers, tracer_in=load)
     # `contents` None: the dry start's own few litres, which one step's seepage exceeds
     state = dict(state, **{"water_quality.x": torch.full_like(state["water_quality.x"], c)})
     if contents is not None:
-        state.update({key: torch.full_like(state["sewer.quality_volume"], contents)
-                      for key in ("sewer.quality_volume", "water_quality.capacity")})
+        state.update(
+            {
+                key: torch.full_like(state["sewer.quality_volume"], contents)
+                for key in ("sewer.quality_volume", "water_quality.capacity")
+            }
+        )
     rows = []
     for _ in range(steps):
         state, _ = simulate_dynamic_wave(model, state, drivers, steps=1)
@@ -364,8 +405,8 @@ def test_seepage_removes_the_mass_it_carries_so_the_concentration_stays_put(tmp_
     seeping = _tracer_steps(tmp_path / "b", 100.0, c=c)
     x, mass, volume = seeping[-1]
     torch.testing.assert_close(x, torch.full_like(x, c), rtol=1e-8, atol=0.0)
-    assert volume < dry[-1][2] * (1.0 - 1e-3)               # the seepage took water
-    assert mass == pytest.approx(c * volume, rel=1e-8)      # and mass in proportion
+    assert volume < dry[-1][2] * (1.0 - 1e-3)  # the seepage took water
+    assert mass == pytest.approx(c * volume, rel=1e-8)  # and mass in proportion
     assert mass < dry[-1][1] * (1.0 - 1e-3)
 
 
@@ -375,26 +416,33 @@ def test_evaporation_takes_water_and_leaves_the_mass(tmp_path):
     water, no fraction of the contents is lost (`overflow_loss` 0) and no removal rate applies,
     and the concentration rises as ``V_start / V_end``. A seepage loss alone is a removal
     rate at the local concentration, ``seep / V_end``."""
-    net, (model, state, drivers) = build(tmp_path, shape1=CIRCLE, seep1=100.0, quality=True,
-                                         species=("tracer",))
+    net, (model, state, drivers) = build(
+        tmp_path, shape1=CIRCLE, seep1=100.0, quality=True, species=("tracer",)
+    )
     hyd = model.dynamic_wave
     start = torch.tensor([10.0, 20.0], dtype=F64)
-    inflow = torch.tensor([0.0, -0.5], dtype=F64)              # a net loss at J2: evaporation
-    out = hyd._quality_volume({"sewer.quality_volume": start}, inflow,
-                              torch.zeros(2, dtype=F64), 5.0)
+    inflow = torch.tensor([0.0, -0.5], dtype=F64)  # a net loss at J2: evaporation
+    out = hyd._quality_volume(
+        {"sewer.quality_volume": start}, inflow, torch.zeros(2, dtype=F64), 5.0
+    )
     torch.testing.assert_close(out["water_quality.overflow_loss"], torch.zeros(2, dtype=F64))
-    torch.testing.assert_close(out["sewer.quality_volume"],
-                               torch.tensor([10.0, 17.5], dtype=F64))
+    torch.testing.assert_close(out["sewer.quality_volume"], torch.tensor([10.0, 17.5], dtype=F64))
     from noodl.apps.sewer.dynwave import OverflowLoss
+
     kept = OverflowLoss(1).apply(torch.full((2,), 0.1, dtype=F64), 5.0, out)
-    torch.testing.assert_close(kept, torch.full((2,), 0.1, dtype=F64))   # the mass is kept
-    seeping = hyd._quality_volume({"sewer.quality_volume": start}, inflow,
-                                  torch.zeros(2, dtype=F64), 5.0,
-                                  torch.tensor([0.0, 0.5], dtype=F64))
+    torch.testing.assert_close(kept, torch.full((2,), 0.1, dtype=F64))  # the mass is kept
+    seeping = hyd._quality_volume(
+        {"sewer.quality_volume": start},
+        inflow,
+        torch.zeros(2, dtype=F64),
+        5.0,
+        torch.tensor([0.0, 0.5], dtype=F64),
+    )
     torch.testing.assert_close(seeping["water_quality.overflow_loss"], torch.zeros(2, dtype=F64))
-    torch.testing.assert_close(seeping["water_quality.removal"],
-                               torch.tensor([0.0, 0.5 / 17.5], dtype=F64))
-    assert "water_quality.removal" not in out            # evaporation alone: none
+    torch.testing.assert_close(
+        seeping["water_quality.removal"], torch.tensor([0.0, 0.5 / 17.5], dtype=F64)
+    )
+    assert "water_quality.removal" not in out  # evaporation alone: none
 
 
 def test_the_conduit_rate_is_split_into_seepage_and_evaporation(tmp_path):
@@ -407,7 +455,7 @@ def test_the_conduit_rate_is_split_into_seepage_and_evaporation(tmp_path):
     terms = hyd._terms(state, 5.0, drivers=drivers)
     assert terms.seep_loss_rate is not None
     assert bool((terms.seep_loss_rate > 0).all())
-    assert float(terms.loss_rate[0] - terms.seep_loss_rate[0]) > 0.0      # C1 is open: evaporates
+    assert float(terms.loss_rate[0] - terms.seep_loss_rate[0]) > 0.0  # C1 is open: evaporates
     assert float(terms.loss_rate[1]) == pytest.approx(float(terms.seep_loss_rate[1]), rel=1e-14)
     net, (model, state, drivers) = build(tmp_path, evap=1000.0)
     state, _ = simulate_dynamic_wave(model, state, drivers, steps=3)
@@ -419,15 +467,19 @@ def test_evaporation_takes_water_and_a_gradient_flows_through_it(tmp_path):
     """The loss is part of the solved network: less reaches the outfall than without it, and
     the outfall flow's sensitivity to an inflow (the autograd adjoint through the converged
     passes, which contain the loss) matches a finite difference."""
+
     def run(evap, bump=0.0, grad=False):
-        net, (model, state, drivers) = build(tmp_path, evap=evap, iterate_tol=1e-11,
-                                             iterate_max=500)
+        net, (model, state, drivers) = build(
+            tmp_path, evap=evap, iterate_tol=1e-11, iterate_max=500
+        )
         inflow = drivers["inflow"].clone()
         inflow[0] = inflow[0] + bump
         leaf = inflow.clone().requires_grad_(grad)
-        _, hist = simulate_dynamic_wave(model, state, drivers, steps=24, inflow=leaf,
-                                        record=("water.q",))
+        _, hist = simulate_dynamic_wave(
+            model, state, drivers, steps=24, inflow=leaf, record=("water.q",)
+        )
         return hist["water.q"][-1, 1], leaf
+
     base, _ = run(0.0)
     lossy, _ = run(20000.0)
     assert lossy.item() < base.item() - 1e-5

@@ -41,7 +41,7 @@ def test_every_shape_keyword_is_read_into_an_xsect(tmp_path):
         "TRAPEZOIDAL     0.3 0.5 1.5 2.5": ("TRAPEZOIDAL", (0.3, 0.5, 1.5, 2.5)),
         "EGG             0.3 0 0 0": ("EGG", (0.3, 0, 0, 0)),
         "FORCE_MAIN      0.3 120 0 0": ("FORCE_MAIN", (0.3, 120.0, 0, 0)),
-        "ARCH            3 0 0 0": ("ARCH", (3.0, 0, 3.0, 0)),         # Geom1 is the size code
+        "ARCH            3 0 0 0": ("ARCH", (3.0, 0, 3.0, 0)),  # Geom1 is the size code
         "RECT_ROUND      0.3 0.4 0.3 0": ("RECT_ROUND", (0.3, 0.4, 0.3, 0)),
     }
     for line, (kind, geom) in cases.items():
@@ -58,7 +58,7 @@ def test_us_units_scale_lengths_but_not_slopes_or_codes(tmp_path):
     net = read_swmm_inp(path)[0]
     pipes = {p.name: p for p in net.pipes}
     assert pipes["CTZ"].xsect.geom == pytest.approx((3 * 0.3048, 4 * 0.3048, 2.0, 3.0))
-    assert pipes["CAC"].xsect.geom[2] == 11.0              # Geom1 alone: the size code
+    assert pipes["CAC"].xsect.geom[2] == 11.0  # Geom1 alone: the size code
     assert pipes["CHE"].diameter == pytest.approx(pipes["CHE"].xsect.height)
 
 
@@ -79,8 +79,11 @@ def test_refusals_name_the_shape_and_the_line(tmp_path):
 
 
 def test_non_circular_sections_need_dynamic_wave(tmp_path):
-    text = (DATA / "tree_kinwave.inp").read_text().replace(
-        "C1               CIRCULAR", "C1               RECT_CLOSED")
+    text = (
+        (DATA / "tree_kinwave.inp")
+        .read_text()
+        .replace("C1               CIRCULAR", "C1               RECT_CLOSED")
+    )
     path = tmp_path / "k.inp"
     path.write_text(text)
     with pytest.raises(ValueError, match="shape other than CIRCULAR"):
@@ -93,7 +96,7 @@ def test_losses_are_read_swapped_with_a_reversed_conduit_and_seepage_is_read(tmp
     path.write_text(base + "\n[LOSSES]\nC1 0.5 0.25 0.1 NO 0\n")
     pipe = {p.name: p for p in read_swmm_inp(path)[0].pipes}["C1"]
     assert (pipe.loss_inlet, pipe.loss_outlet, pipe.loss_average) == (0.5, 0.25, 0.1)
-    path.write_text(base + "\n[LOSSES]\nC1 0.5 0.25 0.1 NO 3.6\n")      # 3.6 mm/hr = 1e-6 m/s
+    path.write_text(base + "\n[LOSSES]\nC1 0.5 0.25 0.1 NO 3.6\n")  # 3.6 mm/hr = 1e-6 m/s
     pipe = {p.name: p for p in read_swmm_inp(path)[0].pipes}["C1"]
     assert pipe.seepage == pytest.approx(1e-6)
     path.write_text(base + "\n[LOSSES]\nC1 -0.5 0 0 NO 0\n")
@@ -119,7 +122,7 @@ def test_force_main_equation_option_and_darcy_roughness_units(tmp_path):
     net = read_swmm_inp(DATA / "force_main_dw_dynwave.inp")[0]
     assert net.dynamic_wave.force_main_equation == "D-W"
     pipe = net.pipes[0]
-    assert pipe.xsect.geom[1] == pytest.approx(0.5e-3)       # 0.5 mm in m (SI file)
+    assert pipe.xsect.geom[1] == pytest.approx(0.5e-3)  # 0.5 mm in m (SI file)
     assert read_swmm_inp(DATA / "force_main_hw_dynwave.inp")[0].pipes[0].xsect.geom[1] == 130.0
 
 
@@ -135,15 +138,22 @@ def test_transect_reader_follows_the_nc_state_machine():
     # multiplied by sqrt(Lfactor) = 2 when the first was validated
     lines += [L(4, "NC", 0.0, 0.0, 0.0), L(5, "X1", "B", 3, 0.0, 6.0, 0, 0, 0, 0, 0), L(6, *gr)]
     out = read_transects(lines, "t.inp", us=False)
-    assert out["A"].n_left == 0.1 and out["A"].n_right == 0.03     # an unset n takes the channel
+    assert out["A"].n_left == 0.1 and out["A"].n_right == 0.03  # an unset n takes the channel
     assert out["A"].n_channel == 0.03 and out["A"].length_factor == 4.0
     assert out["B"].n_channel == pytest.approx(0.03 * math.sqrt(4.0))
     assert out["B"].n_left == 0.1
     with pytest.raises(ValueError, match="not NC, X1 or GR"):
         read_transects([L(1, "ZZ")], "t.inp", us=False)
     with pytest.raises(ValueError, match="must not decrease"):
-        read_transects([L(1, "NC", 0.1, 0.1, 0.1), L(2, "X1", "A", 2, 0, 5, 0, 0, 0, 0, 0),
-                        L(3, "GR", 1.0, 5.0, 0.0, 1.0)], "t.inp", us=False)
+        read_transects(
+            [
+                L(1, "NC", 0.1, 0.1, 0.1),
+                L(2, "X1", "A", 2, 0, 5, 0, 0, 0, 0, 0),
+                L(3, "GR", 1.0, 5.0, 0.0, 1.0),
+            ],
+            "t.inp",
+            us=False,
+        )
 
 
 def test_an_irregular_conduit_takes_its_length_and_roughness_from_the_transect():
@@ -183,6 +193,7 @@ def test_pipe_validation_refuses_by_name():
 
 def test_quality_and_air_are_refused_for_a_non_circular_conduit():
     from noodl.apps.sewer import build_model
+
     ok = Xsect("RECT_CLOSED", (0.3, 0.5))
     net = _net_with({"xsect": ok, "diameter": ok.height})
     with pytest.raises(ValueError, match="non-circular cross"):
@@ -191,10 +202,18 @@ def test_quality_and_air_are_refused_for_a_non_circular_conduit():
 
 # ------------------------------------------------------- terms: circle path unchanged
 def _geo(sections=None, **kw):
-    args = dict(diameter=t([0.45, 0.45]), roughness=t([0.013, 0.013]),
-                slope=t([0.005, 0.005]), length=t([200.0, 200.0]), invert1=t([10.0, 10.0]),
-                invert2=t([9.0, 9.0]), offset1=t([0.0, 0.0]), offset2=t([0.0, 0.0]),
-                outfall1=t([False, False]).bool(), outfall2=t([False, False]).bool())
+    args = dict(
+        diameter=t([0.45, 0.45]),
+        roughness=t([0.013, 0.013]),
+        slope=t([0.005, 0.005]),
+        length=t([200.0, 200.0]),
+        invert1=t([10.0, 10.0]),
+        invert2=t([9.0, 9.0]),
+        offset1=t([0.0, 0.0]),
+        offset2=t([0.0, 0.0]),
+        outfall1=t([False, False]).bool(),
+        outfall2=t([False, False]).bool(),
+    )
     args.update(kw)
     return dt_.ConduitGeometry.from_si(**args, sections=sections)
 
@@ -203,12 +222,26 @@ def test_a_circle_next_to_another_shape_gets_exactly_the_circle_terms():
     plain = _geo()
     rect = Xsect("RECT_CLOSED", (0.5, 0.9))
     mixed = _geo(sections=[None, rect], diameter=t([0.45, rect.height]))
-    args = (t([[0.7, 0.7]]), t([[0.5, 0.5]]), t([[2.0, 2.0]]), t([[1.8, 1.8]]),
-            xt.area_of_depth(t([[0.55, 0.55]]), plain.y_full, plain.a_full), 5.0)
+    args = (
+        t([[0.7, 0.7]]),
+        t([[0.5, 0.5]]),
+        t([[2.0, 2.0]]),
+        t([[1.8, 1.8]]),
+        xt.area_of_depth(t([[0.55, 0.55]]), plain.y_full, plain.a_full),
+        5.0,
+    )
     a = dt_.conduit_terms(plain, *args)
     b = dt_.conduit_terms(mixed, *args)
-    for name in ("flow_offset", "conveyance", "momentum_flow", "surface_area1",
-                 "surface_area2", "mid_area", "volume", "froude"):
+    for name in (
+        "flow_offset",
+        "conveyance",
+        "momentum_flow",
+        "surface_area1",
+        "surface_area2",
+        "mid_area",
+        "volume",
+        "froude",
+    ):
         assert getattr(a, name)[0, 0].item() == getattr(b, name)[0, 0].item(), name
 
 
@@ -219,13 +252,19 @@ def test_local_losses_lengthen_the_denominator_of_the_momentum_update():
     lossy = _geo(losses=(t([0.5, 0.0]), t([0.0, 1.0]), t([0.1, 0.2])))
     y = t([[0.6, 0.6]])
     q, dt = 1.5, 5.0
-    args = (y, y, t([[q, q]]), t([[q, q]]),
-            xt.area_of_depth(t([[0.5, 0.5]]), base.y_full, base.a_full), dt)
+    args = (
+        y,
+        y,
+        t([[q, q]]),
+        t([[q, q]]),
+        xt.area_of_depth(t([[0.5, 0.5]]), base.y_full, base.a_full),
+        dt,
+    )
     a, b = dt_.conduit_terms(base, *args), dt_.conduit_terms(lossy, *args)
     area = b.mid_area[0]
     length = base.mod_length
 
-    def denominator(r):                       # k = g dt aWtd / (L denom), aWtd = aMid here
+    def denominator(r):  # k = g dt aWtd / (L denom), aWtd = aMid here
         return xt.GRAVITY_FT * dt * area / (length * r.conveyance[0])
 
     got = denominator(b) - denominator(a)
@@ -239,19 +278,28 @@ def test_local_losses_lengthen_the_denominator_of_the_momentum_update():
 def _culvert(code, d=0.6, slope=0.004):
     y = t([d / xt.LCF])
     a = math.pi / 4 * y**2
-    xs = dt_.XsectSet(["CIRCULAR"], {"y_full": y, "a_full": a, "r_full": 0.25 * y,
-                                     "s_full": t([1.0]), "s_max": t([1.08]), "w_max": y})
+    xs = dt_.XsectSet(
+        ["CIRCULAR"],
+        {
+            "y_full": y,
+            "a_full": a,
+            "r_full": 0.25 * y,
+            "s_full": t([1.0]),
+            "s_max": t([1.08]),
+            "w_max": y,
+        },
+    )
     return CulvertSet(torch.tensor([0]), torch.tensor([code]), t([slope]), y, a, xs)
 
 
 def test_culvert_flow_rises_with_head_and_is_continuous_across_the_zones():
     heads = torch.linspace(0.05, 2.5, 80, dtype=F64).unsqueeze(-1)
-    for code in (12, 49):                                   # form 2: a power law, monotone
+    for code in (12, 49):  # form 2: a power law, monotone
         cv = _culvert(code)
         q, d = cv.inlet_flow(cv.y_full * heads)
         assert bool((q[1:] >= q[:-1]).all()) and bool((d >= 0).all()), code
         assert float((q[1:] - q[:-1]).abs().max()) < 0.2 * float(q.max()), code
-    for code in (1, 10):        # form 1: Ridder's last evaluation, SWMM's value, not monotone
+    for code in (1, 10):  # form 1: Ridder's last evaluation, SWMM's value, not monotone
         cv = _culvert(code)
         q, d = cv.inlet_flow(cv.y_full * heads)
         assert bool((d >= 0).all()) and bool((q > 0).all()) and bool((q < BIG).all()), code
@@ -280,12 +328,18 @@ def test_a_culvert_pipe_is_limited_instead_of_normal_flow_checked():
     geo = _geo(culverts=torch.tensor([1, 0]))
     assert geo.culvert is not None and geo.culvert_mask.tolist() == [True, False]
     y = t([[1.5, 1.5]])
-    args = (y, t([[0.5, 0.5]]), t([[3.0, 3.0]]), t([[3.0, 3.0]]),
-            xt.area_of_depth(t([[0.5, 0.5]]), geo.y_full, geo.a_full), 5.0)
+    args = (
+        y,
+        t([[0.5, 0.5]]),
+        t([[3.0, 3.0]]),
+        t([[3.0, 3.0]]),
+        xt.area_of_depth(t([[0.5, 0.5]]), geo.y_full, geo.a_full),
+        5.0,
+    )
     r = dt_.conduit_terms(geo, *args)
     assert r.cap_flow is not None and bool(torch.isfinite(r.cap_flow[0, 0]))
-    assert not bool(torch.isfinite(r.cap_flow[0, 1]))         # not a culvert
-    assert not bool(r.limited[0, 0])                          # the normal-flow check is off
+    assert not bool(torch.isfinite(r.cap_flow[0, 1]))  # not a culvert
+    assert not bool(r.limited[0, 0])  # the normal-flow check is off
     assert dt_.conduit_terms(_geo(), *args).cap_flow is None
 
 

@@ -11,6 +11,7 @@ import torch
 from noodl.apps.electrical.circuit import LAYER, Circuit, build_model
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.model import Model
+from noodl.refs import initial_drivers as refs_initial_drivers
 
 Tensor = torch.Tensor
 F64 = torch.float64
@@ -22,19 +23,24 @@ _RULES = ("trapezoidal", "backward_euler")
 def _layer(model: Model) -> KirchhoffLayer:
     layer = model.kirchhoff.get(LAYER)
     if layer is None or not hasattr(model, "circuit_index"):
-        raise ValueError(f"expected a circuit model from build_model (a Kirchhoff layer "
-                         f"{LAYER!r} and model.circuit_index)")
+        raise ValueError(
+            f"expected a circuit model from build_model (a Kirchhoff layer "
+            f"{LAYER!r} and model.circuit_index)"
+        )
     return layer
 
 
 def _time_domain(layer: KirchhoffLayer, what: str) -> None:
     if layer.phasor:
-        raise ValueError(f"{what}: the model is a phasor (AC) model, which has no time "
-                         f"domain; build it with phasor=False")
+        raise ValueError(
+            f"{what}: the model is a phasor (AC) model, which has no time "
+            f"domain; build it with phasor=False"
+        )
 
 
-def operating_point(model: Model, drivers: Mapping[str, Tensor], *, t: float = 0.0,
-                    **solve_kwargs) -> State:
+def operating_point(
+    model: Model, drivers: Mapping[str, Tensor], *, t: float = 0.0, **solve_kwargs
+) -> State:
     """The DC operating point at time `t` (s): capacitors open, inductors shorted, sources at
     their value at `t` (`model.steady`; `solve_kwargs`, such as Newton's `atol` and `rtol`,
     reach the layer solve). On a phasor model, the AC steady state."""
@@ -42,8 +48,15 @@ def operating_point(model: Model, drivers: Mapping[str, Tensor], *, t: float = 0
     return model.steady({}, drivers, t=t, **solve_kwargs)
 
 
-def initial_state(model: Model, drivers: Mapping[str, Tensor], *, t: float = 0.0,
-                  **solve_kwargs) -> State:
+def initial_drivers(model: Model, *, values: Mapping | None = None) -> dict[str, Tensor]:
+    """`build_model`'s driver template (copied), then `values` by name (see
+    `noodl.refs.drivers_from`)."""
+    return refs_initial_drivers(model, values=values)
+
+
+def initial_state(
+    model: Model, drivers: Mapping[str, Tensor], *, t: float = 0.0, **solve_kwargs
+) -> State:
     """The consistent initial state at time `t` (s), the start of a transient: every
     capacitor at its `v0`, every inductor (and transformer winding) at its `i0`, sources at
     their value at `t`, and the other voltages and currents consistent with those
@@ -58,12 +71,19 @@ def initial_state(model: Model, drivers: Mapping[str, Tensor], *, t: float = 0.0
     # Model has no initial-point solve; a circuit model is this one layer with no closures,
     # so solving the layer directly, with the keys Model would read, is the same thing.
     name = layer.name
-    phi, q = layer.solve(drivers[f"{name}.phi_boundary"], drivers,
-                         drivers.get(f"{name}.sources"), mode="initial", t=t, **solve_kwargs)
+    phi, q = layer.solve(
+        drivers[f"{name}.phi_boundary"],
+        drivers,
+        drivers.get(f"{name}.sources"),
+        mode="initial",
+        t=t,
+        **solve_kwargs,
+    )
     out = {f"{name}.phi": phi, f"{name}.q": q}
-    if layer.storage:       # the current into each grounded capacitor holding its v0
-        out[SF] = layer.storage_flows(phi, drivers, dt=None, mode="initial", q=q,
-                                      sources=drivers.get(f"{name}.sources"))
+    if layer.storage:  # the current into each grounded capacitor holding its v0
+        out[SF] = layer.storage_flows(
+            phi, drivers, dt=None, mode="initial", q=q, sources=drivers.get(f"{name}.sources")
+        )
     return out
 
 
@@ -76,9 +96,16 @@ def _times(times) -> list[float]:
     return values
 
 
-def transient(model: Model, state: Mapping[str, Tensor], drivers: Mapping[str, Tensor],
-              times: Sequence[float] | Tensor, *, scheme: str = "trapezoidal",
-              **solve_kwargs) -> dict:
+def transient(
+    model: Model,
+    state: Mapping[str, Tensor],
+    drivers: Mapping[str, Tensor],
+    times: Sequence[float] | Tensor,
+    *,
+    scheme: str = "trapezoidal",
+    diagnostics: dict | None = None,
+    **solve_kwargs,
+) -> dict:
     """March the circuit over the time grid `times` (s), from `state` at `times[0]` (usually
     `initial_state`), one `Model.step` per interval.
 
@@ -91,7 +118,9 @@ def transient(model: Model, state: Mapping[str, Tensor], drivers: Mapping[str, T
     sees the source at the step end. A circuit without capacitors or inductors is solved at
     each step end as a DC operating point. `drivers` is one mapping for the whole run, so a
     `Signal` source holds its driver value throughout (a time-varying input is a waveform).
-    `solve_kwargs`, such as Newton's `atol` and `rtol`, reach every step's layer solve.
+    When `diagnostics` is given, `Model.march` writes per-step diagnostics (including
+    `"schemes"`) into it. `solve_kwargs`, such as Newton's `atol` and `rtol`, reach every
+    step's layer solve.
 
     Returns `{"time": (T,), "electrical.phi": (T, ..., n), "electrical.q": (T, ..., b),
     "scheme": [scheme of each step]}`, the start state as row 0 (rows broadcast to the
@@ -104,26 +133,31 @@ def transient(model: Model, state: Mapping[str, Tensor], drivers: Mapping[str, T
     if scheme not in _RULES:
         raise ValueError(f"transient: scheme={scheme!r}; expected one of {_RULES}")
     grid = _times(times)
-    sources = [el for el in (layer.law_for(k)[0] for k in layer.kinds)
-               if hasattr(el, "breakpoints")]
+    sources = [
+        el for el in (layer.law_for(k)[0] for k in layer.kinds) if hasattr(el, "breakpoints")
+    ]
     # the sources are evaluated at t0 + dt (as Model.step does), so breakpoints are
     # searched over the evaluation times, never missing one between rounded grid times
     restarts = set()
     evaluated = grid[0]
     for k in range(len(grid) - 1):
         end = grid[k + 1]
-        if (scheme == "backward_euler" or k == 0
-                or any(src.breakpoints(evaluated, end) for src in sources)):
+        if (
+            scheme == "backward_euler"
+            or k == 0
+            or any(src.breakpoints(evaluated, end) for src in sources)
+        ):
             restarts.add(k)
         evaluated = end
-    diagnostics: dict = {}
-    history = model.march(state, drivers, grid, restarts=restarts, scheme=scheme,
-                          diagnostics=diagnostics, **solve_kwargs)
+    diag: dict = {} if diagnostics is None else diagnostics
+    history = model.march(
+        state, drivers, grid, restarts=restarts, scheme=scheme, diagnostics=diag, **solve_kwargs
+    )
     out = {
         "time": history["time"],
         PHI: history[PHI],
         Q: history[Q],
-        "scheme": diagnostics["schemes"],
+        "scheme": diag["schemes"],
     }
     if layer.storage:
         out[SF] = history[SF]
@@ -148,8 +182,11 @@ def ac_sweep(circuit: Circuit, frequencies, **solve_kwargs) -> dict[str, Tensor]
     # a circuit whose laws do not read the frequency (resistive) solves unbatched; its rows
     # are copied out, so each frequency's row is its own memory
     phi, q = op[PHI], op[Q]
-    return {"frequency": f, PHI: phi.expand(*f.shape, phi.shape[-1]).contiguous(),
-            Q: q.expand(*f.shape, q.shape[-1]).contiguous()}
+    return {
+        "frequency": f,
+        PHI: phi.expand(*f.shape, phi.shape[-1]).contiguous(),
+        Q: q.expand(*f.shape, q.shape[-1]).contiguous(),
+    }
 
 
 def device_values(model: Model, state: Mapping[str, Tensor]) -> dict[str, tuple[Tensor, Tensor]]:
@@ -172,12 +209,21 @@ def device_values(model: Model, state: Mapping[str, Tensor]) -> dict[str, tuple[
         out[name] = (v, i)
     for name, (entry, p, n, sign) in getattr(model, "circuit_storage", {}).items():
         if SF not in state:
-            raise ValueError(f"device_values: {name!r} is a capacitor to ground, whose current "
-                             f"is state[{SF!r}]; the state has none (use a state from "
-                             f"operating_point, initial_state or a transient row)")
+            raise ValueError(
+                f"device_values: {name!r} is a capacitor to ground, whose current "
+                f"is state[{SF!r}]; the state has none (use a state from "
+                f"operating_point, initial_state or a transient row)"
+            )
         phi = state[PHI]
         out[name] = (phi[..., p] - phi[..., n], sign * state[SF][..., entry])
     return out
 
 
-__all__ = ["ac_sweep", "device_values", "initial_state", "operating_point", "transient"]
+__all__ = [
+    "ac_sweep",
+    "device_values",
+    "initial_drivers",
+    "initial_state",
+    "operating_point",
+    "transient",
+]

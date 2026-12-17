@@ -35,7 +35,7 @@ inflow and outflow.
 ```python
 from noodl.apps.water import read_epanet_inp, build_model, water_run
 
-net = read_epanet_inp("Net1.inp")        # chlorine, bulk -0.5 per day, wall -1 ft per day
+net = read_epanet_inp("Net1.inp")  # chlorine, bulk -0.5 per day, wall -1 ft per day
 model, state, drivers = build_model(net)
 run = water_run(model, duration=6 * 3600)
 

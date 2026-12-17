@@ -86,12 +86,14 @@ def _rows(path):
         subs = list(pyswmm.Subcatchments(sim))
         for _ in sim:
             nodes = list(pyswmm.Nodes(sim))
-            rows.append((
-                {s.subcatchmentid: s.runoff * qf for s in subs},
-                {n.nodeid: n.lateral_inflow * qf for n in nodes},
-                {link.linkid: link.flow * qf for link in pyswmm.Links(sim)},
-                {n.nodeid: n.depth * lf for n in nodes},
-            ))
+            rows.append(
+                (
+                    {s.subcatchmentid: s.runoff * qf for s in subs},
+                    {n.nodeid: n.lateral_inflow * qf for n in nodes},
+                    {link.linkid: link.flow * qf for link in pyswmm.Links(sim)},
+                    {n.nodeid: n.depth * lf for n in nodes},
+                )
+            )
     m = re.search(r"% of Steps Not Converging\s*:\s*([0-9.]+)", rpt.read_text())
     assert m is not None and float(m.group(1)) == 0.0, "SWMM did not converge on every step"
     return rows, conn
@@ -124,15 +126,18 @@ def _check_routed(path, rows, conn, steps):
     net, _, _ = read_swmm_inp(path)
     model, state, drivers = build_model(net, iterate_tol=ITERATE_TOL, iterate_max=ITERATE_MAX)
     assert model.inflow_schedule is net.inflows
-    _, hist = simulate_dynamic_wave(model, state, drivers, steps=steps,
-                                    record=("water.phi", "water.q"))
+    _, hist = simulate_dynamic_wave(
+        model, state, drivers, steps=steps, record=("water.phi", "water.q")
+    )
     hyd = model.dynamic_wave
     nodes = list(hyd.junction_names) + list(hyd.outfall_names)
     idx = torch.cat([model.junction_idx, hyd.outfall_idx])
     invert = hyd.node_invert[idx]
     names = list(model.net.nodes)
-    ends = {name: (names[int(u)], names[int(v)])
-            for name, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)}
+    ends = {
+        name: (names[int(u)], names[int(v)])
+        for name, u, v in zip(model.link_names, hyd.edge_u, hyd.edge_v, strict=True)
+    }
     sign = {name: (1.0 if tuple(conn[name]) == pair else -1.0) for name, pair in ends.items()}
     worst_depth, worst_flow, flowing = 0.0, -TOL_FLOW_ABS, 0.0
     for k, (_, _, flows, depths) in enumerate(rows[:steps]):
@@ -142,8 +147,9 @@ def _check_routed(path, rows, conn, steps):
         for i, name in enumerate(model.link_names):
             ref = sign[name] * flows[name]
             flowing = max(flowing, abs(ref))
-            miss = abs(hist["water.q"][k, i].item() - ref) - (TOL_FLOW_REL * abs(ref)
-                                                             + TOL_FLOW_ABS)
+            miss = abs(hist["water.q"][k, i].item() - ref) - (
+                TOL_FLOW_REL * abs(ref) + TOL_FLOW_ABS
+            )
             worst_flow = max(worst_flow, miss)
     assert flowing > 0.001, "the runoff should load the pipes"
     assert worst_depth <= TOL_DEPTH, worst_depth
@@ -201,47 +207,94 @@ CONDUCTIVITY 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6
 """
 #: the N-PERV, DSTORE and INFIL lines moved above [SUBCATCHMENTS]: SWMM resets them there
 MOVE_PATTERNS = [
-    ("""N-PERV           S1       Nv
+    (
+        """N-PERV           S1       Nv
 DSTORE           S1       Dv
 INFIL            S2       Iv
-""", ""),
-    ("[RAINGAGES]", """[ADJUSTMENTS]
+""",
+        "",
+    ),
+    (
+        "[RAINGAGES]",
+        """[ADJUSTMENTS]
 N-PERV           S1       Nv
 DSTORE           S1       Dv
 INFIL            S2       Iv
 
-[RAINGAGES]""")]
+[RAINGAGES]""",
+    ),
+]
 VARIANTS = {
     # SWMM's runoff step is DRY_STEP while nothing happens, cut at the next rain date
-    "dry_step_20_s": (HORTON, [("DRY_STEP             00:05:00",
-                                "DRY_STEP             00:00:20")], True),
-    "dry_step_an_hour": (HORTON, [("DRY_STEP             00:05:00",
-                                   "DRY_STEP             01:00:00")], True),
-    "rainfall_ignored": (HORTON, [("SKIP_STEADY_STATE    NO", """SKIP_STEADY_STATE    NO
-IGNORE_RAINFALL      YES""")], False),
+    "dry_step_20_s": (
+        HORTON,
+        [("DRY_STEP             00:05:00", "DRY_STEP             00:00:20")],
+        True,
+    ),
+    "dry_step_an_hour": (
+        HORTON,
+        [("DRY_STEP             00:05:00", "DRY_STEP             01:00:00")],
+        True,
+    ),
+    "rainfall_ignored": (
+        HORTON,
+        [
+            (
+                "SKIP_STEADY_STATE    NO",
+                """SKIP_STEADY_STATE    NO
+IGNORE_RAINFALL      YES""",
+            )
+        ],
+        False,
+    ),
     # S1 100 % impervious with no depression storage at all, S3 fully pervious
-    "all_impervious_no_storage": (HORTON, [("2.5      60 ", "2.5      100"),
-                                           ("1.5        4.0        25 ",
-                                            "0.0        0.0        100")], True),
+    "all_impervious_no_storage": (
+        HORTON,
+        [
+            ("2.5      60 ", "2.5      100"),
+            ("1.5        4.0        25 ", "0.0        0.0        100"),
+        ],
+        True,
+    ),
     "all_pervious": (HORTON, [("0.8      90 ", "0.8      0  ")], True),
-    "snow_pack_ignored": (HORTON, [("200      1.5      0\n", "200      1.5      0     Snow1\n"),
-                                   ("SKIP_STEADY_STATE    NO", """SKIP_STEADY_STATE    NO
-IGNORE_SNOWMELT      YES"""),
-                                   ("[JUNCTIONS]", SNOW + "[JUNCTIONS]")], True),
+    "snow_pack_ignored": (
+        HORTON,
+        [
+            ("200      1.5      0\n", "200      1.5      0     Snow1\n"),
+            (
+                "SKIP_STEADY_STATE    NO",
+                """SKIP_STEADY_STATE    NO
+IGNORE_SNOWMELT      YES""",
+            ),
+            ("[JUNCTIONS]", SNOW + "[JUNCTIONS]"),
+        ],
+        True,
+    ),
     "unused_snow_packs": (HORTON, [("[JUNCTIONS]", SNOW + "[JUNCTIONS]")], True),
     "adjustment_patterns_before_the_subcatchments_do_nothing": (CAL, MOVE_PATTERNS, True),
     "no_recovery_pattern": (CAL, [("RECOVERY         Rec\n", "")], True),
     "no_evaporation_in_the_second_month": (CAL, [("6.0 12.0 5 ", "6.0 0.0 5 ")], True),
-    "constant_evaporation": (CN, [("MONTHLY          2.0 2.0 8.0",
-                                   "CONSTANT         12.0 ;")], True),
+    "constant_evaporation": (
+        CN,
+        [("MONTHLY          2.0 2.0 8.0", "CONSTANT         12.0 ;")],
+        True,
+    ),
     "dry_only_monthly": (CN, [("DRY_ONLY         NO", "DRY_ONLY         YES")], True),
     "green_ampt_without_a_per_line_model": (GA, [("0.40  MODIFIED_GREEN_AMPT", "0.40")], True),
-    "green_ampt_conductivity_and_recovery": (GA, [
-        ("DRY_ONLY         YES", "RECOVERY         Rec\nDRY_ONLY         YES"),
-        ("[TIMESERIES]", MONTHLY_GA + "[TIMESERIES]")], True),
+    "green_ampt_conductivity_and_recovery": (
+        GA,
+        [
+            ("DRY_ONLY         YES", "RECOVERY         Rec\nDRY_ONLY         YES"),
+            ("[TIMESERIES]", MONTHLY_GA + "[TIMESERIES]"),
+        ],
+        True,
+    ),
     "interval_in_decimal_hours": (CN, [("INTENSITY 0:05 ", "INTENSITY 0.0833333 ")], True),
-    "wet_step_7_s": (CN, [("WET_STEP             00:00:45", "WET_STEP             00:00:07")],
-                     True),
+    "wet_step_7_s": (
+        CN,
+        [("WET_STEP             00:00:45", "WET_STEP             00:00:07")],
+        True,
+    ),
 }
 
 
@@ -258,8 +311,7 @@ def test_the_patterns_of_the_calendar_fixture_change_the_runoff(tmp_path):
     """The N-PERV, DSTORE and INFIL patterns are in effect in the fixture (the variant with them
     before the subcatchments is SWMM's own, in which they are not)."""
     base = read_swmm_inp(_copy(tmp_path, CAL))[0].hydrology
-    moved = read_swmm_inp(_copy(
-        tmp_path, CAL, MOVE_PATTERNS))[0].hydrology
+    moved = read_swmm_inp(_copy(tmp_path, CAL, MOVE_PATTERNS))[0].hydrology
     assert base.subcatchments[0].n_perv_pattern is not None
     assert moved.subcatchments[0].n_perv_pattern is None
     a, b = RunoffModel(base), RunoffModel(moved)

@@ -126,7 +126,8 @@ class _BoundaryStorageMixin:
         batch = broadcast_shapes(phi_boundary.shape[:-1], start.shape[:-1])
         out = phi_boundary.new_empty(batch + (len(self.bound),))
         out[..., self._prescribed_cols.to(out.device)] = phi_boundary.expand(
-            batch + phi_boundary.shape[-1:])
+            batch + phi_boundary.shape[-1:]
+        )
         out[..., self._held_cols.to(out.device)] = start.to(out.dtype)
         return out, history if dt is not None and self._takes_step else None
 
@@ -147,8 +148,7 @@ class _BoundaryStorageMixin:
             )
         if isinstance(dt, (int, float)):
             if not dt > 0:
-                raise ValueError(
-                    f"KirchhoffLayer {self.name!r}: dt must be positive, got {dt!r}")
+                raise ValueError(f"KirchhoffLayer {self.name!r}: dt must be positive, got {dt!r}")
         elif not bool((torch.as_tensor(dt) > 0).all()):
             raise ValueError(f"KirchhoffLayer {self.name!r}: dt must be positive, got {dt!r}")
         if storage_flow.shape[-1] != self._n_entries:
@@ -161,17 +161,18 @@ class _BoundaryStorageMixin:
             st_nodes = st.nodes.to(phi.device)
             n = st_nodes.numel()
             start = phi[..., st_nodes]
-            flow = storage_flow[..., offset:offset + n]
+            flow = storage_flow[..., offset : offset + n]
             if st.linear:
                 moved.append(start + dt * flow / st.capacity(start, start, drivers))
-            else:   # `_check_boundary_storage`: it overrides `potential_of`
+            else:  # `_check_boundary_storage`: it overrides `potential_of`
                 target = st.potential_of(st.amount(start, drivers) + dt * flow, drivers)
                 if target is None:
                     raise ValueError(
                         f"KirchhoffLayer {self.name!r}: storage {type(st).__name__} at "
                         f"boundary nodes {st.nodes.tolist()} is not linear and its "
                         f"potential_of returned None; scheme='forward_euler' moves it to "
-                        f"potential_of(amount + dt * inflow), which must be a tensor")
+                        f"potential_of(amount + dt * inflow), which must be a tensor"
+                    )
                 moved.append(target)
             nodes.append(st_nodes)
             offset += n

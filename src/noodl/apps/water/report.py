@@ -53,9 +53,7 @@ def link_table(model, state, names=None, *, path=None) -> list[dict]:
     q = state["water.q"]
     dp = layer.dp(state["water.phi"], {}) / model.head_scale
     net = model.water_network
-    area = {
-        pipe.name: torch.pi * pipe.diameter**2 / 4.0 for pipe in net.pipes
-    }
+    area = {pipe.name: torch.pi * pipe.diameter**2 / 4.0 for pipe in net.pipes}
     rows: list[dict] = []
     for i, name in enumerate(names):
         flow = float(q[..., i])

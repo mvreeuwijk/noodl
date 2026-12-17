@@ -14,15 +14,24 @@ F64 = torch.float64
 # manhole order J1, J2, J5, J3, J4. Recorded from a 60 s sweep: a 60 s step taken through
 # the model's own clock must give exactly this.
 H_AFTER_60_S = torch.tensor(
-    [0.1477580995372192, 0.20056456811542192, 0.1102345361550266,
-     0.2479186549813016, 0.27709022477286743],
+    [
+        0.1477580995372192,
+        0.20056456811542192,
+        0.1102345361550266,
+        0.2479186549813016,
+        0.27709022477286743,
+    ],
     dtype=F64,
 )
 
 
 def _model():
     return build_model(
-        tree_steady(), air=False, quality=False, storage=True, dt_storage=60.0,
+        tree_steady(),
+        air=False,
+        quality=False,
+        storage=True,
+        dt_storage=60.0,
     )
 
 
@@ -40,7 +49,10 @@ def test_a_1_s_step_fills_the_manholes_less_than_a_60_s_step():
     refuses by name -- see
     `test_a_constructor_dt_that_disagrees_with_the_step_is_refused_by_name`."""
     model, state, drivers = build_model(
-        tree_steady(), air=False, quality=False, storage=True,
+        tree_steady(),
+        air=False,
+        quality=False,
+        storage=True,
     )
     h_1 = model.step(state, drivers, 1.0)["sewer.H"]
     h_60 = model.step(state, drivers, 60.0)["sewer.H"]
@@ -49,14 +61,17 @@ def test_a_1_s_step_fills_the_manholes_less_than_a_60_s_step():
 
 
 def test_a_constructor_dt_that_disagrees_with_the_step_is_refused_by_name():
-    model, state, drivers = _model()          # dt_storage=60.0 declared
+    model, state, drivers = _model()  # dt_storage=60.0 declared
     with pytest.raises(ValueError, match="SewerHydraulics.*60.*1"):
         model.step(state, drivers, 1.0)
 
 
 def test_without_a_declared_dt_the_step_interval_is_used():
     model, state, drivers = build_model(
-        tree_steady(), air=False, quality=False, storage=True,
+        tree_steady(),
+        air=False,
+        quality=False,
+        storage=True,
     )
     torch.testing.assert_close(
         model.step(state, drivers, 60.0)["sewer.H"], H_AFTER_60_S, rtol=1e-12, atol=1e-14
@@ -77,7 +92,10 @@ def test_each_leaf_manholes_60_s_level_satisfies_its_own_implicit_euler_residual
     0.30 m diameter, n=0.013, slope=0.010 outgoing pipe (C1, C2, C4) straight to inflow-only
     lateral demand -- no upstream contribution, unlike J3 and J4."""
     model, state, drivers = build_model(
-        tree_steady(), air=False, quality=False, storage=True,
+        tree_steady(),
+        air=False,
+        quality=False,
+        storage=True,
     )
     h = model.step(state, drivers, 60.0)["sewer.H"]
     a_s = 1.167

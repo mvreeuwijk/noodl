@@ -183,13 +183,21 @@ def _action(control: Control, kind: str) -> tuple[int | None, float | None]:
         return ACTIVE, control.setting
     raise ValueError(
         f"control on link {control.link!r} sets a numeric setting, which only a pump or a "
-        f"valve takes")
+        f"valve takes"
+    )
 
 
 def apply_controls(
-    controls: Sequence[Control], *, time=None, clocktime=0.0,
-    levels: Mapping[str, Tensor] | None = None, pressures: Mapping[str, Tensor] | None = None,
-    status: Tensor, setting: Tensor, link_names: Sequence[str], link_kinds: Sequence[str],
+    controls: Sequence[Control],
+    *,
+    time=None,
+    clocktime=0.0,
+    levels: Mapping[str, Tensor] | None = None,
+    pressures: Mapping[str, Tensor] | None = None,
+    status: Tensor,
+    setting: Tensor,
+    link_names: Sequence[str],
+    link_kinds: Sequence[str],
     setting_scale: Sequence[float] | None = None,
     tested: Callable[[Control], Tensor | None] | None = None,
 ) -> tuple[Tensor, Tensor, Tensor]:
@@ -221,8 +229,11 @@ def apply_controls(
     setting = setting.expand(batch + setting.shape[-1:]).clone()
     status0, setting0 = status.clone(), setting.clone()
     for control in controls:
-        fires = (_fires_on_clock(control, time, clocktime) if control.trigger != "node"
-                 else _fires_on_node(control, levels, pressures, tested))
+        fires = (
+            _fires_on_clock(control, time, clocktime)
+            if control.trigger != "node"
+            else _fires_on_node(control, levels, pressures, tested)
+        )
         if fires is None:
             continue
         j = index[control.link]
@@ -230,10 +241,16 @@ def apply_controls(
         if new_setting is not None and setting_scale is not None:
             new_setting = new_setting * setting_scale[j]
         old_status, old_setting = status[..., j], setting[..., j]
-        s = old_status if new_status is None else torch.where(
-            fires, torch.full_like(old_status, float(new_status)), old_status)
-        k = old_setting if new_setting is None else torch.where(
-            fires, torch.full_like(old_setting, float(new_setting)), old_setting)
+        s = (
+            old_status
+            if new_status is None
+            else torch.where(fires, torch.full_like(old_status, float(new_status)), old_status)
+        )
+        k = (
+            old_setting
+            if new_setting is None
+            else torch.where(fires, torch.full_like(old_setting, float(new_setting)), old_setting)
+        )
         status[..., j], setting[..., j] = s, k
     # a change is a link left otherwise than it was found: controls that undo one another
     # (an OPEN and a CLOSED that both hold) change nothing and ask for no new solve
@@ -242,11 +259,17 @@ def apply_controls(
 
 
 def next_control_time(
-    controls: Sequence[Control], *, time, clocktime=0.0,
-    levels: Mapping[str, Tensor], rates: Mapping[str, Tensor],
+    controls: Sequence[Control],
+    *,
+    time,
+    clocktime=0.0,
+    levels: Mapping[str, Tensor],
+    rates: Mapping[str, Tensor],
     crossing: Callable[[Control], Tensor | None] | None = None,
-    status: Tensor | None = None, setting: Tensor | None = None,
-    link_names: Sequence[str] = (), link_kinds: Sequence[str] = (),
+    status: Tensor | None = None,
+    setting: Tensor | None = None,
+    link_names: Sequence[str] = (),
+    link_kinds: Sequence[str] = (),
     setting_scale: Sequence[float] | None = None,
 ) -> Tensor:
     """Seconds from `time` to the next control that would fire: the next time or clock-time
@@ -279,8 +302,11 @@ def next_control_time(
             if ahead is None:
                 safe = torch.where(rate == 0, torch.ones_like(rate), rate)
                 ahead = (control.value - level) / safe
-            toward = ((rate > 0) & (level < control.value) if control.above
-                      else (rate < 0) & (level > control.value))
+            toward = (
+                (rate > 0) & (level < control.value)
+                if control.above
+                else (rate < 0) & (level > control.value)
+            )
             # EPANET's ROUND (`types.h`): (long)(x + 0.5) for x >= 0
             ahead = torch.where(toward, torch.floor(ahead + 0.5), torch.inf)
         elif control.trigger == "time":
@@ -301,7 +327,7 @@ def next_control_time(
                 moved = setting[..., j] != new_setting
                 acts = moved if acts is None else acts | moved
             if acts is None:
-                continue                      # it changes nothing: it never ends a step
+                continue  # it changes nothing: it never ends a step
             ahead = torch.where(acts, ahead, torch.inf)
         best = torch.minimum(best, ahead)
     return best

@@ -9,13 +9,16 @@ def test_contamx_result_files_are_parsed(tmp_path):
     (tmp_path / "x.ebw").write_text(
         "2\t1\t1/1\t1/1\t300\t1\t0\nday\ttime\tctm\t1\t2\n"
         "1/1\t00:05:00\t1\t1.000000e-04\t2.000000e-05\n"
-        "1/1\t00:10:00\t1\t3.000000e-04\t0.000000e+00\n")
+        "1/1\t00:10:00\t1\t3.000000e-04\t0.000000e+00\n"
+    )
     (tmp_path / "x.age").write_text(
         "3\t1/1\t1/1\t300\t1\t0\nday\ttime\t1\t2\t3\n"
-        "1/1\t00:05:00\t1.0\t3.0\t6.0\n1/1\t00:10:00\t1.5\t3.5\t6.5\n")
+        "1/1\t00:05:00\t1.0\t3.0\t6.0\n1/1\t00:10:00\t1.5\t3.5\t6.5\n"
+    )
     (tmp_path / "x.ach").write_text(
         "1/1\t1/1\t300\t1\t0\t900.00\nday\ttime\tpath\tduct\ttotal\n"
-        "1/1\t00:05:00\t3.5e-01\t0.0\t3.5e-01\n1/1\t00:10:00\t3.6e-01\t0.0\t3.6e-01\n")
+        "1/1\t00:05:00\t3.5e-01\t0.0\t3.5e-01\n1/1\t00:10:00\t3.6e-01\t0.0\t3.6e-01\n"
+    )
     out = _result_files(tmp_path / "x.prj")
     assert out["exposure"].shape == (2, 2, 1)
     assert out["exposure"][1, 0, 0].item() == 3e-4 and out["exposure"][1, 1, 0].item() == 0.0
@@ -29,13 +32,17 @@ def test_an_exposure_file_with_two_species_groups_each_steps_rows(tmp_path):
     """ContamX writes one exposure row per step and species, the step's species together
     (the `ctm` column numbers them), with CRLF line ends: the rows of a step become its
     (n_exposures, K) block."""
-    rows = ["2\t2\t1/1\t1/1\t300\t1\t0", "day\ttime\tctm\t1\t2",
-            "1/1\t00:05:00\t1\t1.0e-04\t2.0e-05", "1/1\t00:05:00\t2\t5.0e-01\t6.0e-01",
-            "1/1\t00:10:00\t1\t3.0e-04\t4.0e-05", "1/1\t00:10:00\t2\t7.0e-01\t8.0e-01"]
+    rows = [
+        "2\t2\t1/1\t1/1\t300\t1\t0",
+        "day\ttime\tctm\t1\t2",
+        "1/1\t00:05:00\t1\t1.0e-04\t2.0e-05",
+        "1/1\t00:05:00\t2\t5.0e-01\t6.0e-01",
+        "1/1\t00:10:00\t1\t3.0e-04\t4.0e-05",
+        "1/1\t00:10:00\t2\t7.0e-01\t8.0e-01",
+    ]
     (tmp_path / "y.ebw").write_bytes(("\r\n".join(rows) + "\r\n").encode())
     out = _result_files(tmp_path / "y.prj")
-    assert out["exposure"].tolist() == [[[1e-4, 0.5], [2e-5, 0.6]],
-                                        [[3e-4, 0.7], [4e-5, 0.8]]]
+    assert out["exposure"].tolist() == [[[1e-4, 0.5], [2e-5, 0.6]], [[3e-4, 0.7], [4e-5, 0.8]]]
 
 
 def test_result_files_left_from_an_earlier_run_are_not_copied(tmp_path):
@@ -62,7 +69,7 @@ def test_malformed_result_files_are_refused_by_name(tmp_path):
         "rows.ach": "1/1\t1/1\t300\t1\t0\t900.00\nday\ttime\tpath\tduct\ttotal\n",
         "zones.age": "3\t1/1\t1/1\t300\t1\t0\nday\ttime\t1\t2\n1/1\t00:05:00\t1.0\t3.0\n",
         "species.ebw": "2\t1\t1/1\t1/1\t300\t1\t0\nday\ttime\tctm\t1\t2\n"
-                       "1/1\t00:05:00\t1\t1.0e-04\n",
+        "1/1\t00:05:00\t1\t1.0e-04\n",
     }
     for name, text in cases.items():
         path = tmp_path / name

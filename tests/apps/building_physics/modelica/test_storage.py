@@ -45,16 +45,26 @@ def _one_zone(med_name: str, g: float, V: float, p_ref: float = 101325.0):
     net.add_node("out")
     net.add_edge("z", "out", kind="c")
     th = storage.thermo(medium(med_name))
-    layer = KirchhoffLayer(net, "air", [Conductance(_t([g]), kind="c")], boundary=["out"],
-                           storage=[storage.ZoneStorage([0], _t([V]), p_ref, th)],
-                           scheme="backward_euler")
+    layer = KirchhoffLayer(
+        net,
+        "air",
+        [Conductance(_t([g]), kind="c")],
+        boundary=["out"],
+        storage=[storage.ZoneStorage([0], _t([V]), p_ref, th)],
+        scheme="backward_euler",
+    )
     return layer, th
 
 
 def _drivers(th, T, *, gain=0.0, w_fed=0.0):
     k = th.k(_t([T]), _t([0.0]))
-    return {"T": _t([T, T]), "X_w": _t([0.0, 0.0]), "air.storage_k_prev": k,
-            "air.storage_coupling_gain": _t([gain]), "air.storage_inflow": _t([w_fed])}
+    return {
+        "T": _t([T, T]),
+        "X_w": _t([0.0, 0.0]),
+        "air.storage_k_prev": k,
+        "air.storage_coupling_gain": _t([gain]),
+        "air.storage_inflow": _t([w_fed]),
+    }
 
 
 def _step(phi_prev, dt):
@@ -72,15 +82,29 @@ def test_a_volume_relaxes_with_its_compressibility_time_constant(med_name):
     layer, th = _one_zone(med_name, g, V)
     tau = V * float(th.k(_t([T]), _t([0.0]))[0]) / g
     dt = 0.3 * tau
-    phi, _ = layer.solve(_t([0.0]), _drivers(th, T), None, phi0=_t([100.0]),
-                         atol=1e-14, rtol=1e-14, **_step(100.0, dt))
+    phi, _ = layer.solve(
+        _t([0.0]),
+        _drivers(th, T),
+        None,
+        phi0=_t([100.0]),
+        atol=1e-14,
+        rtol=1e-14,
+        **_step(100.0, dt),
+    )
     assert float(phi[0]) == pytest.approx(100.0 / (1.0 + dt / tau), rel=1e-12)
     errors = []
     for n in (20, 40):
         p = 100.0
         for _ in range(n):
-            phi, _ = layer.solve(_t([0.0]), _drivers(th, T), None, phi0=_t([p]),
-                                 atol=1e-14, rtol=1e-14, **_step(p, tau / n))
+            phi, _ = layer.solve(
+                _t([0.0]),
+                _drivers(th, T),
+                None,
+                phi0=_t([p]),
+                atol=1e-14,
+                rtol=1e-14,
+                **_step(p, tau / n),
+            )
             p = float(phi[0])
         errors.append(abs(p - 100.0 * math.exp(-1.0)))
     assert errors[0] / errors[1] == pytest.approx(2.0, rel=0.05)
@@ -91,11 +115,25 @@ def test_the_coupling_gain_does_not_move_the_converged_storage():
     is the converged storage rate, whatever the gain `a`."""
     layer, th = _one_zone("Modelica.Media.Air.SimpleAir", 2e-3, 62.5)
     dt = 5.0
-    phi0, _ = layer.solve(_t([0.0]), _drivers(th, 300.0), None, phi0=_t([100.0]),
-                          atol=1e-15, rtol=1e-15, **_step(100.0, dt))
-    w = -2e-3 * float(phi0[0])          # the element's inflow = the storage rate
-    phi1, _ = layer.solve(_t([0.0]), _drivers(th, 300.0, gain=0.4, w_fed=w), None,
-                          phi0=_t([50.0]), atol=1e-15, rtol=1e-15, **_step(100.0, dt))
+    phi0, _ = layer.solve(
+        _t([0.0]),
+        _drivers(th, 300.0),
+        None,
+        phi0=_t([100.0]),
+        atol=1e-15,
+        rtol=1e-15,
+        **_step(100.0, dt),
+    )
+    w = -2e-3 * float(phi0[0])  # the element's inflow = the storage rate
+    phi1, _ = layer.solve(
+        _t([0.0]),
+        _drivers(th, 300.0, gain=0.4, w_fed=w),
+        None,
+        phi0=_t([50.0]),
+        atol=1e-15,
+        rtol=1e-15,
+        **_step(100.0, dt),
+    )
     assert float(phi1[0]) == pytest.approx(float(phi0[0]), rel=1e-12)
 
 
@@ -106,10 +144,16 @@ def test_storage_gradcheck_through_the_airflow_solve():
 
     def f(T, phi_prev):
         k_prev = th.k(_t([293.15]), _t([0.0]))
-        drv = {"T": torch.cat([T, T]), "X_w": _t([0.0, 0.0]), "air.storage_k_prev": k_prev,
-               "air.storage_coupling_gain": _t([0.0]), "air.storage_inflow": _t([0.0])}
-        phi, _ = layer.solve(_t([0.0]), drv, None, phi0=_t([50.0]), atol=1e-14, rtol=1e-14,
-                             **_step(phi_prev, 5.0))
+        drv = {
+            "T": torch.cat([T, T]),
+            "X_w": _t([0.0, 0.0]),
+            "air.storage_k_prev": k_prev,
+            "air.storage_coupling_gain": _t([0.0]),
+            "air.storage_inflow": _t([0.0]),
+        }
+        phi, _ = layer.solve(
+            _t([0.0]), drv, None, phi0=_t([50.0]), atol=1e-14, rtol=1e-14, **_step(phi_prev, 5.0)
+        )
         return phi
 
     T = _t([300.0]).requires_grad_(True)
@@ -126,14 +170,22 @@ def test_the_rate_slope_is_the_derivative_of_the_rate(form):
 
     th = storage.thermo(medium("Modelica.Media.Air.SimpleAir"))
     st = storage.ZoneStorage([0, 1], _t([62.5, 30.0]), 101325.0, th)
-    drv = {"T": _t([300.0, 290.0]), "X_w": _t([0.0, 0.0]),
-           "air.storage_k_prev": th.k(_t([295.0, 291.0]), _t([0.0, 0.0]))}
+    drv = {
+        "T": _t([300.0, 290.0]),
+        "X_w": _t([0.0, 0.0]),
+        "air.storage_k_prev": th.k(_t([295.0, 291.0]), _t([0.0, 0.0])),
+    }
     if form == "bdf2":
-        drv.update({"air.storage_bdf2_factor": _t([0.3, 0.3]),
-                    "air.storage_bdf2_offset": _t([1e-3, -2e-3])})
+        drv.update(
+            {
+                "air.storage_bdf2_factor": _t([0.3, 0.3]),
+                "air.storage_bdf2_offset": _t([1e-3, -2e-3]),
+            }
+        )
     if form == "gain":
-        drv.update({"air.storage_coupling_gain": _t([0.4, 0.1]),
-                    "air.storage_inflow": _t([2e-3, -1e-3])})
+        drv.update(
+            {"air.storage_coupling_gain": _t([0.4, 0.1]), "air.storage_inflow": _t([2e-3, -1e-3])}
+        )
     ctx = LawContext(mode="transient", dt=5.0, scheme="backward_euler")
     phi_start = _t([80.0, -3.0])
     phi = _t([60.0, 1.0]).requires_grad_(True)
@@ -141,8 +193,14 @@ def test_the_rate_slope_is_the_derivative_of_the_rate(form):
     (grad,) = torch.autograd.grad(rate.sum(), phi)
     slope = st.rate_slope(phi.detach(), phi_start, None, ctx, drv)
     assert torch.allclose(slope, grad, rtol=1e-14, atol=0.0)
-    dm = storage.mass_change(st.V, th.k(drv["T"], drv["X_w"]), phi.detach(),
-                             drv["air.storage_k_prev"], phi_start, 101325.0)
+    dm = storage.mass_change(
+        st.V,
+        th.k(drv["T"], drv["X_w"]),
+        phi.detach(),
+        drv["air.storage_k_prev"],
+        phi_start,
+        101325.0,
+    )
     if form == "step_rate":
         expected = dm / 5.0
     elif form == "bdf2":
@@ -161,8 +219,7 @@ def test_a_trapezoidal_step_is_refused_without_the_bdf2_drivers():
 
     th = storage.thermo(medium("Modelica.Media.Air.SimpleAir"))
     st = storage.ZoneStorage([0], _t([62.5]), 101325.0, th)
-    drv = {"T": _t([300.0]), "X_w": _t([0.0]), "air.storage_k_prev": th.k(_t([300.0]),
-                                                                           _t([0.0]))}
+    drv = {"T": _t([300.0]), "X_w": _t([0.0]), "air.storage_k_prev": th.k(_t([300.0]), _t([0.0]))}
     ctx = LawContext(mode="transient", dt=5.0, scheme="trapezoidal")
     for method in (st.rate, st.rate_slope):
         with pytest.raises(ValueError, match="backward Euler.*midpoint"):
@@ -216,18 +273,18 @@ def test_the_start_row_holds_every_volume_at_its_start_pressure():
     """ReverseBuoyancy (`FixedInitial`, `initialize_p`): at t = StartTime MBL's volumes are
     at `p_start` = 101325 Pa against a 100000 Pa outside (ConservationEquation.mo:219-224),
     and the flows are the element laws there, not a balanced airflow."""
-    model, state, drivers, names = read_modelica(DATA / "ReverseBuoyancy.json",
-                                                 return_names=True)
+    model, state, drivers, names = read_modelica(DATA / "ReverseBuoyancy.json", return_names=True)
     out = simulate(model, state, drivers, names.times[:1])
     for z in names.storage:
         assert float(out["p"][0, names.nodes[z]]) == pytest.approx(101325.0, abs=1e-9)
-    (c, s), = names.edges["oriOutBot"]
-    assert abs(float(out["air.q"][0, c])) > 0.1   # kg/s: the start imbalance, released later
+    ((c, s),) = names.edges["oriOutBot"]
+    assert abs(float(out["air.q"][0, c])) > 0.1  # kg/s: the start imbalance, released later
 
 
 def test_mass_storage_false_is_the_quasi_steady_route():
-    model, state, _, names = read_modelica(DATA / "ClosedDoors.json", return_names=True,
-                                           mass_storage=False)
+    model, state, _, names = read_modelica(
+        DATA / "ClosedDoors.json", return_names=True, mass_storage=False
+    )
     assert names.storage == () and "air.storage" not in state
     assert names.air_references == ("volA",)
     assert model.kirchhoff["air"]._withdrawals == []

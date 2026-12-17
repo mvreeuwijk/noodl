@@ -28,55 +28,107 @@ API = ROOT / "docs" / "reference" / "api"
 
 PAGES = [
     # (file stem, title, page link for the application, modules, intro)
-    ("core", "Core library", None,
-     ["noodl.topology", "noodl.model", "noodl.contracts", "noodl.layout", "noodl.refs",
-      "noodl.validation", "noodl.layers",
-      "noodl.elements", "noodl.heads", "noodl.withdrawals", "noodl.storage",
-      "noodl.couple", "noodl.components", "noodl.solvers", "noodl.operators",
-      "noodl.modelica"],
-     "The framework every application builds on: the network, components, the layers (including "
-     "the flow allocation layer), the model, the set-up helpers, the general-purpose constitutive "
-     "laws and heads, linear operators and solvers, and the shared Modelica helpers."),
-    ("building_physics", "Building physics", "../../applications/building/index.md",
-     ["noodl.apps.building_physics", "noodl.elements", "noodl.heads"],
-     "Multi-zone airflow, heat and contaminants (CONTAM's physics; CONTAM `.prj`/`.wth`, "
-     "EPW and Modelica Buildings Library readers). The airflow constitutive laws and heads a "
-     "building uses come from the core library and are listed here too."),
-    ("street_aq", "Street air quality", "../../applications/street/index.md",
-     ["noodl.apps.street_aq"],
-     "Street-canyon networks: canyon exchange, junction routing, above-roof plumes, "
-     "chemistry and exposure (SIRANE and MUNICH physics, case readers and writers)."),
-    ("sewer", "Sewers", "../../applications/sewer/index.md", ["noodl.apps.sewer"],
-     "Gravity sewers: hydraulics, headspace air and sulfide (SWMM `.inp` reader)."),
-    ("water", "Water distribution", "../../applications/water/index.md", ["noodl.apps.water"],
-     "Pressurised water networks: pipes, pumps, valves, tanks and demand (EPANET `.inp` "
-     "reader)."),
-    ("wsimod", "WSIMOD", "../../applications/water-resources/wsimod.md",
-     ["noodl.apps.wsimod"],
-     "WSIMOD 0.8.1's daily step, transcribed: a WSIMOD `config.yml` as a noodl `Model` whose "
-     "closure runs WSIMOD's day bitwise, batched and differentiable."),
-    ("electrical", "Electrical circuits", "../../applications/electrical/index.md",
-     ["noodl.apps.electrical", "noodl.apps.electrical.modelica",
-      "noodl.apps.electrical.power"],
-     "Electrical circuits: resistors, capacitors, inductors, "
-     "sources and their waveforms, diodes, switches, transformers and controlled sources "
-     "(Modelica Standard Library device laws); impedances, constant-power loads and power "
-     "converters (Modelica Buildings Library laws); Joule heating into a thermal network; "
-     "the reader of OpenModelica circuit exports; balanced AC and DC power flow in per "
-     "unit (MATPOWER branch model, shunts, voltage-controlled generators) and the "
-     "MATPOWER case-file reader."),
+    (
+        "core",
+        "Core library",
+        None,
+        [
+            "noodl.topology",
+            "noodl.model",
+            "noodl.contracts",
+            "noodl.layout",
+            "noodl.refs",
+            "noodl.validation",
+            "noodl.layers",
+            "noodl.elements",
+            "noodl.heads",
+            "noodl.withdrawals",
+            "noodl.storage",
+            "noodl.couple",
+            "noodl.components",
+            "noodl.solvers",
+            "noodl.operators",
+            "noodl.modelica",
+        ],
+        "The framework every application builds on: the network, components, the layers "
+        "(including the flow allocation layer), the model, the set-up helpers, the general-purpose "
+        "constitutive laws and heads, linear operators and solvers, and the shared Modelica "
+        "helpers.",
+    ),
+    (
+        "building_physics",
+        "Building physics",
+        "../../applications/building/index.md",
+        ["noodl.apps.building_physics", "noodl.elements", "noodl.heads"],
+        "Multi-zone airflow, heat and contaminants (CONTAM's physics; CONTAM `.prj`/`.wth`, "
+        "EPW and Modelica Buildings Library readers). The airflow constitutive laws and heads a "
+        "building uses come from the core library and are listed here too.",
+    ),
+    (
+        "street_aq",
+        "Street air quality",
+        "../../applications/street/index.md",
+        ["noodl.apps.street_aq"],
+        "Street-canyon networks: canyon exchange, junction routing, above-roof plumes, "
+        "chemistry and exposure (SIRANE and MUNICH physics, case readers and writers).",
+    ),
+    (
+        "sewer",
+        "Sewers",
+        "../../applications/sewer/index.md",
+        ["noodl.apps.sewer"],
+        "Gravity sewers: hydraulics, headspace air and sulfide (SWMM `.inp` reader).",
+    ),
+    (
+        "water",
+        "Water distribution",
+        "../../applications/water/index.md",
+        ["noodl.apps.water"],
+        "Pressurised water networks: pipes, pumps, valves, tanks and demand (EPANET `.inp` "
+        "reader).",
+    ),
+    (
+        "wsimod",
+        "WSIMOD",
+        "../../applications/water-resources/wsimod.md",
+        ["noodl.apps.wsimod"],
+        "WSIMOD 0.8.1's daily step, transcribed: a WSIMOD `config.yml` as a noodl `Model` whose "
+        "closure runs WSIMOD's day bitwise, batched and differentiable.",
+    ),
+    (
+        "electrical",
+        "Electrical circuits",
+        "../../applications/electrical/index.md",
+        ["noodl.apps.electrical", "noodl.apps.electrical.modelica", "noodl.apps.electrical.power"],
+        "Electrical circuits: resistors, capacitors, inductors, "
+        "sources and their waveforms, diodes, switches, transformers and controlled sources "
+        "(Modelica Standard Library device laws); impedances, constant-power loads and power "
+        "converters (Modelica Buildings Library laws); Joule heating into a thermal network; "
+        "the reader of OpenModelica circuit exports; balanced AC and DC power flow in per "
+        "unit (MATPOWER branch model, shunts, voltage-controlled generators) and the "
+        "MATPOWER case-file reader.",
+    ),
 ]
 
 ROLES = [
     ("setup", "Set-up", "Build the model and its starting state and inputs."),
-    ("component", "Network components",
-     "Descriptions of the physical objects a network is built from."),
+    (
+        "component",
+        "Network components",
+        "Descriptions of the physical objects a network is built from.",
+    ),
     ("layer", "Layers and model", "The conservation layers and the model that steps them."),
-    ("law", "Constitutive laws",
-     "The relation between the flow through an edge and the potential difference across it."),
+    (
+        "law",
+        "Constitutive laws",
+        "The relation between the flow through an edge and the potential difference across it.",
+    ),
     ("head", "Heads", "Terms added to an edge's potential difference (stack, wind, drag)."),
-    ("closure", "Closures",
-     "Functions of the state that compute drivers each step (densities, flows, levels)."),
+    (
+        "closure",
+        "Closures",
+        "Functions of the state that compute drivers each step (densities, flows, levels).",
+    ),
     ("reaction", "Reactions", "Transformations applied to transported species each step."),
     ("source", "Sources and storage", "Nodal sources, withdrawals and storage."),
     ("waveform", "Waveforms", "Time signals a source follows."),
@@ -84,13 +136,22 @@ ROLES = [
     ("class", "Other classes", "Supporting types."),
     ("function", "Functions", "Calculations and helpers."),
     ("constant", "Constants and tables", "Named values and option tables."),
-    ("base", "Base classes (for extending)",
-     "Subclass these to add a constitutive law, head term, closure, reaction, withdrawal or "
-     "node storage; see "
-     "[Extending noodl](../../project/extending/index.md)."),
+    (
+        "base",
+        "Base classes (for extending)",
+        "Subclass these to add a constitutive law, head term, closure, reaction, withdrawal or "
+        "node storage; see "
+        "[Extending noodl](../../project/extending/index.md).",
+    ),
 ]
-BASE_CLASSES = {"ConstitutiveLaw", "ImplicitLaw", "HeadTerm", "Reaction", "NodeWithdrawal",
-                "NodeStorage"}
+BASE_CLASSES = {
+    "ConstitutiveLaw",
+    "ImplicitLaw",
+    "HeadTerm",
+    "Reaction",
+    "NodeWithdrawal",
+    "NodeStorage",
+}
 OPTION_MODULES = {"street_aq": "noodl.apps.street_aq.closures"}
 """Pages whose application has named model options: the module defining `OPTIONS` (option
 -> allowed values), `PRESETS` (preset -> its choices) and, in the docstring under
@@ -116,9 +177,17 @@ NAME_ROLES = {"DayRecord": "class", "WsimodResults": "class", "WsimodMassBalance
 """Public names whose role their kind does not tell: WSIMOD's day record is a dataclass of
 results, not a description of a network component; likewise the run's results and mass balance."""
 
-SETUP_NAMES = {"build_model", "initial_state", "initial_drivers", "project_to_model",
-               "drivers_from", "state_from", "check_setup", "build_power_flow",
-               "dc_power_flow"}
+SETUP_NAMES = {
+    "build_model",
+    "initial_state",
+    "initial_drivers",
+    "project_to_model",
+    "drivers_from",
+    "state_from",
+    "check_setup",
+    "build_power_flow",
+    "dc_power_flow",
+}
 
 
 _NOT_END = ("e.g", "i.e", "etc", "vs", "approx", "cf", "eq", "no", "fig")
@@ -137,12 +206,15 @@ def _first_sentence(text: str) -> str:
             depth += 1
         elif ch in ")]":
             depth = max(depth - 1, 0)
-        elif ch == "." and depth == 0 and text[i + 1:i + 2] == " " and (
-            text[i + 2:i + 3].isupper() or text[i + 2:i + 3] == "`"
+        elif (
+            ch == "."
+            and depth == 0
+            and text[i + 1 : i + 2] == " "
+            and (text[i + 2 : i + 3].isupper() or text[i + 2 : i + 3] == "`")
         ):
             word = re.split(r"[\s(]", text[:i])[-1].lower()
             if word not in _NOT_END:
-                return text[:i + 1]
+                return text[: i + 1]
     return text
 
 
@@ -211,16 +283,25 @@ def _role(name: str, obj) -> str:
         if dataclasses.is_dataclass(obj) and obj.__module__.startswith("noodl.apps"):
             return "component"
         # The instances' own `__call__`, defined by the class or a base (not `object`'s).
-        call = next((k.__dict__["__call__"] for k in obj.__mro__[:-1]
-                     if "__call__" in k.__dict__), None)
+        call = next(
+            (k.__dict__["__call__"] for k in obj.__mro__[:-1] if "__call__" in k.__dict__), None
+        )
         if call is not None:
             try:
                 params = [p for p in inspect.signature(call).parameters if p != "self"]
             except (TypeError, ValueError):
                 params = []
-            if params[:1] == ["drivers"] or name.endswith("Head") or name in {
-                "Stack", "DuctStack", "Wind", "WindProfile",
-            }:
+            if (
+                params[:1] == ["drivers"]
+                or name.endswith("Head")
+                or name
+                in {
+                    "Stack",
+                    "DuctStack",
+                    "Wind",
+                    "WindProfile",
+                }
+            ):
                 return "head"
             if params[:2] == ["state", "drivers"]:
                 return "closure"
@@ -237,8 +318,13 @@ def _entries(modules: list[str]) -> list[dict]:
         mod = importlib.import_module(modname)
         names = getattr(mod, "__all__", None)
         if names is None:
-            names = [n for n, o in vars(mod).items() if not n.startswith("_") and (
-                inspect.isclass(o) or inspect.isfunction(o)) and o.__module__ == modname]
+            names = [
+                n
+                for n, o in vars(mod).items()
+                if not n.startswith("_")
+                and (inspect.isclass(o) or inspect.isfunction(o))
+                and o.__module__ == modname
+            ]
         for name in names:
             obj = getattr(mod, name)
             key = id(obj) if (inspect.isclass(obj) or inspect.isfunction(obj)) else (modname, name)
@@ -267,11 +353,17 @@ def _constant_text(obj) -> str:
     if isinstance(obj, (int, float, str)):
         return f"`{obj!r}`"
     if isinstance(obj, (dict, types.MappingProxyType)):
-        return f"table of {len(obj)} entries: " + ", ".join(f"`{k}`" for k in list(obj)[:8]) + (
-            ", ..." if len(obj) > 8 else "")
+        return (
+            f"table of {len(obj)} entries: "
+            + ", ".join(f"`{k}`" for k in list(obj)[:8])
+            + (", ..." if len(obj) > 8 else "")
+        )
     if isinstance(obj, tuple) and obj and all(isinstance(v, str) for v in obj):
-        return f"{len(obj)} names: " + ", ".join(f"`{v}`" for v in obj[:8]) + (
-            ", ..." if len(obj) > 8 else "")
+        return (
+            f"{len(obj)} names: "
+            + ", ".join(f"`{v}`" for v in obj[:8])
+            + (", ..." if len(obj) > 8 else "")
+        )
     return f"`{type(obj).__name__}`"
 
 
@@ -284,8 +376,11 @@ def option_help(modname: str) -> dict[str, str]:
     tree = ast.parse(Path(importlib.import_module(modname).__file__).read_text("utf-8"))
     body = tree.body
     for node, after in zip(body, body[1:], strict=False):
-        targets = node.targets if isinstance(node, ast.Assign) else (
-            [node.target] if isinstance(node, ast.AnnAssign) else [])
+        targets = (
+            node.targets
+            if isinstance(node, ast.Assign)
+            else ([node.target] if isinstance(node, ast.AnnAssign) else [])
+        )
         if any(isinstance(t, ast.Name) and t.id == "OPTIONS" for t in targets):
             if isinstance(after, ast.Expr) and isinstance(after.value, ast.Constant):
                 text = after.value.value
@@ -298,12 +393,15 @@ def _options_section(modname: str) -> list[str]:
     mod = importlib.import_module(modname)
     options, presets, helps = mod.OPTIONS, mod.PRESETS, option_help(modname)
     lines = [
-        "## Model options", "",
+        "## Model options",
+        "",
         f"Keyword arguments of `build_model` choosing the physics; a preset "
         f"(`preset=`, one of {', '.join(f'`{p}`' for p in presets)}) sets them all, and any "
         f"given explicitly overrides it. A value marked with a preset's name is that "
-        f"preset's choice. Defined in `{modname}`.", "",
-        "| Option | Values | What it chooses |", "|---|---|---|",
+        f"preset's choice. Defined in `{modname}`.",
+        "",
+        "| Option | Values | What it chooses |",
+        "|---|---|---|",
     ]
     for opt, values in options.items():
         shown = []
@@ -311,15 +409,23 @@ def _options_section(modname: str) -> list[str]:
             marks = [p for p, chosen in presets.items() if chosen.get(opt) == v]
             shown.append(f"`{v}`" + (f" ({', '.join(marks)})" if marks else ""))
         lines.append(f"| `{opt}` | {'<br>'.join(shown)} | {_esc(helps.get(opt, ''))} |")
-    numeric = [k for k in next(iter(presets.values()))
-               if k not in options and not isinstance(presets[next(iter(presets))][k], dict)]
+    numeric = [
+        k
+        for k in next(iter(presets.values()))
+        if k not in options and not isinstance(presets[next(iter(presets))][k], dict)
+    ]
     if numeric:
-        lines += ["", "Numeric settings each preset fixes (each also a `build_model` keyword):",
-                  "", "| Setting | " + " | ".join(f"`{p}`" for p in presets) + " |",
-                  "|---|" + "---|" * len(presets)]
+        lines += [
+            "",
+            "Numeric settings each preset fixes (each also a `build_model` keyword):",
+            "",
+            "| Setting | " + " | ".join(f"`{p}`" for p in presets) + " |",
+            "|---|" + "---|" * len(presets),
+        ]
         for k in numeric:
-            lines.append(f"| `{k}` | " + " | ".join(
-                f"`{presets[p].get(k)!r}`" for p in presets) + " |")
+            lines.append(
+                f"| `{k}` | " + " | ".join(f"`{presets[p].get(k)!r}`" for p in presets) + " |"
+            )
     return lines + [""]
 
 
@@ -330,17 +436,27 @@ def _readers(text: str) -> str:
 def _attributes_section(modname: str) -> list[str]:
     mod = importlib.import_module(modname)
     lines = [
-        "## Network attributes", "",
+        "## Network attributes",
+        "",
         "What the builders, constitutive laws and heads read off `net.add_node(...)` and "
-        "`net.add_edge(...)`, by name. Defined in `" + modname + "`.", "",
-        "**Nodes**", "", "| Attribute | Meaning | Read by |", "|---|---|---|",
+        "`net.add_edge(...)`, by name. Defined in `" + modname + "`.",
+        "",
+        "**Nodes**",
+        "",
+        "| Attribute | Meaning | Read by |",
+        "|---|---|---|",
     ]
     for attr, (meaning, reader) in mod.NODE_ATTRIBUTES.items():
         lines.append(f"| `{attr}` | {_esc(meaning)} | {_readers(reader)} |")
     for kind, attrs in mod.EDGE_ATTRIBUTES.items():
         first, comma, rest = kind.partition(",")
-        lines += ["", f"**Edges of kind `{first}`{comma}{rest}**", "",
-                  "| Attribute | Meaning | Read by |", "|---|---|---|"]
+        lines += [
+            "",
+            f"**Edges of kind `{first}`{comma}{rest}**",
+            "",
+            "| Attribute | Meaning | Read by |",
+            "|---|---|---|",
+        ]
         for attr, (meaning, reader) in attrs.items():
             lines.append(f"| `{attr}` | {_esc(meaning)} | {_readers(reader)} |")
     return lines + [""]
@@ -360,8 +476,9 @@ def render(stem: str, title: str, link: str | None, modules: list[str], intro: s
         intro + (f" How the pieces fit together: [{title}]({link})." if link else ""),
         "Every application is set up the same way; see [Workflow](../../guide/workflow.md).",
         "",
-        f"Import from `{modules[0]}`" + (
-            "" if len(modules) == 1 else " and the modules named in each table") + ". "
+        f"Import from `{modules[0]}`"
+        + ("" if len(modules) == 1 else " and the modules named in each table")
+        + ". "
         "Each name links to its entry in the [API reference](../api/index.md), which gives every "
         "parameter.",
         "",
@@ -382,8 +499,11 @@ def render(stem: str, title: str, link: str | None, modules: list[str], intro: s
             for e in group:
                 name = f"`{e['name']}`"
                 if e["aliases"]:
-                    name += "<br><small>also " + ", ".join(
-                        f"`{a}`" for a in sorted(e["aliases"])) + "</small>"
+                    name += (
+                        "<br><small>also "
+                        + ", ".join(f"`{a}`" for a in sorted(e["aliases"]))
+                        + "</small>"
+                    )
                 lines.append(f"| {name} | {_esc(_constant_text(e['obj']))} |")
         else:
             lines += ["| Name | What it does |", "|---|---|"]
@@ -391,8 +511,11 @@ def render(stem: str, title: str, link: str | None, modules: list[str], intro: s
                 link = _api_link(e["obj"], anchors, e["module"])
                 name = f"[`{e['name']}`]({link})" if link else f"`{e['name']}`"
                 if e["aliases"]:
-                    name += "<br><small>also " + ", ".join(
-                        f"`{a}`" for a in sorted(e["aliases"])) + "</small>"
+                    name += (
+                        "<br><small>also "
+                        + ", ".join(f"`{a}`" for a in sorted(e["aliases"]))
+                        + "</small>"
+                    )
                 where = "" if len(modules) == 1 else f"<br><small>`{e['module']}`</small>"
                 lines.append(f"| {name}{where} | {_esc(_summary(e['obj']))} |")
         lines.append("")
@@ -402,12 +525,15 @@ def render(stem: str, title: str, link: str | None, modules: list[str], intro: s
 def unlinked() -> list[str]:
     """Public classes and functions the API pages do not render, as `module.name`."""
     anchors = api_anchors()
-    return sorted({
-        f"{e['obj'].__module__}.{e['obj'].__name__}"
-        for _, _, _, modules, _ in PAGES for e in _entries(modules)
-        if (inspect.isclass(e["obj"]) or inspect.isfunction(e["obj"]))
-        and _api_link(e["obj"], anchors, e["module"]) is None
-    })
+    return sorted(
+        {
+            f"{e['obj'].__module__}.{e['obj'].__name__}"
+            for _, _, _, modules, _ in PAGES
+            for e in _entries(modules)
+            if (inspect.isclass(e["obj"]) or inspect.isfunction(e["obj"]))
+            and _api_link(e["obj"], anchors, e["module"]) is None
+        }
+    )
 
 
 def undocumented() -> list[str]:
@@ -442,8 +568,10 @@ def render_index() -> str:
 
 
 def generate() -> dict[Path, str]:
-    pages = {OUT / f"{stem}.md": render(stem, title, link, mods, intro)
-             for stem, title, link, mods, intro in PAGES}
+    pages = {
+        OUT / f"{stem}.md": render(stem, title, link, mods, intro)
+        for stem, title, link, mods, intro in PAGES
+    }
     pages[OUT / "index.md"] = render_index()
     return pages
 

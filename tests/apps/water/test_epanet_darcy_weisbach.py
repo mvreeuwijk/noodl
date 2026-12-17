@@ -134,8 +134,10 @@ def test_flow_inverts_the_head_loss_in_every_regime():
     q = torch.cat([res, -res[1:]]) * math.pi * DIAMETER * NU_WATER_REF / 4.0
     n = q.numel()
     pipe = CompositeDarcyWeisbach(
-        torch.full((n,), LENGTH, dtype=F64), torch.full((n,), DIAMETER, dtype=F64),
-        torch.full((n,), EPS, dtype=F64), minor_loss=torch.full((n,), 1.5, dtype=F64),
+        torch.full((n,), LENGTH, dtype=F64),
+        torch.full((n,), DIAMETER, dtype=F64),
+        torch.full((n,), EPS, dtype=F64),
+        minor_loss=torch.full((n,), 1.5, dtype=F64),
         scale=998.2 * 9.80665,
     )
     dp = pipe.head_loss(q) * pipe.scale
@@ -148,8 +150,12 @@ def test_flow_inverts_the_head_loss_in_every_regime():
 def test_dflow_is_the_reciprocal_head_gradient_and_finite_at_zero_flow():
     pipe = _pipe(2.0)
     zero = torch.zeros(1, dtype=F64)
-    lam = 16.0 * math.pi * 1.1e-5 * (DIAMETER / FT) * (
-        LENGTH / FT / 2.0 / 32.2 / (DIAMETER / FT) / (math.pi * (DIAMETER / FT) ** 2 / 4.0) ** 2
+    lam = (
+        16.0
+        * math.pi
+        * 1.1e-5
+        * (DIAMETER / FT)
+        * (LENGTH / FT / 2.0 / 32.2 / (DIAMETER / FT) / (math.pi * (DIAMETER / FT) ** 2 / 4.0) ** 2)
     )
     expected = 1.0 / (FT * lam / FT**3)
     assert float(pipe.dflow(zero)[0]) == pytest.approx(expected, rel=1e-13)
@@ -170,8 +176,10 @@ def test_flow_gradcheck_in_dp_and_roughness(re):
 
     def fn(x, y):
         pipe = CompositeDarcyWeisbach(
-            torch.tensor([LENGTH], dtype=F64), torch.tensor([DIAMETER], dtype=F64),
-            EPS * y, minor_loss=torch.tensor([1.0], dtype=F64),
+            torch.tensor([LENGTH], dtype=F64),
+            torch.tensor([DIAMETER], dtype=F64),
+            EPS * y,
+            minor_loss=torch.tensor([1.0], dtype=F64),
         )
         return pipe.flow(h_ref * x)
 
@@ -184,8 +192,10 @@ def test_autograd_through_flow_agrees_with_dflow():
     q = torch.tensor([_reynolds_flow(r) for r in (0.0, 500.0, 2500.0, 3e4)], dtype=F64)
     n = q.numel()
     pipe = CompositeDarcyWeisbach(
-        torch.full((n,), LENGTH, dtype=F64), torch.full((n,), DIAMETER, dtype=F64),
-        torch.full((n,), EPS, dtype=F64), scale=9789.0,
+        torch.full((n,), LENGTH, dtype=F64),
+        torch.full((n,), DIAMETER, dtype=F64),
+        torch.full((n,), EPS, dtype=F64),
+        scale=9789.0,
     )
     dp = (pipe.head_loss(q) * pipe.scale).detach().requires_grad_(True)
     (grad,) = torch.autograd.grad(pipe.flow(dp).sum(), dp)

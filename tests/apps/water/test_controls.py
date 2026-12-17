@@ -60,15 +60,19 @@ def test_clocktime_control_respects_start_clocktime():
     h later (`(Htime + Tstart) % 86400 == Time`)."""
     control = Control("P1", CLOSED, None, "clocktime", value=6 * 3600.0)
     start = 20 * 3600.0
-    for now, closed in ((0.0, False), (9 * 3600.0, False), (10 * 3600.0, True),
-                        (34 * 3600.0, True), (11 * 3600.0, False)):
+    for now, closed in (
+        (0.0, False),
+        (9 * 3600.0, False),
+        (10 * 3600.0, True),
+        (34 * 3600.0, True),
+        (11 * 3600.0, False),
+    ):
         status, _, _ = _apply([control], time=_t(now), clocktime=start)
         assert (status[0].item() == CLOSED) is closed, now
     ahead = next_control_time([control], time=_t(0.0), clocktime=start, levels={}, rates={})
     assert float(ahead) == 10 * 3600.0
     # past it, the next one is a day after
-    ahead = next_control_time([control], time=_t(11 * 3600.0), clocktime=start, levels={},
-                              rates={})
+    ahead = next_control_time([control], time=_t(11 * 3600.0), clocktime=start, levels={}, rates={})
     assert float(ahead) == 23 * 3600.0
     # without a start clock time, `AT CLOCKTIME 6:00` is `AT TIME 6:00`
     assert float(next_control_time([control], time=_t(0.0), levels={}, rates={})) == 21600.0
@@ -77,26 +81,32 @@ def test_clocktime_control_respects_start_clocktime():
 def test_level_control_both_directions():
     """BELOW opens when the level is under the trigger, ABOVE closes when it is over it, and
     a level between them leaves the status alone (the pair is a hysteresis)."""
-    controls = [Control("PU", OPEN, None, "node", "T", False, 10.0),
-                Control("PU", CLOSED, None, "node", "T", True, 14.0)]
+    controls = [
+        Control("PU", OPEN, None, "node", "T", False, 10.0),
+        Control("PU", CLOSED, None, "node", "T", True, 14.0),
+    ]
     for level, expected in ((9.0, OPEN), (12.0, CLOSED), (15.0, CLOSED)):
         # the pump as a CLOSED control leaves it: shut, at speed 0
-        status, _, changed = _apply(controls, levels={"T": _t(level)},
-                                    status=_t([OPEN, CLOSED, ACTIVE]),
-                                    setting=_t([0.0, 0.0, 30.0]))
+        status, _, changed = _apply(
+            controls,
+            levels={"T": _t(level)},
+            status=_t([OPEN, CLOSED, ACTIVE]),
+            setting=_t([0.0, 0.0, 30.0]),
+        )
         assert status[1].item() == (OPEN if level < 10.0 else CLOSED)
         assert status[1].item() == expected or level == 12.0
         assert bool(changed) is (level < 10.0)
     # a falling level reaches BELOW 10 in (12 - 10) / 0.5 s; a rising one ABOVE 14 in 4 s
-    falling = next_control_time(controls, time=_t(0.0), levels={"T": _t(12.0)},
-                                rates={"T": _t(-0.5)})
-    rising = next_control_time(controls, time=_t(0.0), levels={"T": _t(12.0)},
-                               rates={"T": _t(0.5)})
+    falling = next_control_time(
+        controls, time=_t(0.0), levels={"T": _t(12.0)}, rates={"T": _t(-0.5)}
+    )
+    rising = next_control_time(controls, time=_t(0.0), levels={"T": _t(12.0)}, rates={"T": _t(0.5)})
     assert float(falling) == pytest.approx(4.0)
     assert float(rising) == pytest.approx(4.0)
     # a level moving away from a trigger does not reach it
-    away = next_control_time(controls[:1], time=_t(0.0), levels={"T": _t(12.0)},
-                             rates={"T": _t(0.5)})
+    away = next_control_time(
+        controls[:1], time=_t(0.0), levels={"T": _t(12.0)}, rates={"T": _t(0.5)}
+    )
     assert away == torch.inf
 
 
@@ -105,8 +115,9 @@ def test_a_level_crossing_is_rounded_to_whole_seconds():
     rounds to 0 does not end a step."""
     control = [Control("PU", CLOSED, None, "node", "T", True, 14.0)]
     for rate, expected in ((1 / 4.4, 4.0), (1 / 4.5, 5.0), (1 / 0.4, torch.inf)):
-        ahead = next_control_time(control, time=_t(0.0), levels={"T": _t(13.0)},
-                                  rates={"T": _t(rate)})
+        ahead = next_control_time(
+            control, time=_t(0.0), levels={"T": _t(13.0)}, rates={"T": _t(rate)}
+        )
         assert float(ahead) == expected, rate
 
 
@@ -117,13 +128,21 @@ def test_a_closed_control_on_a_pump_closed_at_speed_one_ends_a_step():
     on a pump already at 0 it changes nothing. The cause of Net6's first divergence
     (PUMP-3881 at 1050 s, `test_water_networks`)."""
     control = [Control("PU", CLOSED, None, "node", "T", True, 14.0)]
-    kw = dict(time=_t(0.0), levels={"T": _t(13.0)}, rates={"T": _t(1 / 100.0)},
-              link_names=LINKS, link_kinds=KINDS)
+    kw = dict(
+        time=_t(0.0),
+        levels={"T": _t(13.0)},
+        rates={"T": _t(1 / 100.0)},
+        link_names=LINKS,
+        link_kinds=KINDS,
+    )
     closed = _t([OPEN, CLOSED, ACTIVE])
-    assert float(next_control_time(control, status=closed, setting=_t([0.0, 1.0, 30.0]),
-                                   **kw)) == 100.0
-    assert next_control_time(control, status=closed, setting=_t([0.0, 0.0, 30.0]),
-                             **kw) == torch.inf
+    assert (
+        float(next_control_time(control, status=closed, setting=_t([0.0, 1.0, 30.0]), **kw))
+        == 100.0
+    )
+    assert (
+        next_control_time(control, status=closed, setting=_t([0.0, 0.0, 30.0]), **kw) == torch.inf
+    )
     status, setting, changed = _apply(control, levels={"T": _t(14.5)}, status=closed)
     assert (status[1].item(), setting[1].item(), bool(changed)) == (CLOSED, 0.0, True)
 
@@ -148,13 +167,12 @@ def test_pressure_control_needs_a_resolve():
     # without pressures the control is not tested: it acts after a solve, never before
     assert not bool(_apply([control], time=_t(0.0), levels={"T": _t(0.0)})[2])
 
-    net = _two_source_network(controls=(
-        Control("P2", CLOSED, None, "node", "J1", True, 40.0),))
+    net = _two_source_network(controls=(Control("P2", CLOSED, None, "node", "J1", True, 40.0),))
     model, state, drivers = build_model(net)
     assert model.control_closure is not None
     free, free_state, free_drivers = build_model(_two_source_network())
     open_flows = water_steady(free, free_state, free_drivers)["water.q"]
-    assert float(open_flows[1]) != 0.0   # P2 carries water without the control
+    assert float(open_flows[1]) != 0.0  # P2 carries water without the control
     out = water_steady(model, state, drivers)
     assert out["water.link_status"][1].item() == CLOSED
     assert abs(float(out["water.q"][1])) <= ZERO_FLOW
@@ -163,22 +181,29 @@ def test_pressure_control_needs_a_resolve():
 
 def _two_source_network(**kwargs):
     """R1 (50 m) - P1 - J1 (5 L/s) - P2 - R2 (45 m)."""
-    pipes = (WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0),
-             WaterPipe("P2", "J1", "R2", 500.0, 0.3, 130.0))
-    return WaterNetwork(junctions=(Junction("J1", 0.0, 0.005),),
-                        reservoirs=(Reservoir("R1", 50.0), Reservoir("R2", 45.0)),
-                        pipes=pipes, **kwargs)
+    pipes = (
+        WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0),
+        WaterPipe("P2", "J1", "R2", 500.0, 0.3, 130.0),
+    )
+    return WaterNetwork(
+        junctions=(Junction("J1", 0.0, 0.005),),
+        reservoirs=(Reservoir("R1", 50.0), Reservoir("R2", 45.0)),
+        pipes=pipes,
+        **kwargs,
+    )
 
 
 def test_setting_action_activates_a_valve():
     """A numeric setting on a valve makes it ACTIVE at that setting (an OPEN or CLOSED valve
     keeps its setting); on a pump it is the relative speed, and 0 closes it; OPEN runs a pump
     at speed 1."""
-    controls = [Control("V1", None, 55.0, "time", value=10.0),
-                Control("PU", None, 0.0, "time", value=20.0),
-                Control("PU", None, 0.8, "time", value=30.0),
-                Control("PU", OPEN, None, "time", value=40.0),
-                Control("V1", CLOSED, None, "time", value=50.0)]
+    controls = [
+        Control("V1", None, 55.0, "time", value=10.0),
+        Control("PU", None, 0.0, "time", value=20.0),
+        Control("PU", None, 0.8, "time", value=30.0),
+        Control("PU", OPEN, None, "time", value=40.0),
+        Control("V1", CLOSED, None, "time", value=50.0),
+    ]
     start = dict(status=_t([OPEN, OPEN, OPEN]), setting=_t([0.0, 0.5, 30.0]))
     status, setting, changed = _apply(controls, time=_t(10.0), **start)
     assert (status[2].item(), setting[2].item(), bool(changed)) == (ACTIVE, 55.0, True)
@@ -191,8 +216,9 @@ def test_setting_action_activates_a_valve():
     status, setting, changed = _apply(controls, time=_t(50.0), **start)
     assert (status[2].item(), setting[2].item()) == (CLOSED, 30.0)
     # nothing changes when the link already is as the control says
-    _, _, changed = _apply(controls[3:4], time=_t(40.0), status=_t([OPEN, OPEN, OPEN]),
-                           setting=_t([0.0, 1.0, 30.0]))
+    _, _, changed = _apply(
+        controls[3:4], time=_t(40.0), status=_t([OPEN, OPEN, OPEN]), setting=_t([0.0, 1.0, 30.0])
+    )
     assert not bool(changed)
     with pytest.raises(ValueError, match="pump or a valve"):
         _apply([Control("P1", None, 3.0, "time", value=0.0)], time=_t(0.0))
@@ -217,10 +243,15 @@ def test_a_step_ends_at_the_next_time_control():
     net = WaterNetwork(
         junctions=(Junction("J1", 0.0, 0.002),),
         reservoirs=(Reservoir("R1", 50.0),),
-        tanks=(Tank("T1", elevation=40.0, init_level=5.0, min_level=0.0, max_level=20.0,
-                    diameter=10.0),),
-        pipes=(WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0),
-               WaterPipe("P2", "J1", "T1", 100.0, 0.3, 130.0)),
+        tanks=(
+            Tank(
+                "T1", elevation=40.0, init_level=5.0, min_level=0.0, max_level=20.0, diameter=10.0
+            ),
+        ),
+        pipes=(
+            WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0),
+            WaterPipe("P2", "J1", "T1", 100.0, 0.3, 130.0),
+        ),
         controls=(Control("P2", CLOSED, None, "time", value=600.0),),
     )
     model, _, _ = build_model(dataclasses.replace(net, duration=7200.0))
@@ -252,14 +283,19 @@ def test_a_valve_setting_control_in_a_network():
     model, state, drivers = build_model(net)
     at = lambda t: {**drivers, "water.time": _t(t)}  # noqa: E731
     state = water_steady(model, state, at(0.0))
-    drop = lambda s: float(s["water.phi"][model.node_names.index("A")]  # noqa: E731
-                           - s["water.phi"][model.node_names.index("B")])
+
+    def drop(s):
+        return float(
+            s["water.phi"][model.node_names.index("A")]
+            - s["water.phi"][model.node_names.index("B")]
+        )
+
     before = drop(state)
     state = water_steady(model, state, at(600.0))
     assert state["water.link_status"][1].item() == ACTIVE
     assert state["water.link_setting"][1].item() == 500.0
     assert drop(state) == pytest.approx(before * 100.0, rel=1e-6)
-    state = water_steady(model, state, at(1200.0))   # carried on
+    state = water_steady(model, state, at(1200.0))  # carried on
     assert drop(state) == pytest.approx(before * 100.0, rel=1e-6)
 
 
@@ -270,7 +306,8 @@ def _prv_network(setting, controls=()):
         reservoirs=(Reservoir("R1", 50.0),),
         pipes=(WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),),
         valves=(Valve("V1", "A", "B", 0.2, "PRV", setting),),
-        controls=controls, headloss="D-W",
+        controls=controls,
+        headloss="D-W",
     )
 
 
@@ -296,10 +333,15 @@ def test_a_no_op_setting_control_on_darcy_weisbach_does_not_end_a_step():
     net = WaterNetwork(
         junctions=(Junction("A", 0.0, 0.0), Junction("B", 0.0, 0.002)),
         reservoirs=(Reservoir("R1", 50.0),),
-        tanks=(Tank("T1", elevation=40.0, init_level=5.0, min_level=0.0, max_level=20.0,
-                    diameter=10.0),),
-        pipes=(WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),
-               WaterPipe("P2", "B", "T1", 100.0, 0.3, 130.0)),
+        tanks=(
+            Tank(
+                "T1", elevation=40.0, init_level=5.0, min_level=0.0, max_level=20.0, diameter=10.0
+            ),
+        ),
+        pipes=(
+            WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),
+            WaterPipe("P2", "B", "T1", 100.0, 0.3, 130.0),
+        ),
         valves=(Valve("V1", "A", "B", 0.2, "PRV", 30.0),),
         controls=(Control("V1", None, 30.0, "time", value=600.0),),
         headloss="D-W",
@@ -312,8 +354,9 @@ def test_a_no_op_setting_control_on_darcy_weisbach_does_not_end_a_step():
 
 def test_a_control_on_a_reservoir_or_a_numeric_setting_on_a_gpv_is_refused():
     with pytest.raises(ValueError, match="reservoir 'R1'"):
-        _two_source_network(controls=(Control("P2", CLOSED, None, "node", "R1", True,
-                                              1.0),)).validate()
+        _two_source_network(
+            controls=(Control("P2", CLOSED, None, "node", "R1", True, 1.0),)
+        ).validate()
     net = WaterNetwork(
         junctions=(Junction("A", 0.0, 0.0), Junction("B", 0.0, 0.002)),
         reservoirs=(Reservoir("R1", 50.0),),
@@ -327,22 +370,24 @@ def test_a_control_on_a_reservoir_or_a_numeric_setting_on_a_gpv_is_refused():
 
 def test_the_closure_needs_the_kinds_of_the_links_it_controls_unless_they_are_pumps():
     from noodl.apps.water.tanks import LinkData, TankLevels
-    tank = Tank("T1", elevation=0.0, init_level=1.0, min_level=0.0, max_level=2.0,
-                diameter=1.0)
+
+    tank = Tank("T1", elevation=0.0, init_level=1.0, min_level=0.0, max_level=2.0, diameter=1.0)
     kwargs = dict(tank_nodes=[0], dt=3600.0, reservoir_heads=torch.zeros(0, dtype=F64))
     links = dict(names=["P1", "V1"], status=torch.ones(2, dtype=F64))
     control = Control("V1", CLOSED, None, "node", "T1", True, 1.0)
     with pytest.raises(ValueError, match="LinkData.kinds"):
         TankLevels([tank], [control], [], links=LinkData(**links), **kwargs)
-    TankLevels([tank], [control], [], links=LinkData(**links, kinds=["PIPE", "VALVE"]),
-               **kwargs)
+    TankLevels([tank], [control], [], links=LinkData(**links, kinds=["PIPE", "VALVE"]), **kwargs)
 
 
 def test_the_pressure_switch_cap_names_the_links_and_junctions():
     """Two pressure controls that undo each other never settle."""
-    net = _two_source_network(controls=(
-        Control("P2", CLOSED, None, "node", "J1", False, 49.0),
-        Control("P2", OPEN, None, "node", "J1", True, 49.0),))
+    net = _two_source_network(
+        controls=(
+            Control("P2", CLOSED, None, "node", "J1", False, 49.0),
+            Control("P2", OPEN, None, "node", "J1", True, 49.0),
+        )
+    )
     model, state, drivers = build_model(net)
     with pytest.raises(RuntimeError, match=r"\['P2'\].*\['J1'\]"):
         water_steady(model, state, drivers)
@@ -358,8 +403,9 @@ def test_gradient_through_a_setting_driver_with_a_control_that_does_not_fire():
     def head(setting):
         setting_driver = drivers["water.setting"].clone()
         setting_driver[j] = setting
-        out = water_steady(model, state, {**drivers, "water.setting": setting_driver,
-                                          "water.time": _t(0.0)})
+        out = water_steady(
+            model, state, {**drivers, "water.setting": setting_driver, "water.time": _t(0.0)}
+        )
         return out["water.phi"][model.node_names.index("B")]
 
     s0 = torch.tensor(30.0 * model.head_scale, dtype=F64, requires_grad=True)
@@ -368,7 +414,7 @@ def test_gradient_through_a_setting_driver_with_a_control_that_does_not_fire():
     h = 1e-4
     fd = (head(s0.detach() + h) - head(s0.detach() - h)) / (2 * h)
     assert float(grad) == pytest.approx(float(fd), rel=1e-5)
-    assert float(grad) == pytest.approx(1.0, rel=1e-4)   # the held head follows its setting
+    assert float(grad) == pytest.approx(1.0, rel=1e-4)  # the held head follows its setting
 
 
 def test_gradient_through_a_setting_driver_with_a_setting_control_on_the_valve_itself():
@@ -382,8 +428,9 @@ def test_gradient_through_a_setting_driver_with_a_setting_control_on_the_valve_i
     def head(setting):
         setting_driver = drivers["water.setting"].clone()
         setting_driver[j] = setting
-        out = water_steady(model, state, {**drivers, "water.setting": setting_driver,
-                                          "water.time": _t(0.0)})
+        out = water_steady(
+            model, state, {**drivers, "water.setting": setting_driver, "water.time": _t(0.0)}
+        )
         return out["water.phi"][model.node_names.index("B")]
 
     s0 = torch.tensor(30.0 * model.head_scale, dtype=F64, requires_grad=True)
@@ -398,8 +445,8 @@ def test_a_pressure_switch_loop_that_has_settled_on_its_last_solve_is_not_an_err
     """`water_steady` tests the last solve before it gives up: a network that needs exactly
     `MAX_PRESSURE_SWITCHES` switches has settled, it is no failure."""
     from noodl.apps.water import network
-    net = _two_source_network(controls=(
-        Control("P2", CLOSED, None, "node", "J1", True, 40.0),))
+
+    net = _two_source_network(controls=(Control("P2", CLOSED, None, "node", "J1", True, 40.0),))
     model, state, drivers = build_model(net)
     monkeypatch.setattr(network, "MAX_PRESSURE_SWITCHES", 1)
     out = water_steady(model, state, drivers)

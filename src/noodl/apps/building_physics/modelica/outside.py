@@ -61,7 +61,7 @@ def reg_step(x, y1, y2, x_small: float) -> Tensor:
     x, y1, y2 = _f64(x), _f64(y1), _f64(y2)
     if x_small > 0:
         s = x / x_small
-        mid = s * (s ** 2 - 3) * (y2 - y1) / 4 + (y1 + y2) / 2
+        mid = s * (s**2 - 3) * (y2 - y1) / 4 + (y1 + y2) / 2
     else:
         mid = (y1 + y2) / 2 + torch.zeros_like(x)
     return torch.where(x > x_small, y1, torch.where(x < -x_small, y2, mid))
@@ -77,9 +77,15 @@ def incidence_angle(wind_direction, surface_azimuth: float) -> Tensor:
 
 def _swami_chandra(aR: Tensor, G: float) -> Tensor:
     sin_half, cos_half = torch.sin(aR / 2), torch.cos(aR / 2)
-    return torch.log(1.248 - 0.703 * sin_half - 1.175 * torch.sin(aR) ** 2
-                     + 0.131 * torch.sin(2 * aR * G) ** 3 + 0.769 * cos_half
-                     + 0.071 * G ** 2 * sin_half ** 2 + 0.717 * cos_half ** 2)
+    return torch.log(
+        1.248
+        - 0.703 * sin_half
+        - 1.175 * torch.sin(aR) ** 2
+        + 0.131 * torch.sin(2 * aR * G) ** 3
+        + 0.769 * cos_half
+        + 0.071 * G**2 * sin_half**2
+        + 0.717 * cos_half**2
+    )
 
 
 def low_rise_pressure_coefficient(incidence, cp_normal: float, side_ratio: float) -> Tensor:
@@ -95,14 +101,13 @@ def low_rise_pressure_coefficient(incidence, cp_normal: float, side_ratio: float
     a = _f64(incidence)
     G = math.log(side_ratio)
     pi2 = 2 * PI
-    aR = torch.where(a < 0, -a, a)                                       # :32
-    aR = torch.where(aR > pi2, aR - torch.floor(aR / pi2) * pi2, aR)    # :34-36
-    aR = torch.where(aR > PI, pi2 - aR, aR)                              # :38-40
-    a180 = math.log(1.248 - 0.703 + 0.131 * math.sin(2 * PI * G) ** 3
-                    + 0.071 * G ** 2)                                    # :19-21
-    body = _swami_chandra(aR, G)                                         # :65-66
-    low = reg_step(aR - _A_DEL2, body, 1.0, _A_DEL2)                     # :48-55
-    high = reg_step(aR + _A_DEL2 - PI, a180, body, _A_DEL2)              # :56-64
+    aR = torch.where(a < 0, -a, a)  # :32
+    aR = torch.where(aR > pi2, aR - torch.floor(aR / pi2) * pi2, aR)  # :34-36
+    aR = torch.where(aR > PI, pi2 - aR, aR)  # :38-40
+    a180 = math.log(1.248 - 0.703 + 0.131 * math.sin(2 * PI * G) ** 3 + 0.071 * G**2)  # :19-21
+    body = _swami_chandra(aR, G)  # :65-66
+    low = reg_step(aR - _A_DEL2, body, 1.0, _A_DEL2)  # :48-55
+    high = reg_step(aR + _A_DEL2 - PI, a180, body, _A_DEL2)  # :56-64
     return cp_normal * torch.where(aR < _A_DEL, low, torch.where(aR > _A_MAX, high, body))
 
 
@@ -122,14 +127,15 @@ def _hermite_linear(x, x1, x2, y1, y2, y1d, y2d) -> Tensor:
     (`Modelica/Fluid/Utilities.mo:807-823`)."""
     h = x2 - x1
     t = (x - x1) / h
-    aux3, aux2 = t ** 3, t ** 2
+    aux3, aux2 = t**3, t**2
     h00 = 2 * aux3 - 3 * aux2 + 1
     h10 = aux3 - 2 * aux2 + t
     h01 = -2 * aux3 + 3 * aux2
     h11 = aux3 - aux2
     inside = y1 * h00 + h * y1d * h10 + y2 * h01 + h * y2d * h11
-    return torch.where((x > x1) & (x < x2), inside,
-                       torch.where(x <= x1, y1 + (x - x1) * y1d, y2 + (x - x2) * y2d))
+    return torch.where(
+        (x > x1) & (x < x2), inside, torch.where(x <= x1, y1 + (x - x1) * y1d, y2 + (x - x2) * y2d)
+    )
 
 
 class PressureCoefficientProfile:
@@ -151,16 +157,19 @@ class PressureCoefficientProfile:
         c = [float(v) for v in cp]
         n = len(inc)
         if n != len(c):
-            raise ValueError(f"incidence angles ({n}) and Cp values ({len(c)}) differ in "
-                             f"length")
+            raise ValueError(f"incidence angles ({n}) and Cp values ({len(c)}) differ in length")
         if n < 2:
-            raise ValueError("at least two incidence angles are needed (the table is "
-                             "extended from its second-to-last point)")
+            raise ValueError(
+                "at least two incidence angles are needed (the table is "
+                "extended from its second-to-last point)"
+            )
         if not abs(inc[0]) < 1e-4:
             raise ValueError(f"the first incidence angle must be 0, got {inc[0]!r} rad")
         if not 2 * PI - inc[-1] > 1e-4:
-            raise ValueError(f"the last incidence angle must be below 2 pi by more than "
-                             f"1e-4 rad, got {inc[-1]!r} rad")
+            raise ValueError(
+                f"the last incidence angle must be below 2 pi by more than "
+                f"1e-4 rad, got {inc[-1]!r} rad"
+            )
         x = [inc[n - 2] - 2 * PI, *inc, 2 * PI + inc[0], 2 * PI + inc[1]]
         y = [c[n - 2], *c, c[0], c[1]]
         if any(b <= a for a, b in zip(x, x[1:], strict=False)):
@@ -170,12 +179,13 @@ class PressureCoefficientProfile:
         self.d = _secant_mean_derivatives(self.x, self.y)
 
     def __call__(self, incidence) -> Tensor:
-        aR = torch.remainder(_f64(incidence), 2 * PI)                         # :19
+        aR = torch.remainder(_f64(incidence), 2 * PI)  # :19
         m = self.x.numel()
         # :21-26: the last j in 1..m-1 with aR > x[j] (1 if none); 0-based here.
-        i = ((aR.unsqueeze(-1) > self.x[:m - 1]).sum(-1) - 1).clamp(min=0)
-        return _hermite_linear(aR, self.x[i], self.x[i + 1], self.y[i], self.y[i + 1],
-                               self.d[i], self.d[i + 1])
+        i = ((aR.unsqueeze(-1) > self.x[: m - 1]).sum(-1) - 1).clamp(min=0)
+        return _hermite_linear(
+            aR, self.x[i], self.x[i + 1], self.y[i], self.y[i + 1], self.d[i], self.d[i + 1]
+        )
 
 
 def saturation_pressure(T) -> Tensor:
@@ -188,7 +198,7 @@ def saturation_pressure(T) -> Tensor:
     liquid = 611.657 * torch.exp(17.2799 - 4102.99 / (T - 35.719))
     a1, a2, n1, n2 = -13.9281690, 34.7078238, -1.5, -1.25
     r1 = T / 273.16
-    ice = torch.exp(a1 - a1 * r1 ** n1 + a2 - a2 * r1 ** n2) * 611.657
+    ice = torch.exp(a1 - a1 * r1**n1 + a2 - a2 * r1**n2) * 611.657
     return reg_step(T - 273.16, liquid, ice, 1.0)
 
 
@@ -225,13 +235,22 @@ def outside_air(p_atm, T, relative_humidity, med: AirMedium) -> OutsideAir:
     """`Outside`: the atmospheric pressure `p_atm` (Pa), the dry-bulb temperature `T` (K), the
     water mass fraction of `relative_humidity` (1; `None` for a medium without water)."""
     p_atm, T = _f64(p_atm), _f64(T)
-    return OutsideAir(p=p_atm, T=T, X_w=_water(p_atm, T, relative_humidity, med),
-                      wind_pressure=None)
+    return OutsideAir(
+        p=p_atm, T=T, X_w=_water(p_atm, T, relative_humidity, med), wind_pressure=None
+    )
 
 
-def wind_exposed_air(p_atm, T, relative_humidity, med: AirMedium, *, pressure_coefficient,
-                     wind_speed, density_at_boundary: bool,
-                     speed_modifier: float = 1.0) -> OutsideAir:
+def wind_exposed_air(
+    p_atm,
+    T,
+    relative_humidity,
+    med: AirMedium,
+    *,
+    pressure_coefficient,
+    wind_speed,
+    density_at_boundary: bool,
+    speed_modifier: float = 1.0,
+) -> OutsideAir:
     """An `Outside` boundary with wind (module docstring): pressure `p_atm + pWin` (Pa) with
     `pWin = speed_modifier 0.5 Cp d v^2`, `Cp` = `pressure_coefficient` (1), `v` =
     `wind_speed` (m/s). `density_at_boundary=False` takes `d` at `p_atm` and the medium's
@@ -244,8 +263,7 @@ def wind_exposed_air(p_atm, T, relative_humidity, med: AirMedium, *, pressure_co
         X0 = med.X_default[0] if med.has_moisture else 0.0
         p_win = 0.5 * cp * v * v * med.density(p_atm, T, X0)  # Outside_Cp.mo:32-35
         p = p_atm + p_win
-        return OutsideAir(p=p, T=T, X_w=_water(p, T, relative_humidity, med),
-                          wind_pressure=p_win)
+        return OutsideAir(p=p, T=T, X_w=_water(p, T, relative_humidity, med), wind_pressure=p_win)
     p = p_atm
     for _ in range(FIXED_POINT_MAX):
         d = med.density(p, T, _water(p, T, relative_humidity, med))

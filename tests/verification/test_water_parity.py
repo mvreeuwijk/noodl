@@ -185,16 +185,12 @@ def test_the_reader_converts_net1_gpm_and_feet(tmp_path):
     assert tank.diameter == pytest.approx(50.5 * 0.3048, rel=1e-15)
     assert net.curves["1"] == ((1500 * 3.785411784e-3 / 60.0, 250 * 0.3048),)
     assert [(c.link, c.status, c.trigger, c.node, c.above) for c in net.controls] == [
-        ("9", 1, "node", "2", False), ("9", 0, "node", "2", True)
+        ("9", 1, "node", "2", False),
+        ("9", 0, "node", "2", True),
     ]
-    assert [c.value for c in net.controls] == pytest.approx(
-        [110 * 0.3048, 140 * 0.3048], rel=1e-15
-    )
-    assert net.patterns["1"] == (1.0, 1.2, 1.4, 1.6, 1.4, 1.2,
-                                 1.0, 0.8, 0.6, 0.4, 0.6, 0.8)
-    assert (net.duration, net.hydraulic_timestep, net.pattern_timestep) == (
-        86400.0, 3600.0, 7200.0
-    )
+    assert [c.value for c in net.controls] == pytest.approx([110 * 0.3048, 140 * 0.3048], rel=1e-15)
+    assert net.patterns["1"] == (1.0, 1.2, 1.4, 1.6, 1.4, 1.2, 1.0, 0.8, 0.6, 0.4, 0.6, 0.8)
+    assert (net.duration, net.hydraulic_timestep, net.pattern_timestep) == (86400.0, 3600.0, 7200.0)
 
 
 # --------------------------------------------------------------------------- Net1 extended period
@@ -233,8 +229,7 @@ def test_net1_extended_period_tank_level(tmp_path):
     reference = results.node["head"]["2"] - net.tanks[0].elevation
     assert len(levels) == len(reference)
     worst = max(
-        abs(mine - float(theirs))
-        for mine, theirs in zip(levels, reference.tolist(), strict=True)
+        abs(mine - float(theirs)) for mine, theirs in zip(levels, reference.tolist(), strict=True)
     )
     assert worst < 2e-4, worst
     # The event shortening costs a handful of extra solves, not a finer grid throughout.
@@ -252,9 +247,16 @@ def _compare_run(model, run, results, *, tanks=(), heads=1e-5, levels=2e-4, flow
     theirs = torch.tensor(results.node["head"][names].to_numpy(), dtype=F64)
     worst_h = float(((run.head - theirs).abs() / theirs.abs().clamp(min=1.0)).max())
     net = model.water_network
-    worst_l = max((float((run.tank_level[:, k] - (theirs[:, names.index(t.name)]
-                                                    - t.elevation)).abs().max())
-                   for k, t in enumerate(net.tanks) if t.name in tanks), default=0.0)
+    worst_l = max(
+        (
+            float(
+                (run.tank_level[:, k] - (theirs[:, names.index(t.name)] - t.elevation)).abs().max()
+            )
+            for k, t in enumerate(net.tanks)
+            if t.name in tanks
+        ),
+        default=0.0,
+    )
     q = torch.tensor(results.link["flowrate"][model.link_names].to_numpy(), dtype=F64)
     worst_q = float((run.flow - q).abs().max())
     status = torch.tensor(results.link["status"][model.link_names].to_numpy())
@@ -270,17 +272,25 @@ _NET1_RESERVOIR = " 9               \t800         \t                \t;"
 #: Net1 edited for each [TIMES] key and pattern kind `water_run` honours.
 _NET1_TIMING = {
     # report every 2 h from 2 h (EPANET's `Rtime`: from REPORT START by REPORT TIMESTEP)
-    "report": [(" Report Timestep    \t1:00", " Report Timestep    \t2:00"),
-               (" Report Start       \t0:00", " Report Start       \t2:00")],
+    "report": [
+        (" Report Timestep    \t1:00", " Report Timestep    \t2:00"),
+        (" Report Start       \t0:00", " Report Start       \t2:00"),
+    ],
     # the demand pattern shifted by an hour (`demands`: `(t + Pstart) / Pstep`)
     "pattern-start": [(" Pattern Start      \t0:00", " Pattern Start      \t1:00")],
     # a pump speed pattern, its 0 closing the pump for two hours (`setlinksetting`)
-    "speed": [(_NET1_PUMP, _NET1_PUMP.replace("HEAD 1\t;", "HEAD 1\tPATTERN SP\t;")),
-              ("[PATTERNS]", "[PATTERNS]\n SP 1.0 0.9 0.0 1.1 1.05 0.95")],
+    "speed": [
+        (_NET1_PUMP, _NET1_PUMP.replace("HEAD 1\t;", "HEAD 1\tPATTERN SP\t;")),
+        ("[PATTERNS]", "[PATTERNS]\n SP 1.0 0.9 0.0 1.1 1.05 0.95"),
+    ],
     # a reservoir head pattern (`demands`: `H = El F[k]`)
-    "reservoir": [(_NET1_RESERVOIR, _NET1_RESERVOIR.replace("\t                \t;",
-                                                            "\tRH              \t;")),
-                  ("[PATTERNS]", "[PATTERNS]\n RH 1.0 1.01 0.99 1.02")],
+    "reservoir": [
+        (
+            _NET1_RESERVOIR,
+            _NET1_RESERVOIR.replace("\t                \t;", "\tRH              \t;"),
+        ),
+        ("[PATTERNS]", "[PATTERNS]\n RH 1.0 1.01 0.99 1.02"),
+    ],
 }
 
 
@@ -302,7 +312,7 @@ def test_net1_report_times_and_patterns_match_epanet(tmp_path, case):
     theirs = torch.tensor(results.link["setting"]["9"].to_numpy(), dtype=F64)
     torch.testing.assert_close(run.setting[:, pump], theirs, rtol=0, atol=1e-6)
     if case == "speed":
-        assert run.status[:, pump].tolist().count(0) >= 2   # the 0 of the pattern
+        assert run.status[:, pump].tolist().count(0) >= 2  # the 0 of the pattern
 
 
 _RULES_NETWORK = """[TITLE]
@@ -370,6 +380,7 @@ def _toolkit_run(path, links, nodes):
     time in a rule): `{t: {"head": [...], "flow": [...] (m3/s, an LPS file), "status": [...],
     "setting": [...]}}` at every whole hour."""
     from wntr.epanet.util import EN
+
     rows = {}
     with epanet_session(path) as en:
         en.ENopenH()
@@ -379,12 +390,12 @@ def _toolkit_run(path, links, nodes):
             if t % 3600 == 0:
                 rows[t] = {
                     "head": [en.ENgetnodevalue(en.ENgetnodeindex(k), EN.HEAD) for k in nodes],
-                    "flow": [en.ENgetlinkvalue(en.ENgetlinkindex(k), EN.FLOW) / 1000.0
-                             for k in links],
-                    "status": [en.ENgetlinkvalue(en.ENgetlinkindex(k), EN.STATUS)
-                               for k in links],
-                    "setting": [en.ENgetlinkvalue(en.ENgetlinkindex(k), EN.SETTING)
-                                for k in links]}
+                    "flow": [
+                        en.ENgetlinkvalue(en.ENgetlinkindex(k), EN.FLOW) / 1000.0 for k in links
+                    ],
+                    "status": [en.ENgetlinkvalue(en.ENgetlinkindex(k), EN.STATUS) for k in links],
+                    "setting": [en.ENgetlinkvalue(en.ENgetlinkindex(k), EN.SETTING) for k in links],
+                }
             if en.ENnextH() <= 0:
                 break
         en.ENcloseH()
@@ -421,16 +432,14 @@ def test_rules_match_epanet(tmp_path):
         worst_l = float((run.tank_level[:, 0] - (heads[:, tank] - 40.0)).abs().max())
         worst_h = float(((run.head - heads).abs() / heads.abs().clamp(min=1.0)).max())
         worst_q = float((run.flow - flows).abs().max())
-        assert worst_l < 2e-4 and worst_h < 1e-5 and worst_q < 1e-6, (worst_l, worst_h,
-                                                                       worst_q)
+        assert worst_l < 2e-4 and worst_h < 1e-5 and worst_q < 1e-6, (worst_l, worst_h, worst_q)
         pump, valve = model.link_names.index("PU1"), model.link_names.index("V1")
         assert run.status[:, pump].tolist() == states[:, pump].to(torch.long).tolist()
-        torch.testing.assert_close(run.setting[:, valve], settings[:, valve], rtol=0,
-                                   atol=1e-5)
-        assert {18.0, 25.0} <= set(settings[:, valve].tolist())       # THEN and ELSE
+        torch.testing.assert_close(run.setting[:, valve], settings[:, valve], rtol=0, atol=1e-5)
+        assert {18.0, 25.0} <= set(settings[:, valve].tolist())  # THEN and ELSE
         if night == 3:
             by_priority = states[:, pump].clone()
-    assert not torch.equal(by_priority, states[:, pump])               # PRIORITY decides
+    assert not torch.equal(by_priority, states[:, pump])  # PRIORITY decides
 
 
 @pytest.mark.parametrize("pump", ["HEAD C1", "POWER 6"], ids=["curve", "power"])
@@ -449,7 +458,8 @@ def test_energy_under_rules_matches_epanet(tmp_path, pump):
     worst = 0.0
     for night in (3, 1):
         text = _RULES_NETWORK.format(night=night).replace(
-            "[OPTIONS]", "[ENERGY]\n Global Price 0.1\n Demand Charge 2.0\n[OPTIONS]", 1)
+            "[OPTIONS]", "[ENERGY]\n Global Price 0.1\n Demand Charge 2.0\n[OPTIONS]", 1
+        )
         assert " PU1  R1  J1  HEAD C1" in text
         text = text.replace(" PU1  R1  J1  HEAD C1", " PU1  R1  J1  " + pump)
         path = tmp_path / f"rules{night}.inp"
@@ -458,15 +468,20 @@ def test_energy_under_rules_matches_epanet(tmp_path, pump):
         epanet_results(path, reader=reader)
         model, _, _ = build_model(read_epanet_inp(path))
         energy = water_run(model, quality=False).energy
-        ours = [float(energy.utilisation[0]), float(energy.efficiency[0]),
-                float(energy.energy_per_volume[0]), float(energy.average_power[0]),
-                float(energy.peak_power[0]), float(energy.cost[0])]
+        ours = [
+            float(energy.utilisation[0]),
+            float(energy.efficiency[0]),
+            float(energy.energy_per_volume[0]),
+            float(energy.average_power[0]),
+            float(energy.peak_power[0]),
+            float(energy.cost[0]),
+        ]
         for a, b in zip(ours, reader.energy["PU1"], strict=True):
             assert a == pytest.approx(b, rel=1e-5), (night, ours, reader.energy["PU1"])
-        assert float(energy.demand_charge) == pytest.approx(float(reader.peak_energy[0]),
-                                                            rel=1e-5)
-        worst = max(worst, max(abs(a - b) / abs(b) for a, b in
-                               zip(ours, reader.energy["PU1"], strict=True)))
+        assert float(energy.demand_charge) == pytest.approx(float(reader.peak_energy[0]), rel=1e-5)
+        worst = max(
+            worst, max(abs(a - b) / abs(b) for a, b in zip(ours, reader.energy["PU1"], strict=True))
+        )
         assert 0.0 < ours[0] <= 100.0
     assert worst < 1e-5, worst
 
@@ -488,8 +503,9 @@ def test_a_pump_shut_at_shut_off_that_a_rule_opens_is_charged_as_epanet(tmp_path
     before, 0.062). EPANET's warning 4 (a pump shut by its head) is this case's subject."""
     text = _RULES_NETWORK.format(night=3)
     a, b = text.index("[RULES]"), text.index("[OPTIONS]")
-    text = (text[:a] + f"[RULES]\nRULE GO\nIF SYSTEM TIME >= 2\nTHEN PUMP PU1 {action}\n\n"
-            + text[b:])
+    text = (
+        text[:a] + f"[RULES]\nRULE GO\nIF SYSTEM TIME >= 2\nTHEN PUMP PU1 {action}\n\n" + text[b:]
+    )
     text = text.replace("[OPTIONS]", "[ENERGY]\n Global Price 0.1\n[OPTIONS]", 1)
     assert " C1  25  65" in text
     text = text.replace(" C1  25  65", " C1  25  20")
@@ -497,7 +513,7 @@ def test_a_pump_shut_at_shut_off_that_a_rule_opens_is_charged_as_epanet(tmp_path
     path.write_text(text)
     worst, theirs, run = _compare_energy(path, warnings=(4,))
     pump = run.link_names.index("PU1")
-    assert run.status[3, pump].item() == 0                    # shut by the solve at 3 h
+    assert run.status[3, pump].item() == 0  # shut by the solve at 3 h
     on, cost = theirs["PU1"][0], theirs["PU1"][5]
     assert cost > 0 and (on > 95.0 if action == "STATUS IS OPEN" else 70.0 < on < 72.0), on
     assert worst < 1e-5, (worst, theirs["PU1"], float(run.energy.utilisation[0]))
@@ -518,21 +534,31 @@ def test_an_unaligned_report_start_follows_epanets_output_rule(tmp_path):
     net = read_epanet_inp(path)
     model, _, _ = build_model(net)
     from wntr.epanet.util import EN
+
     solves = []
     with epanet_session(path) as en:
         en.ENopenH()
         en.ENinitH(0)
         while True:
             t = en.ENrunH()
-            solves.append((t, [en.ENgetnodevalue(en.ENgetnodeindex(k), EN.HEAD) * _M_PER_FT
-                               for k in model.node_names],
-                           [en.ENgetlinkvalue(en.ENgetlinkindex(k), EN.FLOW)
-                            * FLOW_UNITS["GPM"] for k in model.link_names]))
+            solves.append(
+                (
+                    t,
+                    [
+                        en.ENgetnodevalue(en.ENgetnodeindex(k), EN.HEAD) * _M_PER_FT
+                        for k in model.node_names
+                    ],
+                    [
+                        en.ENgetlinkvalue(en.ENgetlinkindex(k), EN.FLOW) * FLOW_UNITS["GPM"]
+                        for k in model.link_names
+                    ],
+                )
+            )
             if en.ENnextH() <= 0:
                 break
         en.ENcloseH()
     reported, rtime = [], 5400
-    for t, heads, flows in solves:              # `runqual`
+    for t, heads, flows in solves:  # `runqual`
         if t >= rtime:
             reported.append((rtime, heads, flows))
             rtime += 3600
@@ -613,13 +639,22 @@ def test_specific_gravity_on_an_si_file_matches_epanet(tmp_path):
     assert float((light - run.head[:, model.node_names.index("J3")]).abs().max()) > 0.05
 
 
-@pytest.mark.parametrize("name, lines, clock", [
-    ("time", " LINK 9 CLOSED AT TIME 3\n LINK 9 OPEN AT TIME 7:30\n", None),
-    ("clocktime", " LINK 9 CLOSED AT CLOCKTIME 11 AM\n LINK 9 OPEN AT CLOCKTIME 2:30 PM\n",
-     "8 am"),
-    ("pressure", " LINK 9 CLOSED IF NODE 11 ABOVE 123\n LINK 9 OPEN IF NODE 11 BELOW 112\n",
-     None),
-])
+@pytest.mark.parametrize(
+    "name, lines, clock",
+    [
+        ("time", " LINK 9 CLOSED AT TIME 3\n LINK 9 OPEN AT TIME 7:30\n", None),
+        (
+            "clocktime",
+            " LINK 9 CLOSED AT CLOCKTIME 11 AM\n LINK 9 OPEN AT CLOCKTIME 2:30 PM\n",
+            "8 am",
+        ),
+        (
+            "pressure",
+            " LINK 9 CLOSED IF NODE 11 ABOVE 123\n LINK 9 OPEN IF NODE 11 BELOW 112\n",
+            None,
+        ),
+    ],
+)
 def test_net1_time_clocktime_and_pressure_controls(tmp_path, name, lines, clock):
     """Net1's 24 h run with each control form added to the tank-level ones, through
     `water_run`: the tank level at every report time against EPANET's. `AT TIME` ends a
@@ -650,9 +685,14 @@ def test_net1_time_clocktime_and_pressure_controls(tmp_path, name, lines, clock)
     # the control did something: EPANET's own levels differ from the tank-level controls alone
     (tmp_path / "base").mkdir()
     _, plain = _epanet(tmp_path / "base", "Net1.inp")
-    moved = max(abs(a - float(b)) for a, b in zip(
-        reference.tolist(), (plain.node["head"]["2"] - net.tanks[0].elevation).tolist(),
-        strict=True))
+    moved = max(
+        abs(a - float(b))
+        for a, b in zip(
+            reference.tolist(),
+            (plain.node["head"]["2"] - net.tanks[0].elevation).tolist(),
+            strict=True,
+        )
+    )
     assert moved > 0.05, moved
 
 
@@ -676,8 +716,9 @@ def test_the_control_time_is_the_nominal_step_when_nothing_is_crossed(tmp_path):
     closure = model.control_closure
 
     def ahead(level, rate):
-        return closure.control_time(torch.tensor([level], dtype=F64),
-                                    torch.tensor([rate], dtype=F64), drivers, state)
+        return closure.control_time(
+            torch.tensor([level], dtype=F64), torch.tensor([rate], dtype=F64), drivers, state
+        )
 
     assert ahead(36.576, 0.0) == math.inf
     assert ahead(36.576, 1e-3) == 6096.0
@@ -789,8 +830,7 @@ def test_darcy_weisbach_laminar_transitional_and_turbulent_pipes(tmp_path):
     heads = results.node["head"].loc[0]
     nu = 1.1e-5 * 0.3048**2
     reynolds = {
-        p.name: 4.0 * abs(float(flows[p.name])) / (math.pi * p.diameter * nu)
-        for p in net.pipes
+        p.name: 4.0 * abs(float(flows[p.name])) / (math.pi * p.diameter * nu) for p in net.pipes
     }
     assert reynolds["P6"] < 2000.0
     assert all(2000.0 < reynolds[n] < 4000.0 for n in ("P2", "P3", "P4", "P5"))
@@ -808,7 +848,8 @@ def test_darcy_weisbach_laminar_transitional_and_turbulent_pipes(tmp_path):
         mine = float(phi[index[pipe.u]] - phi[index[pipe.v]])
         theirs = float(heads[pipe.u]) - float(heads[pipe.v])
         assert abs(mine - theirs) <= 2.0 * (0.3048 * 2.0**-22 + 2.0**-24), (
-            pipe.name, mine - theirs
+            pipe.name,
+            mine - theirs,
         )
 
 
@@ -852,8 +893,11 @@ def test_pressure_driven_demand(tmp_path):
     path, results = _epanet(tmp_path, "twoloop_si.inp", edits=[_PDA_EDIT])
     net = read_epanet_inp(path)
     assert net.options.demand_model == "PDA"
-    assert (net.options.minimum_pressure, net.options.required_pressure,
-            net.options.pressure_exponent) == (0.0, 60.0, 0.5)
+    assert (
+        net.options.minimum_pressure,
+        net.options.required_pressure,
+        net.options.pressure_exponent,
+    ) == (0.0, 60.0, 0.5)
     model, state, drivers = build_model(net)
     final = water_steady(model, state, drivers)
     heads = results.node["head"].loc[0]
@@ -888,15 +932,21 @@ def test_pda_delivers_less_than_the_required_demand(tmp_path):
 # the reference runs at 1e-7) and HEADERROR and FLOWCHANGE 1e-9: at its default 1e-3 its own
 # flows stop up to 1.9e-4 relative short of converged on this network (P7, the smallest flow).
 _PUMP_EDITS = (
-    (" J1              \t0           \t5 ",
-     " J0              \t0           \t0           \t                \t;\n"
-     " J1              \t0           \t5 "),
+    (
+        " J1              \t0           \t5 ",
+        " J0              \t0           \t0           \t                \t;\n"
+        " J1              \t0           \t5 ",
+    ),
     (" P1              \tR1              \tJ1 ", " P1              \tJ0              \tJ1 "),
-    (";ID              \tNode1           \tNode2           \tParameters",
-     ";ID\tNode1\tNode2\tParameters\n PU1\tR1\tJ0\tHEAD C1"),
+    (
+        ";ID              \tNode1           \tNode2           \tParameters",
+        ";ID\tNode1\tNode2\tParameters\n PU1\tR1\tJ0\tHEAD C1",
+    ),
     (";ID              \tX-Value     \tY-Value", ";ID\tX-Value\tY-Value\n C1\t45\t8"),
-    (" Accuracy           \t0.001",
-     " Accuracy           \t1e-8\n HEADERROR \t1e-9\n FLOWCHANGE \t1e-9"),
+    (
+        " Accuracy           \t0.001",
+        " Accuracy           \t1e-8\n HEADERROR \t1e-9\n FLOWCHANGE \t1e-9",
+    ),
     (" Trials             \t40", " Trials             \t500"),
 )
 
@@ -931,7 +981,7 @@ def test_a_pump_feeding_pressure_driven_demand(tmp_path, pipe_form):
     assert worst_q < 1e-5, worst_q
     assert worst_d < 1e-5, worst_d
     loaded = required > 0
-    assert bool((delivered[loaded] < 0.99 * required[loaded]).all())   # really limited
+    assert bool((delivered[loaded] < 0.99 * required[loaded]).all())  # really limited
 
 
 def test_a_zero_pressure_span_is_refused(tmp_path):
@@ -987,8 +1037,9 @@ def test_gradients_against_central_differences(tmp_path):
                 **{
                     **net.__dict__,
                     "pipes": tuple(
-                        type(p)(p.name, p.u, p.v, p.length, p.diameter, float(r),
-                                p.minor_loss, p.status)
+                        type(p)(
+                            p.name, p.u, p.v, p.length, p.diameter, float(r), p.minor_loss, p.status
+                        )
                         for p, r in zip(net.pipes, roughness, strict=True)
                     ),
                 }
@@ -1001,14 +1052,18 @@ def test_gradients_against_central_differences(tmp_path):
         return model, final
 
     model, _, drivers = build_model(net)
-    element = model.kirchhoff["water"]._laws[0].pipe   # the resistance form wraps it
+    element = model.kirchhoff["water"]._laws[0].pipe  # the resistance form wraps it
     sources = drivers["water.sources"].clone().requires_grad_(True)
     element.roughness.requires_grad_(True)
-    final = water_steady(model, {"water.phi": torch.zeros(model.net.n, dtype=F64),
-                                 "water.q": torch.zeros(
-                                     len(model.kirchhoff["water"].cols), dtype=F64)},
-                         {**drivers, "water.sources": sources},
-                         differentiable=True)
+    final = water_steady(
+        model,
+        {
+            "water.phi": torch.zeros(model.net.n, dtype=F64),
+            "water.q": torch.zeros(len(model.kirchhoff["water"].cols), dtype=F64),
+        },
+        {**drivers, "water.sources": sources},
+        differentiable=True,
+    )
     layer = model.kirchhoff["water"]
     final["water.phi"][..., layer.interior].sum().backward()
     analytic_sources = sources.grad.clone()
@@ -1032,8 +1087,7 @@ def test_gradients_against_central_differences(tmp_path):
         )
     scale = max(abs(v) for v in fd_sources)
     worst = max(
-        abs(float(a) - b)
-        for a, b in zip(analytic_sources.tolist(), fd_sources, strict=True)
+        abs(float(a) - b) for a, b in zip(analytic_sources.tolist(), fd_sources, strict=True)
     )
     assert worst <= 1e-6 * scale, (worst, 1e-6 * scale)
 
@@ -1056,8 +1110,7 @@ def test_gradients_against_central_differences(tmp_path):
         )
     scale_r = max(abs(v) for v in fd_roughness)
     worst_r = max(
-        abs(float(a) - b)
-        for a, b in zip(analytic_roughness.tolist(), fd_roughness, strict=True)
+        abs(float(a) - b) for a, b in zip(analytic_roughness.tolist(), fd_roughness, strict=True)
     )
     assert worst_r <= 1e-6 * scale_r, (worst_r, 1e-6 * scale_r)
 
@@ -1148,7 +1201,7 @@ def test_gradient_reaches_a_learnable_roughness(tmp_path):
     path, _ = _epanet(tmp_path, "twoloop_si.inp")
     net = read_epanet_inp(path)
     model, state, drivers = build_model(net)
-    element = model.kirchhoff["water"]._laws[0].pipe   # the resistance form wraps it
+    element = model.kirchhoff["water"]._laws[0].pipe  # the resistance form wraps it
     element.roughness.requires_grad_(True)
     final = water_steady(model, state, drivers, differentiable=True)
     layer = model.kirchhoff["water"]
@@ -1205,14 +1258,10 @@ def test_a_junction_capacity_is_half_of_every_incident_pipe(tmp_path):
     path, _ = _epanet(tmp_path, "twoloop_trace.inp")
     net = read_epanet_inp(path)
     model, _, _ = build_model(net, quality=0.0)
-    volume = {
-        p.name: torch.pi * p.diameter**2 / 4.0 * p.length for p in net.pipes
-    }
+    volume = {p.name: torch.pi * p.diameter**2 / 4.0 * p.length for p in net.pipes}
     # J1 touches P1, P2 and P4
     expected = 0.5 * (volume["P1"] + volume["P2"] + volume["P4"])
-    assert float(model.transport["quality"].capacity[0]) == pytest.approx(
-        expected, rel=1e-14
-    )
+    assert float(model.transport["quality"].capacity[0]) == pytest.approx(expected, rel=1e-14)
 
 
 # --------------------------------------------------------------------------- golden
@@ -1225,21 +1274,25 @@ def test_the_water_golden_case_is_reproduced(tmp_path):
     final = water_steady(model, state, drivers)
     for key, expected in golden.items():
         assert key in final, key
-        assert final[key].flatten().tolist() == pytest.approx(
-            expected, rel=1e-10, abs=1e-18
-        )
+        assert final[key].flatten().tolist() == pytest.approx(expected, rel=1e-10, abs=1e-18)
 
 
 # --------------------------------------------------------------------------- PBV and GPV
 # The two-loop network with pipe P2 ending at a new demand-free junction J7, and a valve
 # V1 from J7 to J2 closing the loop again.
-_J7 = (" J6              \t0           \t9           \t                \t;\n",
-       " J6              \t0           \t9           \t                \t;\n"
-       " J7              \t0           \t0           \t                \t;\n")
-_P2_TO_J7 = (" P2              \tJ1              \tJ2  ",
-             " P2              \tJ1              \tJ7  ")
-_VALVES = ("[VALVES]\n;ID              \tNode1           \tNode2           \tDiameter    "
-           "\tType\tSetting     \tMinorLoss\n")
+_J7 = (
+    " J6              \t0           \t9           \t                \t;\n",
+    " J6              \t0           \t9           \t                \t;\n"
+    " J7              \t0           \t0           \t                \t;\n",
+)
+_P2_TO_J7 = (
+    " P2              \tJ1              \tJ2  ",
+    " P2              \tJ1              \tJ7  ",
+)
+_VALVES = (
+    "[VALVES]\n;ID              \tNode1           \tNode2           \tDiameter    "
+    "\tType\tSetting     \tMinorLoss\n"
+)
 _CURVES = "[CURVES]\n;ID              \tX-Value     \tY-Value\n"
 
 
@@ -1251,13 +1304,16 @@ _PBV_ACTIVE = _valve_edits(" V1  J7  J2  250  PBV  5  0\n")
 # A 0.05 m setting below the open valve's minor loss at this flow: EPANET treats it as an
 # open valve (pbvcoeff's `Km q^2 > setting` branch).
 _PBV_OPEN = _valve_edits(" V1  J7  J2  80  PBV  0.05  10\n")
-_GPV = _valve_edits(" V1  J7  J2  250  GPV  HL1  0\n",
-                    " HL1 0 0\n HL1 10 1\n HL1 30 6\n HL1 60 20\n")
+_GPV = _valve_edits(
+    " V1  J7  J2  250  GPV  HL1  0\n", " HL1 0 0\n HL1 10 1\n HL1 30 6\n HL1 60 20\n"
+)
 
 
-@pytest.mark.parametrize("edits, accuracy", [(_PBV_ACTIVE, 1e-6), (_PBV_OPEN, REFERENCE_ACCURACY),
-                                             (_GPV, REFERENCE_ACCURACY)],
-                         ids=["pbv-active", "pbv-open", "gpv"])
+@pytest.mark.parametrize(
+    "edits, accuracy",
+    [(_PBV_ACTIVE, 1e-6), (_PBV_OPEN, REFERENCE_ACCURACY), (_GPV, REFERENCE_ACCURACY)],
+    ids=["pbv-active", "pbv-open", "gpv"],
+)
 def test_pressure_breaker_and_general_purpose_valves(tmp_path, edits, accuracy):
     """Heads 1e-6 relative; flows 1e-6 m3/s absolute; the valve's head loss 1e-5 relative.
 
@@ -1280,8 +1336,10 @@ def test_pressure_breaker_and_general_purpose_valves(tmp_path, edits, accuracy):
     heads = results.node["head"].loc[0]
     flows = results.link["flowrate"].loc[0]
     assert _worst_heads(model, final, heads, skip=("R1",)) < 1e-6
-    worst_q = max(abs(float(final["water.q"][i]) - float(flows[name]))
-                  for i, name in enumerate(model.link_names))
+    worst_q = max(
+        abs(float(final["water.q"][i]) - float(flows[name]))
+        for i, name in enumerate(model.link_names)
+    )
     assert worst_q < 1e-6, worst_q
     names = model.node_names
     phi = final["water.phi"]
@@ -1289,7 +1347,7 @@ def test_pressure_breaker_and_general_purpose_valves(tmp_path, edits, accuracy):
     reference = float(results.link["headloss"].loc[0]["V1"])
     assert abs(loss - reference) <= 1e-5 * abs(reference), (loss, reference)
     i, k = model.link_names.index("P2"), model.link_names.index("V1")
-    assert abs(float(final["water.q"][i] - final["water.q"][k])) < 1e-15   # continuity at J7
+    assert abs(float(final["water.q"][i] - final["water.q"][k])) < 1e-15  # continuity at J7
 
 
 def test_gradient_through_a_valve_network_against_central_differences(tmp_path):
@@ -1304,7 +1362,7 @@ def test_gradient_through_a_valve_network_against_central_differences(tmp_path):
         return final["water.phi"][junctions].sum()
 
     sources = drivers["water.sources"].clone().requires_grad_(True)
-    analytic, = torch.autograd.grad(total(sources), sources)
+    (analytic,) = torch.autograd.grad(total(sources), sources)
     h = 1e-6
     fd = torch.zeros_like(sources)
     for i in junctions:
@@ -1319,8 +1377,11 @@ def test_gradient_through_a_valve_network_against_central_differences(tmp_path):
 # --------------------------------------------------------------------------- link status
 def _pipe_status_edit(pipe, status):
     """Replace the `Open` status column of `pipe`'s `[PIPES]` line in the two-loop fixture."""
-    line = next(row for row in (DATA / "twoloop_si.inp").read_text().splitlines()
-                if row.split()[:1] == [pipe])
+    line = next(
+        row
+        for row in (DATA / "twoloop_si.inp").read_text().splitlines()
+        if row.split()[:1] == [pipe]
+    )
     return (line, line.replace("Open", status))
 
 
@@ -1330,8 +1391,10 @@ def _pipe_status_edit(pipe, status):
 _STATUS_EDITS = (
     _pipe_status_edit("P4", "CV"),
     _pipe_status_edit("P5", "CV"),
-    ("[STATUS]\n;ID              \tStatus/Setting",
-     "[STATUS]\n;ID              \tStatus/Setting\n P7              \tClosed"),
+    (
+        "[STATUS]\n;ID              \tStatus/Setting",
+        "[STATUS]\n;ID              \tStatus/Setting\n P7              \tClosed",
+    ),
 )
 
 
@@ -1352,13 +1415,16 @@ def test_check_valve_and_closed_pipe_match_epanet(tmp_path):
     flows = results.link["flowrate"].loc[0]
     worst_h = _worst_heads(model, final, heads, skip=("R1",))
     assert worst_h < 1e-6, worst_h
-    worst_q = max(abs(float(final["water.q"][i]) - float(flows[name]))
-                  for i, name in enumerate(model.link_names))
+    worst_q = max(
+        abs(float(final["water.q"][i]) - float(flows[name]))
+        for i, name in enumerate(model.link_names)
+    )
     assert worst_q < 1e-6, worst_q
     states = link_states(model, final, drivers).tolist()
     reference = results.link["status"].loc[0]
     assert {name: int(s) for name, s in zip(model.link_names, states, strict=True)} == {
-        name: int(reference[name]) for name in model.link_names}
+        name: int(reference[name]) for name in model.link_names
+    }
     assert states[model.link_names.index("P4")] == 0
     assert states[model.link_names.index("P7")] == 0
     q = dict(zip(model.link_names, final["water.q"].tolist(), strict=True))
@@ -1367,8 +1433,11 @@ def test_check_valve_and_closed_pipe_match_epanet(tmp_path):
 
 def _junction_demand_edit(junction, demand):
     """Replace `junction`'s demand on its `[JUNCTIONS]` line of the two-loop fixture."""
-    line = next(row for row in (DATA / "twoloop_si.inp").read_text().splitlines()
-                if row.split()[:1] == [junction])
+    line = next(
+        row
+        for row in (DATA / "twoloop_si.inp").read_text().splitlines()
+        if row.split()[:1] == [junction]
+    )
     fields = line.split("\t")
     fields[2] = f"{demand:<12g}"
     return (line, "\t".join(fields))
@@ -1379,14 +1448,17 @@ def _compare_with_epanet(model, final, drivers, results, *, heads=1e-6, flows=1e
     equal; returns the measured worst head and flow."""
     worst_h = _worst_heads(model, final, results.node["head"].loc[0], skip=("R1",))
     reference = results.link["flowrate"].loc[0]
-    worst_q = max(abs(float(final["water.q"][i]) - float(reference[name]))
-                  for i, name in enumerate(model.link_names))
+    worst_q = max(
+        abs(float(final["water.q"][i]) - float(reference[name]))
+        for i, name in enumerate(model.link_names)
+    )
     assert worst_h < heads, worst_h
     assert worst_q < flows, worst_q
     states = link_states(model, final, drivers).tolist()
     status = results.link["status"].loc[0]
     assert dict(zip(model.link_names, states, strict=True)) == {
-        name: int(status[name]) for name in model.link_names}
+        name: int(status[name]) for name in model.link_names
+    }
     return worst_h, worst_q
 
 
@@ -1394,9 +1466,11 @@ def _compare_with_epanet(model, final, drivers, results, *, heads=1e-6, flows=1e
 # `1 / CBIG` conductance of the closed links.
 _J6_CUT_OFF = (
     _junction_demand_edit("J6", 0),
-    ("[STATUS]\n;ID              \tStatus/Setting",
-     "[STATUS]\n;ID              \tStatus/Setting\n P7              \tClosed\n"
-     " P8              \tClosed"),
+    (
+        "[STATUS]\n;ID              \tStatus/Setting",
+        "[STATUS]\n;ID              \tStatus/Setting\n P7              \tClosed\n"
+        " P8              \tClosed",
+    ),
 )
 
 
@@ -1416,8 +1490,10 @@ def test_a_junction_cut_off_without_demand_matches_epanet(tmp_path):
 
 _ALL_CV_FIVE_FOLD = (
     *(_pipe_status_edit(f"P{k}", "CV") for k in range(1, 9)),
-    *(_junction_demand_edit(name, 5 * demand) for name, demand in
-      (("J1", 5), ("J2", 8), ("J3", 6), ("J4", 10), ("J5", 7), ("J6", 9))),
+    *(
+        _junction_demand_edit(name, 5 * demand)
+        for name, demand in (("J1", 5), ("J2", 8), ("J3", 6), ("J4", 10), ("J5", 7), ("J6", 9))
+    ),
 )
 
 
@@ -1434,8 +1510,7 @@ def test_every_pipe_a_check_valve_at_five_times_the_demand_matches_epanet(tmp_pa
     them, and this model's closed links carry none; adding those leaks as demands brings the
     heads to 7.6e-8 (MEASURED). The leak is not modelled (Ruling 30). At five times the
     demand some junctions' pressures are negative, EPANET's warning 6."""
-    path, results = _epanet(tmp_path, "twoloop_si.inp", edits=_ALL_CV_FIVE_FOLD,
-                            warnings=(6,))
+    path, results = _epanet(tmp_path, "twoloop_si.inp", edits=_ALL_CV_FIVE_FOLD, warnings=(6,))
     model, state, drivers = build_model(read_epanet_inp(path))
     final = water_steady(model, state, drivers)
     _compare_with_epanet(model, final, drivers, results, heads=2e-6)
@@ -1476,7 +1551,7 @@ def test_gradient_through_a_closed_check_valve_against_central_differences(tmp_p
         return final["water.phi"][junctions].sum()
 
     sources = drivers["water.sources"].clone().requires_grad_(True)
-    analytic, = torch.autograd.grad(total(sources), sources)
+    (analytic,) = torch.autograd.grad(total(sources), sources)
     h = 1e-6
     fd = torch.zeros_like(sources)
     for i in junctions:
@@ -1503,9 +1578,16 @@ def _hand_built(tmp_path, junctions, reservoirs, pipes, **reference):
     for r in reservoirs:
         w.add_reservoir(r.name, base_head=r.head)
     for p in pipes:
-        w.add_pipe(p.name, p.u, p.v, length=p.length, diameter=p.diameter,
-                   roughness=p.roughness, check_valve=p.status == "CV",
-                   initial_status="CLOSED" if p.status == "CLOSED" else "OPEN")
+        w.add_pipe(
+            p.name,
+            p.u,
+            p.v,
+            length=p.length,
+            diameter=p.diameter,
+            roughness=p.roughness,
+            check_valve=p.status == "CV",
+            initial_status="CLOSED" if p.status == "CLOSED" else "OPEN",
+        )
     w.options.time.duration = 0
     path = tmp_path / "hand-built.inp"
     wntr.network.write_inpfile(w, str(path))
@@ -1524,8 +1606,13 @@ def _fenced(*middle):
     junctions = (*(Junction(n, 0.0, 0.0) for n in middle), Junction("K", 0.0, 0.004))
     pairs = zip(middle, middle[1:], strict=False)
     chain = tuple(pipe(f"P{5 + i}", a, b) for i, (a, b) in enumerate(pairs))
-    pipes = (pipe("P1", middle[0], "R1", "CV"), *chain, pipe("P2", "R2", middle[-1], "CV"),
-             pipe("P3", "R1", "K"), pipe("P4", "K", "R2"))
+    pipes = (
+        pipe("P1", middle[0], "R1", "CV"),
+        *chain,
+        pipe("P2", "R2", middle[-1], "CV"),
+        pipe("P3", "R1", "K"),
+        pipe("P4", "K", "R2"),
+    )
     return junctions, (Reservoir("R1", 100.0), Reservoir("R2", 50.0)), pipes
 
 
@@ -1593,38 +1680,91 @@ def _fence_cases():
     j, j1, j2 = Junction("J", 0.0), Junction("J1", 0.0), Junction("J2", 0.0)
     return {
         # both valves point into J: P1 opens (J = 100, R1's head), P2 stays shut
-        "both-into-J": ((j, k), reservoirs(), (pipe("P1", "R1", "J", "CV"),
-                                               pipe("P2", "R2", "J", "CV"), *feed)),
+        "both-into-J": (
+            (j, k),
+            reservoirs(),
+            (pipe("P1", "R1", "J", "CV"), pipe("P2", "R2", "J", "CV"), *feed),
+        ),
         # three valves shut, J at the average 70
-        "three-shut": ((j, k), reservoirs(60.0), (
-            pipe("P1", "J", "R1", "CV"), pipe("P2", "R2", "J", "CV"),
-            pipe("P6", "R3", "J", "CV"), *feed)),
+        "three-shut": (
+            (j, k),
+            reservoirs(60.0),
+            (
+                pipe("P1", "J", "R1", "CV"),
+                pipe("P2", "R2", "J", "CV"),
+                pipe("P6", "R3", "J", "CV"),
+                *feed,
+            ),
+        ),
         # the average 80 would open P6 from R3 (90 m): it opens and J = 90
-        "one-opens": ((j, k), reservoirs(90.0), (
-            pipe("P1", "J", "R1", "CV"), pipe("P2", "R2", "J", "CV"),
-            pipe("P6", "R3", "J", "CV"), *feed)),
+        "one-opens": (
+            (j, k),
+            reservoirs(90.0),
+            (
+                pipe("P1", "J", "R1", "CV"),
+                pipe("P2", "R2", "J", "CV"),
+                pipe("P6", "R3", "J", "CV"),
+                *feed,
+            ),
+        ),
         # J1 at 64 above J2 at 42 opens the internal valve P7: both at 170 / 3
-        "internal-opens": ((j1, j2, k), reservoirs(20.0), (
-            pipe("P1", "J1", "R1", "CV"), pipe("P2", "R2", "J1", "CV"),
-            pipe("P7", "J1", "J2", "CV"), pipe("P8", "R3", "J2", "CV"), *feed)),
+        "internal-opens": (
+            (j1, j2, k),
+            reservoirs(20.0),
+            (
+                pipe("P1", "J1", "R1", "CV"),
+                pipe("P2", "R2", "J1", "CV"),
+                pipe("P7", "J1", "J2", "CV"),
+                pipe("P8", "R3", "J2", "CV"),
+                *feed,
+            ),
+        ),
         # the same valve the other way stays shut: J1 = 64, J2 = 42
-        "internal-shut": ((j1, j2, k), reservoirs(20.0), (
-            pipe("P1", "J1", "R1", "CV"), pipe("P2", "R2", "J1", "CV"),
-            pipe("P7", "J2", "J1", "CV"), pipe("P8", "R3", "J2", "CV"), *feed)),
+        "internal-shut": (
+            (j1, j2, k),
+            reservoirs(20.0),
+            (
+                pipe("P1", "J1", "R1", "CV"),
+                pipe("P2", "R2", "J1", "CV"),
+                pipe("P7", "J2", "J1", "CV"),
+                pipe("P8", "R3", "J2", "CV"),
+                *feed,
+            ),
+        ),
         # ten reservoirs at 0 behind closed links pull J2 down, so with every valve shut Rb
         # (60 m) is the first to feed it; once Ra (90 m) feeds J1 and P7 ties J2 to J1, Pb
         # must shut again: J1 = J2 = 90, Pa and P7 open, Pb closed
-        "reshut": ((j1, j2, k), (*reservoirs(), Reservoir("Ra", 90.0), Reservoir("Rb", 60.0),
-                                 Reservoir("Rc", 65.0),
-                                 *(Reservoir(f"Z{i}", 0.0) for i in range(10))), (
-            pipe("Pa", "Ra", "J1", "CV"), pipe("P7", "J1", "J2", "CV"),
-            pipe("Pb", "Rb", "J2", "CV"), pipe("Pc", "J1", "Rc", "CLOSED"),
-            *(pipe(f"PZ{i}", "J2", f"Z{i}", "CLOSED") for i in range(10)), *feed)),
+        "reshut": (
+            (j1, j2, k),
+            (
+                *reservoirs(),
+                Reservoir("Ra", 90.0),
+                Reservoir("Rb", 60.0),
+                Reservoir("Rc", 65.0),
+                *(Reservoir(f"Z{i}", 0.0) for i in range(10)),
+            ),
+            (
+                pipe("Pa", "Ra", "J1", "CV"),
+                pipe("P7", "J1", "J2", "CV"),
+                pipe("Pb", "Rb", "J2", "CV"),
+                pipe("Pc", "J1", "Rc", "CLOSED"),
+                *(pipe(f"PZ{i}", "J2", f"Z{i}", "CLOSED") for i in range(10)),
+                *feed,
+            ),
+        ),
         # two parallel valves from Ra (90 m) into J share one constraint row: both open,
         # J = 90 (EPANET: 1.43e-8 m3/s through each), B and C shut
-        "parallel": ((j, k), reservoirs(90.0), (
-            pipe("A1", "R3", "J", "CV"), pipe("A2", "R3", "J", "CV"),
-            pipe("B", "J", "R1", "CV"), pipe("C", "R2", "J", "CV"), *feed)),
+        "parallel": (
+            (j, k),
+            reservoirs(90.0),
+            (
+                pipe("A1", "R3", "J", "CV"),
+                pipe("A2", "R3", "J", "CV"),
+                pipe("B", "J", "R1", "CV"),
+                pipe("C", "R2", "J", "CV"),
+                *feed,
+            ),
+        ),
     }
 
 
@@ -1647,20 +1787,23 @@ def test_check_valves_fencing_a_junction_match_epanet(tmp_path, case):
     iterations, against 7), and with FLOWCHANGE 1e-10 it does not settle in 5000 trials
     (warning 2, unstable) and ends on 56.668984 m, the 1e-5 value (MEASURED)."""
     accuracy = None if case == "internal-opens" else REFERENCE_ACCURACY
-    model, final, drivers, results = _hand_built(tmp_path, *_fence_cases()[case],
-                                                 accuracy=accuracy)
-    _compare_with_epanet(model, final, drivers, results,
-                         heads=5e-5 if case == "internal-opens" else 1e-6)
+    model, final, drivers, results = _hand_built(tmp_path, *_fence_cases()[case], accuracy=accuracy)
+    _compare_with_epanet(
+        model, final, drivers, results, heads=5e-5 if case == "internal-opens" else 1e-6
+    )
 
 
-@pytest.mark.parametrize("case, reservoir, expected", [
-    ("three-shut", "R3", 1 / 3),      # J the average of three shut valves' far ends
-    ("one-opens", "R3", 1.0),         # J tied to R3 through the open P6
-    ("one-opens", "R1", 0.0),         # ... and no longer a function of R1
-    ("internal-opens", "R3", 1 / 3),  # J1 = J2 = (R1 + R2 + R3) / 3 through the open P7
-    ("reshut", "Rb", 0.0),            # Pb shut again: J2 does not see Rb
-    ("reshut", "Ra", 1.0),            # J2 tied to J1 tied to Ra
-])
+@pytest.mark.parametrize(
+    "case, reservoir, expected",
+    [
+        ("three-shut", "R3", 1 / 3),  # J the average of three shut valves' far ends
+        ("one-opens", "R3", 1.0),  # J tied to R3 through the open P6
+        ("one-opens", "R1", 0.0),  # ... and no longer a function of R1
+        ("internal-opens", "R3", 1 / 3),  # J1 = J2 = (R1 + R2 + R3) / 3 through the open P7
+        ("reshut", "Rb", 0.0),  # Pb shut again: J2 does not see Rb
+        ("reshut", "Ra", 1.0),  # J2 tied to J1 tied to Ra
+    ],
+)
 def test_gradient_of_a_held_head_with_respect_to_a_reservoir_head(case, reservoir, expected):
     """A held head is a linear map of the heads around it for the active set found
     (`_limit`): d(held head)/d(reservoir head) by autograd through `water_steady` against
@@ -1670,14 +1813,15 @@ def test_gradient_of_a_held_head_with_respect_to_a_reservoir_head(case, reservoi
     junctions, reservoirs, pipes = _fence_cases()[case]
     net = WaterNetwork(junctions=junctions, reservoirs=reservoirs, pipes=pipes)
     model, state, drivers = build_model(net)
-    held = model.node_names.index(junctions[0].name)   # J, or J2 (J1 in reshut: either)
+    held = model.node_names.index(junctions[0].name)  # J, or J2 (J1 in reshut: either)
     if case == "reshut":
         held = model.node_names.index("J2")
     r = [x.name for x in reservoirs].index(reservoir)
 
     def head(boundary):
-        return water_steady(model, state, {**drivers, "water.phi_boundary": boundary})[
-            "water.phi"][held]
+        return water_steady(model, state, {**drivers, "water.phi_boundary": boundary})["water.phi"][
+            held
+        ]
 
     boundary = drivers["water.phi_boundary"].clone().requires_grad_(True)
     (analytic,) = torch.autograd.grad(head(boundary), boundary)
@@ -1700,28 +1844,42 @@ def _series_inp(junctions, reservoirs, pipes, valves, status=""):
     (`docs/plans/water-prv-psv-design.md`), whose measured numbers they reproduce: 0.206 m
     across the open PRV with `Km = 10`, the PRV's switch at an upstream reservoir of
     53.8214 m."""
+
     def rows(items, fmt):
         return "".join(fmt.format(*item) for item in items)
-    return ("[JUNCTIONS]\n" + rows(junctions, " {} 0 {}\n")
-            + "[RESERVOIRS]\n" + rows(reservoirs, " {} {}\n")
-            + "[PIPES]\n" + rows(pipes, " {} {} {} 1000 200 100 0 Open\n")
-            + "[VALVES]\n" + rows(valves, " {} {} {} 200 {} {} {}\n")
-            + (f"[STATUS]\n{status}" if status else "")
-            + "[TIMES]\n Duration 0:00\n[OPTIONS]\n Units LPS\n Headloss H-W\n[END]\n")
+
+    return (
+        "[JUNCTIONS]\n"
+        + rows(junctions, " {} 0 {}\n")
+        + "[RESERVOIRS]\n"
+        + rows(reservoirs, " {} {}\n")
+        + "[PIPES]\n"
+        + rows(pipes, " {} {} {} 1000 200 100 0 Open\n")
+        + "[VALVES]\n"
+        + rows(valves, " {} {} {} 200 {} {} {}\n")
+        + (f"[STATUS]\n{status}" if status else "")
+        + "[TIMES]\n Duration 0:00\n[OPTIONS]\n Units LPS\n Headloss H-W\n[END]\n"
+    )
 
 
 def _prv_line(r1, setting, minor=0, demand=20):
     """R1 -> P1 -> J1 -> PRV V1 -> J2 -> P2 -> J3 (`demand` L/s)."""
-    return _series_inp((("J1", 0), ("J2", 0), ("J3", demand)), (("R1", r1),),
-                       (("P1", "R1", "J1"), ("P2", "J2", "J3")),
-                       (("V1", "J1", "J2", "PRV", setting, minor),))
+    return _series_inp(
+        (("J1", 0), ("J2", 0), ("J3", demand)),
+        (("R1", r1),),
+        (("P1", "R1", "J1"), ("P2", "J2", "J3")),
+        (("V1", "J1", "J2", "PRV", setting, minor),),
+    )
 
 
 def _psv_line(r1, setting, r2):
     """R1 -> P1 -> J1 -> PSV V1 -> J2 -> P2 -> R2."""
-    return _series_inp((("J1", 0), ("J2", 0)), (("R1", r1), ("R2", r2)),
-                       (("P1", "R1", "J1"), ("P2", "J2", "R2")),
-                       (("V1", "J1", "J2", "PSV", setting, 0),))
+    return _series_inp(
+        (("J1", 0), ("J2", 0)),
+        (("R1", r1), ("R2", r2)),
+        (("P1", "R1", "J1"), ("P2", "J2", "R2")),
+        (("V1", "J1", "J2", "PSV", setting, 0),),
+    )
 
 
 def _twoloop_inp(valve):
@@ -1749,17 +1907,22 @@ _PRV_PSV_CASES = {
     "prv-open": ([_twoloop_inp(" V1  J7  J2  250  PRV  49.9  0\n")], {"V1": 1}),
     "prv-open-minor-loss": ([_prv_line(40, 50, minor=10)], {"V1": 1}),
     "prv-closed-reverse": ([_twoloop_inp(" V1  J2  J7  250  PRV  49.9  0\n")], {"V1": 0}),
-    "prv-closed-downstream-above": ([_twoloop_inp(" V1  J7  J2  250  PRV  45  0\n")],
-                                    {"V1": 0}),
+    "prv-closed-downstream-above": ([_twoloop_inp(" V1  J7  J2  250  PRV  45  0\n")], {"V1": 0}),
     "psv-active": ([_psv_line(100, 70, 20)], {"V1": 2}),
     "psv-open": ([_psv_line(100, 30, 20)], {"V1": 1}),
     "psv-closed-upstream-below": ([_psv_line(60, 70, 20)], {"V1": 0}),
     "psv-closed-reverse": ([_psv_line(60, 30, 80)], {"V1": 0}),
-    "prv-psv-series": ([_series_inp(
-        (("J1", 0), ("J2", 0), ("J3", 10), ("J4", 0)), (("R1", 100), ("R2", 10)),
-        (("P1", "R1", "J1"), ("P2", "J2", "J3"), ("P3", "J4", "R2")),
-        (("V1", "J1", "J2", "PRV", 60, 0), ("V2", "J3", "J4", "PSV", 55, 0)))],
-        {"V1": 2, "V2": 2}),
+    "prv-psv-series": (
+        [
+            _series_inp(
+                (("J1", 0), ("J2", 0), ("J3", 10), ("J4", 0)),
+                (("R1", 100), ("R2", 10)),
+                (("P1", "R1", "J1"), ("P2", "J2", "J3"), ("P3", "J4", "R2")),
+                (("V1", "J1", "J2", "PRV", 60, 0), ("V2", "J3", "J4", "PSV", 55, 0)),
+            )
+        ],
+        {"V1": 2, "V2": 2},
+    ),
     "near-switch": ([_prv_line(r1, 50) for r1 in _NEAR_SWITCH], None),
 }
 
@@ -1801,8 +1964,9 @@ def test_prv_psv_match_epanet(tmp_path, case):
         model, state, drivers = build_model(read_epanet_inp(path))
         final = water_steady(model, state, drivers)
         _compare_with_epanet(model, final, drivers, results)
-        states = dict(zip(model.link_names, link_states(model, final, drivers).tolist(),
-                          strict=True))
+        states = dict(
+            zip(model.link_names, link_states(model, final, drivers).tolist(), strict=True)
+        )
         if expected is not None:
             assert {name: states[name] for name in expected} == expected
         heads = dict(zip(model.node_names, final["water.phi"].tolist(), strict=True))
@@ -1824,12 +1988,19 @@ def test_prv_inside_htol_band(tmp_path):
         model, state, drivers = build_model(read_epanet_inp(path))
         final = water_steady(model, state, drivers)
         heads = results.node["head"].loc[0]
-        worst = max(abs(float(final["water.phi"][i]) - float(heads[name]))
-                    for i, name in enumerate(model.node_names))
+        worst = max(
+            abs(float(final["water.phi"][i]) - float(heads[name]))
+            for i, name in enumerate(model.node_names)
+        )
         assert worst < HTOL, (r1, worst)
         flows = results.link["flowrate"].loc[0]
-        assert max(abs(float(final["water.q"][i]) - float(flows[name]))
-                   for i, name in enumerate(model.link_names)) < 1e-6
+        assert (
+            max(
+                abs(float(final["water.q"][i]) - float(flows[name]))
+                for i, name in enumerate(model.link_names)
+            )
+            < 1e-6
+        )
         v1 = model.link_names.index("V1")
         assert int(results.link["status"].loc[0]["V1"]) == 2
         assert int(link_states(model, final, drivers)[v1]) == 1
@@ -1841,8 +2012,7 @@ def _setting_gradient(model, state, drivers, link, node):
     i, k = model.node_names.index(node), model.link_names.index(link)
 
     def head(setting):
-        return water_steady(model, state, {**drivers, "water.setting": setting})[
-            "water.phi"][i]
+        return water_steady(model, state, {**drivers, "water.setting": setting})["water.phi"][i]
 
     setting = drivers["water.setting"].clone().requires_grad_(True)
     (analytic,) = torch.autograd.grad(head(setting), setting)
@@ -1858,7 +2028,7 @@ def _demand_and_roughness_gradients(model, state, drivers):
     of 1e-6 m3/s) and by the pipe roughnesses (steps of 1e-4)."""
     layer = model.kirchhoff["water"]
     junctions = [model.node_names.index(j.name) for j in model.water_network.junctions]
-    pipe = layer._laws[0].pipe   # the resistance form wraps it
+    pipe = layer._laws[0].pipe  # the resistance form wraps it
 
     def total(sources):
         final = water_steady(model, state, {**drivers, "water.sources": sources})
@@ -1944,14 +2114,16 @@ def test_prv_one_sided_gradients_jump(tmp_path):
     path, _ = _run_inp(tmp_path, _prv_line(55, 50), "jump")
     model, state, drivers = build_model(read_epanet_inp(path))
     k = model.link_names.index("V1")
-    upstream = float(water_steady(model, state, drivers)["water.phi"][
-        model.node_names.index("J1")])   # the upstream head, the same in both states
+    upstream = float(
+        water_steady(model, state, drivers)["water.phi"][model.node_names.index("J1")]
+    )  # the upstream head, the same in both states
     sides = {}
     for side, delta in (("below", -1e-2), ("above", 1e-2)):
         setting = drivers["water.setting"].clone()
         setting[k] = upstream + delta
-        sides[side] = _setting_gradient(model, state, {**drivers, "water.setting": setting},
-                                        "V1", "J2")
+        sides[side] = _setting_gradient(
+            model, state, {**drivers, "water.setting": setting}, "V1", "J2"
+        )
     assert sides["below"][0] == 1.0 and sides["below"][1] == pytest.approx(1.0, abs=1e-8)
     assert sides["above"][0] == 0.0 and sides["above"][1] == pytest.approx(0.0, abs=1e-8)
     setting = drivers["water.setting"].clone()
@@ -1980,9 +2152,14 @@ def test_smoothed_prv_converges_to_exact(tmp_path):
     """`build_model(valve_smoothing=1e-3)` (metres): the heads within 2e-3 m of the exact
     valve's, on the two-loop ACTIVE and OPEN cases, across the near-switch sweep, and on
     the PSV line ACTIVE, OPEN and CLOSED."""
-    texts = [_PRV_PSV_CASES["prv-active"][0][0], _PRV_PSV_CASES["prv-open"][0][0],
-             *(_prv_line(r1, 50) for r1 in (53.80, 53.8214, 53.85)),
-             _psv_line(100, 70, 20), _psv_line(100, 30, 20), _psv_line(60, 70, 20)]
+    texts = [
+        _PRV_PSV_CASES["prv-active"][0][0],
+        _PRV_PSV_CASES["prv-open"][0][0],
+        *(_prv_line(r1, 50) for r1 in (53.80, 53.8214, 53.85)),
+        _psv_line(100, 70, 20),
+        _psv_line(100, 30, 20),
+        _psv_line(60, 70, 20),
+    ]
     for k, text in enumerate(texts):
         path = tmp_path / f"smooth{k}.inp"
         path.write_text(text)
@@ -2001,26 +2178,30 @@ def test_prv_directly_downstream_of_a_reservoir(tmp_path):
     1e-13 m at 20 L/s): heads 1e-6 relative, flows 1e-6 m3/s, the state ACTIVE; and the
     Jacobian the layer assembles equals autograd of its residual, at a point that is not
     the solution."""
-    text = _series_inp((("J2", 0), ("J3", 20)), (("R1", 60),), (("P2", "J2", "J3"),),
-                       (("V1", "R1", "J2", "PRV", 50, 0),))
+    text = _series_inp(
+        (("J2", 0), ("J3", 20)),
+        (("R1", 60),),
+        (("P2", "J2", "J3"),),
+        (("V1", "R1", "J2", "PRV", 50, 0),),
+    )
     path = tmp_path / "direct.inp"
     path.write_text(text)
     model, state, drivers = build_model(read_epanet_inp(path))
     final = water_steady(model, state, drivers)
-    reference = (text.replace("[JUNCTIONS]\n", "[JUNCTIONS]\n J1 0 0\n")
-                 .replace(" V1 R1 J2", " V1 J1 J2")
-                 .replace("[PIPES]\n", "[PIPES]\n P0 R1 J1 0.001 1000 100 0 Open\n"))
+    reference = (
+        text.replace("[JUNCTIONS]\n", "[JUNCTIONS]\n J1 0 0\n")
+        .replace(" V1 R1 J2", " V1 J1 J2")
+        .replace("[PIPES]\n", "[PIPES]\n P0 R1 J1 0.001 1000 100 0 Open\n")
+    )
     _, results = _run_inp(tmp_path, reference, "reference")
     heads, flows = results.node["head"].loc[0], results.link["flowrate"].loc[0]
     for i, name in enumerate(model.node_names):
-        assert abs(float(final["water.phi"][i]) - float(heads[name])) < 1e-6 * float(
-            heads[name])
+        assert abs(float(final["water.phi"][i]) - float(heads[name])) < 1e-6 * float(heads[name])
     for i, name in enumerate(model.link_names):
         assert abs(float(final["water.q"][i]) - float(flows[name])) < 1e-6
     assert link_states(model, final, drivers).tolist()[model.link_names.index("V1")] == 2
     assert int(results.link["status"].loc[0]["V1"]) == 2
-    assert float(final["water.phi"][model.node_names.index("J2")]) == pytest.approx(
-        50.0, abs=1e-9)
+    assert float(final["water.phi"][model.node_names.index("J2")]) == pytest.approx(50.0, abs=1e-9)
 
     layer = model.kirchhoff["water"]
     phi_b = drivers["water.phi_boundary"]
@@ -2046,9 +2227,13 @@ def test_a_closed_prv_cutting_off_a_junction_is_held_at_the_limit_head(tmp_path)
     at 2e-3 relative (MEASURED 1.2e-3; at the file's clamped 1e-5 EPANET stopped after 2
     iterations at 53.687092, and the bound was 0.2), every other head at 1e-6, every flow
     and every state exactly."""
-    text = _series_inp((("J1", 0), ("J2", 0), ("J3", 0)), (("R1", 60),),
-                       (("P1", "R1", "J1"), ("P2", "J2", "J3")),
-                       (("V1", "J1", "J2", "PRV", 50, 0),), status=" V1 Closed\n")
+    text = _series_inp(
+        (("J1", 0), ("J2", 0), ("J3", 0)),
+        (("R1", 60),),
+        (("P1", "R1", "J1"), ("P2", "J2", "J3")),
+        (("V1", "J1", "J2", "PRV", 50, 0),),
+        status=" V1 Closed\n",
+    )
     path, results = _run_inp(tmp_path, text, "closed")
     model, state, drivers = build_model(read_epanet_inp(path))
     final = water_steady(model, state, drivers)
@@ -2080,8 +2265,8 @@ _NO_FLOW_ACCURACY = None
 _DEAD_ENDS = [
     # ACTIVE at the setting; at 1e-7 EPANET is unbalanced (`_NO_FLOW_ACCURACY`)
     ("PRV", 60, "end", 2, 2, None, _NO_FLOW_ACCURACY),
-    ("PRV", 40, "end", 1, 1, None, REFERENCE_ACCURACY),       # OPEN at the upstream head
-    ("PSV", 60, "end", 1, 1, None, REFERENCE_ACCURACY),       # OPEN at the upstream head
+    ("PRV", 40, "end", 1, 1, None, REFERENCE_ACCURACY),  # OPEN at the upstream head
+    ("PSV", 60, "end", 1, 1, None, REFERENCE_ACCURACY),  # OPEN at the upstream head
     # CLOSED: the upstream head below the setting; at 1e-7 EPANET is unbalanced
     ("PSV", 40, "end", 0, 0, 35.791393, _NO_FLOW_ACCURACY),
     # CLOSED here, OPEN in EPANET, both at the limit head 40 m (the state is not determined)
@@ -2109,14 +2294,20 @@ _DEAD_ENDS = [
 #: J1 exactly (2 to 6 trials at the row's ACCURACY, against 3 to 19 on Windows). Where it
 #: is positive (Windows) EPANET solves through the near-zero pivot and stops on the rows'
 #: recorded iterates. Such a run is asserted as EPANET's converged OPEN at the limit head.
-_XPRESSURE_ON_LINUX = {("PSV", 60, "end"), ("PSV", 40, "end"), ("PRV", 40, "start"),
-                       ("PRV", 60, "start")}
+_XPRESSURE_ON_LINUX = {
+    ("PSV", 60, "end"),
+    ("PSV", 40, "end"),
+    ("PRV", 40, "start"),
+    ("PRV", 60, "start"),
+}
 
 
-@pytest.mark.parametrize("valve, r1, side, expected, epanet_state, epanet_head, accuracy",
-                         _DEAD_ENDS)
+@pytest.mark.parametrize(
+    "valve, r1, side, expected, epanet_state, epanet_head, accuracy", _DEAD_ENDS
+)
 def test_a_valve_feeding_a_dead_end_without_demand_matches_epanet(
-        tmp_path, valve, r1, side, expected, epanet_state, epanet_head, accuracy):
+    tmp_path, valve, r1, side, expected, epanet_state, epanet_head, accuracy
+):
     """A PRV or PSV with a dead end on one side (J2 - P2 - J3, no demand, joined to the rest
     only through the valve) carries no flow: on its end, a PRV ACTIVE at its setting
     (upstream above it) or OPEN at the upstream head (below it), a PSV OPEN, or CLOSED where
@@ -2140,12 +2331,15 @@ def test_a_valve_feeding_a_dead_end_without_demand_matches_epanet(
     (`_XPRESSURE_ON_LINUX`, warning 5 there and only there): its valve is then OPEN at the
     limit head, as the converged rows above, and compared as they are."""
     u, v = ("J1", "J2") if side == "end" else ("J2", "J1")
-    text = _series_inp((("J1", 0), ("J2", 0), ("J3", 0)), (("R1", r1),),
-                       (("P1", "R1", "J1"), ("P2", "J2", "J3")),
-                       (("V1", u, v, valve, 50, 0),))
+    text = _series_inp(
+        (("J1", 0), ("J2", 0), ("J3", 0)),
+        (("R1", r1),),
+        (("P1", "R1", "J1"), ("P2", "J2", "J3")),
+        (("V1", u, v, valve, 50, 0),),
+    )
     may_warn = (5,) if (valve, r1, side) in _XPRESSURE_ON_LINUX else ()
     path, results = _run_inp(tmp_path, text, "dead", accuracy=accuracy, may_warn=may_warn)
-    if 5 in results.warning_codes:        # the zero pivot: V1 XPRESSURE, OPEN at the limit
+    if 5 in results.warning_codes:  # the zero pivot: V1 XPRESSURE, OPEN at the limit
         epanet_state, epanet_head = 1, (None if expected == 1 else float(r1))
     model, state, drivers = build_model(read_epanet_inp(path))
     final = water_steady(model, state, drivers)
@@ -2159,16 +2353,22 @@ def test_a_valve_feeding_a_dead_end_without_demand_matches_epanet(
     heads = dict(zip(model.node_names, final["water.phi"].tolist(), strict=True))
     reference = results.node["head"].loc[0]
     for name in ("J2", "J3"):
-        assert heads[name] == pytest.approx(heads["J1"], abs=1e-12)   # the limit
+        assert heads[name] == pytest.approx(heads["J1"], abs=1e-12)  # the limit
         assert float(reference[name]) == pytest.approx(epanet_head, abs=1e-5)
-    if epanet_state != expected:          # converged EPANET: OPEN at the limit head
+    if epanet_state != expected:  # converged EPANET: OPEN at the limit head
         assert _worst_heads(model, final, reference) < 1e-6
         flows = results.link["flowrate"].loc[0]
-        assert max(abs(float(final["water.q"][i]) - float(flows[name]))
-                   for i, name in enumerate(model.link_names)) < 1e-6
+        assert (
+            max(
+                abs(float(final["water.q"][i]) - float(flows[name]))
+                for i, name in enumerate(model.link_names)
+            )
+            < 1e-6
+        )
         status = results.link["status"].loc[0]
         assert [s for i, s in enumerate(states) if i != k] == [
-            int(status[n]) for i, n in enumerate(model.link_names) if i != k]
+            int(status[n]) for i, n in enumerate(model.link_names) if i != k
+        ]
         return
     assert _worst_heads(model, final, reference, skip=("J2", "J3")) < 1e-6
     _compare_with_epanet(model, final, drivers, results, heads=0.2)
@@ -2177,9 +2377,13 @@ def test_a_valve_feeding_a_dead_end_without_demand_matches_epanet(
 def test_a_valve_between_two_dead_ends_is_refused(tmp_path):
     """A valve whose both sides lie in a part without demand that a CLOSED link cuts off
     from every reservoir: its state and those heads are undetermined. Refused by name."""
-    text = _series_inp((("J1", 5), ("J2", 0), ("J3", 0), ("J4", 0)), (("R1", 60),),
-                       (("P1", "R1", "J1"), ("P2", "J1", "J2"), ("P3", "J3", "J4")),
-                       (("V1", "J2", "J3", "PRV", 50, 0),), status=" P2 Closed\n")
+    text = _series_inp(
+        (("J1", 5), ("J2", 0), ("J3", 0), ("J4", 0)),
+        (("R1", 60),),
+        (("P1", "R1", "J1"), ("P2", "J1", "J2"), ("P3", "J3", "J4")),
+        (("V1", "J2", "J3", "PRV", 50, 0),),
+        status=" P2 Closed\n",
+    )
     path = tmp_path / "both.inp"
     path.write_text(text)
     model, state, drivers = build_model(read_epanet_inp(path))
@@ -2193,15 +2397,19 @@ def test_prv_and_psv_on_a_darcy_weisbach_pressure_layer(tmp_path):
     ACTIVE as EPANET, each controlled head its setting, and the heads within 1e-6 relative
     of EPANET's with the file's demands (MEASURED 1.3e-8; 9.0e-7 when the demands were also
     scaled by 28.3168466 / 28.317, which the D-W law's own rounded factor already applies)."""
-    text = _PRV_PSV_CASES["prv-psv-series"][0][0].replace("H-W", "D-W").replace(
-        " 1000 200 100 0 Open", " 1000 200 0.1 0 Open")
+    text = (
+        _PRV_PSV_CASES["prv-psv-series"][0][0]
+        .replace("H-W", "D-W")
+        .replace(" 1000 200 100 0 Open", " 1000 200 0.1 0 Open")
+    )
     path, results = _run_inp(tmp_path, text, "dw")
     model, state, drivers = build_model(read_epanet_inp(path))
     assert model.head_scale != 1.0
     final = water_steady(model, state, drivers)
     _compare_with_epanet(model, final, drivers, results)
-    heads = dict(zip(model.node_names, (final["water.phi"] / model.head_scale).tolist(),
-                     strict=True))
+    heads = dict(
+        zip(model.node_names, (final["water.phi"] / model.head_scale).tolist(), strict=True)
+    )
     assert heads["J2"] == pytest.approx(60.0, abs=1e-9)
     assert heads["J3"] == pytest.approx(55.0, abs=1e-9)
 
@@ -2220,8 +2428,7 @@ def test_a_batch_of_prv_settings_takes_each_instance_to_its_own_state(tmp_path):
     assert states[:, k].tolist() == [2, 1, 0]
     for b in range(3):
         single = water_steady(model, state, {**drivers, "water.setting": settings[b]})
-        torch.testing.assert_close(final["water.phi"][b], single["water.phi"], rtol=0,
-                                   atol=1e-9)
+        torch.testing.assert_close(final["water.phi"][b], single["water.phi"], rtol=0, atol=1e-9)
 
 
 # --------------------------------------------------------------------------- pumps
@@ -2233,8 +2440,7 @@ _M_PER_FT = 0.3048
 
 def _curve_lines(name, points_gpm_ft):
     """`[CURVES]` lines of `name` for points given in GPM and feet, in LPS and metres."""
-    return "".join(f" {name}\t{q * _LPS_PER_GPM!r}\t{h * _M_PER_FT!r}\n"
-                   for q, h in points_gpm_ft)
+    return "".join(f" {name}\t{q * _LPS_PER_GPM!r}\t{h * _M_PER_FT!r}\n" for q, h in points_gpm_ft)
 
 
 #: Net3's pump 10 (`wntr/library/networks/Net3.inp`, curve 1): three points with the first
@@ -2242,8 +2448,7 @@ def _curve_lines(name, points_gpm_ft):
 _NET3_CURVE = _curve_lines("C1", ((0, 104), (2000, 92), (4000, 63)))
 #: Anytown's pump curve (`wntr/tests/networks_for_testing/Anytown.inp`, curve 2): five
 #: points, joined by straight segments.
-_ANYTOWN_CURVE = _curve_lines("C1", ((0, 300), (2000, 292), (4000, 270), (6000, 230),
-                                     (8000, 181)))
+_ANYTOWN_CURVE = _curve_lines("C1", ((0, 300), (2000, 292), (4000, 270), (6000, 230), (8000, 181)))
 #: Net6's constant-power pump (`wntr/library/networks/Net6.inp`, PUMP-3889, POWER 15 hp),
 #: in the kilowatts of an SI file.
 _NET6_POWER = f"POWER {15 * 0.745699872!r}"
@@ -2258,15 +2463,21 @@ def _pump_edits(parameters, curve="", extra=()):
     and `FLOWCHANGE` 1e-9 and `TRIALS 500` in the file, which EPANET's copy's TRIALS 400
     overrides (as `_PUMP_EDITS`)."""
     return (
-        (" J1              \t0           \t5 ",
-         " J0              \t0           \t0           \t                \t;\n"
-         " J1              \t0           \t5 "),
+        (
+            " J1              \t0           \t5 ",
+            " J0              \t0           \t0           \t                \t;\n"
+            " J1              \t0           \t5 ",
+        ),
         (" P1              \tR1              \tJ1 ", " P1              \tJ0              \tJ1 "),
-        (";ID              \tNode1           \tNode2           \tParameters",
-         ";ID\tNode1\tNode2\tParameters\n PU1\tR1\tJ0\t" + parameters),
+        (
+            ";ID              \tNode1           \tNode2           \tParameters",
+            ";ID\tNode1\tNode2\tParameters\n PU1\tR1\tJ0\t" + parameters,
+        ),
         (";ID              \tX-Value     \tY-Value", ";ID\tX-Value\tY-Value\n" + curve),
-        (" Accuracy           \t0.001",
-         " Accuracy           \t1e-8\n HEADERROR \t1e-9\n FLOWCHANGE \t1e-9"),
+        (
+            " Accuracy           \t0.001",
+            " Accuracy           \t1e-8\n HEADERROR \t1e-9\n FLOWCHANGE \t1e-9",
+        ),
         (" Trials             \t40", " Trials             \t500"),
         *extra,
     )
@@ -2276,14 +2487,18 @@ def _demand_multiplier(factor):
     return (" Demand Multiplier  \t1.0", f" Demand Multiplier  \t{factor}")
 
 
-_P8_LINE = (" P8              \tJ6              \tJ3              \t500         \t200         "
-            "\t130         \t0           \tOpen  \t;")
+_P8_LINE = (
+    " P8              \tJ6              \tJ3              \t500         \t200         "
+    "\t130         \t0           \tOpen  \t;"
+)
 
 #: A second reservoir R2 at 70 m on J3 (pipe P9, 200 m of 300 mm): above the pump's reach of
 #: 50 + 10.667 m, so the pump is shut beyond its shut-off head.
 _R2_ABOVE_SHUT_OFF = (
-    (" R1              \t50          \t                \t;",
-     " R1              \t50          \t                \t;\n R2\t70\t\t;"),
+    (
+        " R1              \t50          \t                \t;",
+        " R1              \t50          \t                \t;\n R2\t70\t\t;",
+    ),
     (_P8_LINE, _P8_LINE + "\n P9\tR2\tJ3\t200\t300\t130\t0\tOpen\t;"),
 )
 
@@ -2302,8 +2517,7 @@ def test_three_point_pump_with_general_exponent(tmp_path):
     equal. MEASURED: heads 6.4e-8, flows 1.8e-9 m3/s."""
     model, state, drivers, results = _pump_case(tmp_path, _pump_edits("HEAD C1", _NET3_CURVE))
     pump = model.kirchhoff["water"].law_for("pump")[0]
-    assert float(pump.curves[0].n) == pytest.approx(math.log(41 / 12) / math.log(2),
-                                                    rel=1e-12)
+    assert float(pump.curves[0].n) == pytest.approx(math.log(41 / 12) / math.log(2), rel=1e-12)
     final = water_steady(model, state, drivers)
     _compare_with_epanet(model, final, drivers, results)
 
@@ -2315,8 +2529,9 @@ def test_multipoint_pump_curve(tmp_path, multiplier):
     times them (180 L/s) on the second. Heads 1e-6 relative, flows 1e-6 m3/s, states
     equal. MEASURED: heads 7.1e-8 and 5.7e-8, flows 1.8e-9 and 7.2e-9 m3/s (2.2e-6
     heads at four times the demands before the pipes took EPANET's rounded LPS factor)."""
-    model, state, drivers, results = _pump_case(tmp_path, _pump_edits(
-        "HEAD C1", _ANYTOWN_CURVE, (_demand_multiplier(multiplier),)))
+    model, state, drivers, results = _pump_case(
+        tmp_path, _pump_edits("HEAD C1", _ANYTOWN_CURVE, (_demand_multiplier(multiplier),))
+    )
     final = water_steady(model, state, drivers)
     _compare_with_epanet(model, final, drivers, results)
     q = float(final["water.q"][model.link_names.index("PU1")])
@@ -2342,8 +2557,8 @@ def test_pump_closes_beyond_shut_off(tmp_path):
     1277 iterations here at any ACCURACY from 1e-5 to 1e-8, and at 400 (410 with its status
     held) it reports the system unstable, the same heads (MEASURED)."""
     model, state, drivers, results = _pump_case(
-        tmp_path, _pump_edits("HEAD C1", _ONE_POINT, _R2_ABOVE_SHUT_OFF), trials=5000,
-        warnings=(4,))
+        tmp_path, _pump_edits("HEAD C1", _ONE_POINT, _R2_ABOVE_SHUT_OFF), trials=5000, warnings=(4,)
+    )
     final = water_steady(model, state, drivers)
     _compare_with_epanet(model, final, drivers, results)
     k = model.link_names.index("PU1")
@@ -2363,8 +2578,12 @@ _PUMP_KINDS = {
 def _at_unit_speed(path):
     """The network of `path` with every pump at speed 1."""
     net = read_epanet_inp(path)
-    return type(net)(**{**net.__dict__, "pumps": tuple(
-        type(p)(**{**p.__dict__, "speed": 1.0}) for p in net.pumps)})
+    return type(net)(
+        **{
+            **net.__dict__,
+            "pumps": tuple(type(p)(**{**p.__dict__, "speed": 1.0}) for p in net.pumps),
+        }
+    )
 
 
 @pytest.mark.parametrize("kind", list(_PUMP_KINDS))
@@ -2375,8 +2594,9 @@ def test_pump_speed_setting(tmp_path, kind):
     (flows 1.8e-9 m3/s each): one point 3.3e-8, three points 6.6e-8, segments 4.0e-8,
     constant power 5.5e-8."""
     parameters, curve = _PUMP_KINDS[kind]
-    path, results = _epanet(tmp_path, "twoloop_si.inp",
-                            edits=_pump_edits(parameters + " SPEED 0.8", curve))
+    path, results = _epanet(
+        tmp_path, "twoloop_si.inp", edits=_pump_edits(parameters + " SPEED 0.8", curve)
+    )
     model, state, drivers = build_model(_at_unit_speed(path))
     k = model.link_names.index("PU1")
     assert float(drivers["water.setting"][k]) == 1.0
@@ -2389,14 +2609,19 @@ def test_pump_speed_setting(tmp_path, kind):
 
 def _status_line(link, value):
     """The two-loop fixture's `[STATUS]` section with `link value` in it."""
-    return ("[STATUS]\n;ID              \tStatus/Setting",
-            f"[STATUS]\n;ID              \tStatus/Setting\n {link}\t{value}")
+    return (
+        "[STATUS]\n;ID              \tStatus/Setting",
+        f"[STATUS]\n;ID              \tStatus/Setting\n {link}\t{value}",
+    )
 
 
-@pytest.mark.parametrize("parameters, status, speed", [
-    ("HEAD C1", "0.8", 0.8),
-    ("HEAD C1 SPEED 0.8", "Open", 1.0),
-])
+@pytest.mark.parametrize(
+    "parameters, status, speed",
+    [
+        ("HEAD C1", "0.8", 0.8),
+        ("HEAD C1 SPEED 0.8", "Open", 1.0),
+    ],
+)
 def test_a_status_line_sets_a_pumps_speed(tmp_path, parameters, status, speed):
     """`[STATUS]` on a pump, as EPANET 2.2's `changestatus` (`input3.c`): a number is its
     relative speed, the pump OPEN at it; the word OPEN runs it at speed 1 whatever its
@@ -2417,8 +2642,11 @@ def test_a_status_line_sets_a_pumps_speed(tmp_path, parameters, status, speed):
     final = water_steady(model, state, drivers)
     theirs = _toolkit_run(path, model.link_names, model.node_names)[0]
     heads = final["water.phi"] / model.head_scale
-    worst_h = max(abs(float(heads[i]) - h) / abs(h)
-                  for i, h in enumerate(theirs["head"]) if model.node_names[i] != "R1")
+    worst_h = max(
+        abs(float(heads[i]) - h) / abs(h)
+        for i, h in enumerate(theirs["head"])
+        if model.node_names[i] != "R1"
+    )
     worst_q = max(abs(float(final["water.q"][i]) - q) for i, q in enumerate(theirs["flow"]))
     assert worst_h < 1e-6 and worst_q < 1e-6, (worst_h, worst_q)
     assert theirs["setting"][k] == pytest.approx(speed, rel=1e-12)
@@ -2508,13 +2736,16 @@ def test_ky10_constant_power_pumps_at_time_zero(tmp_path):
     skip = tuple(r.name for r in net.reservoirs)
     assert _worst_heads(model, final, results.node["head"].loc[0], skip=skip) < 1e-6
     flows = results.link["flowrate"].loc[0]
-    worst_q = max(abs(float(final["water.q"][i]) - float(flows[name]))
-                  for i, name in enumerate(model.link_names))
+    worst_q = max(
+        abs(float(final["water.q"][i]) - float(flows[name]))
+        for i, name in enumerate(model.link_names)
+    )
     assert worst_q < 1e-6, worst_q
     states = link_states(model, final, drivers).tolist()
     status = results.link["status"].loc[0]
     assert dict(zip(model.link_names, states, strict=True)) == {
-        name: int(status[name]) for name in model.link_names}
+        name: int(status[name]) for name in model.link_names
+    }
 
 
 #: ky4's two pairs of pipes joining the same two junctions, `(a, b)` with `a` from J-930 to
@@ -2554,8 +2785,7 @@ def test_ky4_at_time_zero(tmp_path):
     assert net.duration == 0 and net.demand_pattern == "1"
     assert [p.power is not None for p in net.pumps] == [True, True]
     model, state, drivers = build_model(net)
-    drivers = {**drivers,
-               "water.sources": drivers["water.sources"] * _pattern_factor(net, 0.0)}
+    drivers = {**drivers, "water.sources": drivers["water.sources"] * _pattern_factor(net, 0.0)}
     final = water_steady(model, state, drivers)
     skip = tuple(r.name for r in net.reservoirs)
     assert _worst_heads(model, final, results.node["head"].loc[0], skip=skip) < 1e-6
@@ -2565,9 +2795,9 @@ def test_ky4_at_time_zero(tmp_path):
     assert worst < 1e-6, worst
     pipes = {p.name: p for p in net.pipes}
 
-    def loss(name):   # Hazen-Williams, m, signed along the pipe
+    def loss(name):  # Hazen-Williams, m, signed along the pipe
         p = pipes[name]
-        k = 10.666829500036 * p.roughness ** -1.852 * p.diameter ** -4.871 * p.length
+        k = 10.666829500036 * p.roughness**-1.852 * p.diameter**-4.871 * p.length
         return math.copysign(k * abs(q[name]) ** 1.852, q[name])
 
     for a, b in _KY4_PARALLEL:
@@ -2575,7 +2805,8 @@ def test_ky4_at_time_zero(tmp_path):
     states = link_states(model, final, drivers).tolist()
     status = results.link["status"].loc[0]
     assert dict(zip(model.link_names, states, strict=True)) == {
-        name: int(status[name]) for name in model.link_names}
+        name: int(status[name]) for name in model.link_names
+    }
 
 
 _ANYTOWN = Path(wntr.__file__).parent / "tests" / "networks_for_testing" / "Anytown.inp"
@@ -2588,8 +2819,7 @@ _ANYTOWN_FEEDERS = ("110", "113", "114", "115", "116")
 _ANYTOWN_PLACEHOLDER = "\t0.0001      \t130"
 
 
-def _anytown(tmp_path, *, run=False, pumps="running", tanks="mid", placeholders=None,
-             warnings=()):
+def _anytown(tmp_path, *, run=False, pumps="running", tanks="mid", placeholders=None, warnings=()):
     """wntr's Anytown edited as text, written to `tmp_path`; `(path, EPANET results at t = 0
     or None)`. As shipped, speed patterns 2, 3 and 4 of the three pumps are all zero and
     both tanks start at their minimum, so every junction is cut off for the whole day
@@ -2630,7 +2860,7 @@ def _anytown(tmp_path, *, run=False, pumps="running", tanks="mid", placeholders=
                 edited += 1
         assert edited == len(_ANYTOWN_FEEDERS)
         text = "".join(lines)
-        assert text.count(_ANYTOWN_PLACEHOLDER) == 1   # pipe 125, as shipped
+        assert text.count(_ANYTOWN_PLACEHOLDER) == 1  # pipe 125, as shipped
     path = tmp_path / "anytown-edited.inp"
     path.write_text(text)
     if not run:
@@ -2654,16 +2884,22 @@ def test_anytown_as_shipped_is_refused_by_name(tmp_path):
     assert {p.speed_pattern for p in shipped.pumps} == {"2", "3", "4"}
     model, _, _ = build_model(shipped)
     demand = [j.name for j in shipped.junctions if j.demand]
-    with pytest.raises(ValueError, match=r"junction\(s\) (\[.*\]) have a demand that no "
-                                         r"reservoir, tank or inflow reaches") as info:
+    with pytest.raises(
+        ValueError,
+        match=r"junction\(s\) (\[.*\]) have a demand that no "
+        r"reservoir, tank or inflow reaches",
+    ) as info:
         water_run(model, quality=False)
     assert info.match(r"\[" + ", ".join(repr(name) for name in demand) + r"\]")
     path, _ = _anytown(tmp_path, pumps="closed", tanks="shipped")
     net = read_epanet_inp(path)
     model, state, drivers = build_model(net)
     demand = [j.name for j in net.junctions if j.demand]
-    with pytest.raises(ValueError, match=r"junction\(s\) (\[.*\]) have a demand that no "
-                                         r"reservoir, tank or inflow reaches") as info:
+    with pytest.raises(
+        ValueError,
+        match=r"junction\(s\) (\[.*\]) have a demand that no "
+        r"reservoir, tank or inflow reaches",
+    ) as info:
         water_steady(model, state, _at_time_zero(net, drivers))
     assert info.match(r"\[" + ", ".join(repr(name) for name in demand) + r"\]")
 
@@ -2677,7 +2913,7 @@ def test_anytown_placeholder_pipes_give_no_head(tmp_path):
     head loss and head difference are each 9.9e24 m, where one rounding step is 2^30 m, and
     the residual stalls at 2^31 m for all 200 iterations; the Jacobian there (slopes of
     1e27 against 1e1 elsewhere) is numerically singular, which is the error raised."""
-    path, results = _anytown(tmp_path, run=True, warnings=(6,))   # its -9.9e24 m
+    path, results = _anytown(tmp_path, run=True, warnings=(6,))  # its -9.9e24 m
     heads = results.node["head"].loc[0]
     assert all(float(heads[n]) < -1e24 for n in ("5", "6", "7"))
     net = read_epanet_inp(path)
@@ -2732,12 +2968,15 @@ _BEHIND_A_PUMP = """[JUNCTIONS]
 """
 
 
-@pytest.mark.parametrize("curve, shut_off", [(_NET3_CURVE, 104 * _M_PER_FT),
-                                             (_ONE_POINT_4_10, 13.3334)],
-                         ids=["three-point", "one-point"])
+@pytest.mark.parametrize(
+    "curve, shut_off",
+    [(_NET3_CURVE, 104 * _M_PER_FT), (_ONE_POINT_4_10, 13.3334)],
+    ids=["three-point", "one-point"],
+)
 @pytest.mark.parametrize("status, pump_state", [("Closed", 1), ("Open", 0)])
-def test_a_zero_demand_group_behind_a_pump_matches_epanet(tmp_path, status, pump_state,
-                                                          curve, shut_off):
+def test_a_zero_demand_group_behind_a_pump_matches_epanet(
+    tmp_path, status, pump_state, curve, shut_off
+):
     """R1 (50 m) - PU - J - P1 - K - P2 - R2 (100 m), no demand; Net3's pump curve
     (shut-off 31.7 m) or a single point (4 L/s at 10 m: EPANET's shut-off 1.33334 x 10 m).
     P2 CLOSED: J and K are fed by the pump alone, which runs at zero flow on its curve, J
@@ -2748,8 +2987,12 @@ def test_a_zero_demand_group_behind_a_pump_matches_epanet(tmp_path, status, pump
     6.7e-5 m low, 1.05e-6 relative, MEASURED.) The network has no demand: EPANET at
     `_NO_FLOW_ACCURACY`, with the cause; its warning 4 is the pump's leak backwards (P2
     CLOSED) or the pump shut (P2 OPEN), this case's subject."""
-    path, results = _run_inp(tmp_path, _BEHIND_A_PUMP.format(status=status, curve=curve),
-                             accuracy=_NO_FLOW_ACCURACY, warnings=(4,))
+    path, results = _run_inp(
+        tmp_path,
+        _BEHIND_A_PUMP.format(status=status, curve=curve),
+        accuracy=_NO_FLOW_ACCURACY,
+        warnings=(4,),
+    )
     model, state, drivers = build_model(read_epanet_inp(path))
     final = water_steady(model, state, drivers)
     _compare_with_epanet(model, final, drivers, results)
@@ -2787,14 +3030,16 @@ _ABOVE_ZERO_FLOW = """[JUNCTIONS]
 
 @pytest.mark.parametrize("r2, pump_state", [(78.0, 1), (82.0, 0), (86.0, 0)])
 def test_a_segmented_curve_starting_above_zero_flow_shuts_at_its_first_head(
-        tmp_path, r2, pump_state):
+    tmp_path, r2, pump_state
+):
     """A four-point curve from (10 L/s, 30 m): its first segment extended reaches 35 m at
     zero flow, but EPANET shuts the pump once more than the first point's 30 m is asked of
     it (`pumpstatus`, ``Hmax``): at R2 = 82 m the extended segment would still deliver
     6 L/s. Heads 1e-6 relative, flows 1e-6 m3/s, states equal; EPANET's warning 4 where it
     shuts the pump."""
-    path, results = _run_inp(tmp_path, _ABOVE_ZERO_FLOW.format(r2=r2),
-                             warnings=(4,) if pump_state == 0 else ())
+    path, results = _run_inp(
+        tmp_path, _ABOVE_ZERO_FLOW.format(r2=r2), warnings=(4,) if pump_state == 0 else ()
+    )
     model, state, drivers = build_model(read_epanet_inp(path))
     final = water_steady(model, state, drivers)
     _compare_with_epanet(model, final, drivers, results)
@@ -2842,14 +3087,16 @@ def test_a_pump_and_a_check_valve_shutting_together_match_epanet(tmp_path, deman
     epanet`). That case is therefore not compared here. Without demand (R2 70 m) the
     network has none: EPANET at `_NO_FLOW_ACCURACY`, with the cause, and its warning 4, the
     pump shut."""
-    path, results = _run_inp(tmp_path, _PUMP_AND_CHECK_VALVE.format(demand=demand, r2=r2),
-                             accuracy=_NO_FLOW_ACCURACY if demand == 0 else REFERENCE_ACCURACY,
-                             warnings=(4,) if demand == 0 else ())
+    path, results = _run_inp(
+        tmp_path,
+        _PUMP_AND_CHECK_VALVE.format(demand=demand, r2=r2),
+        accuracy=_NO_FLOW_ACCURACY if demand == 0 else REFERENCE_ACCURACY,
+        warnings=(4,) if demand == 0 else (),
+    )
     model, state, drivers = build_model(read_epanet_inp(path))
     final = water_steady(model, state, drivers)
     _compare_with_epanet(model, final, drivers, results)
-    states = dict(zip(model.link_names, link_states(model, final, drivers).tolist(),
-                      strict=True))
+    states = dict(zip(model.link_names, link_states(model, final, drivers).tolist(), strict=True))
     assert states["PU"] == 1 and states["P2"] == 0
 
 
@@ -2870,8 +3117,9 @@ def test_a_stopped_pump_and_a_check_valve_fencing_a_group(tmp_path, r2):
     EPANET J = R2 with P2 OPEN at both R2. The network has no demand: EPANET at
     `_NO_FLOW_ACCURACY`, with the cause."""
     text = _STOPPED_PUMP_AND_CHECK_VALVE.format(demand=0, r2=r2, status="{status}")
-    _, results = _run_inp(tmp_path, text.format(status="[STATUS]\n PU 0\n"), "epanet",
-                          accuracy=_NO_FLOW_ACCURACY)
+    _, results = _run_inp(
+        tmp_path, text.format(status="[STATUS]\n PU 0\n"), "epanet", accuracy=_NO_FLOW_ACCURACY
+    )
     path = tmp_path / "noodl.inp"
     path.write_text(text.format(status=""))
     model, state, drivers = build_model(read_epanet_inp(path))
@@ -2890,17 +3138,14 @@ def test_a_stopped_pump_and_a_check_valve_fencing_a_group(tmp_path, r2):
     assert bool((final["water.q"].abs() <= ZERO_FLOW).all())
     flows = results.link["flowrate"].loc[0]
     assert max(abs(float(flows[name])) for name in model.link_names) < 1e-6
-    states = dict(zip(model.link_names, link_states(model, final, by_speed).tolist(),
-                      strict=True))
+    states = dict(zip(model.link_names, link_states(model, final, by_speed).tolist(), strict=True))
     assert states["PU"] == int(results.link["status"].loc[0]["PU"]) == 0
     assert states["P2"] == 0 and int(results.link["status"].loc[0]["P2"]) == 1
     assert float(results.node["head"].loc[0]["J"]) == pytest.approx(r2, abs=1e-4)
 
 
 # --------------------------------------------------------------------------- emitters, C-M
-_EMITTERS = (
-    (";Junction        \tCoefficient", ";Junction\tCoefficient\n J4\t2.0\n J6\t1.5"),
-)
+_EMITTERS = ((";Junction        \tCoefficient", ";Junction\tCoefficient\n J4\t2.0\n J6\t1.5"),)
 
 
 def _emitter_flows(model, final):
@@ -2923,10 +3168,13 @@ def test_emitters_match_epanet(tmp_path, elevation_j4):
     factor). The reference's emitter flow is its own `demand` minus the junction's base
     demand; at negative pressure EPANET gives its warning 6."""
     text = (DATA / "twoloop_si.inp").read_text().replace(*_EMITTERS[0])
-    text = text.replace(" J4              	0           	10 ",
-                        f" J4              	{elevation_j4}           	10 ")
-    path, results = _run_inp(tmp_path, text, "emitters",
-                             warnings=(6,) if elevation_j4 == 60 else ())
+    text = text.replace(
+        " J4              	0           	10 ",
+        f" J4              	{elevation_j4}           	10 ",
+    )
+    path, results = _run_inp(
+        tmp_path, text, "emitters", warnings=(6,) if elevation_j4 == 60 else ()
+    )
     net = read_epanet_inp(path)
     assert [e.node for e in net.emitters] == ["J4", "J6"]
     model, state, drivers = build_model(net)
@@ -2941,8 +3189,10 @@ def test_emitters_match_epanet(tmp_path, elevation_j4):
         assert abs(flow - (float(demands[name]) - base[name])) < 1e-6, (name, flow)
     assert (emitted["J4"] < 0) == (elevation_j4 == 60)
     flows = results.link["flowrate"].loc[0]
-    worst_q = max(abs(float(final["water.q"][i]) - float(flows[name]))
-                  for i, name in enumerate(model.link_names))
+    worst_q = max(
+        abs(float(final["water.q"][i]) - float(flows[name]))
+        for i, name in enumerate(model.link_names)
+    )
     assert worst_q < 1e-6, worst_q
 
 
@@ -2965,8 +3215,10 @@ def test_chezy_manning_matches_epanet(tmp_path):
     flows = results.link["flowrate"].loc[0]
     worst_h = _worst_heads(model, final, heads, skip=("R1",))
     assert worst_h < 1e-6, worst_h
-    worst_q = max(abs(float(final["water.q"][i]) - float(flows[name]))
-                  for i, name in enumerate(model.link_names))
+    worst_q = max(
+        abs(float(final["water.q"][i]) - float(flows[name]))
+        for i, name in enumerate(model.link_names)
+    )
     assert worst_q < 1e-6, worst_q
 
 
@@ -2978,8 +3230,10 @@ def test_emitter_coefficient_gradient_against_central_differences(tmp_path):
     net = read_epanet_inp(path)
 
     def head_at(scale, grad=False):
-        emitters = tuple(type(e)(e.node, e.coefficient * (scale if e.node == "J4" else 1.0))
-                         for e in net.emitters)
+        emitters = tuple(
+            type(e)(e.node, e.coefficient * (scale if e.node == "J4" else 1.0))
+            for e in net.emitters
+        )
         model, state, drivers = build_model(replace(net, emitters=emitters))
         layer = model.kirchhoff["water"]
         source = next(w for w in layer.withdrawals if isinstance(w, EmitterOutflow))
@@ -3003,29 +3257,40 @@ def _series_text(junctions, pipes, emitters, *, head="H-W", options=""):
     `(name, from, to, status)` (1000 m, 200 mm, C = 100) and emitters `(junction, coefficient)`,
     as LPS `.inp` text asking EPANET for ACCURACY 1e-8 (clamped to 1e-5 on reading; the
     reference runs at 1e-7), HEADERROR and FLOWCHANGE 1e-9."""
-    return ("[JUNCTIONS]\n" + "".join(f" {n} {z} {d}\n" for n, z, d in junctions)
-            + "[RESERVOIRS]\n R1 50\n[PIPES]\n"
-            + "".join(f" {n} {a} {b} 1000 200 100 0 {s}\n" for n, a, b, s in pipes)
-            + "[EMITTERS]\n" + "".join(f" {n} {c}\n" for n, c in emitters)
-            + "[TIMES]\n Duration 0:00\n[OPTIONS]\n Units LPS\n Headloss " + head
-            + "\n Accuracy 1e-8\n HEADERROR 1e-9\n FLOWCHANGE 1e-9\n Trials 500\n"
-            + options + "[END]\n")
+    return (
+        "[JUNCTIONS]\n"
+        + "".join(f" {n} {z} {d}\n" for n, z, d in junctions)
+        + "[RESERVOIRS]\n R1 50\n[PIPES]\n"
+        + "".join(f" {n} {a} {b} 1000 200 100 0 {s}\n" for n, a, b, s in pipes)
+        + "[EMITTERS]\n"
+        + "".join(f" {n} {c}\n" for n, c in emitters)
+        + "[TIMES]\n Duration 0:00\n[OPTIONS]\n Units LPS\n Headloss "
+        + head
+        + "\n Accuracy 1e-8\n HEADERROR 1e-9\n FLOWCHANGE 1e-9\n Trials 500\n"
+        + options
+        + "[END]\n"
+    )
 
 
 _BEHIND_A_CLOSED_PIPE = {
     # the reviewer's repro: the emitter drains J2 toward its elevation, J2 = 0 m
     "emitter-only-junction": (
         (("J1", 0, 0), ("J2", 0, 0)),
-        (("P1", "R1", "J1", "Open"), ("P2", "J1", "J2", "Closed")), (("J2", 1.0),)),
+        (("P1", "R1", "J1", "Open"), ("P2", "J1", "J2", "Closed")),
+        (("J2", 1.0),),
+    ),
     # an emitter junction and a zero-demand junction joined by an open pipe
     "emitter-and-zero-demand-junction": (
         (("J1", 0, 0), ("J2", 0, 0), ("J3", 0, 0)),
         (("P1", "R1", "J1", "Open"), ("P2", "J1", "J2", "Closed"), ("P3", "J2", "J3", "Open")),
-        (("J2", 1.0),)),
+        (("J2", 1.0),),
+    ),
     # a demand supplied only by the emitter's INFLOW at negative pressure (J2 = -25 m)
     "demand-fed-by-an-emitter-inflow": (
         (("J1", 0, 0), ("J2", 0, 5)),
-        (("P1", "R1", "J1", "Open"), ("P2", "J1", "J2", "Closed")), (("J2", 1.0),)),
+        (("P1", "R1", "J1", "Open"), ("P2", "J1", "J2", "Closed")),
+        (("J2", 1.0),),
+    ),
 }
 
 
@@ -3039,14 +3304,20 @@ def test_emitters_behind_a_closed_pipe_match_epanet(tmp_path, case):
     EPANET's. Before `WaterNetwork.fixed_head_nodes` the first case gave J2 = 49.976 m,
     EPANET's 0."""
     junctions, pipes, emitters = _BEHIND_A_CLOSED_PIPE[case]
-    path, results = _run_inp(tmp_path, _series_text(junctions, pipes, emitters), case,
-                             warnings=(3, 6) if case == "demand-fed-by-an-emitter-inflow" else ())
+    path, results = _run_inp(
+        tmp_path,
+        _series_text(junctions, pipes, emitters),
+        case,
+        warnings=(3, 6) if case == "demand-fed-by-an-emitter-inflow" else (),
+    )
     net = read_epanet_inp(path)
     model, state, drivers = build_model(net)
     final = water_steady(model, state, drivers)
     heads = results.node["head"].loc[0]
-    worst_h = max(abs(float(final["water.phi"][i]) - float(heads[name]))
-                  for i, name in enumerate(model.node_names))
+    worst_h = max(
+        abs(float(final["water.phi"][i]) - float(heads[name]))
+        for i, name in enumerate(model.node_names)
+    )
     # The third case is 6.92e-4 m (2.8e-5 relative to its 25 m) apart, with the cause
     # measured: EPANET gives the closed P2 the conductance `1 / CBIG` (`hydcoeffs.c`,
     # `pipecoeff`), so the 75 m across it leaks 7e-5 LPS, 1.4e-5 of the 5 LPS demand the
@@ -3070,9 +3341,14 @@ def test_a_check_valve_on_a_chezy_manning_network_matches_epanet(tmp_path):
     Heads and flows 1e-6, every link state as EPANET's. MEASURED: heads 7.6e-8 relative,
     flows 2.2e-9 m3/s, every state equal."""
     text = (DATA / "twoloop_si.inp").read_text()
-    for old, new in (_pipe_status_edit("P4", "CV"), _pipe_status_edit("P5", "CV"),
-                     ("[STATUS]\n;ID              \tStatus/Setting",
-                      "[STATUS]\n;ID              \tStatus/Setting\n P7              \tClosed")):
+    for old, new in (
+        _pipe_status_edit("P4", "CV"),
+        _pipe_status_edit("P5", "CV"),
+        (
+            "[STATUS]\n;ID              \tStatus/Setting",
+            "[STATUS]\n;ID              \tStatus/Setting\n P7              \tClosed",
+        ),
+    ):
         assert old in text, old
         text = text.replace(old, new)
     text = text.replace("130         \t0", "0.011       \t0").replace("\tH-W", "\tC-M")
@@ -3120,9 +3396,12 @@ def test_emitters_on_a_darcy_weisbach_network_match_epanet(tmp_path):
     final = water_steady(model, state, drivers)
     heads = results.node["head"].loc[0]
     scale = model.head_scale
-    worst_h = max(abs(float(final["water.phi"][i]) / scale - float(heads[name]))
-                  / (abs(float(heads[name])) or 1.0)
-                  for i, name in enumerate(model.node_names) if name != "R1")
+    worst_h = max(
+        abs(float(final["water.phi"][i]) / scale - float(heads[name]))
+        / (abs(float(heads[name])) or 1.0)
+        for i, name in enumerate(model.node_names)
+        if name != "R1"
+    )
     assert worst_h < 1e-6, worst_h
     emitted = _emitter_flows(model, final)
     demands = results.node["demand"].loc[0]
@@ -3136,8 +3415,10 @@ def test_emitters_on_a_darcy_weisbach_network_match_epanet(tmp_path):
 # EPANET, through `water_run`: each step solves with every tank held, is shortened to the
 # next control crossing and to the time a tank fills or empties (`hydraul.c`,
 # `tanktimestep`, rounded to whole seconds), and moves the tanks.
-_NET1_TANK = (" 2               \t850         \t120         \t100         \t150         "
-              "\t50.5        \t0           \t                \t;")
+_NET1_TANK = (
+    " 2               \t850         \t120         \t100         \t150         "
+    "\t50.5        \t0           \t                \t;"
+)
 _NET1_CONTROLS = (" LINK 9 OPEN IF NODE 2 BELOW 110\n LINK 9 CLOSED IF NODE 2 ABOVE 140", "")
 
 
@@ -3179,15 +3460,19 @@ def test_volume_curve_tank_matches_epanet(tmp_path):
     crosses (the pump's controls at 110 and 140 ft fall on different segments), 24 h.
     MEASURED: 2.8e-5 m levels (6.9e-5 m before EPANET's whole-second crossings), 5.5e-8
     m3/s in pipe 110."""
-    curve = "\n".join(f" VC {x} {y}" for x, y in ((0, 0), (60, 90000), (110, 200000),
-                                                   (130, 250000), (160, 360000)))
+    curve = "\n".join(
+        f" VC {x} {y}"
+        for x, y in ((0, 0), (60, 90000), (110, 200000), (130, 250000), (160, 360000))
+    )
     text = (DATA / "Net1.inp").read_text()
     assert _NET1_TANK in text
-    text = text.replace(_NET1_TANK, _NET1_TANK.replace("\t                \t;",
-                                                       "\tVC              \t;"))
+    text = text.replace(
+        _NET1_TANK, _NET1_TANK.replace("\t                \t;", "\tVC              \t;")
+    )
     text = text.replace("[CURVES]", "[CURVES]\n" + curve)
-    worst, worst_q, (net, *_rest) = _compare_tank_run(tmp_path, text, "vc", tanks={"2"},
-                                                      links=("110",))
+    worst, worst_q, (net, *_rest) = _compare_tank_run(
+        tmp_path, text, "vc", tanks={"2"}, links=("110",)
+    )
     assert net.tanks[0].volume_curve == "VC"
     assert worst < 2e-4, worst
     assert worst_q < 1e-6, worst_q
@@ -3201,11 +3486,15 @@ _FLAT_VOLUME_CURVES = {
     # volume there (`hydraul.c`, `controls`), the tank cycles just below 110 ft all day
     "tail": (((0, 0), (60, 90000), (110, 200000), (160, 200000)), 2e-4),
     # a flat segment below the operating range (EPANET reads it, the level never meets it)
-    "middle": (((0, 0), (60, 90000), (80, 90000), (110, 200000), (130, 250000),
-                (160, 360000)), 2e-4),
+    "middle": (
+        ((0, 0), (60, 90000), (80, 90000), (110, 200000), (130, 250000), (160, 360000)),
+        2e-4,
+    ),
     # a flat segment from 110 to 120 ft, inside the range: the level jumps across it
-    "crossed": (((0, 0), (60, 90000), (110, 200000), (120, 200000), (130, 250000),
-                 (160, 360000)), 2e-4),
+    "crossed": (
+        ((0, 0), (60, 90000), (110, 200000), (120, 200000), (130, 250000), (160, 360000)),
+        2e-4,
+    ),
 }
 
 
@@ -3223,11 +3512,13 @@ def test_flat_volume_curve_tank_matches_epanet(tmp_path, case):
     curve = "\n".join(f" VC {x} {y}" for x, y in points)
     text = (DATA / "Net1.inp").read_text()
     assert _NET1_TANK in text
-    text = text.replace(_NET1_TANK, _NET1_TANK.replace("\t                \t;",
-                                                       "\tVC              \t;"))
+    text = text.replace(
+        _NET1_TANK, _NET1_TANK.replace("\t                \t;", "\tVC              \t;")
+    )
     text = text.replace("[CURVES]", "[CURVES]\n" + curve)
-    worst, worst_q, (net, *_rest) = _compare_tank_run(tmp_path, text, "flat", tanks={"2"},
-                                                      links=("110",))
+    worst, worst_q, (net, *_rest) = _compare_tank_run(
+        tmp_path, text, "flat", tanks={"2"}, links=("110",)
+    )
     assert net.tanks[0].volume_curve == "VC"
     assert worst < bound, worst
     assert worst_q < 1e-6, worst_q
@@ -3239,9 +3530,10 @@ def test_tank_fills_and_closes_its_inlet_like_epanet(tmp_path):
     MEASURED: 2.6e-5 m levels, 3.7e-8 m3/s in pipe 110 and the pump."""
     text = (DATA / "Net1.inp").read_text().replace(*_NET1_CONTROLS)
     worst, worst_q, (net, model, levels, flows, _s, _d, _r) = _compare_tank_run(
-        tmp_path, text, "fill", tanks={"2"}, links=("110", "9"))
+        tmp_path, text, "fill", tanks={"2"}, links=("110", "9")
+    )
     full = levels[:, 0] >= net.tanks[0].max_level - 1e-6
-    assert int(full.sum()) == 9                               # 16 h to 24 h, at the max
+    assert int(full.sum()) == 9  # 16 h to 24 h, at the max
     assert bool((flows[full, model.link_names.index("110")].abs() < 1e-12).all())
     assert worst < 2e-4, worst
     assert worst_q < 1e-6, worst_q
@@ -3254,10 +3546,12 @@ def test_tank_empties_like_epanet(tmp_path):
     3.2e-8 m3/s in pipe 110 and the pump."""
     text = (DATA / "Net1.inp").read_text().replace(*_NET1_CONTROLS)
     text = text.replace(" Demand Multiplier  \t1.0", " Demand Multiplier  \t1.5")
-    text = text.replace(_NET1_TANK, _NET1_TANK.replace("\t120         \t100   ",
-                                                       "\t120         \t115   "))
+    text = text.replace(
+        _NET1_TANK, _NET1_TANK.replace("\t120         \t100   ", "\t120         \t115   ")
+    )
     worst, worst_q, (net, model, levels, flows, _s, _d, _r) = _compare_tank_run(
-        tmp_path, text, "empty", tanks={"2"}, links=("110", "9"))
+        tmp_path, text, "empty", tanks={"2"}, links=("110", "9")
+    )
     empty = levels[:, 0] <= net.tanks[0].min_level + 1e-6
     assert int(empty.sum()) >= 5
     pipe = flows[empty, model.link_names.index("110")]
@@ -3309,7 +3603,8 @@ def test_full_tank_at_start_closes_the_pump(tmp_path):
     (`tanktimestep`, rounded to whole seconds as EPANET does). MEASURED: 5.3e-6 m levels,
     1.4e-9 m3/s in the pump and the pipe."""
     worst, worst_q, (net, model, levels, flows, start, drivers, _r) = _compare_tank_run(
-        tmp_path, _FULL_AT_START, "full", tanks={"T1"}, links=("PU1", "P1"))
+        tmp_path, _FULL_AT_START, "full", tanks={"T1"}, links=("PU1", "P1")
+    )
     pump = model.link_names.index("PU1")
     assert abs(float(flows[0, pump])) <= ZERO_FLOW
     solved = water_steady(model, start, drivers)
@@ -3325,18 +3620,19 @@ def test_tank_overflow_like_epanet(tmp_path):
     overflow (`WaterResults.tank_overflow`). MEASURED: 2.6e-5 m levels, 9.8e-9 m3/s in pipe
     110 and the pump."""
     text = (DATA / "Net1.inp").read_text().replace(*_NET1_CONTROLS)
-    text = text.replace(_NET1_TANK, _NET1_TANK.replace("\t                \t;",
-                                                       "\t*               \tYES"))
+    text = text.replace(
+        _NET1_TANK, _NET1_TANK.replace("\t                \t;", "\t*               \tYES")
+    )
     worst, worst_q, (net, model, levels, flows, start, drivers, run) = _compare_tank_run(
-        tmp_path, text, "overflow", tanks={"2"}, links=("110", "9"))
+        tmp_path, text, "overflow", tanks={"2"}, links=("110", "9")
+    )
     assert net.tanks[0].overflow
     full = levels[:, 0] >= net.tanks[0].max_level - 1e-6
     assert int(full.sum()) == 9
     pipe = model.link_names.index("110")
-    assert bool((flows[full, pipe] < -0.03).all())     # still filling the full tank
+    assert bool((flows[full, pipe] < -0.03).all())  # still filling the full tank
     # while full, everything that flows in overflows; before, nothing does
-    torch.testing.assert_close(run.tank_overflow[full, 0], -flows[full, pipe], rtol=1e-12,
-                               atol=0)
+    torch.testing.assert_close(run.tank_overflow[full, 0], -flows[full, pipe], rtol=1e-12, atol=0)
     assert bool((run.tank_overflow[: int((~full).sum()) - 1, 0] == 0).all())
     # over a step that starts full, everything that flows in overflows
     full_state = initial_state(model, values={"water.tank_level": {"2": 150 * 0.3048}})
@@ -3344,8 +3640,9 @@ def test_tank_overflow_like_epanet(tmp_path):
     assert short.time.tolist() == [0.0]
     solved = water_steady(model, full_state, drivers)
     assert float(short.tank_overflow[0, 0]) > 0.03
-    torch.testing.assert_close(short.tank_overflow[0], tank_inflow(model, solved),
-                               rtol=1e-12, atol=0)
+    torch.testing.assert_close(
+        short.tank_overflow[0], tank_inflow(model, solved), rtol=1e-12, atol=0
+    )
     assert worst < 2e-4, worst
     assert worst_q < 1e-6, worst_q
 
@@ -3384,16 +3681,24 @@ def _compare_energy(path, *, duration=None, warnings=()):
     theirs, demand = _epanet_energy(path, warnings)
     net = read_epanet_inp(path)
     model, _, _ = build_model(net)
-    run = (water_run(model, quality=False) if duration is None
-           else water_run(model, duration=duration, quality=False))
+    run = (
+        water_run(model, quality=False)
+        if duration is None
+        else water_run(model, duration=duration, quality=False)
+    )
     energy = run.energy
     volume = _M3_PER_MGAL if net.options.flow_units in _US_FLOW_UNITS else 1.0
     worst = 0.0
     assert set(theirs) == set(energy.pump_names)
     for k, name in enumerate(energy.pump_names):
-        ours = [float(energy.utilisation[k]), float(energy.efficiency[k]),
-                float(energy.energy_per_volume[k]) * volume, float(energy.average_power[k]),
-                float(energy.peak_power[k]), float(energy.cost[k])]
+        ours = [
+            float(energy.utilisation[k]),
+            float(energy.efficiency[k]),
+            float(energy.energy_per_volume[k]) * volume,
+            float(energy.average_power[k]),
+            float(energy.peak_power[k]),
+            float(energy.cost[k]),
+        ]
         for a, b in zip(ours, theirs[name], strict=True):
             worst = max(worst, abs(a - b) / (abs(b) or 1.0))
     worst = max(worst, abs(float(energy.demand_charge) - demand) / (abs(demand) or 1.0))
@@ -3413,8 +3718,11 @@ def test_net3_energy_matches_epanet(tmp_path):
     text = _NET3.read_text()
     old = " Global Price       \t0.0\n Demand Charge      \t0.0\n"
     assert old in text
-    text = text.replace(old, " Global Price       \t0.12\n Global Pattern     \t1\n"
-                             " Demand Charge      \t5.0\n Pump 335 Price 0.2\n")
+    text = text.replace(
+        old,
+        " Global Price       \t0.12\n Global Pattern     \t1\n"
+        " Demand Charge      \t5.0\n Pump 335 Price 0.2\n",
+    )
     path = tmp_path / "net3-priced.inp"
     path.write_text(text)
     worst, theirs, run = _compare_energy(path)
@@ -3447,9 +3755,10 @@ def test_anytown_energy_matches_epanet(tmp_path):
 #: it at speed 0, `setlinkstatus`) that a CLOSED control then finds already as it says.
 _NET1_CLOSE_OPEN = {
     "controls": (" LINK 9 CLOSED AT TIME 2\n LINK 9 OPEN AT TIME 4\n", ""),
-    "rule-then-control": (" LINK 9 CLOSED AT TIME 2:30\n LINK 9 OPEN AT TIME 4\n",
-                          "RULE SHUT\nIF SYSTEM TIME >= 2\nAND SYSTEM TIME < 2:30\n"
-                          "THEN PUMP 9 STATUS IS CLOSED\n"),
+    "rule-then-control": (
+        " LINK 9 CLOSED AT TIME 2:30\n LINK 9 OPEN AT TIME 4\n",
+        "RULE SHUT\nIF SYSTEM TIME >= 2\nAND SYSTEM TIME < 2:30\nTHEN PUMP 9 STATUS IS CLOSED\n",
+    ),
 }
 
 
@@ -3484,11 +3793,11 @@ def test_a_pump_closed_and_opened_again_matches_epanet(tmp_path, case):
     controls, rules = _NET1_CLOSE_OPEN[case]
     text = (DATA / "Net1.inp").read_text()
     for old, new in (
-            (" LINK 9 OPEN IF NODE 2 BELOW 110\n LINK 9 CLOSED IF NODE 2 ABOVE 140\n",
-             controls),
-            ("[RULES]\n", "[RULES]\n" + rules),
-            ("Duration           \t24:00", "Duration           \t6:00"),
-            (" Global Price       \t0.0", " Global Price       \t0.2")):
+        (" LINK 9 OPEN IF NODE 2 BELOW 110\n LINK 9 CLOSED IF NODE 2 ABOVE 140\n", controls),
+        ("[RULES]\n", "[RULES]\n" + rules),
+        ("Duration           \t24:00", "Duration           \t6:00"),
+        (" Global Price       \t0.0", " Global Price       \t0.2"),
+    ):
         assert old in text, old
         text = text.replace(old, new)
     path = tmp_path / f"net1-{case}.inp"
@@ -3519,8 +3828,10 @@ def test_energy_of_a_pump_into_a_tank_matches_epanet(tmp_path):
     file's ACCURACY 0.001; with the solve's tank head, 1.9e-2)."""
     text = (DATA / "Net1.inp").read_text()
     pump = " 9               \t9               \t"
-    for old, new in ((pump + "10", pump + "2"),
-                     (" Global Price       \t0.0", " Global Price       \t0.2")):
+    for old, new in (
+        (pump + "10", pump + "2"),
+        (" Global Price       \t0.0", " Global Price       \t0.2"),
+    ):
         assert old in text, old
         text = text.replace(old, new)
     path = tmp_path / "net1-pump-into-tank.inp"
@@ -3538,11 +3849,11 @@ def test_energy_of_a_step_the_duration_cuts_takes_its_rules_to_the_steps_own_end
     3.8e-8 (with the rules checked only to the duration, 0.80: 120 percent on line)."""
     text = (DATA / "Net1.inp").read_text()
     for old, new in (
-            (" LINK 9 OPEN IF NODE 2 BELOW 110\n LINK 9 CLOSED IF NODE 2 ABOVE 140\n", ""),
-            ("[RULES]\n", "[RULES]\nRULE LATE\nIF SYSTEM TIME >= 1:45\n"
-                           "THEN PUMP 9 STATUS IS CLOSED\n"),
-            ("Duration           \t24:00", "Duration           \t1:30"),
-            (" Global Price       \t0.0", " Global Price       \t0.2")):
+        (" LINK 9 OPEN IF NODE 2 BELOW 110\n LINK 9 CLOSED IF NODE 2 ABOVE 140\n", ""),
+        ("[RULES]\n", "[RULES]\nRULE LATE\nIF SYSTEM TIME >= 1:45\nTHEN PUMP 9 STATUS IS CLOSED\n"),
+        ("Duration           \t24:00", "Duration           \t1:30"),
+        (" Global Price       \t0.0", " Global Price       \t0.2"),
+    ):
         assert old in text, old
         text = text.replace(old, new)
     path = tmp_path / "net1-cut.inp"
@@ -3559,8 +3870,10 @@ def test_energy_of_an_unaligned_and_a_zero_duration_matches_epanet(tmp_path, dur
     hour for a duration of 0 (`addenergy`): Net1 with a price at a duration of 1:30 (the pump
     is on line 200/1.5 percent of the time) and 0:00. MEASURED: 3.8e-8 and 2.3e-8."""
     text = (DATA / "Net1.inp").read_text()
-    for old, new in (("Duration           \t24:00", f"Duration           \t{duration}"),
-                     (" Global Price       \t0.0", " Global Price       \t0.3")):
+    for old, new in (
+        ("Duration           \t24:00", f"Duration           \t{duration}"),
+        (" Global Price       \t0.0", " Global Price       \t0.3"),
+    ):
         assert old in text
         text = text.replace(old, new)
     path = tmp_path / f"net1-{tag}.inp"
@@ -3587,7 +3900,8 @@ def test_energy_of_every_pump_kind_matches_epanet(tmp_path, kind, speed):
     edits = _pump_edits(parameters, curve) + (
         ("Duration           \t0:00", "Duration           \t2:30"),
         (" Global Price       \t0.0", " Global Price       \t0.15"),
-        (" Demand Charge      \t0.0", " Demand Charge      \t6.0"))
+        (" Demand Charge      \t0.0", " Demand Charge      \t6.0"),
+    )
     path, _ = _epanet(tmp_path, "twoloop_si.inp", edits=edits)
     worst, theirs, run = _compare_energy(path)
     assert theirs["PU1"][0] == pytest.approx(300.0 / 2.5) and theirs["PU1"][5] > 0

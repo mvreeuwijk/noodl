@@ -44,9 +44,7 @@ def test_batched_counterexample_raises_naming_instance_1_not_empty_list():
     # grounding check itself and to the per-instance diagnosis it must carry.
     net = _three_node_chain()
     g = torch.tensor([[1.0, 1.0], [0.0, 1.0]], dtype=torch.float64)
-    layer = KirchhoffLayer(
-        net, "chain", [Conductance(g, kind="conduction")], boundary=["ambient"]
-    )
+    layer = KirchhoffLayer(net, "chain", [Conductance(g, kind="conduction")], boundary=["ambient"])
     phi_b = torch.zeros(2, 1, dtype=torch.float64)
 
     with pytest.raises(RuntimeError, match=r"\[1\]") as excinfo:
@@ -403,9 +401,7 @@ def test_adjoint_routes_through_the_layers_own_linear_solver(monkeypatch, two_zo
             boundary=boundary,
             linear_solver=linear_solver,
         )
-        phi, _ = layer.solve(
-            phi_b, drivers, None, differentiable=False, atol=1e-13, rtol=1e-13
-        )
+        phi, _ = layer.solve(phi_b, drivers, None, differentiable=False, atol=1e-13, rtol=1e-13)
         phi_i = phi[layer.interior]
         # Cleared AFTER the forward solve so the counters below describe the adjoint call
         # alone; the forward path's own solver choice is already covered elsewhere.
@@ -518,9 +514,7 @@ def test_differentiable_solve_does_not_trace_the_initial_guess(two_zone_layer):
         )
         return phi, sources
 
-    phi0 = layer.linear_init(
-        phi_b, drivers, torch.zeros(net.n, dtype=torch.float64)
-    ).detach()
+    phi0 = layer.linear_init(phi_b, drivers, torch.zeros(net.n, dtype=torch.float64)).detach()
     bytes_supplied, (phi_supplied, src_supplied) = saved_tensor_bytes(lambda: run(phi0))
     bytes_internal, (phi_internal, src_internal) = saved_tensor_bytes(lambda: run(None))
 
@@ -533,9 +527,7 @@ def test_differentiable_solve_does_not_trace_the_initial_guess(two_zone_layer):
     # not tracing it: the adjoint depends on the converged point, not on the starting guess.
     phi_supplied.sum().backward()
     phi_internal.sum().backward()
-    torch.testing.assert_close(
-        src_internal.grad, src_supplied.grad, rtol=1e-12, atol=1e-14
-    )
+    torch.testing.assert_close(src_internal.grad, src_supplied.grad, rtol=1e-12, atol=1e-14)
     assert src_supplied.grad.abs().max() > 0, "a zero gradient would make this vacuous"
 
 
@@ -572,9 +564,7 @@ def test_solve_on_failure_return_reports_non_convergence_through_diagnostics():
 def test_solve_refuses_on_failure_return_without_a_diagnostics_dict():
     layer, drivers, phi_b = _series_layer()
     with pytest.raises(ValueError, match="on_failure='return' requires diagnostics="):
-        layer.solve(
-            phi_b, drivers, None, differentiable=False, max_iter=1, on_failure="return"
-        )
+        layer.solve(phi_b, drivers, None, differentiable=False, max_iter=1, on_failure="return")
 
 
 def test_differentiable_solve_refuses_on_failure_return_outright():
@@ -597,8 +587,15 @@ def test_on_failure_return_primal_returns_on_the_primal_path():
     """``"return_primal"`` is ``"return"`` where the solve is not differentiated."""
     layer, drivers, phi_b = _series_layer()
     diagnostics: dict = {}
-    phi, _ = layer.solve(phi_b, drivers, None, differentiable=False,
-                         diagnostics=diagnostics, max_iter=1, on_failure="return_primal")
+    phi, _ = layer.solve(
+        phi_b,
+        drivers,
+        None,
+        differentiable=False,
+        diagnostics=diagnostics,
+        max_iter=1,
+        on_failure="return_primal",
+    )
     assert torch.isfinite(phi).all()
     assert not bool(diagnostics["converged"].any())
 
@@ -608,26 +605,42 @@ def test_on_failure_return_primal_raises_where_the_solve_is_differentiated():
     layer, drivers, phi_b = _series_layer()
     wind = drivers["series.edge_head"].clone().requires_grad_(True)
     with pytest.raises(RuntimeError, match="failed to converge"):
-        layer.solve(phi_b, {"series.edge_head": wind}, None, differentiable=True, diagnostics={},
-                    max_iter=1, on_failure="return_primal")
+        layer.solve(
+            phi_b,
+            {"series.edge_head": wind},
+            None,
+            differentiable=True,
+            diagnostics={},
+            max_iter=1,
+            on_failure="return_primal",
+        )
 
 
 def test_on_failure_return_primal_needs_a_diagnostics_dict():
     layer, drivers, phi_b = _series_layer()
     with pytest.raises(ValueError, match="requires diagnostics="):
-        layer.solve(phi_b, drivers, None, differentiable=False, max_iter=1,
-                    on_failure="return_primal")
+        layer.solve(
+            phi_b, drivers, None, differentiable=False, max_iter=1, on_failure="return_primal"
+        )
 
 
 def test_newton_defaults_apply_unless_the_call_overrides_them():
     layer, drivers, phi_b = _series_layer()
     layer.newton_defaults = {"max_iter": 1}
     diagnostics: dict = {}
-    layer.solve(phi_b, drivers, None, differentiable=False, diagnostics=diagnostics,
-                on_failure="return")
+    layer.solve(
+        phi_b, drivers, None, differentiable=False, diagnostics=diagnostics, on_failure="return"
+    )
     assert diagnostics["newton_iterations"] == 1
-    layer.solve(phi_b, drivers, None, differentiable=False, diagnostics=diagnostics,
-                on_failure="return", max_iter=50)
+    layer.solve(
+        phi_b,
+        drivers,
+        None,
+        differentiable=False,
+        diagnostics=diagnostics,
+        on_failure="return",
+        max_iter=50,
+    )
     assert bool(diagnostics["converged"].all())
 
 
@@ -648,9 +661,7 @@ def test_an_inner_solve_refusal_inside_newton_names_the_layer():
         torch.tensor(1.0, dtype=torch.float64),
         kind="fan",
     )
-    layer = KirchhoffLayer(
-        net, "fan", [element], boundary=["ambient"], linear_solver="cg"
-    )
+    layer = KirchhoffLayer(net, "fan", [element], boundary=["ambient"], linear_solver="cg")
     phi_b = torch.zeros(2, 1, dtype=torch.float64)
     # Instance 0 asks for a flow the curve can deliver; instance 1 asks for more than
     # q_max, so Newton drives it past the top of the curve.
@@ -741,9 +752,7 @@ def test_sparse_direct_adjoint_matches_direct_on_the_composed_model(small_compos
     )
     phi_i = phi[..., model.dense_layer.interior]
     grad_phi_i = torch.ones_like(phi_i)
-    lam_direct = model.dense_layer.adjoint(
-        phi_i, model.phi_boundary, model.drivers, grad_phi_i
-    )
+    lam_direct = model.dense_layer.adjoint(phi_i, model.phi_boundary, model.drivers, grad_phi_i)
     lam_sparse = sparse_layer.adjoint(phi_i, model.phi_boundary, model.drivers, grad_phi_i)
     torch.testing.assert_close(lam_sparse, lam_direct, rtol=1e-9, atol=1e-12)
 
@@ -802,9 +811,7 @@ def test_unknown_linear_solver_error_message_lists_sparse_direct():
     net = _three_node_chain()
     element = Conductance(torch.tensor([1.0, 1.0], dtype=torch.float64), kind="conduction")
     with pytest.raises(ValueError) as excinfo:
-        KirchhoffLayer(
-            net, "chain", [element], boundary=["ambient"], linear_solver="banana"
-        )
+        KirchhoffLayer(net, "chain", [element], boundary=["ambient"], linear_solver="banana")
     assert "sparse_direct" in str(excinfo.value)
 
 
@@ -830,9 +837,7 @@ def test_sparse_direct_layer_is_differentiable_through_the_implicit_adjoint(two_
         phi, _q = layer.solve(phi_b, drivers, sources, differentiable=True)
         phi[..., layer.interior].sum().backward()
         grads[linear_solver] = sources.grad.clone()
-    torch.testing.assert_close(
-        grads["sparse_direct"], grads["direct"], rtol=1e-9, atol=1e-12
-    )
+    torch.testing.assert_close(grads["sparse_direct"], grads["direct"], rtol=1e-9, atol=1e-12)
 
 
 def test_auto_backend_is_independent_of_the_callers_grad_context(monkeypatch):
@@ -889,13 +894,9 @@ def test_auto_backend_is_independent_of_the_callers_grad_context(monkeypatch):
                     model.phi_boundary, model.drivers, sources, differentiable=False
                 )
         elif context == "plain":
-            phi, _q = layer.solve(
-                model.phi_boundary, model.drivers, sources, differentiable=False
-            )
+            phi, _q = layer.solve(model.phi_boundary, model.drivers, sources, differentiable=False)
         else:
-            phi, _q = layer.solve(
-                model.phi_boundary, model.drivers, sources, differentiable=True
-            )
+            phi, _q = layer.solve(model.phi_boundary, model.drivers, sources, differentiable=True)
         return phi, len(splu_calls), len(pcg_calls)
 
     results = {ctx: _run(ctx) for ctx in ("no_grad", "enable_grad", "plain", "differentiable")}

@@ -94,16 +94,17 @@ def _convex_line_search(residual, x0, r0, dx, t_trial, x1, r1, norm1, norm0, don
     `norm0` the start's) is replaced, per instance, by the minimum of ``E`` along ``d``
     where it overshot it (see `newton`). Returns ``(x, r, norm, cut)``, `cut` marking the
     instances that were cut back."""
-    g0 = -(r0 * dx).sum(-1)                      # phi'(0) = F(x0) . d, < 0 for a descent d
-    g1 = -(r1 * dx).sum(-1)                      # phi'(t_trial)
-    over = (~done) & (g0 < 0) & ((g1 > LINE_SEARCH_OVERSHOOT * (-g0))
-                                 | ((g1 > 0) & (norm1 >= norm0)))
+    g0 = -(r0 * dx).sum(-1)  # phi'(0) = F(x0) . d, < 0 for a descent d
+    g1 = -(r1 * dx).sum(-1)  # phi'(t_trial)
+    over = (
+        (~done) & (g0 < 0) & ((g1 > LINE_SEARCH_OVERSHOOT * (-g0)) | ((g1 > 0) & (norm1 >= norm0)))
+    )
     if not bool(over.any()):
         return x1, r1, norm1, over
     t_lo, g_lo = torch.zeros_like(g0), g0
     t_hi, g_hi = t_trial.clone(), g1
     t, x, r = t_trial.clone(), x1, r1
-    side = torch.zeros_like(g0)                  # Illinois: which end was kept last
+    side = torch.zeros_like(g0)  # Illinois: which end was kept last
     active = over.clone()
     for _ in range(LINE_SEARCH_MAX):
         denom = (g_hi - g_lo).clamp_min(torch.finfo(g0.dtype).tiny)
@@ -123,8 +124,9 @@ def _convex_line_search(residual, x0, r0, dx, t_trial, x1, r1, norm1, norm0, don
         g_hi = torch.where(active & right, g, g_hi)
         t_lo = torch.where(active & ~right, t, t_lo)
         g_lo = torch.where(active & ~right, g, g_lo)
-        side = torch.where(active, torch.where(right, torch.ones_like(side),
-                                               -torch.ones_like(side)), side)
+        side = torch.where(
+            active, torch.where(right, torch.ones_like(side), -torch.ones_like(side)), side
+        )
         active = active & (g.abs() > LINE_SEARCH_TOL * (-g0))
         if not bool(active.any()):
             break

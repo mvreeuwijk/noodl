@@ -72,11 +72,26 @@ STORAGE_DRIVER = "storage_loss"
 #: ``ywMax / yFull`` of the shapes whose widest point SWMM sets as a fraction of the height
 #: (xsect.c:249-630); the open shapes with their widest point at the top are 1.
 _WIDEST_AT = {
-    "CIRCULAR": 0.5, "FORCE_MAIN": 0.5, "FILLED_CIRCULAR": 0.5, "EGGSHAPED": 0.64,
-    "HORSESHOE": 0.5, "GOTHIC": 0.45, "CATENARY": 0.25, "SEMIELLIPTICAL": 0.15,
-    "BASKETHANDLE": 0.2, "SEMICIRCULAR": 0.15, "RECT_CLOSED": 1.0, "RECT_OPEN": 1.0,
-    "RECT_TRIANG": 1.0, "RECT_ROUND": 1.0, "TRAPEZOIDAL": 1.0, "TRIANGULAR": 1.0,
-    "PARABOLIC": 1.0, "POWERFUNC": 1.0, "HORIZ_ELLIPSE": 0.48, "VERT_ELLIPSE": 0.48,
+    "CIRCULAR": 0.5,
+    "FORCE_MAIN": 0.5,
+    "FILLED_CIRCULAR": 0.5,
+    "EGGSHAPED": 0.64,
+    "HORSESHOE": 0.5,
+    "GOTHIC": 0.45,
+    "CATENARY": 0.25,
+    "SEMIELLIPTICAL": 0.15,
+    "BASKETHANDLE": 0.2,
+    "SEMICIRCULAR": 0.15,
+    "RECT_CLOSED": 1.0,
+    "RECT_OPEN": 1.0,
+    "RECT_TRIANG": 1.0,
+    "RECT_ROUND": 1.0,
+    "TRAPEZOIDAL": 1.0,
+    "TRIANGULAR": 1.0,
+    "PARABOLIC": 1.0,
+    "POWERFUNC": 1.0,
+    "HORIZ_ELLIPSE": 0.48,
+    "VERT_ELLIPSE": 0.48,
     "ARCH": 0.28,
 }
 
@@ -110,7 +125,8 @@ def seepage_depth_limit(geo) -> Tensor:
         else:
             raise ValueError(
                 f"conduit with the {kind} section seeps: SWMM sets no depth of widest point for "
-                f"that shape, so its seepage width is not reproduced")
+                f"that shape, so its seepage width is not reproduced"
+            )
     return out
 
 
@@ -153,8 +169,7 @@ class ClimateClock:
         if self.model is not None:
             self.model.advance_to(end_ms)
             c = self.climate
-            return ClimateValues(c.rate, c.hydcon_factor, self.model.env.hydcon,
-                                 c.recovery_factor)
+            return ClimateValues(c.rate, c.hydcon_factor, self.model.env.hydcon, c.recovery_factor)
         self.climate.set_state((start_ms + 1.0) / 1000.0)
         c = self.climate
         return ClimateValues(c.rate, c.hydcon_factor, 1.0, c.recovery_factor)
@@ -193,6 +208,7 @@ def exfiltration_geometry(curve: tuple, us_units: bool) -> tuple[float, float, f
         bottom = a0 + (a1 if a2 == 0.0 else 0.0)
     elif kind in ("cylindrical", "conical", "pyramidal"):
         from noodl.apps.sewer.storage import _coefficients
+
         bottom = _coefficients(curve)[1]
     else:
         raise ValueError(f"a {kind} storage unit has no exfiltration geometry in SWMM 5.2.4")
@@ -210,8 +226,9 @@ class StorageLosses:
     here, one object for the bottom and one for the banks of each unit, and advanced by every
     call of ``rates``; ``reset`` returns it to the start of a run."""
 
-    def __init__(self, manholes: list[Manhole], curves: StorageCurves | None,
-                 us_units: bool = False) -> None:
+    def __init__(
+        self, manholes: list[Manhole], curves: StorageCurves | None, us_units: bool = False
+    ) -> None:
         n = len(manholes)
         self.curves = curves
         #: SWMM's ft3 per true m3 of the volume `storage_getVolume` returns: it divides the
@@ -219,11 +236,12 @@ class StorageLosses:
         #: but 0.02832 for SI (node.c:953, 962, 972), 1.1e-4 more ft3 than the true 35.3147 per m3
         self.volume_per_m3 = 1.0 / LCF**3 if us_units else 1.0 / QCF
         self.fevap = torch.tensor([m.evaporation_factor for m in manholes], dtype=F64)
-        self.has_exfil = torch.tensor([m.exfiltration is not None for m in manholes],
-                                      dtype=torch.bool)
+        self.has_exfil = torch.tensor(
+            [m.exfiltration is not None for m in manholes], dtype=torch.bool
+        )
         self.any_evap = bool((self.fevap != 0.0).any())
         self.any_exfil = bool(self.has_exfil.any())
-        self.ks = torch.zeros(n, dtype=F64)               # ft/s
+        self.ks = torch.zeros(n, dtype=F64)  # ft/s
         self.constant = torch.zeros(n, dtype=torch.bool)  # IMDmax == 0: the rate is Ks hydcon
         geometry = [(0.0, 0.0, 0.0, 0.0)] * n
         self._params: dict[int, Exfiltration] = {}
@@ -237,8 +255,9 @@ class StorageLosses:
             if x.initial_deficit != 0.0:
                 self._params[i] = x
         cols = list(zip(*geometry, strict=True)) if n else [(), (), (), ()]
-        (self.bottom_area, self.bank_min_depth, self.bank_max_depth,
-         self.bank_max_area) = (torch.tensor(c, dtype=F64) for c in cols)
+        (self.bottom_area, self.bank_min_depth, self.bank_max_depth, self.bank_max_area) = (
+            torch.tensor(c, dtype=F64) for c in cols
+        )
         self._ga: dict[int, tuple[_GreenAmptState, _GreenAmptState]] = {}
         self.reset()
 
@@ -246,8 +265,12 @@ class StorageLosses:
         """Return the Green-Ampt states to the start of a run (`grnampt_initState`)."""
         self._ga = {}
         for i, x in self._params.items():
-            p = GreenAmpt(suction=x.suction, conductivity=x.conductivity,
-                          initial_deficit=x.initial_deficit, modified=True)
+            p = GreenAmpt(
+                suction=x.suction,
+                conductivity=x.conductivity,
+                initial_deficit=x.initial_deficit,
+                modified=True,
+            )
             self._ga[i] = (_GreenAmptState(p), _GreenAmptState(p))
 
     def rates(self, depth_ft: Tensor, dt: float, climate: ClimateValues) -> Tensor:
@@ -262,20 +285,22 @@ class StorageLosses:
         depth_m = depth_ft * LCF
         volume = curves.volume(depth_m) * self.volume_per_m3
         area = curves.area(depth_m) / LCF**2
-        evap_node = climate.evap * self.fevap                          # node.c:1072
-        active = (evap_node > 0.0) | self.has_exfil                    # node.c:1076
+        evap_node = climate.evap * self.fevap  # node.c:1072
+        active = (evap_node > 0.0) | self.has_exfil  # node.c:1076
         evap = torch.where(active & (volume > FUDGE), area * evap_node, evap_node)  # :1085
         exfil = torch.zeros_like(evap)
         if self.any_exfil:
             exfil = self._exfiltration(depth_ft, area, dt, climate)
-        total = (evap + exfil) * dt                                    # node.c:1096
+        total = (evap + exfil) * dt  # node.c:1096
         over = active & (total > volume)
-        ratio = torch.where(over, volume / torch.where(over, total, torch.ones_like(total)),
-                            torch.ones_like(total))                    # node.c:1099-1101
+        ratio = torch.where(
+            over, volume / torch.where(over, total, torch.ones_like(total)), torch.ones_like(total)
+        )  # node.c:1099-1101
         return (evap + exfil) * ratio
 
-    def _exfiltration(self, depth: Tensor, area: Tensor, dt: float, climate: ClimateValues
-                      ) -> Tensor:
+    def _exfiltration(
+        self, depth: Tensor, area: Tensor, dt: float, climate: ClimateValues
+    ) -> Tensor:
         """`exfil.c::exfil_getLoss` (cfs) for every unit with an exfiltration, 0 elsewhere."""
         zero = torch.zeros_like(area)
         # exfil.c:158-161 / 178-182: Ks hydcon where IMDmax is 0
@@ -284,29 +309,37 @@ class StorageLosses:
         bank_depth = torch.where(
             depth > self.bank_max_depth,
             depth - self.bank_max_depth + (self.bank_max_depth - self.bank_min_depth) / 2.0,
-            (depth - self.bank_min_depth) / 2.0)                       # exfil.c:187-194
+            (depth - self.bank_min_depth) / 2.0,
+        )  # exfil.c:187-194
         bank_area = torch.minimum(area, self.bank_max_area) - self.bottom_area  # exfil.c:173
         banks_on = self.has_exfil & (depth > self.bank_min_depth) & (bank_area > 0.0)
         bank_rate = torch.where(self.constant, constant_rate, zero)
         if self._ga:
             if depth.dim() != 1:
-                raise ValueError("a storage exfiltration with a positive IMDmax keeps a state "
-                                 "per run; it cannot be batched")
+                raise ValueError(
+                    "a storage exfiltration with a positive IMDmax keeps a state "
+                    "per run; it cannot be batched"
+                )
             env = _Env()
             env.hydcon, env.recovery = climate.infil, climate.recovery
             btm_list = btm_rate.tolist()
             bank_list = bank_rate.tolist()
             for i, (bottom, bank) in self._ga.items():
                 d = float(depth[i])
-                btm_list[i] = bottom.get_infil(dt, 0.0, 0.0, d, env)   # exfil.c:163-164
+                btm_list[i] = bottom.get_infil(dt, 0.0, 0.0, d, env)  # exfil.c:163-164
                 if bool(banks_on[i]):
                     bank_list[i] = bank.get_infil(dt, 0.0, 0.0, float(bank_depth[i]), env)
             btm_rate = torch.tensor(btm_list, dtype=F64)
             bank_rate = torch.tensor(bank_list, dtype=F64)
-        flow = btm_rate * self.bottom_area                             # exfil.c:166
+        flow = btm_rate * self.bottom_area  # exfil.c:166
         flow = flow + torch.where(banks_on, bank_area * bank_rate, zero)
         return torch.where(self.has_exfil, flow, zero)
 
 
-__all__ = ["ClimateClock", "ClimateValues", "StorageLosses", "exfiltration_geometry",
-           "seepage_depth_limit"]
+__all__ = [
+    "ClimateClock",
+    "ClimateValues",
+    "StorageLosses",
+    "exfiltration_geometry",
+    "seepage_depth_limit",
+]

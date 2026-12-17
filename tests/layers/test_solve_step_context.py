@@ -126,11 +126,21 @@ class TestLayerWithStorage:
     def test_storage_flow_has_one_value_per_entry(self, path):
         layer = _layer(path, storage=True)
         with pytest.raises(ValueError, match="one flow per storage entry"):
-            _solve(layer, dt=0.1, history=_histories(layer), scheme="trapezoidal",
-                   storage_flow=torch.zeros(3, dtype=F64))
+            _solve(
+                layer,
+                dt=0.1,
+                history=_histories(layer),
+                scheme="trapezoidal",
+                storage_flow=torch.zeros(3, dtype=F64),
+            )
 
     def test_the_step_runs_with_every_keyword_right(self, path):
         layer = _layer(path, storage=True)
-        phi, q = _solve(layer, dt=0.1, history=_histories(layer), scheme="trapezoidal",
-                        storage_flow=torch.zeros(1, dtype=F64))
+        phi, q = _solve(
+            layer,
+            dt=0.1,
+            history=_histories(layer),
+            scheme="trapezoidal",
+            storage_flow=torch.zeros(1, dtype=F64),
+        )
         assert phi.shape[-1] == layer._n_nodes and q.shape[-1] == len(layer.cols)

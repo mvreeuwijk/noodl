@@ -64,8 +64,9 @@ def test_fixture_sizes_match_the_case_file(case):
     ref = _fixture(case)
     net = read_matpower(power_case(case))
     assert ref["ac"]["bus"] == list(net.bus_ids())
-    gen_buses = [b for b in net.bus_ids()
-                 if any(g.in_service and g.bus == b for g in net.generators)]
+    gen_buses = [
+        b for b in net.bus_ids() if any(g.in_service and g.bus == b for g in net.generators)
+    ]
     assert ref["ac"]["gen_bus"] == gen_buses
     assert len(ref["dc"]["branch_pf_pu"]) == sum(br.in_service for br in net.branches)
 
@@ -81,8 +82,7 @@ def _max_abs(a, b):
 def test_ac_power_flow_matches_pandapower(case):
     ref = _fixture(case)["ac"]
     model, state, drivers = build_power_flow(read_matpower(power_case(case)))
-    sol = power_flow_solution(model, solve_power_flow(model, state, drivers,
-                                                      differentiable=False))
+    sol = power_flow_solution(model, solve_power_flow(model, state, drivers, differentiable=False))
     assert list(sol.bus_ids) == ref["bus"] and list(sol.gen_buses) == ref["gen_bus"]
     assert _max_abs(sol.vm, ref["vm"]) < 1e-8
     assert _max_abs(sol.va, ref["va_rad"]) < 1e-8
@@ -95,8 +95,9 @@ def test_ac_power_flow_matches_pandapower(case):
 def test_dc_power_flow_matches_pandapower(case):
     ref = _fixture(case)["dc"]
     model, state, drivers = dc_power_flow(read_matpower(power_case(case)))
-    sol = dc_power_flow_solution(model, solve_power_flow(model, state, drivers,
-                                                         differentiable=False))
+    sol = dc_power_flow_solution(
+        model, solve_power_flow(model, state, drivers, differentiable=False)
+    )
     assert list(sol.bus_ids) == _fixture(case)["ac"]["bus"]
     assert list(sol.gen_buses) == ref["gen_bus"]
     assert len(sol.branch_rows) == len(ref["branch_pf_pu"])

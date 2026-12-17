@@ -36,7 +36,7 @@ CODE_RULES = ("tests path", "test file name", "timing note")
 INLINE_CODE = re.compile(r"(`+).+?(?:\1)")
 
 
-def _pages()-> list[Path]:
+def _pages() -> list[Path]:
     pages = []
     for path in sorted(DOCS.rglob("*.md")):
         rel = path.relative_to(DOCS).as_posix()

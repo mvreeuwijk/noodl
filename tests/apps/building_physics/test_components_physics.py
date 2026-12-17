@@ -33,6 +33,7 @@ T_O = 283.15
 def components_house(T_A=288.15, T_B=285.15, walls=False, door_open=True):
     def w(n):
         return WallMass("wall", capacity=2e6, ua_zone=40.0, ua_ambient=25.0) if walls else None
+
     b = Component("house")
     b.inner("ambient", z_ref=0.0, T0=T_O)
     A = b.add(room("A", volume=60.0, T0=T_A, wall=w("A")))
@@ -50,6 +51,7 @@ def components_house(T_A=288.15, T_B=285.15, walls=False, door_open=True):
 def hand_house(T_A=288.15, T_B=285.15, walls=False, door_open=True):
     def w(n):
         return WallMass(f"{n}_wall", capacity=2e6, ua_zone=40.0, ua_ambient=25.0) if walls else None
+
     net = Network(dtype=F64)
     net.add_node("ambient", z_ref=0.0, T0=T_O)
     add_zone(net, Zone("A", volume=60.0, T0=T_A, wall=w("A")))
@@ -63,15 +65,22 @@ def hand_house(T_A=288.15, T_B=285.15, walls=False, door_open=True):
 
 def model_of(net, coupling="iterate"):
     el = orifice_law_from_edges(net, "airpath")
-    return build_model(net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-                       coupling=coupling, iterate_tol={"thermal": 0.01}, iterate_max=50)
+    return build_model(
+        net,
+        air_laws=[el],
+        heads=[Stack.from_network(net, "airpath")],
+        coupling=coupling,
+        iterate_tol={"thermal": 0.01},
+        iterate_max=50,
+    )
 
 
 def run(model, sources_at, steps=10, dt=600.0):
     th = model.refs.thermal
     state = initial_state(model)
-    drivers = initial_drivers(model, values={th.boundary_temperature: {"ambient": T_O},
-                                             th.sources: {sources_at: 1000.0}})
+    drivers = initial_drivers(
+        model, values={th.boundary_temperature: {"ambient": T_O}, th.sources: {sources_at: 1000.0}}
+    )
     for _ in range(steps):
         state = model.step(state, drivers, dt)
     return state
@@ -113,9 +122,11 @@ def test_same_results_as_the_golden_benchmark(coupling):
     state = initial_state(model)
     for k in range(6):
         T_amb = T_O + 6.0 * math.sin(2.0 * math.pi * ((k + 1) * 600.0 - 9.0 * 3600.0) / 86400.0)
-        drivers = {"air.phi_boundary": torch.zeros(1, dtype=F64),
-                   "thermal.x_boundary": torch.tensor([T_amb], dtype=F64),
-                   "thermal.sources": sources}
+        drivers = {
+            "air.phi_boundary": torch.zeros(1, dtype=F64),
+            "thermal.x_boundary": torch.tensor([T_amb], dtype=F64),
+            "thermal.sources": sources,
+        }
         state = model.step(state, drivers, 600.0)
         bench_state = bench_model.step(bench_state, drivers, 600.0)
     for key in bench_state:
@@ -141,8 +152,9 @@ def test_air_mass_is_conserved_in_every_room_and_the_house():
     state = run(model, "A.air", steps=3)
     q = state[model.refs.air.flow]
     for path in ("A", "B", "door", ""):
-        torch.testing.assert_close(names.boundary_flows(path, "airpath", q),
-                                   torch.zeros((), dtype=F64), atol=1e-8, rtol=0)
+        torch.testing.assert_close(
+            names.boundary_flows(path, "airpath", q), torch.zeros((), dtype=F64), atol=1e-8, rtol=0
+        )
     # the doorway carries air both ways, so the boundary flow is a real cancellation:
     door_edges = names.boundary_edges("A", "airpath")
     assert door_edges.labels == ["door.low", "door.high"]
@@ -176,11 +188,9 @@ def two_floors(levels_z=(0.0, 3.0)):
 
 def test_floors_get_absolute_heights_as_a_hand_built_network_would():
     net, _ = two_floors().flatten(dtype=F64)
-    assert net.nodes == ["ambient", "floor0.A.air", "floor0.B.air", "floor1.A.air",
-                         "floor1.B.air"]
+    assert net.nodes == ["ambient", "floor0.A.air", "floor0.B.air", "floor1.A.air", "floor1.B.air"]
     stack = Stack.from_network(net, "airpath")
-    torch.testing.assert_close(stack.z_ref,
-                               torch.tensor([0.0, 0.0, 0.0, 3.0, 3.0], dtype=F64))
+    torch.testing.assert_close(stack.z_ref, torch.tensor([0.0, 0.0, 0.0, 3.0, 3.0], dtype=F64))
     expected = [1.0 - 4 / 9, 1.0 + 4 / 9, 4.0 - 4 / 9, 4.0 + 4 / 9]
     torch.testing.assert_close(stack.z_path, torch.tensor(expected, dtype=F64))
 
@@ -196,11 +206,16 @@ def test_warm_shaft_draws_air_upward():
     net, names = b.flatten(dtype=F64)
     model = model_of(net)
     state = run(model, "stair.levels[1]", steps=1, dt=60.0)
-    q = dict(zip([net.graph.edges[e]["name"] for e in net.edges],
-                 state[model.refs.air.flow].tolist(), strict=True))
-    assert q["stair.slab[0]"] > 0 and q["stair.slab[1]"] > 0      # upward through the shaft
-    assert q["bottom.path"] > 0                                    # ambient -> shaft at the bottom
-    assert q["top.path"] < 0                                       # shaft -> ambient at the top
+    q = dict(
+        zip(
+            [net.graph.edges[e]["name"] for e in net.edges],
+            state[model.refs.air.flow].tolist(),
+            strict=True,
+        )
+    )
+    assert q["stair.slab[0]"] > 0 and q["stair.slab[1]"] > 0  # upward through the shaft
+    assert q["bottom.path"] > 0  # ambient -> shaft at the bottom
+    assert q["top.path"] < 0  # shaft -> ambient at the top
 
 
 def test_wind_by_facade_equals_wind_by_azimuth():
@@ -213,6 +228,7 @@ def test_wind_by_facade_equals_wind_by_azimuth():
             c = b.add(crack(name, area=0.05, z_path=1.0, exterior=True, **w))
             b.connect(c.ports.a, r.ports.air)
         return b.flatten(dtype=F64)[0]
+
     # A profile makes Cp depend on the angle between wind and facade (a constant Cp would
     # hide a wrong azimuth).
     profile = WindProfile([0.0, 90.0, 180.0, 270.0], [0.6, -0.3, -0.5, -0.3])
@@ -221,7 +237,10 @@ def test_wind_by_facade_equals_wind_by_azimuth():
     w1 = Wind.from_network(by_facade, "airpath", ambient="ambient", profile=profile)
     w2 = Wind.from_network(by_azimuth, "airpath", ambient="ambient", profile=profile)
     torch.testing.assert_close(w1.azimuth, w2.azimuth)
-    drivers = {"rho_amb": torch.tensor(1.2, dtype=F64), "V_met": torch.tensor(5.0, dtype=F64),
-               "theta_w": torch.tensor(200.0, dtype=F64)}
+    drivers = {
+        "rho_amb": torch.tensor(1.2, dtype=F64),
+        "V_met": torch.tensor(5.0, dtype=F64),
+        "theta_w": torch.tensor(200.0, dtype=F64),
+    }
     torch.testing.assert_close(w1(drivers), w2(drivers))
-    assert not torch.equal(w1(drivers)[0], w1(drivers)[1])        # the two facades differ
+    assert not torch.equal(w1(drivers)[0], w1(drivers)[1])  # the two facades differ

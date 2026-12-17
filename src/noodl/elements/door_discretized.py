@@ -91,6 +91,7 @@ from collections.abc import Mapping
 import torch
 
 from noodl.elements._band import power_law_band, power_law_band_coeffs, power_law_band_slope
+from noodl.elements._utils import _f64
 from noodl.elements.base import ConstitutiveLaw, band_edges, memo
 from noodl.elements.door import _slope_is_exact
 from noodl.elements.media import _R_AIR, _R_H2O, AirMedium
@@ -99,12 +100,6 @@ Tensor = torch.Tensor
 
 _G_N = 9.80665  # MSL Modelica/Constants.mo:38
 _M_FIXED = 0.5  # DoorDiscretizedOpen.mo:10
-
-
-def _f64(value) -> Tensor:
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.as_tensor(value, dtype=torch.float64)
 
 
 def _density_pTX(p: Tensor, T: Tensor, X_w) -> Tensor:
@@ -167,8 +162,12 @@ class _InflowDensities:
         if drivers is None:
             return self._densities_of(drivers)
         keys = (self.p_key, self.T_key, *((self.Xw_key,) if self.medium.has_moisture else ()))
-        return memo(self, "densities", tuple(drivers.get(k) for k in keys),
-                    lambda: self._densities_of(drivers))
+        return memo(
+            self,
+            "densities",
+            tuple(drivers.get(k) for k in keys),
+            lambda: self._densities_of(drivers),
+        )
 
     def _densities_of(self, drivers: Mapping[str, Tensor] | None) -> tuple[Tensor, Tensor]:
         p = self._node_driver(drivers, self.p_key, "absolute pressure (Pa)")
@@ -211,12 +210,12 @@ class DoorCompartmentHead(_InflowDensities):
         self.kind = kind
         where = f"DoorCompartmentHead (kind {kind!r})"
         self.src, self.tgt = _endpoints(src, tgt, where=where)
-        self.hAg = torch.as_tensor(hAg, dtype=torch.float64, device=self.src.device).reshape(
-            -1
-        ).detach()
-        self.hBg = torch.as_tensor(hBg, dtype=torch.float64, device=self.src.device).reshape(
-            -1
-        ).detach()
+        self.hAg = (
+            torch.as_tensor(hAg, dtype=torch.float64, device=self.src.device).reshape(-1).detach()
+        )
+        self.hBg = (
+            torch.as_tensor(hBg, dtype=torch.float64, device=self.src.device).reshape(-1).detach()
+        )
         n = self.src.numel()
         if self.hAg.numel() != n or self.hBg.numel() != n:
             raise ValueError(
@@ -313,8 +312,11 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
         tb = rho_B * -dV
         g_tb = g_e2 * (1 - gai)
         g_gai = -(g_e2 * tb) + one * (rho_A * dV)
-        g_u = torch.where((u > 0.0).logical_and_(u < 1.0), g_gai,  # clamp: 0 at the bounds
-                          torch.zeros((), dtype=g_gai.dtype, device=g_gai.device))
+        g_u = torch.where(
+            (u > 0.0).logical_and_(u < 1.0),
+            g_gai,  # clamp: 0 at the bounds
+            torch.zeros((), dtype=g_gai.dtype, device=g_gai.device),
+        )
         g_r1 = g_u * dx
         g_r2 = g_r1 * xpow2
         c = (g_r1 * r2 + g_r2 * 6) * dx
@@ -417,15 +419,18 @@ class DoorCompartment(_DoorCompartmentBase):
     def _law(self, drivers) -> tuple:
         def law():
             CVal = self.CD * self.dA * math.sqrt(2 / self.rho_default)  # :24
-            return (CVal, self.m, self.vZer * self.dA,  # DoorDiscretized.mo:52,
-                    *power_law_band_coeffs(CVal, self.m, self.dp_turbulent))  # TwoWay...mo:83
+            return (
+                CVal,
+                self.m,
+                self.vZer * self.dA,  # DoorDiscretized.mo:52,
+                *power_law_band_coeffs(CVal, self.m, self.dp_turbulent),
+            )  # TwoWay...mo:83
 
         return memo(self, "law", (self.CD, self.dA, self.m), law)
 
     def _volume_flow(self, dp: Tensor, drivers) -> tuple[Tensor, Tensor]:
         CVal, m, VZerCom, *coeffs = self._law(drivers)
-        dV = power_law_band(CVal, dp, m, self.dp_turbulent,
-                           coeffs)  # DoorDiscretizedOpen.mo:27-35
+        dV = power_law_band(CVal, dp, m, self.dp_turbulent, coeffs)  # DoorDiscretizedOpen.mo:27-35
         return dV, VZerCom
 
 
@@ -533,17 +538,29 @@ class OperableDoorCompartment(_DoorCompartmentBase):
             m = y * self.mOpe + (1 - y) * self.mClo  # :50
             A = y * self.AOpe + (1 - y) * self._AClo()  # :52
             CVal = y * COpe + (1 - y) * CClo  # :54
-            return (CVal, m, self.vZer * A / self.nCom,  # DoorDiscretized.mo:52,
-                    *power_law_band_coeffs(CVal, m, self.dp_turbulent))  # TwoWayFlowElement.mo:83
+            return (
+                CVal,
+                m,
+                self.vZer * A / self.nCom,  # DoorDiscretized.mo:52,
+                *power_law_band_coeffs(CVal, m, self.dp_turbulent),
+            )  # TwoWayFlowElement.mo:83
 
-        params = (self.nCom, self.AOpe, self.LClo, self.CDOpe, self.CDClo, self.CDCloRat,
-                  self.dpCloRat, self.mOpe, self.mClo)
+        params = (
+            self.nCom,
+            self.AOpe,
+            self.LClo,
+            self.CDOpe,
+            self.CDClo,
+            self.CDCloRat,
+            self.dpCloRat,
+            self.mOpe,
+            self.mClo,
+        )
         return memo(self, "law", (y, *params), law)
 
     def _volume_flow(self, dp: Tensor, drivers) -> tuple[Tensor, Tensor]:
         CVal, m, VZerCom, *coeffs = self._law(drivers)
-        dV = power_law_band(CVal, dp, m, self.dp_turbulent,
-                           coeffs)  # :57-63, powerLaw.mo:17-29
+        dV = power_law_band(CVal, dp, m, self.dp_turbulent, coeffs)  # :57-63, powerLaw.mo:17-29
         return dV, VZerCom
 
 
@@ -741,13 +758,13 @@ class DoorPortStream(ConstitutiveLaw):
     #: differentiable solve differentiates `flow` by autograd instead.
     exact_slope = False
 
-    def __init__(self, comp: _DoorCompartmentBase, head: DoorCompartmentHead,
-                 direction: str, kind: str) -> None:
+    def __init__(
+        self, comp: _DoorCompartmentBase, head: DoorCompartmentHead, direction: str, kind: str
+    ) -> None:
         ConstitutiveLaw.__init__(self, kind)
         if direction not in ("ab", "ba"):
             raise ValueError(
-                f"DoorPortStream (kind {kind!r}): direction must be 'ab' or 'ba', got "
-                f"{direction!r}"
+                f"DoorPortStream (kind {kind!r}): direction must be 'ab' or 'ba', got {direction!r}"
             )
         pairs = set(zip(comp.src.tolist(), comp.tgt.tolist(), strict=True))
         if len(pairs) != 1:
@@ -771,8 +788,15 @@ class DoorPortStream(ConstitutiveLaw):
         y_ver = y._version if isinstance(y, Tensor) else None
         shared = self.comp.__dict__.setdefault("_stream_shared", {})
         hit = shared.get(name)
-        if (hit is not None and not dp.requires_grad and hit[0] is head and hit[1] is y
-                and hit[2] == y_ver and hit[3].shape == dp.shape and torch.equal(hit[3], dp)):
+        if (
+            hit is not None
+            and not dp.requires_grad
+            and hit[0] is head
+            and hit[1] is y
+            and hit[2] == y_ver
+            and hit[3].shape == dp.shape
+            and torch.equal(hit[3], dp)
+        ):
             return hit[4]
         value = fn(head)
         parts = value if isinstance(value, tuple) else (value,)
@@ -782,8 +806,7 @@ class DoorPortStream(ConstitutiveLaw):
             shared[name] = (head, y, y_ver, dp.clone(), value)
         return value
 
-    def _streams(self, dp: Tensor, drivers, head: Tensor | None = None
-                 ) -> tuple[Tensor, Tensor]:
+    def _streams(self, dp: Tensor, drivers, head: Tensor | None = None) -> tuple[Tensor, Tensor]:
         if head is None:
             head = self.head(drivers)
         dpi = dp + head  # (..., 1) + (..., nCom): the compartments' dpAB
@@ -791,8 +814,9 @@ class DoorPortStream(ConstitutiveLaw):
 
     def flow(self, dp: Tensor, drivers=None) -> Tensor:
         """``mAB_flow`` (``"ab"``) or ``-mBA_flow`` (``"ba"``), shape ``dp``'s (one edge)."""
-        mAB, mBA = self._shared("streams", dp, drivers,
-                                lambda head: self._streams(dp, drivers, head))
+        mAB, mBA = self._shared(
+            "streams", dp, drivers, lambda head: self._streams(dp, drivers, head)
+        )
         out = mAB if self.direction == "ab" else -mBA
         return out.unsqueeze(-1) if dp.ndim else out
 
@@ -816,8 +840,7 @@ class DoorPortStream(ConstitutiveLaw):
             x.requires_grad_(True)
             with torch.enable_grad():
                 mAB, mBA = self._streams(x, drivers, head)
-                (grad,) = torch.autograd.grad((mAB - mBA).sum(), x,
-                                              create_graph=grad_enabled)
+                (grad,) = torch.autograd.grad((mAB - mBA).sum(), x, create_graph=grad_enabled)
             return 0.5 * grad
 
         if grad_enabled:
@@ -833,6 +856,7 @@ class DoorPortStream(ConstitutiveLaw):
         """Tangent at ``dp = 0`` on a one-edge zero."""
         zero = torch.zeros(1, dtype=self._dtype(), device=self._device())
         return self.flow(zero, drivers), self.dflow(zero, drivers)
+
 
 # Modelica Buildings Library (MBL) names, kept as aliases: they name the reference model
 # these laws are transcribed from.

@@ -76,8 +76,9 @@ def test_a_closure_listed_after_the_head_that_writes_a_driver_it_reads_is_refuse
 
     net, el = _two_zones()
     with pytest.raises(ValueError, match=r"head closure.*'rho'.*LateDensity"):
-        build_model(net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-                    closures=[LateDensity()])
+        build_model(
+            net, air_laws=[el], heads=[Stack.from_network(net, "airpath")], closures=[LateDensity()]
+        )
 
 
 def test_a_closure_that_writes_something_else_after_the_head_is_accepted():
@@ -88,8 +89,9 @@ def test_a_closure_that_writes_something_else_after_the_head_is_accepted():
             return {}
 
     net, el = _two_zones()
-    model = build_model(net, air_laws=[el], heads=[Stack.from_network(net, "airpath")],
-                        closures=[Other()])
+    model = build_model(
+        net, air_laws=[el], heads=[Stack.from_network(net, "airpath")], closures=[Other()]
+    )
     assert [type(c).__name__ for c in model.closures][-2:] == ["EdgeHeads", "Other"]
 
 
@@ -105,8 +107,13 @@ def test_air_dp_recorded_for_a_sensor_includes_the_head():
     network = ControlNetwork([Sensor(StateReading(PRESSURE_DIFFERENCE, (1,)))])
     net, el = _two_zones()
     model, state, drivers = build_model(
-        net, air_laws=[el], heads=[Stack.from_network(net, "airpath")], controls=network,
-        thermal=True, return_inputs=True)
+        net,
+        air_laws=[el],
+        heads=[Stack.from_network(net, "airpath")],
+        controls=network,
+        thermal=True,
+        return_inputs=True,
+    )
     state = {**state, "air.phi": torch.zeros(len(net.nodes), dtype=F64)}
     drivers = {**drivers, "air.phi_boundary": torch.zeros(1, dtype=F64)}
     out = _with_pressure_differences(model, state, drivers, network)
@@ -114,8 +121,7 @@ def test_air_dp_recorded_for_a_sensor_includes_the_head():
     stack = Stack.from_network(net, "airpath")(drv)
     assert stack.abs().max().item() > 0.1
     torch.testing.assert_close(out[PRESSURE_DIFFERENCE], stack, atol=1e-14, rtol=0.0)
-    torch.testing.assert_close(out[PRESSURE_DIFFERENCE], drv["air.edge_head"],
-                               atol=1e-14, rtol=0.0)
+    torch.testing.assert_close(out[PRESSURE_DIFFERENCE], drv["air.edge_head"], atol=1e-14, rtol=0.0)
 
 
 def test_a_layer_with_other_edges_than_the_air_layer_is_refused_from_reading_its_head():
@@ -126,14 +132,16 @@ def test_a_layer_with_other_edges_than_the_air_layer_is_refused_from_reading_its
     air = KirchhoffLayer(net, "air", [el], boundary=["ambient"])
     _check_same_edges(KirchhoffLayer(net, "air", [el], boundary=["ambient", "B"]), air, "x")
     net.add_edge("A", "ambient", kind="extra", z_path=0.5, Cd=0.6, area=0.05)
-    other = KirchhoffLayer(net, "air", [el, orifice_law_from_edges(net, "extra")],
-                           boundary=["ambient"])
+    other = KirchhoffLayer(
+        net, "air", [el, orifice_law_from_edges(net, "extra")], boundary=["ambient"]
+    )
     with pytest.raises(ValueError, match=r"the t = StartTime layer has edge kinds"):
         _check_same_edges(other, air, "the t = StartTime layer")
 
 
 def test_a_term_that_declares_no_inputs_is_not_checked_against_later_closures():
     """The order check needs the terms' `inputs`: a term without them is skipped (pinned)."""
+
     class Bare:
         kind = "airpath"
 

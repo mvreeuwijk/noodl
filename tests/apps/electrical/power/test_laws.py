@@ -30,21 +30,29 @@ def test_pi_branch_matches_makeybus_with_tap_and_shift():
     law = PiBranch(0.01, 0.1, 0.02, 0.95, math.radians(10.0))
     v = torch.tensor([1.0 + 0j, 0.98 * cmath.exp(-1j * math.radians(5.0))], dtype=C128)
     i = law(v, {})
-    expected = torch.tensor([-0.810594584793739 - 0.8737767557268548j,
-                             0.9051910961588779 + 0.7038857638586933j], dtype=C128)
+    expected = torch.tensor(
+        [-0.810594584793739 - 0.8737767557268548j, 0.9051910961588779 + 0.7038857638586933j],
+        dtype=C128,
+    )
     torch.testing.assert_close(i, expected, rtol=0, atol=1e-12)
     assert law.ports == 2 and not isinstance(law, ImplicitLaw) and law.phasor_capable
 
 
 def test_pi_branch_ratio_zero_means_one_and_batches_branches():
-    two = PiBranch(torch.tensor([0.01, 0.01]), torch.tensor([0.1, 0.1]),
-                   torch.tensor([0.0, 0.0]), torch.tensor([0.0, 1.0]), torch.tensor([0.0, 0.0]))
+    two = PiBranch(
+        torch.tensor([0.01, 0.01]),
+        torch.tensor([0.1, 0.1]),
+        torch.tensor([0.0, 0.0]),
+        torch.tensor([0.0, 1.0]),
+        torch.tensor([0.0, 0.0]),
+    )
     v = torch.tensor([1.0, 0.9, 1.0, 0.9], dtype=C128)
     i = two(v, {})
     torch.testing.assert_close(i[:2], i[2:], rtol=0, atol=0)
     ys = 1 / complex(0.01, 0.1)
-    torch.testing.assert_close(i[:2], torch.tensor([ys * 0.1, -ys * 0.1], dtype=C128),
-                               rtol=0, atol=1e-14)
+    torch.testing.assert_close(
+        i[:2], torch.tensor([ys * 0.1, -ys * 0.1], dtype=C128), rtol=0, atol=1e-14
+    )
 
 
 def test_load_and_shunt_currents():
@@ -64,8 +72,13 @@ def _two_bus(device_law, kind):
     net.add_edge("1", "ground", kind="branch")
     net.add_edge("2", "ground", kind="branch")
     net.add_edge("2", "ground", kind=kind)
-    layer = KirchhoffLayer(net, "power", [PiBranch(0.0, 0.1, 0.0, 0.0, 0.0), device_law],
-                           boundary=["ground", "1"], phasor=True)
+    layer = KirchhoffLayer(
+        net,
+        "power",
+        [PiBranch(0.0, 0.1, 0.0, 0.0, 0.0), device_law],
+        boundary=["ground", "1"],
+        phasor=True,
+    )
     bound_names = [net.nodes[k] for k in layer.bound.tolist()]
     pb = torch.tensor([{"ground": 0.0, "1": 1.0}[n] for n in bound_names], dtype=C128)
     drivers = {"power.frequency": torch.tensor(50.0)}
@@ -93,7 +106,7 @@ def test_voltage_controlled_generator_two_bus_closed_form():
     s_gen = -v2 * q[layer.kind_slice("generator")][0].conj()
     assert abs(s_gen.real - 0.5) < 1e-12
     assert abs(s_gen.imag - (1 - math.cos(theta)) / 0.1) < 1e-12
-    assert abs(layer.power_residual(phi, q, {})) < 1e-12   # complex Tellegen
+    assert abs(layer.power_residual(phi, q, {})) < 1e-12  # complex Tellegen
 
 
 def test_generator_is_an_implicit_phasor_law():

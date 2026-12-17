@@ -9,12 +9,18 @@ from noodl.apps.building_physics.wth import Weather, read_wth
 # Two hours of an EPW file: 8 header lines, then rows with the 35 documented columns.
 # Column indices (0-based): 6 dry-bulb C, 9 station pressure Pa, 20 wind direction deg,
 # 21 wind speed m/s.
-HEADER = "\n".join([
-    "LOCATION,Probe,-,FRA,IWEC Data,071490,48.73,2.40,1.0,89.0",
-    "DESIGN CONDITIONS,0", "TYPICAL/EXTREME PERIODS,0", "GROUND TEMPERATURES,0",
-    "HOLIDAYS/DAYLIGHT SAVINGS,No,0,0,0", "COMMENTS 1,probe", "COMMENTS 2,probe",
-    "DATA PERIODS,1,1,Data,Sunday, 1/ 1,12/31",
-])
+HEADER = "\n".join(
+    [
+        "LOCATION,Probe,-,FRA,IWEC Data,071490,48.73,2.40,1.0,89.0",
+        "DESIGN CONDITIONS,0",
+        "TYPICAL/EXTREME PERIODS,0",
+        "GROUND TEMPERATURES,0",
+        "HOLIDAYS/DAYLIGHT SAVINGS,No,0,0,0",
+        "COMMENTS 1,probe",
+        "COMMENTS 2,probe",
+        "DATA PERIODS,1,1,Data,Sunday, 1/ 1,12/31",
+    ]
+)
 
 
 def _row(month, day, hour, temp_c, pressure, wd, ws, year="2024"):
@@ -30,10 +36,11 @@ def _write(tmp_path, rows):
 
 
 def test_read_epw_converts_units_and_times(tmp_path):
-    p = _write(tmp_path, [_row(1, 1, 1, 5.0, 101000, 270, 3.0),
-                          _row(1, 1, 2, 6.0, 101100, 90, 4.0)])
+    p = _write(
+        tmp_path, [_row(1, 1, 1, 5.0, 101000, 270, 3.0), _row(1, 1, 2, 6.0, 101100, 90, 4.0)]
+    )
     w = read_epw(p)
-    assert w.t.tolist() == [3600.0, 7200.0]            # EPW hour 1 is the hour ENDING 01:00
+    assert w.t.tolist() == [3600.0, 7200.0]  # EPW hour 1 is the hour ENDING 01:00
     assert math.isclose(w.Ta[0].item(), 278.15)
     assert w.Pb.tolist() == [101000.0, 101100.0]
     assert w.Wd.tolist() == [270.0, 90.0] and w.Ws.tolist() == [3.0, 4.0]

@@ -22,8 +22,15 @@ def _two_zone(scheme, *, transmission=None):
     for u, v in [("amb", "a"), ("a", "b"), ("b", "out"), ("b", "a"), ("out", "b")]:
         net.add_edge(u, v, kind="flow")
     kw = {} if transmission is None else {"transmission": transmission}
-    return TransportLayer(net, "c", capacity=_t([2.0, 0.5]), flow_kind="flow",
-                          boundary=["amb", "out"], scheme=scheme, **kw)
+    return TransportLayer(
+        net,
+        "c",
+        capacity=_t([2.0, 0.5]),
+        flow_kind="flow",
+        boundary=["amb", "out"],
+        scheme=scheme,
+        **kw,
+    )
 
 
 @pytest.mark.parametrize("scheme", ["backward_euler", "trapezoidal", "exact"])
@@ -32,7 +39,7 @@ def test_amount_balance_closes_with_the_boundary_transfer(scheme, q):
     layer = _two_zone(scheme)
     x0 = _t([1.5, 0.25])
     xb = _t([3.0, 0.5])
-    sources = _t([0.0, 0.2, -0.1, 0.0])           # full node order: amb, a, b, out
+    sources = _t([0.0, 0.2, -0.1, 0.0])  # full node order: amb, a, b, out
     dt = 0.8
     out = layer.step_with_transfer(x0, _t(q), sources, xb, dt)
     assert isinstance(out, TransportStep)
@@ -73,8 +80,13 @@ def test_batched_flows_give_per_instance_transfers():
 
 def test_stacked_single_species_layout_is_preserved():
     layer = _two_zone("backward_euler")
-    out = layer.step_with_transfer(_t([[1.5], [0.25]]), _t([1.0, 0.7, 0.4, 0.3, 0.6]),
-                                   torch.zeros(4, 1, dtype=F64), _t([[3.0], [0.5]]), 0.8)
+    out = layer.step_with_transfer(
+        _t([[1.5], [0.25]]),
+        _t([1.0, 0.7, 0.4, 0.3, 0.6]),
+        torch.zeros(4, 1, dtype=F64),
+        _t([[3.0], [0.5]]),
+        0.8,
+    )
     assert out.x.shape == (2, 1) and out.boundary_transfer.shape == (2, 1)
 
 
@@ -90,10 +102,10 @@ def test_exact_scheme_transfer_matches_the_dense_integral():
     Z = torch.zeros(3 * m, 3 * m, dtype=F64)
     eye = torch.eye(m, dtype=F64)
     Z[:m, :m] = M * dt
-    Z[:m, m:2 * m] = eye * dt
-    Z[m:2 * m, 2 * m:] = eye * dt
+    Z[:m, m : 2 * m] = eye * dt
+    Z[m : 2 * m, 2 * m :] = eye * dt
     E = torch.linalg.matrix_exp(Z)
     b0 = op.boundary_forcing(xb)
-    integral = E[:m, m:2 * m] @ x0 + E[:m, 2 * m:] @ b0
+    integral = E[:m, m : 2 * m] @ x0 + E[:m, 2 * m :] @ b0
     expected = op.boundary_net_inflow(integral, dt * xb)
     torch.testing.assert_close(out.boundary_transfer, expected, rtol=1e-9, atol=1e-12)

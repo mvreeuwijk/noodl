@@ -40,11 +40,17 @@ def shift_diagonal(op, g: Tensor):
         n = op.shape[-1]
         idx = torch.arange(n, dtype=op.row.dtype, device=op.row.device)
         batch = torch.broadcast_shapes(op.values.shape[:-1], g.shape[:-1])
-        values = torch.cat([op.values.expand(batch + op.values.shape[-1:]),
-                            g.to(op.dtype).expand(batch + (n,))], dim=-1)
+        values = torch.cat(
+            [op.values.expand(batch + op.values.shape[-1:]), g.to(op.dtype).expand(batch + (n,))],
+            dim=-1,
+        )
         return SparseOperator(torch.cat([op.row, idx]), torch.cat([op.col, idx]), values, n)
-    if (isinstance(op, ShiftedOperator) and op.scale is None and torch.is_tensor(op.shift)
-            and not op.shift_first):
+    if (
+        isinstance(op, ShiftedOperator)
+        and op.scale is None
+        and torch.is_tensor(op.shift)
+        and not op.shift_first
+    ):
         return ShiftedOperator(op.base, op.shift + g)
     return ShiftedOperator(op, g)
 

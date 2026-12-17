@@ -1,4 +1,5 @@
 """Every application exposes `build_model`."""
+
 import importlib
 
 import pytest

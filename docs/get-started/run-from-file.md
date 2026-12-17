@@ -11,8 +11,16 @@ The same steps work for every application that has a file reader: see
 from noodl.apps.water import read_epanet_inp
 
 net = read_epanet_inp("Net1.inp")
-print(len(net.junctions), "junctions,", len(net.pipes), "pipes,",
-      len(net.pumps), "pump,", len(net.tanks), "tank")
+print(
+    len(net.junctions),
+    "junctions,",
+    len(net.pipes),
+    "pipes,",
+    len(net.pumps),
+    "pump,",
+    len(net.tanks),
+    "tank",
+)
 ```
 
 ```text
@@ -41,13 +49,15 @@ dictionaries keyed by the names in your file.
 
 ```python
 water = model.refs.water
-heads = water.head.named(final[water.head])     # m, by node name
-flows = water.flow.named(final[water.flow])     # m3/s, by link name
+heads = water.head.named(final[water.head])  # m, by node name
+flows = water.flow.named(final[water.flow])  # m3/s, by link name
 
 print("node  elevation_m  head_m  pressure_m")
 for junction in net.junctions[:5]:
     h = float(heads[junction.name])
-    print(f"{junction.name:>4}  {junction.elevation:10.2f}  {h:6.2f}  {h - junction.elevation:9.2f}")
+    print(
+        f"{junction.name:>4}  {junction.elevation:10.2f}  {h:6.2f}  {h - junction.elevation:9.2f}"
+    )
 print("pipe 10 flow (L/s):", round(1000 * float(flows["10"]), 2))
 ```
 

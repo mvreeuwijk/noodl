@@ -12,8 +12,8 @@ a SIRANE master file (`Donnees_*.dat`), with the deck it names; anything else ra
 from noodl.apps.street_aq import read_case
 
 case = read_case("munich_paris_excerpt")
-case.street_ids           # ['1', '3', '8', '11'], the emissions/background street axis
-case.species               # ['NO2']
+case.street_ids  # ['1', '3', '8', '11'], the emissions/background street axis
+case.species  # ['NO2']
 case.meteo["u_star"].shape  # (3, 4): 3 hours, 4 streets
 ```
 
@@ -24,10 +24,10 @@ background and species files) relative to its own directory:
 from noodl.apps.street_aq import read_case
 
 case = read_case("sirane_south_kensington/Donnees_SouthKensington.dat")
-case.source                # 'sirane'
-len(case.street_ids)        # 46
-case.species                # ['NO2', 'NO', 'O3']
-case.native["one_sided"]    # ['3', '14', '42']: streets with buildings on one side only
+case.source  # 'sirane'
+len(case.street_ids)  # 46
+case.species  # ['NO2', 'NO', 'O3']
+case.native["one_sided"]  # ['3', '14', '42']: streets with buildings on one side only
 ```
 
 **The SIRANE network mapping.** Street `i` is the network Shapefile's record `i`, named
@@ -87,11 +87,12 @@ from noodl.apps.street_aq import read_case, read_results
 
 case = read_case("sirane_south_kensington/Donnees_SouthKensington.dat")
 results = read_results(
-    "sirane_south_kensington/RESULT_SOUTHKENSINGTON", case=case,
+    "sirane_south_kensington/RESULT_SOUTHKENSINGTON",
+    case=case,
 )
-results.source              # 'sirane'
-sorted(results.meteo)        # ['h_abl', 'lmo', 'sigma_theta', 'temperature', 'u_star', ...]
-results.u_canyon.shape       # (2, 46): SIRANE's own U_moy, m/s
+results.source  # 'sirane'
+sorted(results.meteo)  # ['h_abl', 'lmo', 'sigma_theta', 'temperature', 'u_star', ...]
+results.u_canyon.shape  # (2, 46): SIRANE's own U_moy, m/s
 ```
 
 | Field | Holds |
@@ -252,10 +253,10 @@ case = read_case("sirane_south_kensington/Donnees_SouthKensington.dat")
 with tempfile.TemporaryDirectory() as tmp:
     out_dir = Path(tmp) / "deck"
     write_case(out_dir, case, format="sirane")
-    (out_dir / "Donnees.dat").is_file()      # True: the master file write_case writes
+    (out_dir / "Donnees.dat").is_file()  # True: the master file write_case writes
 
-    back = read_case(out_dir / "Donnees.dat")   # round trip
-    back.source, len(back.street_ids)            # ('sirane', 46)
+    back = read_case(out_dir / "Donnees.dat")  # round trip
+    back.source, len(back.street_ids)  # ('sirane', 46)
 ```
 
 ## `write_sweep`
@@ -283,7 +284,11 @@ case = read_case("sirane_south_kensington/Donnees_SouthKensington.dat")
 with tempfile.TemporaryDirectory() as tmp:
     out_dir = Path(tmp) / "sweep"
     write_sweep(
-        out_dir, case, directions_deg=[0.0, 90.0], speeds=[3.0], sources=["0", "4"],
+        out_dir,
+        case,
+        directions_deg=[0.0, 90.0],
+        speeds=[3.0],
+        sources=["0", "4"],
         species="NO2",
     )
     sorted(p.name for p in out_dir.iterdir())
@@ -303,7 +308,10 @@ from noodl.apps.street_aq import build_model, drivers_at, read_case
 case = read_case("munich_paris_excerpt")
 
 model, state, _ = build_model(
-    case.network, species=case.species, meteo="per_street", background="per_street",
+    case.network,
+    species=case.species,
+    meteo="per_street",
+    background="per_street",
     **case.model_options(),
 )
 
@@ -311,7 +319,7 @@ for k in range(len(case.times)):
     drivers = drivers_at(case, model, k)
     state = model.steady(state, drivers)
 
-print(state["street.x"])          # kg/m3 per street, at the case's last hour
+print(state["street.x"])  # kg/m3 per street, at the case's last hour
 ```
 
 *(`munich_paris_excerpt` is a four-street excerpt of MUNICH's own published test case.)*
@@ -338,14 +346,18 @@ results = read_results(f"{FIXTURE}/RESULT_SOUTHKENSINGTON", case=case)
 # Drive with the RESULTS' own meteorology (u*, h_abl, lmo, direction), not the deck's:
 # read_case's own case.meteo has none of h_abl, u_star or lmo.
 driven = replace(
-    case, meteo={k: v for k, v in results.meteo.items() if k != "sigma_theta"},
+    case,
+    meteo={k: v for k, v in results.meteo.items() if k != "sigma_theta"},
     meteo_junction={},
 )
 
 # The deck zeroes SIRANE's turbulence floors (model_options() gives sigma_w_min=0.0); the
 # archived results use SIRANE's default sigma_w floor of 0.30 m/s, so that is set here.
 model, state, _ = build_model(
-    driven.network, species=driven.species, meteo="per_street", background="per_street",
+    driven.network,
+    species=driven.species,
+    meteo="per_street",
+    background="per_street",
     **dict(driven.model_options(), sigma_w_min=0.30),
 )
 
@@ -355,11 +367,13 @@ drivers = drivers_at(driven, model, 0, species=driven.species)
 # driver, not a constructor value, because it varies hour by hour.
 spread = np.unique(results.meteo["sigma_theta"][0])
 drivers["sigma_theta"] = torch.full(
-    (len(driven.network.junctions),), float(spread[0]), dtype=torch.float64,
+    (len(driven.network.junctions),),
+    float(spread[0]),
+    dtype=torch.float64,
 )
 
 state = model.steady(state, drivers)
-print(state["street.x"])          # kg/m3 per street, at hour 0
+print(state["street.x"])  # kg/m3 per street, at hour 0
 ```
 
 *(`sirane_south_kensington` is SIRANE's own South Kensington deck with part of its archived results.)*

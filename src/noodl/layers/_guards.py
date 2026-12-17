@@ -28,8 +28,7 @@ _SCAN_MAX_ITEMS = 1024
 _ATOMS = (str, bytes, int, float, complex, bool, type(None))
 
 
-_OPAQUE = (type, types.ModuleType, types.FunctionType, types.BuiltinFunctionType,
-           types.MethodType)
+_OPAQUE = (type, types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType)
 
 
 def _detached(params) -> list:
@@ -41,11 +40,18 @@ def plain_call(owner) -> bool:
     """Whether calling `owner` (a law, a withdrawal or a storage) as a module is calling its
     own method (`flow`, an implicit law's `residual`, `rate`, and their slopes): its class
     keeps its base's `forward` and it carries no forward hook."""
-    base = (ImplicitLaw if isinstance(owner, ImplicitLaw)
-            else ConstitutiveLaw if isinstance(owner, ConstitutiveLaw)
-            else NodeWithdrawal if isinstance(owner, NodeWithdrawal) else NodeStorage)
-    return not (type(owner).forward is not base.forward or owner._forward_hooks
-                or owner._forward_pre_hooks)
+    base = (
+        ImplicitLaw
+        if isinstance(owner, ImplicitLaw)
+        else ConstitutiveLaw
+        if isinstance(owner, ConstitutiveLaw)
+        else NodeWithdrawal
+        if isinstance(owner, NodeWithdrawal)
+        else NodeStorage
+    )
+    return not (
+        type(owner).forward is not base.forward or owner._forward_hooks or owner._forward_pre_hooks
+    )
 
 
 def _same_objects(a, b) -> bool:
@@ -192,8 +198,11 @@ class _GuardsMixin:
             return cache[0]
         visited: list = [self._laws, self._withdrawals, self._storage]
         found = []
-        for role, owners in (("law", self._laws), ("source", self._withdrawals),
-                             ("storage", self._storage)):
+        for role, owners in (
+            ("law", self._laws),
+            ("source", self._withdrawals),
+            ("storage", self._storage),
+        ):
             for el in owners:
                 holders = el.modules() if isinstance(el, torch.nn.Module) else (el,)
                 for h in holders:
@@ -253,8 +262,7 @@ class _GuardsMixin:
         grad under the current grad mode: a driver, `sources`, `phi_boundary`, a law's, node
         source's or storage's parameter, or one of `extra` (the step-start tensors of a step
         of a layer with storage)."""
-        return torch.is_grad_enabled() and self._threads_grad(drivers, sources, phi_boundary,
-                                                              extra)
+        return torch.is_grad_enabled() and self._threads_grad(drivers, sources, phi_boundary, extra)
 
     def _plain_calls(self) -> bool:
         """Whether calling every owner as a module (what the threaded solve does) is calling

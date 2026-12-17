@@ -51,14 +51,19 @@ def _run(net, multiplier: float, pipe_form: str = "potential") -> tuple[list[flo
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Net1's 24 h extended period")
     parser.add_argument("--pipe-form", choices=("potential", "flow"), default="potential")
-    parser.add_argument("--check-valve", metavar="PIPE", default=None,
-                        help="make this pipe a check valve (CV)")
+    parser.add_argument(
+        "--check-valve", metavar="PIPE", default=None, help="make this pipe a check valve (CV)"
+    )
     args = parser.parse_args(argv)
     net = read_epanet_inp(DATA / "Net1.inp")
     if args.check_valve is not None:
-        net = dataclasses.replace(net, pipes=tuple(
-            dataclasses.replace(p, status="CV") if p.name == args.check_valve else p
-            for p in net.pipes))
+        net = dataclasses.replace(
+            net,
+            pipes=tuple(
+                dataclasses.replace(p, status="CV") if p.name == args.check_valve else p
+                for p in net.pipes
+            ),
+        )
     started = time.perf_counter()
     trajectories = []
     total_steps = 0

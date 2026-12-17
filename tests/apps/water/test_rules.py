@@ -52,9 +52,15 @@ def _rule(name, premises, then=(), otherwise=(), priority=0.0):
 
 CLOSE_P2 = Action("P2", "STATUS", float(CLOSED))
 OPEN_P2 = Action("P2", "STATUS", float(OPEN))
-SNAPSHOT = {"PRESSURE": {"J1": 50.0}, "LEVEL": {"T1": 10.0}, "HEAD": {"J1": 50.0},
-            "FLOW": {"P1": 0.01}, "STATUS": {"P1": float(OPEN), "V1": float(ACTIVE)},
-            "SETTING": {"V1": 30.0}, "DEMAND": {"J1": 0.005, "": 0.005}}
+SNAPSHOT = {
+    "PRESSURE": {"J1": 50.0},
+    "LEVEL": {"T1": 10.0},
+    "HEAD": {"J1": 50.0},
+    "FLOW": {"P1": 0.01},
+    "STATUS": {"P1": float(OPEN), "V1": float(ACTIVE)},
+    "SETTING": {"V1": 30.0},
+    "DEMAND": {"J1": 0.005, "": 0.005},
+}
 
 
 def _fires(premises, snapshot=SNAPSHOT, **kw):
@@ -69,15 +75,33 @@ FALSE = ("PRESSURE", "<", 0.0)
 
 #: EPANET 2.2 itself (wntr 1.5.0, a rule closing a link when its premises hold), for
 #: `IF a <op1> b <op2> c` over the truth values (a, b, c): the rows of its truth table.
-EPANET_AND_OR = {(0, 0, 0): 0, (0, 0, 1): 0, (0, 1, 0): 0, (0, 1, 1): 0,
-                 (1, 0, 0): 0, (1, 0, 1): 1, (1, 1, 0): 1, (1, 1, 1): 1}
-EPANET_OR_AND = {(0, 0, 0): 0, (0, 0, 1): 0, (0, 1, 0): 0, (0, 1, 1): 1,
-                 (1, 0, 0): 0, (1, 0, 1): 1, (1, 1, 0): 0, (1, 1, 1): 1}
+EPANET_AND_OR = {
+    (0, 0, 0): 0,
+    (0, 0, 1): 0,
+    (0, 1, 0): 0,
+    (0, 1, 1): 0,
+    (1, 0, 0): 0,
+    (1, 0, 1): 1,
+    (1, 1, 0): 1,
+    (1, 1, 1): 1,
+}
+EPANET_OR_AND = {
+    (0, 0, 0): 0,
+    (0, 0, 1): 0,
+    (0, 1, 0): 0,
+    (0, 1, 1): 1,
+    (1, 0, 0): 0,
+    (1, 0, 1): 1,
+    (1, 1, 0): 0,
+    (1, 1, 1): 1,
+}
 
 
 def _chain(values, ops):
-    premises = [_premise(conj, *(TRUE if v else FALSE))
-                for conj, v in zip(("IF", *ops), values, strict=True)]
+    premises = [
+        _premise(conj, *(TRUE if v else FALSE))
+        for conj, v in zip(("IF", *ops), values, strict=True)
+    ]
     return _fires(premises)
 
 
@@ -102,8 +126,7 @@ def test_the_cases_where_epanet_and_the_precedence_rule_agree():
 
 
 def test_else_actions():
-    rule = _rule("R", [_premise("IF", "PRESSURE", ">", 60.0)], then=[CLOSE_P2],
-                 otherwise=[OPEN_P2])
+    rule = _rule("R", [_premise("IF", "PRESSURE", ">", 60.0)], then=[CLOSE_P2], otherwise=[OPEN_P2])
     assert evaluate_rules([rule], SNAPSHOT, time=0.0, step=300.0) == [OPEN_P2]
     high = {**SNAPSHOT, "PRESSURE": {"J1": 70.0}}
     assert evaluate_rules([rule], high, time=0.0, step=300.0) == [CLOSE_P2]
@@ -122,14 +145,16 @@ def test_priority_resolves_conflicts():
     c = _rule("C", yes, then=[CLOSE_P2], priority=2.0)
     assert evaluate_rules([a, b], SNAPSHOT, time=0.0, step=300.0) == [OPEN_P2]
     assert evaluate_rules([b, a], SNAPSHOT, time=0.0, step=300.0) == [OPEN_P2]
-    assert evaluate_rules([b, c], SNAPSHOT, time=0.0, step=300.0) == [OPEN_P2]   # tie: first listed
+    assert evaluate_rules([b, c], SNAPSHOT, time=0.0, step=300.0) == [OPEN_P2]  # tie: first listed
     assert evaluate_rules([c, b], SNAPSHOT, time=0.0, step=300.0) == [CLOSE_P2]
     twice = _rule("D", yes, then=[CLOSE_P2, OPEN_P2])
     assert evaluate_rules([twice], SNAPSHOT, time=0.0, step=300.0) == [CLOSE_P2]
     # actions on different links do not compete
     other = Action("P3", "STATUS", float(CLOSED))
     assert evaluate_rules([a, _rule("E", yes, then=[other])], SNAPSHOT, time=0.0, step=300.0) == [
-        CLOSE_P2, other]
+        CLOSE_P2,
+        other,
+    ]
     # a rule whose premises fail takes no part in the conflict
     no = _rule("F", [_premise("IF", "PRESSURE", "<", 0.0)], then=[OPEN_P2], priority=9.0)
     assert evaluate_rules([a, no], SNAPSHOT, time=0.0, step=300.0) == [CLOSE_P2]
@@ -141,21 +166,33 @@ def test_control_and_rule_on_one_link():
     control that fires at T stands over a rule's action on the same link."""
     names, kinds = ["P1", "PU"], ["PIPE", "PUMP"]
     status, setting = _t([CLOSED, OPEN]), _t([0.0, 1.0])
-    rule = _rule("R", [_premise("IF", "PRESSURE", ">", 0.0)],
-                 then=[Action("P1", "STATUS", float(OPEN))])
+    rule = _rule(
+        "R", [_premise("IF", "PRESSURE", ">", 0.0)], then=[Action("P1", "STATUS", float(OPEN))]
+    )
     (action,) = evaluate_rules([rule], SNAPSHOT, time=3600.0, step=300.0)
     status, setting, changed = take_actions(
-        [action], status=status, setting=setting, link_names=names, link_kinds=kinds)
+        [action], status=status, setting=setting, link_names=names, link_kinds=kinds
+    )
     assert status[0].item() == OPEN and changed
     control = Control("P1", CLOSED, None, "time", value=3600.0)
     status, setting, _ = apply_controls(
-        [control], time=_t(3600.0), status=status, setting=setting, link_names=names,
-        link_kinds=kinds)
+        [control],
+        time=_t(3600.0),
+        status=status,
+        setting=setting,
+        link_names=names,
+        link_kinds=kinds,
+    )
     assert status[0].item() == CLOSED
     # a control that does not fire at T leaves the rule's action standing
     status, _, _ = apply_controls(
-        [Control("P1", CLOSED, None, "time", value=7200.0)], time=_t(3600.0),
-        status=_t([OPEN, OPEN]), setting=setting, link_names=names, link_kinds=kinds)
+        [Control("P1", CLOSED, None, "time", value=7200.0)],
+        time=_t(3600.0),
+        status=_t([OPEN, OPEN]),
+        setting=setting,
+        link_names=names,
+        link_kinds=kinds,
+    )
     assert status[0].item() == OPEN
 
 
@@ -167,22 +204,41 @@ def test_a_pump_closed_by_a_rule_is_at_speed_zero_as_a_closing_control_leaves_it
     names, kinds = ["P1", "PU"], ["PIPE", "PUMP"]
     close = Action("PU", "STATUS", float(CLOSED))
     status, setting, changed = take_actions(
-        [close], status=_t([OPEN, OPEN]), setting=_t([0.0, 1.0]), link_names=names,
-        link_kinds=kinds)
+        [close], status=_t([OPEN, OPEN]), setting=_t([0.0, 1.0]), link_names=names, link_kinds=kinds
+    )
     assert (status[1].item(), setting[1].item(), changed) == (CLOSED, 0.0, True)
     control = [Control("PU", CLOSED, None, "time", value=1800.0)]
-    ahead = next_control_time(control, time=_t(0.0), levels={}, rates={}, status=status,
-                              setting=setting, link_names=names, link_kinds=kinds)
+    ahead = next_control_time(
+        control,
+        time=_t(0.0),
+        levels={},
+        rates={},
+        status=status,
+        setting=setting,
+        link_names=names,
+        link_kinds=kinds,
+    )
     assert ahead == torch.inf
-    _, _, changed = apply_controls(control, time=_t(1800.0), status=status, setting=setting,
-                                   link_names=names, link_kinds=kinds)
+    _, _, changed = apply_controls(
+        control, time=_t(1800.0), status=status, setting=setting, link_names=names, link_kinds=kinds
+    )
     assert not bool(changed)
-    opened, speed, _ = take_actions([Action("PU", "STATUS", float(OPEN))], status=status,
-                                    setting=setting, link_names=names, link_kinds=kinds)
+    opened, speed, _ = take_actions(
+        [Action("PU", "STATUS", float(OPEN))],
+        status=status,
+        setting=setting,
+        link_names=names,
+        link_kinds=kinds,
+    )
     assert (opened[1].item(), speed[1].item()) == (OPEN, 1.0)
-    opened, speed, _ = apply_controls([Control("PU", OPEN, None, "time", value=0.0)],
-                                      time=_t(0.0), status=status, setting=setting,
-                                      link_names=names, link_kinds=kinds)
+    opened, speed, _ = apply_controls(
+        [Control("PU", OPEN, None, "time", value=0.0)],
+        time=_t(0.0),
+        status=status,
+        setting=setting,
+        link_names=names,
+        link_kinds=kinds,
+    )
     assert (opened[1].item(), speed[1].item()) == (OPEN, 1.0)
 
 
@@ -214,27 +270,33 @@ def test_value_premises_use_epanets_tolerance_of_a_thousandth():
     """`checkvalue`: `=` within 1e-3 of the value, `<>` beyond it, `<` and `>=` with the
     margin on the lenient side of the test, in the premise's own unit."""
     at = lambda relation, x, value=10.0: _fires(  # noqa: E731
-        [_premise("IF", "LEVEL", relation, value, id="T1")],
-        {**SNAPSHOT, "LEVEL": {"T1": x}})
+        [_premise("IF", "LEVEL", relation, value, id="T1")], {**SNAPSHOT, "LEVEL": {"T1": x}}
+    )
     assert at("=", 10.0009) and not at("=", 10.0011)
     assert at("<>", 10.0011) and not at("<>", 10.0009)
-    assert at("<", 10.0009) and not at("<", 10.0011)      # x > v + tol fails
-    assert at("<=", 9.9989) and not at("<=", 9.9991)      # x > v - tol fails
-    assert at(">", 9.9991) and not at(">", 9.9989)        # x < v - tol fails
-    assert at(">=", 10.0011) and not at(">=", 10.0009)    # x < v + tol fails
+    assert at("<", 10.0009) and not at("<", 10.0011)  # x > v + tol fails
+    assert at("<=", 9.9989) and not at("<=", 9.9991)  # x > v - tol fails
+    assert at(">", 9.9991) and not at(">", 9.9989)  # x < v - tol fails
+    assert at(">=", 10.0011) and not at(">=", 10.0009)  # x < v + tol fails
     # the tolerance is the premise's: a thousandth of a file unit, in SI
     wide = Premise("IF", "NODE", "T1", "LEVEL", "=", 10.0, 0.3048e-3 * 100)
-    assert evaluate_rules([_rule("R", [wide], then=[CLOSE_P2])],
-                          {**SNAPSHOT, "LEVEL": {"T1": 10.03}}, time=0.0, step=300.0) == [CLOSE_P2]
+    assert evaluate_rules(
+        [_rule("R", [wide], then=[CLOSE_P2])],
+        {**SNAPSHOT, "LEVEL": {"T1": 10.03}},
+        time=0.0,
+        step=300.0,
+    ) == [CLOSE_P2]
 
 
 def test_flow_is_absolute_status_has_three_values_and_a_missing_setting_is_false():
     flow = lambda value, x: _fires(  # noqa: E731
         [_premise("IF", "FLOW", ">", value, object="LINK", id="P1")],
-        {**SNAPSHOT, "FLOW": {"P1": x}})
+        {**SNAPSHOT, "FLOW": {"P1": x}},
+    )
     assert flow(0.005, -0.01) and not flow(0.005, -0.001)
     status = lambda relation, code, link="P1": _fires(  # noqa: E731
-        [_premise("IF", "STATUS", relation, float(code), object="LINK", id=link)])
+        [_premise("IF", "STATUS", relation, float(code), object="LINK", id=link)]
+    )
     assert status("=", OPEN) and not status("=", CLOSED) and status("<>", CLOSED)
     assert status("=", ACTIVE, "V1") and status("=", OPEN, "V1") is False
     # a valve in any state but CLOSED or ACTIVE reads as OPEN; relations other than IS and
@@ -242,12 +304,13 @@ def test_flow_is_absolute_status_has_three_values_and_a_missing_setting_is_false
     assert not status("<", CLOSED)
     setting = lambda x: _fires(  # noqa: E731
         [_premise("IF", "SETTING", "=", 30.0, object="LINK", id="V1")],
-        {**SNAPSHOT, "SETTING": {"V1": x}})
+        {**SNAPSHOT, "SETTING": {"V1": x}},
+    )
     assert setting(30.0) and not setting(float("nan"))
 
 
 def test_system_demand_and_node_attributes():
-    small = 1e-9   # the premise's tolerance in m3/s: a thousandth of a file unit is not 1e-3
+    small = 1e-9  # the premise's tolerance in m3/s: a thousandth of a file unit is not 1e-3
     assert _fires([Premise("IF", "SYSTEM", "", "DEMAND", ">", 0.004, small)])
     assert not _fires([Premise("IF", "SYSTEM", "", "DEMAND", ">", 0.006, small)])
     assert _fires([_premise("IF", "HEAD", "<", 51.0)])
@@ -257,8 +320,9 @@ def test_system_demand_and_node_attributes():
 
 
 def _time_fires(relation, value, *, time, step, clock="TIME", start=0.0):
-    return _fires([Premise("IF", "SYSTEM", "", clock, relation, value)], time=time,
-                  step=step, clocktime=start)
+    return _fires(
+        [Premise("IF", "SYSTEM", "", clock, relation, value)], time=time, step=step, clocktime=start
+    )
 
 
 def test_time_premises_test_the_interval_the_rule_step_covers():
@@ -266,8 +330,8 @@ def test_time_premises_test_the_interval_the_rule_step_covers():
     in it, an inequality tests its end."""
     assert _time_fires("=", 3600.0, time=3600.0, step=300.0)
     assert _time_fires("=", 3500.0, time=3600.0, step=300.0)
-    assert not _time_fires("=", 3600.0, time=3900.0, step=300.0)    # the next interval
-    assert not _time_fires("=", 3300.0, time=3600.0, step=300.0)    # 3301..3600
+    assert not _time_fires("=", 3600.0, time=3900.0, step=300.0)  # the next interval
+    assert not _time_fires("=", 3300.0, time=3600.0, step=300.0)  # 3301..3600
     assert _time_fires("<>", 3300.0, time=3600.0, step=300.0)
     assert _time_fires(">", 3000.0, time=3600.0, step=300.0)
     assert not _time_fires(">", 3600.0, time=3600.0, step=300.0)
@@ -283,16 +347,20 @@ def test_clocktime_premises_wrap_midnight():
     start = 20 * 3600.0
     # six hours after a start at 20:00 it is 02:00; the interval's equality at 01:59 holds
     # when the interval 01:55..02:00 holds it
-    assert _time_fires("=", 2 * 3600.0 - 60.0, time=6 * 3600.0, step=300.0, clock="CLOCKTIME",
-                       start=start)
-    assert not _time_fires("=", 3 * 3600.0, time=6 * 3600.0, step=300.0, clock="CLOCKTIME",
-                           start=start)
+    assert _time_fires(
+        "=", 2 * 3600.0 - 60.0, time=6 * 3600.0, step=300.0, clock="CLOCKTIME", start=start
+    )
+    assert not _time_fires(
+        "=", 3 * 3600.0, time=6 * 3600.0, step=300.0, clock="CLOCKTIME", start=start
+    )
     # across midnight: the interval 23:55:01..00:00 of a 5-minute step ending at 00:00
-    assert _time_fires("=", 23 * 3600.0 + 59 * 60.0, time=4 * 3600.0, step=300.0,
-                       clock="CLOCKTIME", start=start)
+    assert _time_fires(
+        "=", 23 * 3600.0 + 59 * 60.0, time=4 * 3600.0, step=300.0, clock="CLOCKTIME", start=start
+    )
     assert _time_fires("=", 0.0, time=4 * 3600.0, step=300.0, clock="CLOCKTIME", start=start)
-    assert not _time_fires("=", 12 * 3600.0, time=4 * 3600.0, step=300.0, clock="CLOCKTIME",
-                           start=start)
+    assert not _time_fires(
+        "=", 12 * 3600.0, time=4 * 3600.0, step=300.0, clock="CLOCKTIME", start=start
+    )
 
 
 # ------------------------------------------------------------------ taking the actions
@@ -300,8 +368,9 @@ NAMES, KINDS = ["P1", "PU", "V1", "F1"], ["PIPE", "PUMP", "VALVE", "VALVE"]
 
 
 def _take(actions, status, setting, **kw):
-    out = take_actions(actions, status=_t(status), setting=_t(setting), link_names=NAMES,
-                       link_kinds=KINDS, **kw)
+    out = take_actions(
+        actions, status=_t(status), setting=_t(setting), link_names=NAMES, link_kinds=KINDS, **kw
+    )
     return out[0].tolist(), out[1].tolist(), out[2]
 
 
@@ -315,7 +384,7 @@ def test_status_actions_as_takeactions_applies_them():
     status, setting, changed = _take([Action("P1", "STATUS", float(OPEN))], *start)
     assert not changed
     status, setting, changed = _take([Action("V1", "STATUS", float(OPEN))], *start)
-    assert not changed    # an ACTIVE valve is "not closed": OPEN does nothing
+    assert not changed  # an ACTIVE valve is "not closed": OPEN does nothing
     status, setting, changed = _take([Action("V1", "STATUS", float(CLOSED))], *start)
     assert (status[2], setting[2], changed) == (CLOSED, 30.0, True)
     status, setting, changed = _take([Action("PU", "STATUS", float(CLOSED))], *start)
@@ -332,23 +401,33 @@ def test_the_links_an_action_is_taken_on_are_marked_though_nothing_carried_moved
     its shut-off head (carried OPEN at speed 1, solved CLOSED) is taken and marked though it
     moves neither the carried status nor the speed, as is a changed positive SETTING on it; a
     CLOSED on it is not. `take_actions`' `changed` is the mask's any."""
-    start = dict(status=_t([OPEN, OPEN, ACTIVE, ACTIVE]), setting=_t([0.0, 1.0, 30.0, 0.1]),
-                 link_names=NAMES, link_kinds=KINDS, solved=_t([OPEN, CLOSED, ACTIVE, ACTIVE]))
-    status, setting, acted = take_actions_per_link([Action("PU", "STATUS", float(OPEN))],
-                                                   **start)
+    start = dict(
+        status=_t([OPEN, OPEN, ACTIVE, ACTIVE]),
+        setting=_t([0.0, 1.0, 30.0, 0.1]),
+        link_names=NAMES,
+        link_kinds=KINDS,
+        solved=_t([OPEN, CLOSED, ACTIVE, ACTIVE]),
+    )
+    status, setting, acted = take_actions_per_link([Action("PU", "STATUS", float(OPEN))], **start)
     assert acted.tolist() == [False, True, False, False]
-    assert status.tolist() == start["status"].tolist() and setting.tolist() == [0.0, 1.0, 30.0,
-                                                                                0.1]
+    assert status.tolist() == start["status"].tolist() and setting.tolist() == [0.0, 1.0, 30.0, 0.1]
     assert take_actions([Action("PU", "STATUS", float(OPEN))], **start)[2] is True
     status, setting, acted = take_actions_per_link([Action("PU", "SETTING", 0.9)], **start)
     assert acted.tolist() == [False, True, False, False] and setting[1].item() == 0.9
     _, _, acted = take_actions_per_link([Action("PU", "STATUS", float(CLOSED))], **start)
-    assert not acted.any() and take_actions([Action("PU", "STATUS", float(CLOSED))],
-                                            **start)[2] is False
+    assert (
+        not acted.any()
+        and take_actions([Action("PU", "STATUS", float(CLOSED))], **start)[2] is False
+    )
     # two actions, two links; a valve already ACTIVE at its setting is left alone
     _, _, acted = take_actions_per_link(
-        [Action("P1", "STATUS", float(CLOSED)), Action("V1", "SETTING", 30.0),
-         Action("F1", "SETTING", 0.2)], **start)
+        [
+            Action("P1", "STATUS", float(CLOSED)),
+            Action("V1", "SETTING", 30.0),
+            Action("F1", "SETTING", 0.2),
+        ],
+        **start,
+    )
     assert acted.tolist() == [True, False, False, True]
 
 
@@ -357,26 +436,34 @@ def test_setting_actions_with_epanets_tolerance_and_units():
     tolerance = [1e-3, 1e-3, 3.048e-4, 2.83e-5]
     scale = [1.0, 1.0, 9806.65, 1.0]
     # a valve's head setting, to the layer's potential unit; ACTIVE at it
-    status, setting, changed = _take([Action("V1", "SETTING", 40.0)], *start,
-                                     setting_scale=scale, setting_tolerance=tolerance)
+    status, setting, changed = _take(
+        [Action("V1", "SETTING", 40.0)], *start, setting_scale=scale, setting_tolerance=tolerance
+    )
     assert (status[2], setting[2], changed) == (ACTIVE, 40.0 * 9806.65, True)
     # within EPANET's 1e-3 (internal units) of the present setting: no change
-    _, _, changed = _take([Action("V1", "SETTING", 30.0 + 1e-4)], *start,
-                          setting_scale=[1.0] * 4, setting_tolerance=tolerance)
+    _, _, changed = _take(
+        [Action("V1", "SETTING", 30.0 + 1e-4)],
+        *start,
+        setting_scale=[1.0] * 4,
+        setting_tolerance=tolerance,
+    )
     assert not changed
-    _, _, changed = _take([Action("F1", "SETTING", 0.1 + 1e-5)], *start,
-                          setting_tolerance=tolerance)
+    _, _, changed = _take(
+        [Action("F1", "SETTING", 0.1 + 1e-5)], *start, setting_tolerance=tolerance
+    )
     assert not changed
-    _, _, changed = _take([Action("F1", "SETTING", 0.1 + 1e-4)], *start,
-                          setting_tolerance=tolerance)
+    _, _, changed = _take(
+        [Action("F1", "SETTING", 0.1 + 1e-4)], *start, setting_tolerance=tolerance
+    )
     assert changed
     # a pump: the speed; 0 closes it, a positive speed opens a closed one
     status, setting, _ = _take([Action("PU", "SETTING", 0.8)], *start)
     assert (status[1], setting[1]) == (OPEN, 0.8)
     status, setting, _ = _take([Action("PU", "SETTING", 0.0)], *start)
     assert (status[1], setting[1]) == (CLOSED, 0.0)
-    status, setting, _ = _take([Action("PU", "SETTING", 0.8)],
-                               [OPEN, CLOSED, ACTIVE, ACTIVE], [0.0, 1.0, 30.0, 0.1])
+    status, setting, _ = _take(
+        [Action("PU", "SETTING", 0.8)], [OPEN, CLOSED, ACTIVE, ACTIVE], [0.0, 1.0, 30.0, 0.1]
+    )
     assert (status[1], setting[1]) == (OPEN, 0.8)
     # a rule that sets what is already set changes nothing
     _, _, changed = _take([Action("PU", "SETTING", 1.0)], *start)
@@ -384,19 +471,26 @@ def test_setting_actions_with_epanets_tolerance_and_units():
 
 
 def test_a_valve_given_a_setting_after_a_close_is_active_again():
-    status, setting, _ = _take([Action("V1", "SETTING", 25.0)],
-                               [OPEN, OPEN, CLOSED, ACTIVE], [0.0, 1.0, 30.0, 0.1])
+    status, setting, _ = _take(
+        [Action("V1", "SETTING", 25.0)], [OPEN, OPEN, CLOSED, ACTIVE], [0.0, 1.0, 30.0, 0.1]
+    )
     assert (status[2], setting[2]) == (ACTIVE, 25.0)
 
 
 # ------------------------------------------------------------------ in a network
 def _two_source(rules, **kw):
     """R1 (50 m) - P1 - J1 (5 L/s) - P2 - R2 (45 m)."""
-    pipes = (WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0),
-             WaterPipe("P2", "J1", "R2", 500.0, 0.3, 130.0))
-    return WaterNetwork(junctions=(Junction("J1", 0.0, 0.005),),
-                        reservoirs=(Reservoir("R1", 50.0), Reservoir("R2", 45.0)),
-                        pipes=pipes, rules=tuple(rules), **kw)
+    pipes = (
+        WaterPipe("P1", "R1", "J1", 500.0, 0.3, 130.0),
+        WaterPipe("P2", "J1", "R2", 500.0, 0.3, 130.0),
+    )
+    return WaterNetwork(
+        junctions=(Junction("J1", 0.0, 0.005),),
+        reservoirs=(Reservoir("R1", 50.0), Reservoir("R2", 45.0)),
+        pipes=pipes,
+        rules=tuple(rules),
+        **kw,
+    )
 
 
 def test_a_rule_closes_a_link_after_a_solve():
@@ -420,11 +514,19 @@ def test_a_rule_closes_a_link_after_a_solve():
 def test_rules_read_heads_levels_flows_and_the_status_a_solve_found():
     """HEAD, PRESSURE, FLOW and STATUS premises read the solved state; the junction is 0 m
     up and held near 47 m."""
-    net = _two_source([
-        _rule("A", [_premise("IF", "HEAD", ">", 46.0),
+    net = _two_source(
+        [
+            _rule(
+                "A",
+                [
+                    _premise("IF", "HEAD", ">", 46.0),
                     _premise("AND", "FLOW", ">", 0.001, object="LINK", id="P1"),
-                    _premise("AND", "STATUS", "=", float(OPEN), object="LINK", id="P2")],
-              then=[CLOSE_P2])])
+                    _premise("AND", "STATUS", "=", float(OPEN), object="LINK", id="P2"),
+                ],
+                then=[CLOSE_P2],
+            )
+        ]
+    )
     model, state, drivers = build_model(net)
     state = water_steady(model, state, drivers)
     head = float(state["water.phi"][model.node_names.index("J1")])
@@ -449,14 +551,20 @@ def test_a_rule_that_does_not_hold_changes_nothing_and_batches_are_independent()
 def test_a_rule_setting_on_a_darcy_weisbach_prv_is_in_the_layers_unit():
     """The rule's setting is in metres; the layer's potential on D-W is pressure (`rho g`
     times the head), which the setting is put in (Task 8's control bug, for rules)."""
+
     def network(setting, rules=()):
         return WaterNetwork(
             junctions=(Junction("A", 0.0, 0.0), Junction("B", 0.0, 0.002)),
             reservoirs=(Reservoir("R1", 50.0),),
             pipes=(WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),),
-            valves=(Valve("V1", "A", "B", 0.2, "PRV", setting),), rules=rules, headloss="D-W")
-    rule = _rule("R", [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)],
-                 then=[Action("V1", "SETTING", 30.0)])
+            valves=(Valve("V1", "A", "B", 0.2, "PRV", setting),),
+            rules=rules,
+            headloss="D-W",
+        )
+
+    rule = _rule(
+        "R", [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)], then=[Action("V1", "SETTING", 30.0)]
+    )
     built, bstate, bdrivers = build_model(network(30.0))
     want = float(water_steady(built, bstate, bdrivers)["water.phi"][built.node_names.index("B")])
     model, state, drivers = build_model(network(40.0, (rule,)))
@@ -473,15 +581,24 @@ def test_a_rule_setting_on_a_darcy_weisbach_prv_is_in_the_layers_unit():
 
 
 def test_a_rule_runs_a_pump_at_its_setting_in_a_network():
-    pipes = (WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),
-             WaterPipe("P2", "B", "J1", 400.0, 0.3, 130.0))
+    pipes = (
+        WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),
+        WaterPipe("P2", "B", "J1", 400.0, 0.3, 130.0),
+    )
     net = WaterNetwork(
         junctions=(Junction("A", 0.0, 0.0), Junction("B", 0.0, 0.0), Junction("J1", 10.0, 0.004)),
-        reservoirs=(Reservoir("R1", 10.0),), pipes=pipes,
+        reservoirs=(Reservoir("R1", 10.0),),
+        pipes=pipes,
         pumps=(Pump("PU", "A", "B", "C1"),),
         curves={"C1": ((0.0, 60.0), (0.01, 50.0), (0.02, 30.0))},
-        rules=(_rule("R", [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)],
-                     then=[Action("PU", "SETTING", 0.5)]),))
+        rules=(
+            _rule(
+                "R",
+                [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)],
+                then=[Action("PU", "SETTING", 0.5)],
+            ),
+        ),
+    )
     model, state, drivers = build_model(net)
     state, changed = apply_rules(model, state, drivers, time=0.0, step=300.0)
     j = model.link_names.index("PU")
@@ -505,27 +622,44 @@ def test_the_network_names_what_a_rule_cannot_say():
     yes = [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)]
     cases = [
         (_rule("R", yes, then=[Action("P1", "STATUS", float(ACTIVE))]), "ACTIVE"),
-        (_rule("R", [_premise("IF", "SETTING", "=", 1.0, object="LINK", id="P1")],
-               then=[CLOSE_P2]), "pipe"),
-        (_rule("R", [_premise("IF", "SETTING", "=", 1.0, object="LINK", id="G1")],
-               then=[CLOSE_P2]), "GPV"),
+        (
+            _rule(
+                "R", [_premise("IF", "SETTING", "=", 1.0, object="LINK", id="P1")], then=[CLOSE_P2]
+            ),
+            "pipe",
+        ),
+        (
+            _rule(
+                "R", [_premise("IF", "SETTING", "=", 1.0, object="LINK", id="G1")], then=[CLOSE_P2]
+            ),
+            "GPV",
+        ),
         (_rule("R", yes, then=[Action("P1", "SETTING", -1.0)]), "negative"),
         (_rule("R", yes, then=[Action("G1", "SETTING", 1.0)]), "GPV"),
-        (_rule("R", [_premise("IF", "DEMAND", ">", 0.0, id="R1")], then=[CLOSE_P2]),
-         "reservoir"),
+        (_rule("R", [_premise("IF", "DEMAND", ">", 0.0, id="R1")], then=[CLOSE_P2]), "reservoir"),
         (_rule("R", [Premise("IF", "SYSTEM", "", "DAY", ">", 1.0)], then=[CLOSE_P2]), "DAY"),
-        (_rule("R", [_premise("IF", "POWER", ">", 1.0, object="LINK", id="P1")],
-               then=[CLOSE_P2]), "POWER"),
+        (
+            _rule(
+                "R", [_premise("IF", "POWER", ">", 1.0, object="LINK", id="P1")], then=[CLOSE_P2]
+            ),
+            "POWER",
+        ),
     ]
     for rule, word in cases:
         net = WaterNetwork(
             junctions=(Junction("A", 0.0, 0.0), Junction("J1", 0.0, 0.005)),
             reservoirs=(Reservoir("R1", 50.0),),
-            pipes=(WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),
-                   WaterPipe("P2", "A", "J1", 100.0, 0.3, 130.0)),
-            valves=(Valve("V1", "A", "J1", 0.2, "TCV", 5.0),
-                    Valve("G1", "A", "J1", 0.2, "GPV", 0.0, curve="C")),
-            curves={"C": ((0.0, 0.0), (1.0, 1.0))}, rules=(rule,))
+            pipes=(
+                WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),
+                WaterPipe("P2", "A", "J1", 100.0, 0.3, 130.0),
+            ),
+            valves=(
+                Valve("V1", "A", "J1", 0.2, "TCV", 5.0),
+                Valve("G1", "A", "J1", 0.2, "GPV", 0.0, curve="C"),
+            ),
+            curves={"C": ((0.0, 0.0), (1.0, 1.0))},
+            rules=(rule,),
+        )
         with pytest.raises(ValueError, match=word):
             net.validate()
 
@@ -538,9 +672,15 @@ def test_status_active_on_a_valve_is_accepted_and_does_nothing_as_in_epanet():
         reservoirs=(Reservoir("R1", 50.0),),
         pipes=(WaterPipe("P1", "R1", "A", 100.0, 0.3, 130.0),),
         valves=(Valve("V1", "A", "J1", 0.2, "TCV", 5.0),),
-        rules=(_rule("R", [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)],
-                     then=[Action("V1", "STATUS", float(ACTIVE))]),),
-        initial_status={"V1": "OPEN"})
+        rules=(
+            _rule(
+                "R",
+                [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)],
+                then=[Action("V1", "STATUS", float(ACTIVE))],
+            ),
+        ),
+        initial_status={"V1": "OPEN"},
+    )
     net.validate()
     model, state, drivers = build_model(net)
     out, changed = apply_rules(model, state, drivers, time=300.0, step=300.0)
@@ -551,10 +691,17 @@ def test_status_active_on_a_valve_is_accepted_and_does_nothing_as_in_epanet():
 def test_a_check_valve_cannot_be_the_object_of_a_rule_action():
     """EPANET error 207: a CV cannot be controlled."""
     net = WaterNetwork(
-        junctions=(Junction("J1", 0.0, 0.005),), reservoirs=(Reservoir("R1", 50.0),),
+        junctions=(Junction("J1", 0.0, 0.005),),
+        reservoirs=(Reservoir("R1", 50.0),),
         pipes=(WaterPipe("P1", "R1", "J1", 100.0, 0.3, 130.0, status="CV"),),
-        rules=(_rule("R", [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)],
-                     then=[Action("P1", "STATUS", float(CLOSED))]),))
+        rules=(
+            _rule(
+                "R",
+                [Premise("IF", "SYSTEM", "", "TIME", ">=", 0.0)],
+                then=[Action("P1", "STATUS", float(CLOSED))],
+            ),
+        ),
+    )
     with pytest.raises(ValueError, match="check valve"):
         net.validate()
 
@@ -571,8 +718,7 @@ def test_a_rule_or_control_on_a_pipe_of_the_potential_form_is_refused_at_build()
         build_model(_two_source([rule], headloss="D-W"), friction="colebrook")
     control = Control("P2", CLOSED, None, "time", value=3600.0)
     with pytest.raises(ValueError, match=r"\['P2'\].*control"):
-        build_model(_two_source([], headloss="D-W", controls=(control,)),
-                    friction="colebrook")
+        build_model(_two_source([], headloss="D-W", controls=(control,)), friction="colebrook")
     build_model(_two_source([], headloss="D-W"), friction="colebrook")
 
 
@@ -588,8 +734,11 @@ def _edit(tmp_path, name, *pairs):
 
 
 def test_trailing_tokens_after_a_premise_value_are_refused(tmp_path):
-    for premise in ("NODE J1 PRESSURE ABOVE 20 PSI", "LINK P2 STATUS IS OPEN NOW",
-                    "SYSTEM DEMAND > 1 GPM"):
+    for premise in (
+        "NODE J1 PRESSURE ABOVE 20 PSI",
+        "LINK P2 STATUS IS OPEN NOW",
+        "SYSTEM DEMAND > 1 GPM",
+    ):
         rules = f"[RULES]\nRULE R\nIF {premise}\nTHEN LINK P3 STATUS IS OPEN\n\n[CURVES]"
         with pytest.raises(ValueError, match="after the value"):
             read_epanet_inp(_edit(tmp_path, "twoloop_si.inp", ("[CURVES]", rules)))
@@ -597,14 +746,15 @@ def test_trailing_tokens_after_a_premise_value_are_refused(tmp_path):
 
 def test_a_premise_carries_epanets_tolerance_in_si(tmp_path):
     """A thousandth of a file unit: of a psi in a US file, of a metre in an SI one."""
-    rules = ("[RULES]\nRULE R\nIF NODE J1 PRESSURE ABOVE 20\nAND SYSTEM DEMAND > 1\n"
-             "AND LINK P2 STATUS IS OPEN\nTHEN LINK P3 STATUS IS OPEN\n\n[CURVES]")
+    rules = (
+        "[RULES]\nRULE R\nIF NODE J1 PRESSURE ABOVE 20\nAND SYSTEM DEMAND > 1\n"
+        "AND LINK P2 STATUS IS OPEN\nTHEN LINK P3 STATUS IS OPEN\n\n[CURVES]"
+    )
     net = read_epanet_inp(_edit(tmp_path, "twoloop_si.inp", ("[CURVES]", rules)))
     pressure, demand, status = net.rules[0].premises
     assert pressure.tolerance == pytest.approx(1e-3 * (pressure.value / 20.0))
     assert demand.tolerance == pytest.approx(1e-3 * demand.value)
-    us = ("[RULES]\nRULE R\nIF NODE 10 PRESSURE ABOVE 20\nTHEN LINK 11 STATUS IS OPEN\n\n"
-          "[CURVES]")
+    us = "[RULES]\nRULE R\nIF NODE 10 PRESSURE ABOVE 20\nTHEN LINK 11 STATUS IS OPEN\n\n[CURVES]"
     net = read_epanet_inp(_edit(tmp_path, "Net1.inp", ("[CURVES]", us)))
     assert net.rules[0].premises[0].tolerance == pytest.approx(1e-3 * PSI_TO_M)
 
@@ -615,6 +765,7 @@ def _epanet(tmp_path, text, *, links=(), nodes=()):
     of EPANET 2.2 (wntr's toolkit) on the `.inp` `text`."""
     wntr_toolkit = pytest.importorskip("wntr.epanet.toolkit")
     from wntr.epanet.util import EN
+
     path = tmp_path / "epanet.inp"
     path.write_text(text)
     en = wntr_toolkit.ENepanet()
@@ -637,12 +788,14 @@ def _epanet(tmp_path, text, *, links=(), nodes=()):
 
 
 def _inp(body, rules="", status="", duration="1:00"):
-    return (f"[TITLE]\n[JUNCTIONS]\n{body['junctions']}\n[RESERVOIRS]\n{body['reservoirs']}\n"
-            f"[PIPES]\n{body.get('pipes', '')}\n[PUMPS]\n{body.get('pumps', '')}\n"
-            f"[VALVES]\n{body.get('valves', '')}\n[CURVES]\n{body.get('curves', '')}\n"
-            f"[STATUS]\n{status}\n[RULES]\n{rules}\n[TIMES]\nDURATION {duration}\n"
-            f"HYDRAULIC TIMESTEP 1:00\nRULE TIMESTEP 0:05\n[OPTIONS]\n"
-            f"{body.get('options', 'UNITS LPS')}\n[END]\n")
+    return (
+        f"[TITLE]\n[JUNCTIONS]\n{body['junctions']}\n[RESERVOIRS]\n{body['reservoirs']}\n"
+        f"[PIPES]\n{body.get('pipes', '')}\n[PUMPS]\n{body.get('pumps', '')}\n"
+        f"[VALVES]\n{body.get('valves', '')}\n[CURVES]\n{body.get('curves', '')}\n"
+        f"[STATUS]\n{status}\n[RULES]\n{rules}\n[TIMES]\nDURATION {duration}\n"
+        f"HYDRAULIC TIMESTEP 1:00\nRULE TIMESTEP 0:05\n[OPTIONS]\n"
+        f"{body.get('options', 'UNITS LPS')}\n[END]\n"
+    )
 
 
 def _noodl(tmp_path, text):
@@ -656,9 +809,12 @@ def _noodl(tmp_path, text):
 def test_a_setting_premise_on_a_valve_with_a_fixed_status_is_never_satisfied(tmp_path):
     """EPANET sets the setting of a valve to MISSING when its status is OPEN or CLOSED
     (`changestatus`, `setlinkstatus`), and `checkvalue` then returns false."""
-    body = {"junctions": "A 0 0\nB 0 0\nC 0 1", "reservoirs": "R 50",
-            "pipes": "P1 R A 100 300 130 0 Open\nP3 R C 100 300 130 0 Open",
-            "valves": "V A B 200 PRV 30 0"}
+    body = {
+        "junctions": "A 0 0\nB 0 0\nC 0 1",
+        "reservoirs": "R 50",
+        "pipes": "P1 R A 100 300 130 0 Open\nP3 R C 100 300 130 0 Open",
+        "valves": "V A B 200 PRV 30 0",
+    }
     rule = "RULE R1\nIF LINK V SETTING = 30\nTHEN LINK P3 STATUS IS CLOSED"
     for status, fires in (("", True), ("V OPEN", False), ("V CLOSED", False)):
         text = _inp(body, rule, status)
@@ -673,9 +829,12 @@ def test_a_setting_premise_on_a_valve_with_a_fixed_status_is_never_satisfied(tmp
 def test_an_open_action_reopens_a_prv_the_solver_closed(tmp_path):
     """EPANET tests `s <= CLOSED` on the solved `LinkStatus`: a PRV closed by a reversed head
     is fixed open by `STATUS IS OPEN` and the water runs back through it."""
-    body = {"junctions": "A 0 0\nB 0 0", "reservoirs": "R1 40\nR2 60",
-            "pipes": "P1 R1 A 100 300 130 0 Open\nP2 B R2 100 300 130 0 Open",
-            "valves": "V1 A B 200 PRV 30 0"}
+    body = {
+        "junctions": "A 0 0\nB 0 0",
+        "reservoirs": "R1 40\nR2 60",
+        "pipes": "P1 R1 A 100 300 130 0 Open\nP2 B R2 100 300 130 0 Open",
+        "valves": "V1 A B 200 PRV 30 0",
+    }
     rule = "RULE R1\nIF SYSTEM TIME >= 0\nTHEN LINK V1 STATUS IS OPEN"
     want = _epanet(tmp_path, _inp(body, rule), links=["V1"])["flow"]["V1"] / 1000.0
     none = _epanet(tmp_path, _inp(body), links=["V1"])["flow"]["V1"] / 1000.0
@@ -691,9 +850,13 @@ def test_an_open_action_reopens_a_prv_the_solver_closed(tmp_path):
     assert float(state["water.q"][j]) == pytest.approx(want, rel=1e-5)
 
 
-PUMP_BODY = {"junctions": "A 0 0", "reservoirs": "R1 0\nR2 45",
-             "pipes": "P2 A R2 100 300 130 0 Open", "pumps": "PU R1 A HEAD C1 SPEED 0.8",
-             "curves": "C1 0 60\nC1 10 50\nC1 20 30"}
+PUMP_BODY = {
+    "junctions": "A 0 0",
+    "reservoirs": "R1 0\nR2 45",
+    "pipes": "P2 A R2 100 300 130 0 Open",
+    "pumps": "PU R1 A HEAD C1 SPEED 0.8",
+    "curves": "C1 0 60\nC1 10 50\nC1 20 30",
+}
 
 
 def test_an_open_action_runs_a_pump_the_solver_shut_at_shut_off_at_speed_one(tmp_path):
@@ -725,10 +888,14 @@ def test_a_closed_action_does_nothing_to_a_pump_the_solver_shut(tmp_path):
 def test_a_flow_control_valve_the_flow_runs_back_through_reads_open(tmp_path):
     """EPANET's `fcvstatus`: a head that falls along the flow is `XFCV`, which `checkstatus`
     reads as OPEN though the valve's status is ACTIVE otherwise."""
-    body = {"junctions": "A 0 0\nB 0 0\nC 0 1", "reservoirs": "R1 30\nR2 50",
-            "pipes": ("P1 R1 A 100 300 130 0 Open\nP2 B R2 100 300 130 0 Open\n"
-                      "P3 R1 C 100 300 130 0 Open"),
-            "valves": "F A B 200 FCV 5 0"}
+    body = {
+        "junctions": "A 0 0\nB 0 0\nC 0 1",
+        "reservoirs": "R1 30\nR2 50",
+        "pipes": (
+            "P1 R1 A 100 300 130 0 Open\nP2 B R2 100 300 130 0 Open\nP3 R1 C 100 300 130 0 Open"
+        ),
+        "valves": "F A B 200 FCV 5 0",
+    }
     for relation, fires in (("IS OPEN", True), ("IS ACTIVE", False)):
         rule = f"RULE R1\nIF LINK F STATUS {relation}\nTHEN LINK P3 STATUS IS CLOSED"
         text = _inp(body, rule)
@@ -765,8 +932,9 @@ SPECIFIC GRAVITY 1.2
 def test_a_us_files_pressures_carry_the_specific_gravity(tmp_path):
     """EPANET's `Ucf[PRESSURE]` is psi per foot times the specific gravity: a PRV set at 30
     psi holds `30 / (0.4333 SG)` ft of head, and a PRESSURE premise or setting is read so."""
-    no_rule = US_SG.replace("[RULES]\nRULE R1\nIF NODE B PRESSURE ABOVE 20\n"
-                            "THEN LINK P1 STATUS IS CLOSED\n", "")
+    no_rule = US_SG.replace(
+        "[RULES]\nRULE R1\nIF NODE B PRESSURE ABOVE 20\nTHEN LINK P1 STATUS IS CLOSED\n", ""
+    )
     want = _epanet(tmp_path, no_rule, nodes=["B"])["head"]["B"] * 0.3048
     assert want == pytest.approx(30.0 / (0.4333 * 1.2) * 0.3048, rel=1e-3)
     path = tmp_path / "sg.inp"

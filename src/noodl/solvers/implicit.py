@@ -273,9 +273,7 @@ class _Implicit(torch.autograd.Function):
                 method=ctx.newton_kwargs.get("method", "auto"),
             )
 
-        grads = residual_vjp(
-            params, lambda p: ctx.residual(x.detach(), *p), adjoint_vector
-        )
+        grads = residual_vjp(params, lambda p: ctx.residual(x.detach(), *p), adjoint_vector)
         return (None, None, None, None, None, *grads)
 
 

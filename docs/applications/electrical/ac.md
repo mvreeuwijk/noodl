@@ -18,17 +18,27 @@ import math
 import torch
 
 from noodl.apps.electrical import (
-    Capacitor, Circuit, Inductor, Resistor, Sine, VoltageSource, ac_sweep, build_model,
-    device_values, operating_point,
+    Capacitor,
+    Circuit,
+    Inductor,
+    Resistor,
+    Sine,
+    VoltageSource,
+    ac_sweep,
+    build_model,
+    device_values,
+    operating_point,
 )
 
 R, L, C = 10.0, 10e-3, 1e-6
-series = Circuit([
-    VoltageSource("V1", "in", "0", 1.0, waveform=Sine(frequency=50.0)),
-    Resistor("R1", "in", "a", R),
-    Inductor("L1", "a", "b", L),
-    Capacitor("C1", "b", "0", C),
-])
+series = Circuit(
+    [
+        VoltageSource("V1", "in", "0", 1.0, waveform=Sine(frequency=50.0)),
+        Resistor("R1", "in", "a", R),
+        Inductor("L1", "a", "b", L),
+        Capacitor("C1", "b", "0", C),
+    ]
+)
 f0 = 1.0 / (2.0 * math.pi * math.sqrt(L * C))
 f = torch.tensor([100.0, f0, 1e4], dtype=torch.float64)
 sweep = ac_sweep(series, f)
@@ -38,9 +48,11 @@ current = sweep["electrical.q"][:, model.circuit_index["R1"][1].start]
 w = 2.0 * math.pi * f
 exact = 1.0 / (R + 1j * w * L + 1.0 / (1j * w * C))
 for k in range(3):
-    print(f"f = {float(f[k]):7.1f} Hz: |I| = {float(current[k].abs()) * 1e3:8.4f} mA, "
-          f"arg I = {round(math.degrees(float(current[k].angle())), 3) + 0.0:+.3f} deg, "
-          f"exact: {bool((current[k] - exact[k]).abs() < 1e-12 * exact[k].abs())}")
+    print(
+        f"f = {float(f[k]):7.1f} Hz: |I| = {float(current[k].abs()) * 1e3:8.4f} mA, "
+        f"arg I = {round(math.degrees(float(current[k].angle())), 3) + 0.0:+.3f} deg, "
+        f"exact: {bool((current[k] - exact[k]).abs() < 1e-12 * exact[k].abs())}"
+    )
 ```
 
 ```text
@@ -66,8 +78,10 @@ values = device_values(model, op)
 for name in ("R1", "L1"):
     v, i = values[name]
     S = 0.5 * v * i.conj()
-    print(f"{name}: P = {round(float(S.real), 9) + 0.0:.6f} W, "
-          f"Q = {round(float(S.imag), 9) + 0.0:.6f} var")
+    print(
+        f"{name}: P = {round(float(S.real), 9) + 0.0:.6f} W, "
+        f"Q = {round(float(S.imag), 9) + 0.0:.6f} var"
+    )
 ```
 
 ```text
@@ -123,15 +137,21 @@ for node in ("source", "load", "0"):
 net.add_edge("source", "0", kind="voltage_source")
 net.add_edge("source", "load", kind="impedance")
 net.add_edge("load", "0", kind="load")
-laws = [PrescribedVoltage(torch.tensor(120.0, dtype=f64)),
-        Impedance(torch.tensor(0.1, dtype=f64),
-                  L=torch.tensor(0.5 / (2 * math.pi * 60.0), dtype=f64)),
-        ConstantPowerLoad(torch.tensor(1000.0, dtype=f64), torch.tensor(300.0, dtype=f64),
-                          V_nominal=torch.tensor(120.0, dtype=f64))]
+laws = [
+    PrescribedVoltage(torch.tensor(120.0, dtype=f64)),
+    Impedance(torch.tensor(0.1, dtype=f64), L=torch.tensor(0.5 / (2 * math.pi * 60.0), dtype=f64)),
+    ConstantPowerLoad(
+        torch.tensor(1000.0, dtype=f64),
+        torch.tensor(300.0, dtype=f64),
+        V_nominal=torch.tensor(120.0, dtype=f64),
+    ),
+]
 feeder = KirchhoffLayer(net, "electrical", laws, boundary=["0"], phasor=True)
-phi, q = feeder.solve(torch.zeros(1, dtype=torch.complex128),
-                      {"electrical.frequency": torch.tensor(60.0, dtype=f64)},
-                      differentiable=False)
+phi, q = feeder.solve(
+    torch.zeros(1, dtype=torch.complex128),
+    {"electrical.frequency": torch.tensor(60.0, dtype=f64)},
+    differentiable=False,
+)
 v = phi[net.nodes.index("load")]
 S = v * q[2].conj()
 print(f"|V| = {float(v.abs()):.4f} V, arg V = {math.degrees(float(v.angle())):+.4f} deg")

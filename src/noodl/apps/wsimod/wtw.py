@@ -49,6 +49,7 @@ from noodl.apps.wsimod.node import NODE_CLASSES, Node, Tag
 from noodl.apps.wsimod.tanks import Tank
 from noodl.apps.wsimod.vqip import (
     Pollutants,
+    _f64,
     empty,
     extract_vqip,
     pow_python,
@@ -65,10 +66,6 @@ __all__ = ["FWTW", "WTW", "WWTW", "wtw_derived"]
 
 # wtw.py:608: where an FWTW's liquor and solids go
 SLUDGE_TYPES = "Sewer"
-
-
-def _f64(x) -> Tensor:
-    return torch.as_tensor(x, dtype=torch.float64)
 
 
 def _volume_column(width: int) -> Tensor:
