@@ -65,11 +65,11 @@ The noodl mapping
 -----------------
 Compartment ``i`` of a door is one noodl edge from side A (``src``) to side B (``tgt``):
 
-* :class:`DoorCompartmentHead` is a head term (``noodl.heads`` protocol) returning
+* `DoorCompartmentHead` is a head term (``noodl.heads`` protocol) returning
   ``rho_A hAg[i] - rho_B hBg[i]``, so that the layer's ``dp = (phi_A - phi_B) + head`` is
   ``dpAB[i]`` (with ``phi = p - p_ref``, any fixed gauge reference -- the Modelica reader uses
   the first boundary's pressure -- the port pressures' difference is the potentials').
-* :class:`DoorCompartment` / :class:`OperableDoorCompartment` return that
+* `DoorCompartment` / `OperableDoorCompartment` return that
   compartment's share of the port mass flows, positive from A to B:
 
       q_i = rho_A dVAB_flow[i] - rho_B dVBA_flow[i]
@@ -153,7 +153,7 @@ class _InflowDensities:
                 f"{name} (kind {self.kind!r}): driver {key!r} not found; it needs the "
                 f"full-node {what} vector"
             )
-        v = torch.as_tensor(drivers[key])
+        v = torch.as_tensor(drivers[key], device=self.src.device)
         n_nodes = v.shape[-1] if v.ndim else 0
         needed = int(torch.maximum(self.src.max(), self.tgt.max())) + 1 if self.src.numel() else 0
         if n_nodes < needed:
@@ -211,8 +211,12 @@ class DoorCompartmentHead(_InflowDensities):
         self.kind = kind
         where = f"DoorCompartmentHead (kind {kind!r})"
         self.src, self.tgt = _endpoints(src, tgt, where=where)
-        self.hAg = torch.as_tensor(hAg, dtype=torch.float64).reshape(-1).detach()
-        self.hBg = torch.as_tensor(hBg, dtype=torch.float64).reshape(-1).detach()
+        self.hAg = torch.as_tensor(hAg, dtype=torch.float64, device=self.src.device).reshape(
+            -1
+        ).detach()
+        self.hBg = torch.as_tensor(hBg, dtype=torch.float64, device=self.src.device).reshape(
+            -1
+        ).detach()
         n = self.src.numel()
         if self.hAg.numel() != n or self.hBg.numel() != n:
             raise ValueError(
@@ -283,7 +287,7 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
         raise NotImplementedError
 
     def stream_slope(self, dp: Tensor, drivers=None) -> Tensor | None:
-        """``d(mAB_flow - mBA_flow)/d dpAB[i]`` per compartment (:meth:`port_flows`), by the
+        """``d(mAB_flow - mBA_flow)/d dpAB[i]`` per compartment (`port_flows`), by the
         chain rule in the order of operations reverse-mode autograd applies to
         ``port_flows`` (``_band.power_law_band_slope``), so that it equals the autograd
         derivative bit for bit (checked in the tests). At a smoothHeaviside argument exactly on
@@ -310,7 +314,7 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
         g_tb = g_e2 * (1 - gai)
         g_gai = -(g_e2 * tb) + one * (rho_A * dV)
         g_u = torch.where((u > 0.0).logical_and_(u < 1.0), g_gai,  # clamp: 0 at the bounds
-                          torch.zeros((), dtype=g_gai.dtype))
+                          torch.zeros((), dtype=g_gai.dtype, device=g_gai.device))
         g_r1 = g_u * dx
         g_r2 = g_r1 * xpow2
         c = (g_r1 * r2 + g_r2 * 6) * dx
@@ -339,7 +343,7 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
         These are the reference's ``m1_flow``/``m2_flow`` and ``mAB_flow``/``mBA_flow``
         outputs EXACTLY, including compartments inside the ``smoothHeaviside`` band, where the
         plain sums of the positive and negative edge flows differ from them (module
-        docstring); their difference is the sum of :meth:`flow`."""
+        docstring); their difference is the sum of `flow`."""
         self._check_width(dp)
         rho_A, rho_B = self._densities(drivers)
         dV, VZerCom = self._volume_flow(dp, drivers)
@@ -359,7 +363,7 @@ class _DoorCompartmentBase(_InflowDensities, ConstitutiveLaw):
     def linear_init(self, drivers=None) -> tuple[Tensor, Tensor]:
         """Tangent at ``dp = 0`` on a per-edge zero (the base class's 0-d zero would sum
         the autograd slope over the compartments)."""
-        zero = torch.zeros(max(self.src.numel(), 1), dtype=self._dtype())
+        zero = torch.zeros(max(self.src.numel(), 1), dtype=self._dtype(), device=self._device())
         return self.flow(zero, drivers), self.dflow(zero, drivers)
 
 
@@ -373,7 +377,7 @@ class DoorCompartment(_DoorCompartmentBase):
     ``DoorDiscretizedOpen.mo:10,22``). The smoothing width is
     ``VZerCom_flow = vZer A/nCom = vZer dA`` (``DoorDiscretized.mo:52``,
     ``TwoWayFlowElement.mo:83``). Defaults are MBL's: ``CD = 0.65``, ``dp_turbulent = 0.01``,
-    ``vZer = 0.001``. Build a whole door with :func:`discretized_door`.
+    ``vZer = 0.001``. Build a whole door with `discretized_door`.
 
     Alias: `MBLDoorCompartment` (MBL).
     """
@@ -483,7 +487,9 @@ class OperableDoorCompartment(_DoorCompartmentBase):
             kind=kind,
         )
         self.y_key = str(y_key)
-        self.register_buffer("nCom", torch.as_tensor(nCom, dtype=torch.float64))
+        self.register_buffer(
+            "nCom", torch.as_tensor(nCom, dtype=torch.float64, device=self.src.device)
+        )
         self.AOpe = self._param(_f64(AOpe), learnable)
         self.LClo = self._param(_f64(LClo), learnable)
         self.CDOpe = self._param(_f64(CDOpe), learnable)
@@ -499,7 +505,7 @@ class OperableDoorCompartment(_DoorCompartmentBase):
                 f"OperableDoorCompartment (kind {self.kind!r}): driver {self.y_key!r} not "
                 f"found; it needs the door opening signal y (0 closed, 1 open)"
             )
-        y = torch.as_tensor(drivers[self.y_key])
+        y = torch.as_tensor(drivers[self.y_key], device=self.src.device)
         n_edges = self.src.numel()
         if y.ndim and y.shape[-1] not in (1, n_edges):
             raise ValueError(
@@ -561,11 +567,11 @@ def _door_endpoints(nCom: int, src, tgt) -> tuple[Tensor, Tensor]:
     return s, t
 
 
-def _heights(nCom: int, hOpe, hA, hB) -> tuple[Tensor, Tensor]:
+def _heights(nCom: int, hOpe, hA, hB, *, device=None) -> tuple[Tensor, Tensor]:
     """``DoorDiscretized.mo:21,34-40``: ``dh = hOpe/nCom``, ``hAg[i] = g_n (hA - (i-0.5) dh)``,
     ``hBg[i] = g_n (hB - (i-0.5) dh)``."""
     dh = float(hOpe) / nCom
-    i = torch.arange(1, nCom + 1, dtype=torch.float64)
+    i = torch.arange(1, nCom + 1, dtype=torch.float64, device=device)
     return _G_N * (float(hA) - (i - 0.5) * dh), _G_N * (float(hB) - (i - 0.5) * dh)
 
 
@@ -605,8 +611,8 @@ def discretized_door(
     """
     n = _check_ncom(nCom)
     s, t = _door_endpoints(n, src, tgt)
-    hAg, hBg = _heights(n, hOpe, hA, hB)
-    dA = torch.full((n,), float(wOpe) * float(hOpe) / n, dtype=torch.float64)
+    hAg, hBg = _heights(n, hOpe, hA, hB, device=s.device)
+    dA = torch.full((n,), float(wOpe) * float(hOpe) / n, dtype=torch.float64, device=s.device)
     comp = DoorCompartment(
         src=s,
         tgt=t,
@@ -661,22 +667,22 @@ def discretized_operable_door(
     p_key: str = "p_abs",
 ) -> tuple[OperableDoorCompartment, DoorCompartmentHead]:
     """One ``DoorDiscretizedOperable`` as ``nCom`` edges of ``kind``; see
-    :func:`discretized_door`. ``AOpe = wOpe hOpe`` (``DoorDiscretizedOperable.mo:35``);
+    `discretized_door`. ``AOpe = wOpe hOpe`` (``DoorDiscretizedOperable.mo:35``);
     ``LClo`` has no MBL default.
 
     Alias: `mbl_discretized_operable_door` (MBL).
     """
     n = _check_ncom(nCom)
     s, t = _door_endpoints(n, src, tgt)
-    hAg, hBg = _heights(n, hOpe, hA, hB)
+    hAg, hBg = _heights(n, hOpe, hA, hB, device=s.device)
     comp = OperableDoorCompartment(
         src=s,
         tgt=t,
         medium=medium,
         y_key=y_key,
-        AOpe=torch.full((n,), float(wOpe) * float(hOpe), dtype=torch.float64),
+        AOpe=torch.full((n,), float(wOpe) * float(hOpe), dtype=torch.float64, device=s.device),
         LClo=LClo,
-        nCom=torch.full((n,), float(n), dtype=torch.float64),
+        nCom=torch.full((n,), float(n), dtype=torch.float64, device=s.device),
         CDOpe=CDOpe,
         CDClo=CDClo,
         CDCloRat=CDCloRat,
@@ -710,9 +716,9 @@ class DoorPortStream(ConstitutiveLaw):
     It is one of the two port streams, as ONE edge from side A to side B: ``direction="ab"``
     returns ``port_a1.m_flow = mAB_flow``, ``"ba"`` returns
     ``port_b2.m_flow = -port_a2.m_flow = -mBA_flow`` (kg/s, both positive from A to B), from
-    the compartment law ``comp`` (:class:`DoorCompartment` or
-    :class:`OperableDoorCompartment`, one door) at the compartment pressure differences
-    ``dp + head(drivers)`` (:class:`DoorCompartmentHead`). The edge's own ``dp`` is the zones'
+    the compartment law ``comp`` (`DoorCompartment` or
+    `OperableDoorCompartment`, one door) at the compartment pressure differences
+    ``dp + head(drivers)`` (`DoorCompartmentHead`). The edge's own ``dp`` is the zones'
     potential difference ``phi_A - phi_B``.
 
     Why two stream edges and not ``nCom`` compartment edges: MBL moves a discretised door's
@@ -819,13 +825,13 @@ class DoorPortStream(ConstitutiveLaw):
         return self._shared("slope", dp, drivers, slope)
 
     def switching(self, dp: Tensor, drivers=None) -> Tensor:
-        """The compartments' switches (:meth:`_DoorCompartmentBase.switching`) at their
+        """The compartments' switches (`_DoorCompartmentBase.switching`) at their
         pressure differences ``dp + head``."""
         return self.comp.switching(dp + self.head(drivers), drivers)
 
     def linear_init(self, drivers=None) -> tuple[Tensor, Tensor]:
         """Tangent at ``dp = 0`` on a one-edge zero."""
-        zero = torch.zeros(1, dtype=self._dtype())
+        zero = torch.zeros(1, dtype=self._dtype(), device=self._device())
         return self.flow(zero, drivers), self.dflow(zero, drivers)
 
 # Modelica Buildings Library (MBL) names, kept as aliases: they name the reference model

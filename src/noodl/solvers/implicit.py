@@ -114,6 +114,14 @@ class TransposeOperator:
         """
         return self._op.spd_certificate() if self._op.symmetric else None
 
+    def spd_diagnosis(self) -> list[dict]:
+        """Forward the wrapped operator's `spd_diagnosis()` when it is symmetric and offers
+        one; empty list otherwise (falling back to the generic message in `select.solve`)."""
+        if not self._op.symmetric:
+            return []
+        diagnose = getattr(self._op, "spd_diagnosis", None)
+        return [] if diagnose is None else diagnose()
+
 
 def adjoint(
     op: LinearOperator | torch.Tensor,

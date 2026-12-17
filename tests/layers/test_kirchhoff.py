@@ -268,6 +268,46 @@ def test_power_residual_is_zero_at_solution_with_interior_sources():
     assert abs(pr_no_sources.item()) > 1e-3
 
 
+def test_power_residual_is_zero_with_withdrawals_and_storage_flow():
+    from noodl.storage import LinearStorage
+    from noodl.withdrawals import NodeWithdrawal
+
+    class LinearLeak(NodeWithdrawal):
+        def __init__(self, nodes, g):
+            super().__init__(nodes)
+            self.g = g
+
+        def flow(self, phi_s, drivers=None):
+            return self.g * phi_s
+
+        def dflow(self, phi_s, drivers=None):
+            return self.g.expand_as(phi_s)
+
+    net = Network(dtype=torch.float64)
+    net.add_node("ambient")
+    net.add_node("z")
+    net.add_edge("ambient", "z", kind="conduction")
+    layer = KirchhoffLayer(
+        net, "cond", [Conductance(torch.tensor([2.0], dtype=torch.float64), kind="conduction")],
+        boundary=["ambient"],
+        withdrawals=[LinearLeak([1], torch.tensor([0.5], dtype=torch.float64))],
+        storage=[LinearStorage([1], torch.tensor([3.0], dtype=torch.float64))],
+    )
+    phi_b = torch.tensor([1.0], dtype=torch.float64)
+    sources = torch.tensor([0.0, 4.0], dtype=torch.float64)
+    # Steady: includes withdrawal power
+    phi_ss, q_ss = layer.solve(phi_b, {}, sources, differentiable=False)
+    assert abs(layer.power_residual(phi_ss, q_ss, {}, sources).item()) < 1e-12
+
+    # Transient step: includes both withdrawal and storage_flow power
+    phi0 = torch.tensor([1.0, 0.5], dtype=torch.float64)
+    phi1, q1 = layer.solve(phi_b, {}, sources, dt=0.25, history=(phi0, None),
+                           scheme="backward_euler", differentiable=False)
+    sf = layer.storage_flows(phi1, {}, history=(phi0, None), dt=0.25, scheme="backward_euler")
+    assert abs(layer.power_residual(phi1, q1, {}, sources, storage_flow=sf).item()) < 1e-12
+    assert abs(layer.power_residual(phi1, q1, {}, sources).item()) > 1e-2
+
+
 def test_floating_group_with_no_path_to_boundary_raises_runtime_error():
     # Regression: a floating GROUP (two or more mutually-connected nodes with no path, as a
     # group, to any boundary node) must be detected even though each member's own J0

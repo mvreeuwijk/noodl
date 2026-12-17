@@ -134,3 +134,41 @@ def test_circuit_devices_are_components_and_waveforms_have_their_own_role():
     assert gen._role("PrescribedVoltage", el.PrescribedVoltage) == "law"
     page = gen.render(*[p for p in gen.PAGES if p[0] == "electrical"][0])
     assert "## Waveforms" in page and "## Sources" not in page
+
+
+def test_no_sphinx_roles_in_src_docstrings_or_catalogue():
+    """Docstrings are rendered as Markdown (mkdocstrings), not Sphinx/rST."""
+    import ast
+    import re
+
+    role_re = re.compile(r":(?:class|meth|func|mod|attr|exc|data):`[^`]+`")
+    found: list[str] = []
+
+    for path in sorted((ROOT / "src" / "noodl").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(
+                node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+            ):
+                doc = ast.get_docstring(node, clean=False)
+                if doc and (m := role_re.search(doc)):
+                    found.append(f"{path.relative_to(ROOT).as_posix()}: {m.group(0)}")
+            body = getattr(node, "body", None)
+            if isinstance(body, list):
+                for prev, cur in zip(body, body[1:], strict=False):
+                    if (
+                        isinstance(prev, (ast.Assign, ast.AnnAssign))
+                        and isinstance(cur, ast.Expr)
+                        and isinstance(cur.value, ast.Constant)
+                        and isinstance(cur.value.value, str)
+                        and (m := role_re.search(cur.value.value))
+                    ):
+                        found.append(f"{path.relative_to(ROOT).as_posix()}: {m.group(0)}")
+
+    for path in sorted((ROOT / "docs" / "reference" / "catalogue").glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if m := role_re.search(line):
+                found.append(f"{path.relative_to(ROOT).as_posix()}:{lineno}: {m.group(0)}")
+
+    assert found == [], "Sphinx rST roles found in docstrings/catalogue:\n" + "\n".join(found)

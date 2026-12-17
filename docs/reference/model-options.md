@@ -24,7 +24,10 @@ state = model.steady(state, drivers)
 
 `iterate_tol` may name a transport layer (converged on its state `.x`) or a Kirchhoff layer
 (converged on the largest change of its potential `.phi` over its interior and boundary nodes, in
-the potential's units, per instance). A Kirchhoff layer is named when a closure computes that
+the potential's units, per instance). Convergence requires the fixed-point residual (this pass's
+output against the state it was fed) to be within `iterate_tol`, as well as the change from the
+previous pass's output under relaxation and Anderson mixing. A Kirchhoff layer is named when a
+closure computes that
 layer's element coefficients, or its boundary potentials, from its own previous solution, as the
 sewer dynamic wave does with its conduit coefficients and outfall heads: for example
 `iterate_tol={"water": 1e-6}` (the sewer's head layer) repeats the pass until no head moves by
@@ -40,10 +43,9 @@ potential back unchanged while the flows the closures read are still moving.
 `iterate_acceleration="anderson"` (opt-in; default `None`) replaces the relaxation of those
 Kirchhoff layers' `.phi` and `.q` by Anderson mixing (type II, Walker & Ni 2011) over the last
 `iterate_memory` passes (default 5), and needs an `iterate_flow_tol` for each of them: the mixing
-minimises the fixed-point residual of `.phi` and `.q`, each divided by its tolerance, and the
-convergence test then also asks that residual of `.phi` to be within `iterate_tol`. A
+minimises the fixed-point residual of `.phi` and `.q`, each divided by its tolerance. A
 conduction-only transport layer (`flow_kind=()`, a heat network) named in `iterate_tol` is mixed
-and judged on its fixed-point residual like a Kirchhoff layer's `.phi`; advective transport
+like a Kirchhoff layer's `.phi`; advective transport
 layers stay relaxed. Mixing changes only the sequence of fed states, never the fixed point, and the
 fixed-point adjoint is unchanged. Two safeguards: an ill-conditioned history drops its oldest
 passes, and a mixed step that would move any entry against its own residual is replaced by the

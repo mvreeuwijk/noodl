@@ -42,6 +42,7 @@ from typing import NamedTuple
 
 import torch
 
+from noodl._broadcast import broadcast_shapes
 from noodl.operators.stencil import laplacian_coo_indices, laplacian_coo_values
 
 Tensor = torch.Tensor
@@ -88,7 +89,10 @@ class Folded(NamedTuple):
 
 
 def _long(values) -> Tensor:
-    return torch.tensor(values, dtype=torch.long)
+    # Build plan indices on CPU first (independent of any active default device, e.g. for
+    # `row.tolist()` inside `plan_folding`); `plan_folding` moves the completed `FoldPlan`
+    # to `interior_idx.device` via `_to_device` before returning.
+    return torch.tensor(values, dtype=torch.long, device="cpu")
 
 
 def plan_folding(
@@ -308,7 +312,7 @@ def recover(plan: FoldPlan, folded: Folded, ys: list[Tensor] | None, x_kept: Ten
     turns the kept nodes' time integral into the folded nodes' (`y_scale = dt`, `x_held` and
     `x_boundary` times `dt`)."""
     K = x_kept.shape[-1]
-    batch = torch.broadcast_shapes(x_kept.shape[:-2], x_boundary.shape[:-2])
+    batch = broadcast_shapes(x_kept.shape[:-2], x_boundary.shape[:-2])
     values = x_kept.new_zeros(batch + (n + 1, K))
     values = values.index_copy(-2, kept_nodes, x_kept.expand(batch + x_kept.shape[-2:]))
     values = values.index_copy(
@@ -324,7 +328,7 @@ def recover(plan: FoldPlan, folded: Folded, ys: list[Tensor] | None, x_kept: Ten
             held = x_held.index_select(-2, b.folded).reshape(x_held.shape[:-2] + (G, m, K))
             x_g = torch.where(idle.unsqueeze(-1), held, x_g)
         groups.append(x_g.reshape(x_g.shape[:-3] + (G * m, K)))
-    out_batch = torch.broadcast_shapes(batch, *(x.shape[:-2] for x in groups))
+    out_batch = broadcast_shapes(batch, *(x.shape[:-2] for x in groups))
     n_i = plan.kept.numel() + plan.folded.numel()
     out = x_kept.new_zeros(out_batch + (n_i, K))
     out = out.index_copy(-2, plan.kept, x_kept.expand(out_batch + x_kept.shape[-2:]))

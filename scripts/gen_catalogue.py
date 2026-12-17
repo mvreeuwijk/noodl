@@ -32,10 +32,11 @@ PAGES = [
      ["noodl.topology", "noodl.model", "noodl.contracts", "noodl.layout", "noodl.refs",
       "noodl.validation", "noodl.layers",
       "noodl.elements", "noodl.heads", "noodl.withdrawals", "noodl.storage",
-      "noodl.couple"],
-     "The framework every application builds on: the network, the layers (including the flow "
-     "allocation layer), the model, the set-up helpers, and the general-purpose constitutive "
-     "laws and heads."),
+      "noodl.couple", "noodl.components", "noodl.solvers", "noodl.operators",
+      "noodl.modelica"],
+     "The framework every application builds on: the network, components, the layers (including "
+     "the flow allocation layer), the model, the set-up helpers, the general-purpose constitutive "
+     "laws and heads, linear operators and solvers, and the shared Modelica helpers."),
     ("building_physics", "Building physics", "../../applications/building/index.md",
      ["noodl.apps.building_physics", "noodl.elements", "noodl.heads"],
      "Multi-zone airflow, heat and contaminants (CONTAM's physics; CONTAM `.prj`/`.wth`, "
@@ -171,11 +172,13 @@ def api_anchors() -> dict[tuple[str, str], str]:
     return found
 
 
-def _api_link(obj, anchors: dict) -> str | None:
+def _api_link(obj, anchors: dict, module: str | None = None) -> str | None:
     """The API page entry for a public class or function, or None when it has none."""
     if not (inspect.isclass(obj) or inspect.isfunction(obj)):
         return None
     target = anchors.get((obj.__module__, obj.__name__))
+    if target is None and module is not None:
+        target = anchors.get((module, obj.__name__))
     return f"../api/{target}" if target else None
 
 
@@ -385,7 +388,7 @@ def render(stem: str, title: str, link: str | None, modules: list[str], intro: s
         else:
             lines += ["| Name | What it does |", "|---|---|"]
             for e in group:
-                link = _api_link(e["obj"], anchors)
+                link = _api_link(e["obj"], anchors, e["module"])
                 name = f"[`{e['name']}`]({link})" if link else f"`{e['name']}`"
                 if e["aliases"]:
                     name += "<br><small>also " + ", ".join(
@@ -403,7 +406,7 @@ def unlinked() -> list[str]:
         f"{e['obj'].__module__}.{e['obj'].__name__}"
         for _, _, _, modules, _ in PAGES for e in _entries(modules)
         if (inspect.isclass(e["obj"]) or inspect.isfunction(e["obj"]))
-        and _api_link(e["obj"], anchors) is None
+        and _api_link(e["obj"], anchors, e["module"]) is None
     })
 
 

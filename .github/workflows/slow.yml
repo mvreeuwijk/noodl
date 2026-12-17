@@ -9,6 +9,12 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+permissions:
+  contents: read
+# Cancel duplicate PR runs; scheduled and manual runs always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   slow:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-slow')
@@ -26,12 +32,11 @@ jobs:
         with:
           path: ~/.cache/noodl
           key: noodl-cache-${{ hashFiles('src/noodl/apps/electrical/power/cases.py') }}
-      # `-m slow` overrides the default `-m "not slow"`; --no-cov because the coverage
-      # threshold applies to the whole default suite only.
+      # `-m slow` overrides the default `-m "not slow"`.
       - name: Run slow tests
         shell: bash   # bash -eo pipefail: a pytest failure is not masked by tee
         run: >
-          python -m pytest -m slow -rs --no-cov -n 4 --junitxml=junit-slow.xml
+          python -m pytest -m slow -rs -n 4 --junitxml=junit-slow.xml
           | tee slow-output.txt
       - name: Summary
         if: always()

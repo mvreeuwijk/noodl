@@ -578,13 +578,11 @@ def test_mixed_nonlinear_network_converges_with_zero_residual():
         r, _, _ = layer._residual(x, pb, {}, sources, _Step(LawContext(mode="dc"), None),
                                   layer._owner_call)
         assert float(r.abs().max()) < 1e-12
-        # Tellegen with the withdrawals: their withdrawal w leaves the balance as
-        # -sum(phi_I w), the power the withdrawals take out of the network.
-        withdrawn = torch.zeros(net.n)
+        # Tellegen with the withdrawals included: power_residual vanishes at convergence.
         ns = layer.withdrawals[0]
-        withdrawn[ns.nodes] = ns.flow(phi[ns.nodes]) * phi[ns.nodes]
+        assert float((ns.flow(phi[ns.nodes]) * phi[ns.nodes]).abs().sum()) > 1e-3
         torch.testing.assert_close(layer.power_residual(phi, q, {}, sources),
-                                   -withdrawn.sum(), rtol=0, atol=1e-12)
+                                   torch.tensor(0.0), rtol=0, atol=1e-12)
 
 
 def _counting_residuals(monkeypatch, layer):

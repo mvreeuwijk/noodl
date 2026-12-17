@@ -10,6 +10,28 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "BSD-3-Clause"}
 authors = [{name = "Maarten van Reeuwijk"}, {name = "John Craske"}]
+keywords = [
+    "physics",
+    "networks",
+    "differentiable",
+    "pytorch",
+    "simulation",
+    "fluid-mechanics",
+    "circuits",
+    "water-distribution",
+    "building-physics",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: BSD License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 dependencies = [
     "torch>=2.2",
     "networkx>=3.2",
@@ -76,6 +98,12 @@ street_aq = ["scipy>=1.11"]
 # `wsimod` is a RUNTIME extra: `apps/wsimod/config.py` parses WSIMOD's `config.yml` with PyYAML
 # (a parsed mapping needs nothing). WSIMOD itself is never imported by `src/`.
 wsimod = ["pyyaml>=6"]
+# `docs` builds the MkDocs site and API reference (mirrors `docs/requirements.txt`).
+docs = [
+    "mkdocs==1.6.1",
+    "mkdocs-material==9.5.49",
+    "mkdocstrings[python]==0.27.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -83,13 +111,13 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
-addopts = "--cov=noodl --cov-report=term-missing --cov-fail-under=90 -m \"not slow\""
+addopts = "-m \"not slow\""
 markers = [
     "slow: marks tests as slow (excluded by default; run with -m slow to include them)",
     "external: needs an external engine or package (contamxpy), or MATPOWER case files fetched over the network; skipped when unavailable",
 ]
 filterwarnings = [
-    "error::DeprecationWarning:noodl.apps.street_aq",
+    "error::DeprecationWarning:noodl",
 ]
 
 [tool.coverage.run]

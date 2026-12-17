@@ -16,7 +16,7 @@ mass-flow units *before* ``splineDerivatives``/``interpolate`` ever see it:
 
     mMea_flow_nominal = VMea_flow_nominal * rho_default    (``Table_V_flow.mo:5``)
 
-This is a different order to :mod:`noodl.elements.powerlaw_regularized`'s volume form, which
+This is a different order to `noodl.elements.powerlaw_regularized`'s volume form, which
 multiplies ``rho_default`` in *after* evaluating the volumetric law -- correct there because
 that law is a plain algebraic function of ``dp``, so pre- and post-scaling agree trivially. Here
 the
@@ -80,7 +80,7 @@ def _spline_derivatives(x: Tensor, y: Tensor) -> Tensor:
     which interval ``i - 1``'s own update may have just overwritten (each interior knot is
     shared by two consecutive intervals) -- so it is transcribed as a Python loop over knots,
     exactly as MBL's own ``for i in 1:n - 1`` is, rather than vectorised. This runs once per
-    :class:`SplineFlowTable` construction, never inside :meth:`SplineFlowTable.flow`, over the
+    `SplineFlowTable` construction, never inside `SplineFlowTable.flow`, over the
     table's typically small number of knots.
     """
     n = x.shape[-1]
@@ -97,7 +97,7 @@ def _spline_derivatives(x: Tensor, y: Tensor) -> Tensor:
     for i in range(1, n - 1):  # :49, "for i in 2:n - 1"
         d[i] = (delta[i - 1] + delta[i]) / 2  # :50
 
-    small = torch.as_tensor(_SMALL, dtype=x.dtype)
+    small = torch.as_tensor(_SMALL, dtype=x.dtype, device=x.device)
     for i in range(n - 1):  # :56, "for i in 1:n - 1"
         if delta[i].abs() < small:  # :57
             d[i] = torch.zeros_like(delta[i])  # :58
@@ -172,9 +172,9 @@ class SplineFlowTable(ConstitutiveLaw):
         else:
             mass_points = flow
 
-        self.dp_points = dp
-        self.mass_points = mass_points
-        self.d = _spline_derivatives(dp, mass_points)
+        self.register_buffer("dp_points", dp)
+        self.register_buffer("mass_points", mass_points)
+        self.register_buffer("d", _spline_derivatives(dp, mass_points))
         self.form = form
         self.rho_default = None if rho_default is None else float(rho_default)
 
@@ -198,9 +198,9 @@ class SplineFlowTable(ConstitutiveLaw):
         which branch (`inside` vs `linear`) this implementation takes, matching MBL bit for
         bit rather than merely to floating-point tolerance.
         """
-        xd = self.dp_points.to(dtype=dp.dtype)
-        yd = self.mass_points.to(dtype=dp.dtype)
-        d = self.d.to(dtype=dp.dtype)
+        xd = self.dp_points.to(dtype=dp.dtype, device=dp.device)
+        yd = self.mass_points.to(dtype=dp.dtype, device=dp.device)
+        d = self.d.to(dtype=dp.dtype, device=dp.device)
 
         x0 = xd[:-1]
         count_less = torch.searchsorted(x0, dp, right=False)

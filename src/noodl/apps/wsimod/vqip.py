@@ -1,7 +1,7 @@
 """VQIP algebra and decision primitives as float64 tensors.
 
 A VQIP is a tensor ``(..., 1 + K)``: column 0 is the volume, columns ``1..K`` the pollutants
-in the order of :class:`Pollutants`. Each operation transcribes WSIMOD 0.8.1's ``WSIObj``
+in the order of `Pollutants`. Each operation transcribes WSIMOD 0.8.1's ``WSIObj``
 (``wsimod/core/core.py``) in the same operation order, so results are bitwise equal.
 """
 
@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 import torch
 from torch import Tensor
 from torch.autograd.function import once_differentiable
+
+from noodl._broadcast import broadcast_shapes
 
 
 @dataclass(frozen=True)
@@ -89,7 +91,7 @@ def empty(p: Pollutants, shape) -> Tensor:
 
 def safe_den(den: Tensor) -> Tensor:
     """``where(den != 0, den, 1)``: a denominator that never divides by zero."""
-    return torch.where(den != 0, den, torch.ones_like(den))
+    return torch.where(den != 0, den, 1.0)
 
 
 def tmin(a: Tensor, b: Tensor) -> Tensor:
@@ -111,7 +113,10 @@ def write(active: Tensor, new: Tensor, old: Tensor) -> Tensor:
     unbatched ``new`` written into a batched VQIP (or the reverse) is aligned by column, never
     by batch (a quantity-only VQIP has one column, which would otherwise broadcast against a
     batch of the same length)."""
-    new, old = torch.as_tensor(new), torch.as_tensor(old)
+    if not isinstance(new, Tensor):
+        new = torch.as_tensor(new)
+    if not isinstance(old, Tensor):
+        old = torch.as_tensor(old)
     if max(new.ndim, old.ndim) > active.ndim:
         active = active[..., None]
     return torch.where(active, new, old)
@@ -120,22 +125,36 @@ def write(active: Tensor, new: Tensor, old: Tensor) -> Tensor:
 def sum_vqip(p: Pollutants, t1: Tensor, t2: Tensor) -> Tensor:
     """core.py:83-116. Volume and additive columns add; non-additive columns blend
     ``(t2·V2 + t1·V1)/V`` when ``V > 0``, otherwise keep ``t1``."""
+    if not p.non_additive:
+        return t1 + t2
     vol = t1[..., :1] + t2[..., :1]
     summed = t1 + t2
+    pos = vol > 0
+    if bool(pos.all()):
+        blended = (t2 * t2[..., :1] + t1 * t1[..., :1]) / vol
+        return torch.where(p.volume_or_additive_mask, summed, blended)
+    if not bool(pos.any()):
+        return torch.where(p.volume_or_additive_mask, summed, t1)
     blended = (t2 * t2[..., :1] + t1 * t1[..., :1]) / safe_den(vol)
-    mixed = torch.where(p.non_additive_mask & (vol > 0), blended, t1)
+    mixed = torch.where(p.non_additive_mask & pos, blended, t1)
     return torch.where(p.volume_or_additive_mask, summed, mixed)
 
 
 def extract_vqip(p: Pollutants, t1: Tensor, t2: Tensor) -> Tensor:
     """core.py:150-178. Volume and additive columns subtract; non-additive keep ``t1``."""
+    if not p.non_additive:
+        return t1 - t2
     return torch.where(p.volume_or_additive_mask, t1 - t2, t1)
 
 
 def _broadcast(t: Tensor, v) -> tuple[Tensor, Tensor]:
     """A VQIP ``(..., 1 + K)`` and a volume ``(...)`` brought to one batch shape."""
-    v = torch.as_tensor(v, dtype=torch.float64)
-    shape = torch.broadcast_shapes(t.shape[:-1], v.shape)
+    if not isinstance(v, Tensor) or v.dtype != torch.float64:
+        v = torch.as_tensor(v, dtype=torch.float64)
+    t_batch = t.shape[:-1]
+    if t_batch == v.shape:
+        return t, v
+    shape = broadcast_shapes(t_batch, v.shape)
     return t.expand(shape + t.shape[-1:]), v.expand(shape)
 
 
@@ -150,19 +169,29 @@ def v_change_vqip(p: Pollutants, t: Tensor, v: Tensor) -> Tensor:
     times ``ratio``; otherwise volume ``v`` and pollutants unchanged."""
     t, v = _broadcast(t, v)
     v = v[..., None]
-    pos = t[..., :1] > 0
-    ratio = v / safe_den(t[..., :1])
-    scaled = torch.where(p.volume_or_additive_mask, t * ratio, t)
+    vol = t[..., :1]
+    pos = vol > 0
+    if bool(pos.all()):
+        scaled = t * (v / vol)
+        return scaled if not p.non_additive else torch.where(p.volume_or_additive_mask, scaled, t)
+    if not bool(pos.any()):
+        return v if p.K == 0 else torch.cat([v, t[..., 1:]], dim=-1)
+    ratio = v / safe_den(vol)
+    scaled = t * ratio if not p.non_additive else torch.where(
+        p.volume_or_additive_mask, t * ratio, t
+    )
     return torch.where(pos, scaled, torch.cat([v, t[..., 1:]], dim=-1))
 
 
 def ds_vqip(p: Pollutants, t1: Tensor, t2: Tensor) -> Tensor:
     """core.py:305-328. Volume and additive differences; non-additive columns 0."""
+    if not p.non_additive:
+        return t1 - t2
     return torch.where(p.volume_or_additive_mask, t1 - t2, torch.zeros_like(t1))
 
 
 class PythonMathError(ArithmeticError):
-    """Python's math, evaluated per instance (:func:`python_per_instance`), failed on some
+    """Python's math, evaluated per instance (`python_per_instance`), failed on some
     instance: ``math.log`` of a non-positive number (``ValueError``), ``0 ** negative``
     (``ZeroDivisionError``), an overflow, or a complex power that becomes a ``TypeError`` in
     ``torch.tensor``. The original error is its ``__cause__``. Every caller replaces an inactive
@@ -173,7 +202,7 @@ class PythonMathError(ArithmeticError):
 def python_per_instance(function, *columns: list, shape: torch.Size) -> Tensor:
     """``function`` of each instance's Python floats (``columns``, flat lists of one length),
     as a float64 tensor of ``shape``: the per-instance Python math of Approach rule 1. A
-    failure of the math, or of turning its results into a tensor, is a :class:`PythonMathError`
+    failure of the math, or of turning its results into a tensor, is a `PythonMathError`
     from the original error, so a caller can tell it from an error of noodl's own code."""
     try:
         values = [function(*args) for args in zip(*columns, strict=True)]
@@ -193,7 +222,7 @@ class _PowPython(torch.autograd.Function):
     IHACRES raises the moisture ratio to ``ihacres_p`` (``land.py:950``) and a treatment works
     raises its ``exponent`` to ``20 - T`` (``wtw.py:191-193``); ``torch.pow`` can
     differ from ``float.__pow__`` in the last bit, so the forward pass calls Python's, once per
-    instance (the :func:`~noodl.apps.wsimod.storage.pow_half` pattern). An ``int`` exponent in
+    instance (the `noodl.apps.wsimod.storage.pow_half` pattern). An ``int`` exponent in
     WSIMOD (the default ``10``) is converted to a double by ``float.__pow__``, so the float
     exponent here is the same call. The gradient in ``x`` is ``y x^y / x`` wherever ``x != 0``:
     exact for a positive base, and for a negative base, which reaches the forward only with an
@@ -230,10 +259,20 @@ class _PowPython(torch.autograd.Function):
 
 def pow_python(x: Tensor, y: Tensor) -> Tensor:
     """``x ** y`` bitwise as Python computes it for floats; gradient 0 where ``x == 0``, and in
-    ``y`` also where ``x < 0`` (:class:`_PowPython`)."""
-    return _PowPython.apply(
-        torch.as_tensor(x, dtype=torch.float64), torch.as_tensor(y, dtype=torch.float64)
-    )
+    ``y`` also where ``x < 0`` (`_PowPython`)."""
+    if not isinstance(x, Tensor) or x.dtype != torch.float64:
+        x = torch.as_tensor(x, dtype=torch.float64)
+    if not isinstance(y, Tensor) or y.dtype != torch.float64:
+        y = torch.as_tensor(y, dtype=torch.float64)
+    if not torch.is_grad_enabled():
+        xb, yb = torch.broadcast_tensors(x.detach(), y.detach())
+        return python_per_instance(
+            _pow,
+            xb.reshape(-1).tolist(),
+            yb.reshape(-1).tolist(),
+            shape=xb.shape,
+        )
+    return _PowPython.apply(x, y)
 
 
 def _unary_python(name: str, function, slope):
@@ -262,14 +301,26 @@ _SinPython = _unary_python("_SinPython", math.sin, torch.cos)
 
 def log_python(x: Tensor) -> Tensor:
     """``math.log`` per instance, bitwise Python's; ``d/dx = 1/x``."""
-    return _LogPython.apply(torch.as_tensor(x, dtype=torch.float64))
+    if not isinstance(x, Tensor) or x.dtype != torch.float64:
+        x = torch.as_tensor(x, dtype=torch.float64)
+    if not torch.is_grad_enabled():
+        return python_per_instance(math.log, x.detach().reshape(-1).tolist(), shape=x.shape)
+    return _LogPython.apply(x)
 
 
 def log10_python(x: Tensor) -> Tensor:
     """``math.log10`` per instance, bitwise Python's; ``d/dx = 1/(x ln 10)``."""
-    return _Log10Python.apply(torch.as_tensor(x, dtype=torch.float64))
+    if not isinstance(x, Tensor) or x.dtype != torch.float64:
+        x = torch.as_tensor(x, dtype=torch.float64)
+    if not torch.is_grad_enabled():
+        return python_per_instance(math.log10, x.detach().reshape(-1).tolist(), shape=x.shape)
+    return _Log10Python.apply(x)
 
 
 def sin_python(x: Tensor) -> Tensor:
     """``math.sin`` per instance, bitwise Python's; ``d/dx = cos x``."""
-    return _SinPython.apply(torch.as_tensor(x, dtype=torch.float64))
+    if not isinstance(x, Tensor) or x.dtype != torch.float64:
+        x = torch.as_tensor(x, dtype=torch.float64)
+    if not torch.is_grad_enabled():
+        return python_per_instance(math.sin, x.detach().reshape(-1).tolist(), shape=x.shape)
+    return _SinPython.apply(x)

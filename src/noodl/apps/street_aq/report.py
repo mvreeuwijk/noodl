@@ -49,7 +49,14 @@ def write_network_concentration(
     is CLASSIC CDF, which `scipy.io.netcdf_file` reads and writes (it cannot read NETCDF4),
     in float64 throughout; both choices are recorded as an attribute on the file.
     """
-    from scipy.io import netcdf_file
+    try:
+        from scipy.io import netcdf_file
+    except ImportError as exc:
+        raise ImportError(
+            "write_network_concentration requires scipy (scipy.io.netcdf_file), "
+            "which could not be imported. Install the extra: "
+            "pip install 'noodl-physics[street_aq]'"
+        ) from exc
 
     path = Path(path)
 

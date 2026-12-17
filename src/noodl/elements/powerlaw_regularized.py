@@ -26,7 +26,7 @@ switch on ``Modelica.Math.isEqual(m, 0.5, 1E-10)`` between ``powerLaw05`` and
 ``powerLawFixedM``, never the runtime-variable-``m`` ``powerLaw`` function). Because
 ``powerLawFixedM``'s ``a``, ``b``, ``c``, ``d`` are exactly ``PowerLawResistanceParameters``'
 own formula evaluated at that same fixed ``m``, evaluating the polynomial directly from ``m``
-(as :meth:`RegularizedPowerLaw._regularised` below does) is mathematically identical to precomputing
+(as `RegularizedPowerLaw._regularised` below does) is mathematically identical to precomputing
 those coefficients once and calling ``powerLawFixedM`` -- ``test_powerlaw.py`` checks this
 equivalence independently in NumPy.
 
@@ -296,7 +296,7 @@ def power_law_coefficient(
     learnable: bool = False,
 ) -> RegularizedPowerLaw:
     """``Coefficient_V_flow.mo``/``Coefficient_m_flow.mo``: ``C``/``k`` and ``m`` given
-    directly, with no further formula -- a direct pass-through to :class:`RegularizedPowerLaw`.
+    directly, with no further formula -- a direct pass-through to `RegularizedPowerLaw`.
 
     Alias: `mbl_coefficient` (MBL).
     """

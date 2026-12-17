@@ -199,7 +199,7 @@ class _Door(ConstitutiveLaw):
                 f"{type(self).__name__} (kind {self.kind!r}): driver {self.T_key!r} not "
                 f"found; it needs the full-node zone temperature vector"
             )
-        T = torch.as_tensor(drivers[self.T_key])
+        T = torch.as_tensor(drivers[self.T_key], device=self.src.device)
         n_nodes = T.shape[-1] if T.ndim else 0
         needed = int(torch.maximum(self.src.max(), self.tgt.max())) + 1 if self.src.numel() else 0
         if n_nodes < needed:
@@ -246,7 +246,7 @@ class _Door(ConstitutiveLaw):
         """Tangent at ``dp = 0`` per edge: ``c`` is the pure-exchange flow ``+-mABt`` and
         ``k = rho_default/2 dVABp/ddp > 0``. Evaluated on a per-edge zero (not the base
         class's 0-d zero, whose autograd slope would sum over a multi-edge element)."""
-        zero = torch.zeros(max(self.src.numel(), 1), dtype=self._dtype())
+        zero = torch.zeros(max(self.src.numel(), 1), dtype=self._dtype(), device=self._device())
         return self.flow(zero, drivers), self.dflow(zero, drivers)
 
 
@@ -402,7 +402,7 @@ class OperableDoor(_Door):
                 f"OperableDoor (kind {self.kind!r}): driver {self.y_key!r} not found; it "
                 f"needs the door opening signal y (0 closed, 1 open)"
             )
-        y = torch.as_tensor(drivers[self.y_key])
+        y = torch.as_tensor(drivers[self.y_key], device=self.src.device)
         n_edges = self.src.numel()
         if y.ndim and y.shape[-1] not in (1, n_edges):
             raise ValueError(
@@ -456,7 +456,7 @@ class OperableDoor(_Door):
 def open_door_pair(*, kind: str = "door", **kwargs) -> tuple[OpenDoor, OpenDoor]:
     """Both edges of one ``DoorOpen`` (or of several, with per-door ``src``/``tgt``): the
     ``"ab"`` edge (path 1) with kind ``f"{kind}_ab"`` and the ``"ba"`` edge (path 2) with kind
-    ``f"{kind}_ba"``, sharing every keyword argument of :class:`OpenDoor`.
+    ``f"{kind}_ba"``, sharing every keyword argument of `OpenDoor`.
 
     Alias: `mbl_door_pair` (MBL).
     """
@@ -469,7 +469,7 @@ def open_door_pair(*, kind: str = "door", **kwargs) -> tuple[OpenDoor, OpenDoor]
 def operable_door_pair(
     *, kind: str = "door", **kwargs
 ) -> tuple[OperableDoor, OperableDoor]:
-    """Both edges of one ``DoorOperable``; see :func:`open_door_pair`.
+    """Both edges of one ``DoorOperable``; see `open_door_pair`.
 
     Alias: `mbl_operable_door_pair` (MBL).
     """

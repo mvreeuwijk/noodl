@@ -848,3 +848,83 @@ def test_gmres_early_exit_gradcheck():
 
     A_leaf = A.clone().requires_grad_(True)
     assert torch.autograd.gradcheck(f, (A_leaf,), eps=1e-6, atol=1e-5)
+
+
+def test_jacobi_preconditioner_guards_zero_diagonal_without_nan():
+    """Zero diagonal entries fall back to unit scaling in Jacobi rather than `1/0 -> inf/nan`."""
+    A_perm = torch.tensor([[0.0, 2.0], [3.0, 0.0]], dtype=torch.float64)
+    b = torch.tensor([4.0, 9.0], dtype=torch.float64)
+    res_g = gmres(DenseOperator(A_perm, symmetric=False), b, preconditioner="jacobi", rtol=1e-12)
+    assert bool(res_g.converged)
+    assert torch.isfinite(res_g.x).all()
+    torch.testing.assert_close(res_g.x, torch.tensor([3.0, 2.0], dtype=torch.float64),
+                               rtol=1e-10, atol=1e-12)
+
+    A_zero = torch.tensor([[0.0, 0.0], [0.0, 2.0]], dtype=torch.float64)
+    res_p = pcg(DenseOperator(A_zero, symmetric=True), torch.tensor([1.0, 2.0],
+                dtype=torch.float64), preconditioner="jacobi")
+    assert not bool(res_p.converged)
+    assert torch.isfinite(res_p.x).all()
+    assert torch.isfinite(res_p.residual).all()
+
+
+@pytest.mark.parametrize("batch_size", [0, 1, 2, 5])
+@pytest.mark.parametrize(
+    ("m", "row", "col"),
+    [
+        (0, [], []),
+        (4, [], []),
+        (4, [2, 0, 1, 3, 0], [3, 0, 1, 2, 2]),
+        (4, [1, 0, 1, 0, 1, 3], [2, 0, 2, 0, 2, 0]),  # duplicates + empty columns 1, 3
+    ],
+    ids=["m0", "nnz0", "unique_unsorted", "duplicates_and_empty_cols"],
+)
+def test_csc_batch_iter_matches_scipy_canonical_csc(batch_size, m, row, col):
+    """`_csc_batch_iter`'s shared-pattern path for `B > 1` matches per-instance SciPy CSC
+    construction, including duplicate summation, empty columns, `nnz == 0`, and `m == 0`."""
+    scipy_sparse = pytest.importorskip("scipy.sparse")
+    import numpy as np
+
+    from noodl.solvers.iterative import _csc_batch_iter
+
+    rng = np.random.default_rng(17)
+    row_np = np.asarray(row, dtype=np.int64)
+    col_np = np.asarray(col, dtype=np.int64)
+    values_np = rng.normal(size=(batch_size, len(row)))
+
+    got = list(_csc_batch_iter(row_np, col_np, values_np, m, scipy_sparse))
+    if m == 0 or batch_size == 0:
+        assert got == []
+        return
+    assert len(got) == batch_size
+    for i, mat in enumerate(got):
+        ref = scipy_sparse.csc_matrix((values_np[i], (row_np, col_np)), shape=(m, m))
+        ref.sum_duplicates()
+        ref.sort_indices()
+        assert mat.shape == (m, m)
+        assert mat.has_sorted_indices
+        assert mat.has_canonical_format
+        np.testing.assert_allclose(mat.toarray(), ref.toarray(), rtol=0.0, atol=1e-14)
+        np.testing.assert_array_equal(mat.indptr, ref.indptr)
+        np.testing.assert_array_equal(mat.indices, ref.indices)
+
+
+def test_csc_batch_iter_random_batches_with_duplicates_match_scipy():
+    scipy_sparse = pytest.importorskip("scipy.sparse")
+    import numpy as np
+
+    from noodl.solvers.iterative import _csc_batch_iter
+
+    rng = np.random.default_rng(99)
+    for _ in range(40):
+        m = int(rng.integers(1, 10))
+        nnz = int(rng.integers(0, 25))
+        B = int(rng.integers(2, 6))
+        row_np = rng.integers(0, m, size=nnz, dtype=np.int64)
+        col_np = rng.integers(0, m, size=nnz, dtype=np.int64)
+        values_np = rng.normal(size=(B, nnz))
+        got = list(_csc_batch_iter(row_np, col_np, values_np, m, scipy_sparse))
+        assert len(got) == B
+        for i, mat in enumerate(got):
+            ref = scipy_sparse.csc_matrix((values_np[i], (row_np, col_np)), shape=(m, m))
+            np.testing.assert_allclose(mat.toarray(), ref.toarray(), rtol=1e-13, atol=1e-13)

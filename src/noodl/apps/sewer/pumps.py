@@ -113,7 +113,7 @@ def pump_curve_flow(ps: PumpSet, setting: Tensor, y1: Tensor, volume1: Tensor, h
     kind = ps.kind
     cx, cy = ps.curve_x, ps.curve_y
     speed = torch.where(kind == TYPE5_PUMP, setting, torch.ones_like(setting))     # :1598
-    speed = torch.where(speed > 0.0, speed, torch.ones_like(speed))              
+    speed = torch.where(speed > 0.0, speed, torch.ones_like(speed))
     depth_m = y1 * LCF
     q_vol = interval_lookup(volume1 * QCF, cx, cy)                              # :1581
     q_dep = interval_lookup(depth_m, cx, cy)                                       # :1590

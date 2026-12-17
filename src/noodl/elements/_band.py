@@ -67,7 +67,7 @@ def power_law_band_slope(C: Tensor, dp: Tensor, m: Tensor, dp_turbulent: float,
     if sharp:
         g_sh = torch.where(mask, torch.zeros_like(grad), grad)
         dp_safe = torch.where(mask, torch.full_like(dp, dp_turbulent), dp.abs())
-        g_safe = torch.where(m == 0.0, torch.zeros((), dtype=dp.dtype),
+        g_safe = torch.where(m == 0.0, torch.zeros((), dtype=dp.dtype, device=dp.device),
                              g_sh * (C * torch.sign(dp)) * (m * dp_safe.pow(m - 1)))
         g_sharp = torch.where(mask, torch.zeros_like(g_safe), g_safe) * dp.sgn()
         out = g_sharp if out is None else out + g_sharp

@@ -171,8 +171,8 @@ def _check_value(f: Field, key: str, value, origin: str, add, batches) -> str:
     return "ok"
 
 
-def _both_roles(key: str) -> bool:
-    return key.endswith(".capacity")
+def _both_roles(key: str, model, role: str) -> bool:
+    return key.endswith(".capacity") or (role == "state" and key in model.closure_state_keys)
 
 
 def _specs(model) -> list:
@@ -443,16 +443,20 @@ def check_setup(
 
     if state is not None and not steady:
         for key in required_state_keys(model):
-            if key not in state and not isinstance(known.get(key), Field):
+            f = known.get(key)
+            if key not in state and not (isinstance(f, Field) and f.role == "state"):
                 add(Issue("error", "missing-state",
                           f"closure-carried state {key!r} is required and was not given", key))
         # Only for a transport layer this model HAS: an application closure may write
-        # the capacity of a layer the model was built without.
-        for key in sorted(k for k in produced if k.endswith(".capacity")
+        # the capacity of a layer the model was built without. Caller-supplied `drivers`
+        # keys count too (`Model.step` reads the step-start capacity from `state` either way).
+        cap_keys = set(produced) | (set(map(str, drivers)) if drivers is not None else set())
+        for key in sorted(k for k in cap_keys if k.endswith(".capacity")
                           and k.rpartition(".")[0] in model.transport):
             if key not in state:
+                who_cap = "a closure writes" if key in produced else "drivers gives"
                 add(Issue("error", "missing-state",
-                          f"a closure writes the driver {key!r}, so the step-start state "
+                          f"{who_cap} the driver {key!r}, so the step-start state "
                           f"must carry it; build it with Model.initial_capacities", key))
 
     for role, data, reads in (("driver", drivers, report.driver_reads),
@@ -464,16 +468,23 @@ def check_setup(
             f = known.get(key)
             if f is not None:
                 # "<layer>.capacity" is both: the driver a closure writes and the storage
-                # the step-start state carries (`Model.initial_capacities`).
-                if isinstance(f, Field) and f.role != role and not _both_roles(key):
+                # the step-start state carries (`Model.initial_capacities`); a closure-carried
+                # driver key (e.g. "<layer>.sources" or "<layer>.q") is likewise valid in state.
+                if isinstance(f, Field) and f.role != role and not _both_roles(key, model, role):
                     add(Issue("error", "wrong-dictionary",
                               f"{key!r} is a {f.role} key but was given in the {role}s", key))
                 continue
             head, dot, tail = key.rpartition(".")
             if role == "driver" and head in model.transport and tail == "q":
-                add(Issue("error", "two-flow-sources",
-                          f"{key!r} given, but layer {head!r} takes its flows from potential "
-                          f"layer {model.flow_layer_of[head]!r}", key))
+                owner = model.flow_layer_of[head]
+                if owner is not None:
+                    add(Issue("error", "two-flow-sources",
+                              f"{key!r} given, but layer {head!r} takes its flows from potential "
+                              f"layer {owner!r}", key))
+                else:
+                    add(Issue("error", "unknown-layer-key",
+                              f"{key!r} given, but layer {head!r} is conduction-only "
+                              f"(flow_kinds is empty) and takes no branch flows", key))
                 continue
             if report.probed and key in reads:
                 continue
@@ -502,4 +513,13 @@ def check_setup(
                           f"{key!r} was given in the {role}s but nothing read it during the "
                           f"probe step (a typo, or read only through a copy the probe cannot "
                           f"see)", key))
+    for name, layer in model.layers.items():
+        if layer._attributes_changed():
+            add(Issue(
+                "error", "attributes-changed",
+                f"layer {name!r}: a node or edge attribute of the network was edited "
+                f"after the layer was built; the layer and its laws copied the "
+                f"attributes then and do not see the edit. Build the laws, layers and "
+                f"model again",
+            ))
     return report

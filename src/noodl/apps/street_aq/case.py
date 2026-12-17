@@ -768,8 +768,9 @@ def drivers_at(
     )
     # The driver is the unscaled inventory: `Street.emission_scale` is applied inside the
     # model's transport layer (see `build_model`), once, so it is NOT applied here.
-    for i, street_id in enumerate(case.street_ids):
-        sources[model.net.node_index(street_id)] = torch.as_tensor(emissions_row[i], dtype=F64)
+    sources[layer.interior_idx.to(sources.device)] = torch.as_tensor(
+        emissions_row, dtype=F64, device=sources.device
+    )
 
     n_b = layer.n_b
     if n_b == n_streets:

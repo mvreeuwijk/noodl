@@ -39,6 +39,104 @@ from noodl.solvers.grounding import spd_diagnosis as _spd_diagnosis
 Tensor = torch.Tensor
 
 
+class _LaplacianTopology:
+    """Static graph topology shared across `GraphLaplacianOperator` instances on the same
+    network/layer: validated endpoints, compact pad-slot indices, inverse interior map,
+    lazily built COO stencil indices, and structural grounding flag."""
+
+    def __init__(
+        self,
+        src: Tensor,
+        tgt: Tensor,
+        n_interior: int,
+        interior_of_node: Tensor,
+        boundary_mask: Tensor,
+    ) -> None:
+        if src.shape != tgt.shape:
+            raise ValueError(
+                f"GraphLaplacianOperator: src and tgt must have the same shape, got "
+                f"src {tuple(src.shape)} and tgt {tuple(tgt.shape)}"
+            )
+        if interior_of_node.shape != boundary_mask.shape:
+            raise ValueError(
+                f"GraphLaplacianOperator: interior_of_node and boundary_mask must have the "
+                f"same shape, got interior_of_node {tuple(interior_of_node.shape)} and "
+                f"boundary_mask {tuple(boundary_mask.shape)}"
+            )
+        interior_mask = (~boundary_mask) & (interior_of_node >= 0)
+        n_marked = int(interior_mask.sum())
+        if n_interior != n_marked:
+            raise ValueError(
+                f"GraphLaplacianOperator: n_interior is {n_interior} but boundary_mask and "
+                f"interior_of_node (shape {tuple(interior_of_node.shape)}) mark {n_marked} "
+                f"nodes as interior"
+            )
+        self.src = src
+        self.tgt = tgt
+        self.n_interior = n_interior
+        self.interior_of_node = interior_of_node
+        self.boundary_mask = boundary_mask
+
+        n = boundary_mask.shape[-1]
+        node_ids = torch.arange(n, device=boundary_mask.device)
+        interior_positions = node_ids[interior_mask]
+        compact = interior_of_node[interior_mask]
+        interior_nodes = torch.empty(n_interior, dtype=torch.long, device=boundary_mask.device)
+        interior_nodes[compact] = interior_positions
+        self.interior_nodes = interior_nodes
+        self.n = n
+
+        compact_of_node = torch.where(
+            interior_mask, interior_of_node, torch.full_like(interior_of_node, n_interior)
+        )
+        self.src_compact = compact_of_node[src]
+        self.tgt_compact = compact_of_node[tgt]
+        self._coo_indices: tuple[Tensor, Tensor, Tensor] | None = None
+        self._structurally_grounded: bool | None = None
+
+    @property
+    def structurally_grounded(self) -> bool:
+        """Whether every interior node reaches a boundary node through the static edge set
+        (assuming all edges have positive slope). Computed lazily once per topology."""
+        if self._structurally_grounded is None:
+            if self.n_interior == 0:
+                self._structurally_grounded = True
+            elif not bool(self.boundary_mask.any()):
+                self._structurally_grounded = False
+            else:
+                parent = list(range(self.n))
+
+                def find(i: int) -> int:
+                    while parent[i] != i:
+                        parent[i] = parent[parent[i]]
+                        i = parent[i]
+                    return i
+
+                for u, v in zip(self.src.tolist(), self.tgt.tolist(), strict=True):
+                    ru, rv = find(u), find(v)
+                    if ru != rv:
+                        parent[rv] = ru
+                grounded_roots = {
+                    find(i)
+                    for i in torch.nonzero(self.boundary_mask, as_tuple=False).flatten().tolist()
+                }
+                self._structurally_grounded = all(
+                    find(i) in grounded_roots for i in self.interior_nodes.tolist()
+                )
+        return self._structurally_grounded
+
+    def coo_indices(self) -> tuple[Tensor, Tensor, Tensor]:
+        cached = self._coo_indices
+        if cached is None:
+            n_i = self.n_interior
+            row, col = laplacian_coo_indices(self.src_compact, self.tgt_compact)
+            row, col = row.to(torch.int64), col.to(torch.int64)
+            keep = torch.nonzero((row < n_i) & (col < n_i), as_tuple=False).flatten()
+            cached = (row[keep], col[keep], keep)
+            self._coo_indices = cached
+        return cached
+
+
 class GraphLaplacianOperator:
     """A_I diag(g) A_I^T as a matvec-free LinearOperator. Always symmetric."""
 
@@ -53,114 +151,45 @@ class GraphLaplacianOperator:
         interior_of_node: Tensor,
         *,
         boundary_mask: Tensor,
+        _topology: _LaplacianTopology | None = None,
     ) -> None:
-        # ValueError for bad shapes, naming the offender. The last check
-        # is not cosmetic: `interior_nodes = torch.empty(n_interior)` below leaves an
-        # UNINITIALISED slot when `n_interior` overstates the mask, and that slot is then
-        # used as a gather index -- so without this check the operator constructs happily,
-        # reports its claimed shape, and `matvec` returns all zeros (a silent wrong
-        # answer, not an opaque torch error).
-        if src.shape != tgt.shape:
-            raise ValueError(
-                f"GraphLaplacianOperator: src and tgt must have the same shape, got "
-                f"src {tuple(src.shape)} and tgt {tuple(tgt.shape)}"
+        if _topology is None:
+            if src.shape != tgt.shape:
+                raise ValueError(
+                    f"GraphLaplacianOperator: src and tgt must have the same shape, got "
+                    f"src {tuple(src.shape)} and tgt {tuple(tgt.shape)}"
+                )
+            if slopes.shape[-1] != src.shape[-1]:
+                raise ValueError(
+                    f"GraphLaplacianOperator: slopes has {slopes.shape[-1]} edges in its last "
+                    f"dimension (shape {tuple(slopes.shape)}) but src/tgt have "
+                    f"{src.shape[-1]} (shape {tuple(src.shape)})"
+                )
+            _topology = _LaplacianTopology(
+                src, tgt, n_interior, interior_of_node, boundary_mask
             )
-        if slopes.shape[-1] != src.shape[-1]:
+        elif slopes.shape[-1] != _topology.src.shape[-1]:
             raise ValueError(
                 f"GraphLaplacianOperator: slopes has {slopes.shape[-1]} edges in its last "
                 f"dimension (shape {tuple(slopes.shape)}) but src/tgt have "
-                f"{src.shape[-1]} (shape {tuple(src.shape)})"
-            )
-        if interior_of_node.shape != boundary_mask.shape:
-            raise ValueError(
-                f"GraphLaplacianOperator: interior_of_node and boundary_mask must have the "
-                f"same shape, got interior_of_node {tuple(interior_of_node.shape)} and "
-                f"boundary_mask {tuple(boundary_mask.shape)}"
-            )
-        # An interior node is one that is NOT prescribed (`boundary_mask`) AND carries a
-        # compact index (`interior_of_node >= 0`). The second half is what a layer's INACTIVE
-        # nodes fail: a node no edge of this layer's kinds touches is neither
-        # an unknown of this operator nor a prescribed boundary value, so `boundary_mask`
-        # alone would over-count the interior by exactly those nodes. Requiring BOTH also
-        # leaves the older, looser calling convention intact, in which `interior_of_node`
-        # holds an arbitrary value at a masked (boundary) node and only the mask says so.
-        # An inactive node carries no edge here by construction, so nothing below gathers or
-        # scatters at its (pad) slot.
-        interior_mask = (~boundary_mask) & (interior_of_node >= 0)
-        n_marked = int(interior_mask.sum())
-        if n_interior != n_marked:
-            raise ValueError(
-                f"GraphLaplacianOperator: n_interior is {n_interior} but boundary_mask and "
-                f"interior_of_node (shape {tuple(interior_of_node.shape)}) mark {n_marked} "
-                f"nodes as interior"
+                f"{_topology.src.shape[-1]} (shape {tuple(_topology.src.shape)})"
             )
 
-        self.src = src
-        self.tgt = tgt
+        self._topology = _topology
+        self.src = _topology.src
+        self.tgt = _topology.tgt
         self.slopes = slopes
-        self.n_interior = n_interior
-        self.interior_of_node = interior_of_node
-        self.boundary_mask = boundary_mask
+        self.n_interior = _topology.n_interior
+        self.interior_of_node = _topology.interior_of_node
+        self.boundary_mask = _topology.boundary_mask
+        self._interior_nodes = _topology.interior_nodes
+        self._n = _topology.n
+        self._src_compact = _topology.src_compact
+        self._tgt_compact = _topology.tgt_compact
 
-        n = boundary_mask.shape[-1]
-        # Invert interior_of_node (node -> compact index) to interior_nodes (compact index ->
-        # node), so the dense `assemble` reference can pick this operator's own interior rows
-        # out of the shared n-node space. This is a construction-time, O(n) vectorised
-        # computation (no Python loop over edges or nodes): boundary and inactive nodes are excluded
-        # by `interior_mask` before the fancy-index scatter below, so their (unused) compact
-        # index -1 never collides with -- or overwrites -- a real interior one.
-        node_ids = torch.arange(n, device=boundary_mask.device)
-        interior_positions = node_ids[interior_mask]
-        compact = interior_of_node[interior_mask]
-        interior_nodes = torch.empty(n_interior, dtype=torch.long, device=boundary_mask.device)
-        interior_nodes[compact] = interior_positions
-        self._interior_nodes = interior_nodes
-        self._n = n
-
-        # The same endpoints expressed in the operator's OWN compact interior indexing, with
-        # EVERY non-interior node (boundary or inactive) mapped to one shared PAD slot at
-        # index `n_interior`. `_apply`
-        # then works on an `n_interior + 1`-wide vector instead of the full n-node space:
-        # what it gathers at a boundary endpoint is the pad's zero (exactly what "boundary
-        # nodes are held at potential 0" means here), and what it scatters back at a
-        # boundary node lands in the pad slot, which is dropped. This is bit-identical to
-        # routing through the full node space -- every INTERIOR slot still accumulates its
-        # own incident edges, in the same order, and the pad slot's value is never read --
-        # and it removes the two full-width fancy-index operations the old form needed (the
-        # scatter of x INTO the node space, and the select of the interior rows back OUT).
-        compact_of_node = torch.where(
-            interior_mask, interior_of_node, torch.full_like(interior_of_node, n_interior)
-        )
-        self._src_compact = compact_of_node[src]
-        self._tgt_compact = compact_of_node[tgt]
-
-        # Per-(input batch shape, device) cache of everything `_apply` would otherwise
-        # recompute on EVERY matvec: the broadcast batch shape and the src/tgt index tensors
-        # expanded to it. Both are pure functions of the key and of this operator's own
-        # construction-time arrays, so caching them is a construction-time cost -- and at
-        # the composed reference size the recomputation was ~11% of `pcg`'s time
-        # (see docs/project/design/solvers.md#operator-caches).
-        # Only INDEX tensors are cached, never an expanded view of `slopes`: `slopes` can
-        # require grad, and a cached view of it would carry one autograd graph's
-        # `ExpandBackward` into the next forward pass, so a second backward would try to
-        # traverse a freed graph. `expand` on a fresh tensor is one dispatch; that is the
-        # cheap half anyway.
-        #
-        # UNBOUNDED BY TYPE, BOUNDED IN FACT, and the lifetime argument is the load-bearing
-        # one: a GraphLaplacianOperator is rebuilt at every Newton iterate (see
-        # `KirchhoffLayer.solve`'s `operator_fn`), so one instance sees a handful of
-        # solves with one or two distinct (batch shape, device) keys and is then discarded.
-        # The entries are stride-0 views of two (edges,) arrays, so even a pathological key
-        # set would cost almost nothing; there is deliberately no eviction policy.
         self._index_cache: dict[tuple, tuple[torch.Size, Tensor, Tensor]] = {}
 
-        # Lazily built COO index pattern for `assemble_sparse` (row, col and the gather
-        # index into the four-block stencil). Built on first use rather than here: most
-        # operators this class builds are never assembled sparsely at all, and the pattern
-        # costs a cat and a nonzero over 4 * edges entries.
-        self._coo_indices: tuple[Tensor, Tensor, Tensor] | None = None
-
-        self.shape = slopes.shape[:-1] + (n_interior, n_interior)
+        self.shape = slopes.shape[:-1] + (_topology.n_interior, _topology.n_interior)
         self.dtype = slopes.dtype
         self.device = slopes.device
 
@@ -270,24 +299,25 @@ class GraphLaplacianOperator:
         edges land on the same (i,j) pair, as do the four blocks' own diagonals): the COO
         consumer sums them, and coalescing here would cost a sort for nothing.
         """
-        n_i = self.n_interior
-        cached = self._coo_indices
-        if cached is None:
-            sc, tc = self._src_compact, self._tgt_compact
-            row, col = laplacian_coo_indices(sc, tc)
-            row, col = row.to(torch.int64), col.to(torch.int64)
-            keep = torch.nonzero((row < n_i) & (col < n_i), as_tuple=False).flatten()
-            cached = (row[keep], col[keep], keep)
-            self._coo_indices = cached
-        row, col, keep = cached
+        row, col, keep = self._topology.coo_indices()
         g = self.slopes
         values = laplacian_coo_values(g).index_select(-1, keep)
         return row, col, values
 
     def spd_certificate(self) -> Tensor:
         return _spd_certificate(
-            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask
+            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask,
+            structurally_grounded=self._topology.structurally_grounded,
         )
+
+    def _extra_grounded(self, shift: Tensor) -> Tensor:
+        idx = self.interior_of_node
+        interior = idx >= 0
+        positive = shift > 0
+        extra = torch.zeros(positive.shape[:-1] + idx.shape, dtype=torch.bool,
+                            device=positive.device)
+        extra[..., interior] = positive[..., idx[interior]]
+        return extra
 
     def spd_certificate_with_shift(self, shift: Tensor) -> Tensor:
         """SPD certificate of this Laplacian plus `diag(shift)`, for a NON-NEGATIVE `shift`
@@ -297,14 +327,19 @@ class GraphLaplacianOperator:
         rule the layer's own grounding check applies): a network with no boundary path held
         only by its withdrawals (a closed building of compressible volumes) is SPD.
         """
-        idx = self.interior_of_node
-        interior = idx >= 0
-        positive = shift > 0
-        extra = torch.zeros(positive.shape[:-1] + idx.shape, dtype=torch.bool,
-                            device=positive.device)
-        extra[..., interior] = positive[..., idx[interior]]
-        return _spd_certificate(self.src, self.tgt, self.slopes, idx, self.boundary_mask,
-                                extra_grounded=extra)
+        return _spd_certificate(
+            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask,
+            extra_grounded=self._extra_grounded(shift),
+            structurally_grounded=self._topology.structurally_grounded,
+        )
+
+    def spd_diagnosis_with_shift(self, shift: Tensor) -> list[dict]:
+        """Delegate to solvers.grounding.spd_diagnosis, crediting positive `shift` entries
+        with grounding their node to match `spd_certificate_with_shift`."""
+        return _spd_diagnosis(
+            self.src, self.tgt, self.slopes, self.interior_of_node, self.boundary_mask,
+            extra_grounded=self._extra_grounded(shift),
+        )
 
     def spd_diagnosis(self) -> list[dict]:
         """Delegate to solvers.grounding.spd_diagnosis with the operator's parameters."""

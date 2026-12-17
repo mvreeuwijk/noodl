@@ -109,7 +109,7 @@ class Duct(ConstitutiveLaw):
         self.eps = self._param(eps, learnable)
         self.sum_C = self._param(sum_C, learnable)
         if A is None:
-            A = math.pi * torch.as_tensor(D, dtype=self._dtype()) ** 2 / 4.0
+            A = math.pi * torch.as_tensor(D, dtype=self._dtype(), device=self.D.device) ** 2 / 4.0
         self.A = self._param(A, False)
         self.Re_t = float(Re_t)
         self.rho = float(rho)
@@ -117,13 +117,21 @@ class Duct(ConstitutiveLaw):
         self.n_iter = int(n_iter)
 
     # ----------------------------------------------------------------- friction
-    def _a(self) -> Tensor:
-        return 1.14 - _C * torch.log(self.eps / self.D)
+    def _a(self, rel: Tensor | None = None) -> Tensor:
+        if rel is None:
+            rel = self.eps / self.D
+        return 1.14 - _C * torch.log(rel)
 
-    def _update_g(self, g: Tensor, Re: Tensor) -> Tensor:
-        b = 9.3 / (Re * (self.eps / self.D))
+    def _update_g(
+        self, g: Tensor, Re: Tensor, *, a: Tensor | None = None, rel: Tensor | None = None
+    ) -> Tensor:
+        if rel is None:
+            rel = self.eps / self.D
+        if a is None:
+            a = self._a(rel)
+        b = 9.3 / (Re * rel)
         gb = 1.0 + g * b
-        return g - (g - self._a() + _C * torch.log(gb)) / (1.0 + _C * b / gb)
+        return g - (g - a + _C * torch.log(gb)) / (1.0 + _C * b / gb)
 
     def _F_of_g(self, dp_abs: Tensor, g: Tensor) -> Tensor:
         f = 1.0 / g**2
@@ -131,32 +139,46 @@ class Duct(ConstitutiveLaw):
             2.0 * self.rho * self.A**2 * dp_abs / (f * self.L / self.D + self.sum_C)
         )
 
-    def _turbulent(self, dp_abs: Tensor) -> Tensor:
+    def _turbulent(
+        self, dp_abs: Tensor, *, a: Tensor | None = None, rel: Tensor | None = None
+    ) -> Tensor:
         """|F| for |dp| >= dp_t: unrolled Colebrook fixed point, Re from the current F."""
-        g = self._a() * torch.ones_like(dp_abs)
+        if rel is None:
+            rel = self.eps / self.D
+        if a is None:
+            a = self._a(rel)
+        g = a * torch.ones_like(dp_abs)
         for _ in range(self.n_iter):
             F = self._F_of_g(dp_abs, g)
             Re = F * self.D / (self.mu * self.A)
-            g = self._update_g(g, Re)
+            g = self._update_g(g, Re, a=a, rel=rel)
         return self._F_of_g(dp_abs, g)
 
-    def _transition(self) -> tuple[Tensor, Tensor]:
+    def _transition(
+        self, *, a: Tensor | None = None, rel: Tensor | None = None
+    ) -> tuple[Tensor, Tensor]:
         """(F_t, dp_t): the turbulent flow and pressure drop at Re = Re_t."""
+        if rel is None:
+            rel = self.eps / self.D
+        if a is None:
+            a = self._a(rel)
         F_t = self.mu * self.Re_t * self.A / self.D
-        g = self._a()
-        Re_t = torch.as_tensor(self.Re_t, dtype=g.dtype)
+        g = a
+        Re_t = torch.as_tensor(self.Re_t, dtype=g.dtype, device=g.device)
         for _ in range(self.n_iter):
-            g = self._update_g(g, Re_t)
+            g = self._update_g(g, Re_t, a=a, rel=rel)
         f_t = 1.0 / g**2
         dp_t = F_t**2 * (f_t * self.L / self.D + self.sum_C) / (2.0 * self.rho * self.A**2)
         return F_t, dp_t
 
     # ------------------------------------------------------------------ ConstitutiveLaw
     def flow(self, dp: Tensor, drivers=None) -> Tensor:
-        F_t, dp_t = self._transition()
+        rel = self.eps / self.D
+        a = self._a(rel)
+        F_t, dp_t = self._transition(a=a, rel=rel)
         mask = dp.abs() < dp_t
         dp_safe = torch.where(mask, dp_t * torch.ones_like(dp), dp.abs())
-        turbulent = torch.sign(dp) * self._turbulent(dp_safe)
+        turbulent = torch.sign(dp) * self._turbulent(dp_safe, a=a, rel=rel)
         laminar = F_t * dp / dp_t
         return torch.where(mask, laminar, turbulent)
 

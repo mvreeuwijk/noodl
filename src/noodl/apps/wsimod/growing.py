@@ -1,15 +1,15 @@
 """``GrowingSurface`` (``wsimod/nodes/land.py:1082-2312``): the crop calendar, the crop cover, the
 nutrient pool and the soil processes.
 
-A growing surface is a :class:`~noodl.apps.wsimod.land.PerviousSurface` whose physical depth is its
+A growing surface is a `noodl.apps.wsimod.land.PerviousSurface` whose physical depth is its
 ``rooting_depth`` (``:1192``, ``:1251``), with a sowing and harvest calendar, a crop factor, a crop
 and ground cover and a water-stress coefficient. ``calc_crop_cover`` (``:1514-1572``) runs first in
 the surface's ``inflows`` (``:1275``) and writes the day's ``et0_coefficient``
 (``crop_factor * Ks``), which ``ihacres`` reads through ``get_climate``
-(:meth:`~noodl.apps.wsimod.land.PerviousSurface.crop_et0_coefficient`).
+(`noodl.apps.wsimod.land.PerviousSurface.crop_et0_coefficient`).
 
 **The nutrient pool** (``nitrate`` among the pollutants, ``has_nutrients``; ``land.py:1273``,
-``:1276``). The surface owns a :class:`~noodl.apps.wsimod.nutrient_pool.NutrientPool`
+``:1276``). The surface owns a `noodl.apps.wsimod.nutrient_pool.NutrientPool`
 (``nutrient_pool``, ``None`` without ``nitrate``), started from the tank's storage and
 ``initial_soil_storage`` (``:1293-1324``). Its inputs are the deposition overrides
 (``:2267-2311``), ``fertiliser`` and ``manure`` (``:1649-1710``), each scaled to the tank by
@@ -31,7 +31,7 @@ unrolled to ``adsorption_nr_maxiter`` passes and its convergence test lags one p
 transcribed; no adsorbed P takes WSIMOD's shortcut, ``"adsorption_shortcut"``, and a request
 above its pool records ``"freundlich_flow_adjusted"``, L11). Uptake and denitrification take all
 their N as nitrate (L9).
-Each pulls from the tank through :meth:`GrowingSurface._pull_tracked`, whose clamp records
+Each pulls from the tank through `GrowingSurface._pull_tracked`, whose clamp records
 ``"nutrient_pool_not_tracking"`` (L10). Python's ``**``, ``exp``, ``log``, ``log10`` and ``sin`` are
 evaluated per instance (``pow_python``, ``exp_python``, ``log_python``, ``log10_python``,
 ``sin_python``). Two
@@ -40,10 +40,10 @@ zero denominators are guarded: ``nitrate + ammonia = 0`` in the transformation (
 ``"crop_uptake_dry_soil"``, L7), where WSIMOD raises ``ZeroDivisionError``.
 
 **The calendar is built at build time** (spec, Approach rule 2, D7).
-:meth:`GrowingSurface.set_dates` evaluates, for every date of the network and in WSIMOD's own
+`GrowingSurface.set_dates` evaluates, for every date of the network and in WSIMOD's own
 arithmetic, the raw and the adjusted day of year, the sowing and harvest tests, the ``bisect_left``
-indices of both interpolations and the sine of erosion (:class:`CalendarDay`). Only the
-interpolated values are tensors (:func:`quick_interp`), so the result is Python's, and the
+indices of both interpolations and the sine of erosion (`CalendarDay`). Only the
+interpolated values are tensors (`quick_interp`), so the result is Python's, and the
 gradients follow the piecewise-linear segments. A date on which WSIMOD's ``quick_interp`` would
 raise (``IndexError`` past the last stage date, or a zero-width segment) is refused by name with
 the first such date.
@@ -104,6 +104,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
+from noodl._broadcast import broadcast_shapes
 from noodl.apps.wsimod.constants import (
     G_M2_TO_KG_M2,
     KG_M2_TO_KG_KM2,
@@ -335,7 +336,7 @@ def _check_structure(values: Mapping, where: str) -> None:
 
 
 def _check_domain(values: Mapping, where: str) -> None:
-    """With ``nitrate``, the parameter domains of :data:`_DOMAIN` (spec, Validation): each
+    """With ``nitrate``, the parameter domains of `_DOMAIN` (spec, Validation): each
     refused value is a WSIMOD crash. ``values`` are numbers or batched tensors; any instance
     outside the domain is refused."""
     for name, op, why in _DOMAIN:
@@ -386,7 +387,7 @@ def _check_kadsdes(values: Mapping, where: str) -> None:
 
 def _soil_storage(value: object, where: str) -> Mapping | None:
     """``initial_soil_storage`` (``land.py:1308-1324``, read only with ``nitrate``): falsy (no
-    solid pools) or a mapping with :data:`_SOIL_STORAGE_KEYS`, each a number. A float, which
+    solid pools) or a mapping with `_SOIL_STORAGE_KEYS`, each a number. A float, which
     WSIMOD's docstring allows (``:1142``), raises ``TypeError`` at ``:1312`` and is refused (L16,
     Y37), and so is a missing key (``KeyError``)."""
     if not value:
@@ -424,13 +425,13 @@ class GrowingSurface(PerviousSurface):
     ``calc_crop_cover``, the nutrient pool's inputs and outputs and the soil processes, erosion
     and adsorption among them (see the module text).
 
-    Parameters (``parameter_defaults``): :class:`~noodl.apps.wsimod.land.PerviousSurface`'s without
+    Parameters (``parameter_defaults``): `noodl.apps.wsimod.land.PerviousSurface`'s without
     ``depth`` (its physical depth is ``rooting_depth``) and ``et0_coefficient`` (overwritten every
-    day, never read), plus :data:`GROWING_DEFAULTS`. The structural ones
-    (:data:`STRUCTURE_DEFAULTS`) are Python values read from the spec; ``crop_factor_stages`` is
-    also accepted by :meth:`bind` as a ``(..., S)`` tensor. ``TAW`` and ``RAW`` (``:1360-1363``),
+    day, never read), plus `GROWING_DEFAULTS`. The structural ones
+    (`STRUCTURE_DEFAULTS`) are Python values read from the spec; ``crop_factor_stages`` is
+    also accepted by `bind` as a ``(..., S)`` tensor. ``TAW`` and ``RAW`` (``:1360-1363``),
     the covers' stage tensors (``:1342-1343``) and the derived depths are computed again by every
-    :meth:`bind`, so they equal construction's after an override (``:1422-1431``).
+    `bind`, so they equal construction's after an override (``:1422-1431``).
     """
 
     surface_class: ClassVar[str] = "GrowingSurface"
@@ -567,7 +568,7 @@ class GrowingSurface(PerviousSurface):
         return (*cls.crop_fields, "nutrient_pool", *cls.pool_factor_fields)
 
     def stores(self) -> dict[str, Tensor]:
-        """:meth:`Surface.stores`, with the pool's storage tensor at ``nutrient_pool``."""
+        """`Surface.stores`, with the pool's storage tensor at ``nutrient_pool``."""
         out = super().stores()
         if self.nutrient_pool is not None:
             out["nutrient_pool"] = self.nutrient_pool.storage
@@ -598,7 +599,7 @@ class GrowingSurface(PerviousSurface):
         its longest list (D16), and an entry beyond ``L`` must be 0 (inert, Y33): another value
         is refused, naming the surface and the index. ``wilting_point`` must stay below
         ``field_capacity`` (``TAW > 0``, L4). With the pool, every instance must be inside the
-        parameter domains (:data:`_DOMAIN`), and the ``nutrient_pool.<p>`` parameters bind the
+        parameter domains (`_DOMAIN`), and the ``nutrient_pool.<p>`` parameters bind the
         pool (the pairs brought to the batch shape of all seven)."""
         parameters = dict(parameters)
         if self.nutrient_pool is not None:
@@ -636,7 +637,7 @@ class GrowingSurface(PerviousSurface):
         if self.nutrient_pool is not None:
             pool = {n: self._param(f"nutrient_pool.{n}") for n in NUTRIENT_POOL_PAIRS}
             scalars = {n: self._param(f"nutrient_pool.{n}") for n in NUTRIENT_POOL_SCALARS}
-            batch = torch.broadcast_shapes(
+            batch = broadcast_shapes(
                 *(v.shape[:-1] for v in pool.values()), *(v.shape for v in scalars.values())
             )
             pool = {n: v.expand((*batch, 2)) for n, v in pool.items()}
@@ -646,9 +647,9 @@ class GrowingSurface(PerviousSurface):
     def validate_spec(
         cls, surface: SurfaceSpec, network: WsimodNetwork, where: str, *, pollutants: bool
     ) -> list[str]:
-        """Refused by name: the structural parameters (:func:`_check_structure`) and, whenever
+        """Refused by name: the structural parameters (`_check_structure`) and, whenever
         ``nitrate`` is a pollutant of the network (in both modes, D18, Y49): a missing one of
-        :data:`NUTRIENT_POLLUTANTS`, a parameter outside its domain (:data:`_DOMAIN`), an
+        `NUTRIENT_POLLUTANTS`, a parameter outside its domain (`_DOMAIN`), an
         ``initial_soil_storage`` that is truthy but no mapping of its six keys (L16, Y37), a
         missing fertiliser or manure variable (``land.py:1649-1710`` reads all six) or a missing
         first-of-the-month row on a run date. A quantity-only run lists the data as ignored (the
@@ -704,7 +705,7 @@ class GrowingSurface(PerviousSurface):
 
     # --- the calendar ---------------------------------------------------------------------------
     def set_dates(self, dates: Sequence[datetime], labels: Sequence[str]) -> None:
-        """Build one :class:`CalendarDay` per date (D7), in WSIMOD's arithmetic: ``bisect_left`` on
+        """Build one `CalendarDay` per date (D7), in WSIMOD's arithmetic: ``bisect_left`` on
         the same Python lists, Python indexing (the wrap included) and ``math.sin``. ``labels``
         name the dates in a refusal.
 
@@ -780,7 +781,7 @@ class GrowingSurface(PerviousSurface):
 
         The harvest branch's ``crop_factor = crop_factor_stages[0]`` (``:1539``) is a dead store,
         overwritten at ``:1547``, and is not ported (L26). The sowing, harvest and leap tests are
-        structural (:class:`CalendarDay`), and nothing is added to the mass balance.
+        structural (`CalendarDay`), and nothing is added to the mass balance.
         """
         ctx = self.ctx
         active = torch.as_tensor(active, dtype=torch.bool)
@@ -867,7 +868,7 @@ class GrowingSurface(PerviousSurface):
         return torch.stack([n, vqip[..., column("phosphate")]], dim=-1)
 
     def pull_storage(self, vqip: Tensor, *, active: Tensor) -> Tensor:
-        """``land.py:1433-1493``. Without the pool, :meth:`Tank.pull_storage`. With it, empty when
+        """``land.py:1433-1493``. Without the pool, `Tank.pull_storage`. With it, empty when
         ``V == 0`` (``empty``); otherwise ``reply = v_change_vqip(storage, min(request, V))``
         (``clip``), ``prop = reply.volume / V``, the pool's ``extract_dissolved(prop)``, and the
         reply's nutrient columns from what the pool gave: ``nitrate``, ``ammonia`` and
@@ -954,8 +955,8 @@ class GrowingSurface(PerviousSurface):
         """``land.py:2267-2288``: ``dep = {N: nitrate + ammonia, P: phosphate}`` to the pool's
         ``allocate_dry_deposition`` (the N split between the fast and dissolved inorganic pools,
         all the P to the adsorbed pool), the tank's share scaled by
-        :meth:`adjust_vqip_to_liquid` (its phosphate ``x * (0 / P) = 0``) and forced in. Without
-        the pool, :class:`~noodl.apps.wsimod.land.Surface`'s: the whole deposition enters."""
+        `adjust_vqip_to_liquid` (its phosphate ``x * (0 / P) = 0``) and forced in. Without
+        the pool, `noodl.apps.wsimod.land.Surface`'s: the whole deposition enters."""
         if self.nutrient_pool is None:
             return super().dry_deposition_to_tank(vqip, active=active)
         dep = self._nutrients(vqip)
@@ -1013,7 +1014,7 @@ class GrowingSurface(PerviousSurface):
         """``fertiliser`` and ``manure`` (``land.py:1649-1710``): the day's month's ``nhx``,
         ``noy`` and ``srp`` data times the area as ``ammonia``, ``nitrate`` and ``phosphate``,
         ``dep = {N: nitrate + ammonia, P: phosphate}`` into the pool by ``allocate``, the tank's
-        share scaled by :meth:`adjust_vqip_to_liquid` and forced in."""
+        share scaled by `adjust_vqip_to_liquid` and forced in."""
         vqip = self._deposition(kind)
         dep = self._nutrients(vqip)
         in_ = allocate(dep, active=active)
@@ -1034,7 +1035,7 @@ class GrowingSurface(PerviousSurface):
 
     # --- the soil processes (land.py:1744-1926, :2096-2152) -----------------------------------
     def _pull_tracked(self, out_: Tensor, *, active: Tensor) -> Tensor:
-        """D19: :meth:`Tank.pull_pollutants` of ``out_`` (``:1806``, ``:1920``, ``:2148``,
+        """D19: `Tank.pull_pollutants` of ``out_`` (``:1806``, ``:1920``, ``:2148``,
         ``:2250``), returning the clamped VQIP, as WSIMOD's mutated argument is. WSIMOD's check
         ``compare_vqip(out_, out2_)`` compares that object with itself and never prints (L10);
         its evident intent is the event ``"nutrient_pool_not_tracking"``, recorded where a clamp
@@ -1131,7 +1132,7 @@ class GrowingSurface(PerviousSurface):
         organic N (``organic_N``), the phosphate (``inorganic_P``) and the organic P
         (``organic_P``), each whole. An increase of exactly 0 takes the ``else`` branch (``out_``
         gets ``-0.0``, rule 6). ``in_`` is forced in and ``out_`` pulled
-        (:meth:`_pull_tracked`, clamped); returns both.
+        (`_pull_tracked`, clamped); returns both.
 
         ``nitrate + ammonia = 0`` (``no_din``): WSIMOD raises ``ZeroDivisionError``
         (``:1758``); noodl uses the proportion 0, which sends the change to ammonia, the product
@@ -1190,7 +1191,7 @@ class GrowingSurface(PerviousSurface):
           times the dissolved inorganic pool's N and P;
         - ``{"P": min(P, P_max), "N": min(N, N_max)}`` (``cap:P``, ``cap:N``) is extracted from
           the dissolved inorganic pool in that order, P first, and leaves the tank as nitrate
-          and phosphate (:meth:`_pull_tracked`; all the N as nitrate, L9).
+          and phosphate (`_pull_tracked`; all the N as nitrate, L9).
 
         ``V = 0`` with a crop (``dry_soil``): WSIMOD raises ``ZeroDivisionError`` (``:1899``,
         reachable with ``ET_depletion_factor < 1``); noodl makes the available uptake 0, there
@@ -1257,7 +1258,7 @@ class GrowingSurface(PerviousSurface):
         - the rain depth ``pd = precipitation * M_TO_MM`` is the Land's forcing (``:1940``);
           above 5 mm (``rain``) ``mobilised_rain = (8.95 + 8.44 * log10(pd * (0.257 +
           sin(2 * PI * ((raw - 70) / 365)) * 0.09) * 2)) * pd * (1 - crop_cover) *
-          erodibility``, the sine of the raw day of the year (:attr:`CalendarDay.erosion_sine`),
+          erodibility``, the sine of the raw day of the year (`CalendarDay.erosion_sine`),
           else 0;
         - with infiltration excess (``runoff``) ``mobilised_flow = (ie / area * M_TO_MM * 365)
           ** sreroexp * ((1 - ground_cover) * (1 / (0.5 * cohesion)) * sin(slope / 100) /
@@ -1388,7 +1389,7 @@ class GrowingSurface(PerviousSurface):
         otherwise both VQIPs are empty. ``din_conc = DI.N / V * KG_M3_TO_MG_L``, ``h = din_conc
         / (din_conc + hsatINs)`` and ``DI.N * h * f * temperature_dependence_factor * denpar``
         is extracted from the dissolved inorganic pool (``{N, P: 0}``) and leaves the tank as
-        nitrate (:meth:`_pull_tracked`; all the N as nitrate, L9)."""
+        nitrate (`_pull_tracked`; all the N as nitrate, L9)."""
         ctx, pool = self.ctx, self.nutrient_pool
         active = torch.as_tensor(active, dtype=torch.bool)
         call = self._call("denitrification")
@@ -1452,7 +1453,7 @@ class GrowingSurface(PerviousSurface):
           (equi - conc_sol) * (1 - exp(-kadsdes)) * bulk_density * rooting_depth * (area *
           M2_TO_KM2)``. Above 0 (``adsorb``) it is extracted from the dissolved inorganic pool
           into the adsorbed one and leaves the tank as phosphate (``out_``,
-          :meth:`_pull_tracked`); otherwise ``-P`` is extracted from the adsorbed pool into the
+          `_pull_tracked`); otherwise ``-P`` is extracted from the adsorbed pool into the
           dissolved inorganic one and forced into the tank (``in_``). The request's ``N = 0``
           moves too (``:2226``).
 
@@ -1464,7 +1465,7 @@ class GrowingSurface(PerviousSurface):
         empty, shortcut or stopped instance never overflows, divides by zero or raises a
         negative number to a fractional power. An active instance can still leave the domain
         as WSIMOD does: a small ``nfr`` underflows the first guess ``x0`` to 0, and ``0 **
-        (nfr - 1)`` raises ``ZeroDivisionError`` (``:2210``); :meth:`Surface.run` names the
+        (nfr - 1)`` raises ``ZeroDivisionError`` (``:2210``); `Surface.run` names the
         surface and the day. ``adosorption_nr_limit`` (WSIMOD's spelling)
         enters only comparisons, so it has no gradient."""
         ctx, pool = self.ctx, self.nutrient_pool
@@ -1502,6 +1503,8 @@ class GrowingSurface(PerviousSurface):
             running = running & ctx.decide(
                 f"{site}/newton:{j}/residual", fxn.abs(), ">", limit, active=running, call=call
             )
+            if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(running.any()):
+                break
             # xn >= 0: x0 = exp(...), the update or 1e-10, and 1 elsewhere; x0 underflows to 0
             # for a small nfr, where 0 ** (nfr - 1) raises as WSIMOD's :2210 does (Surface.run
             # names it, I1)
@@ -1560,7 +1563,7 @@ IRRIGATION_TYPES = ("River", "Node", "Groundwater", "Reservoir")
 class ClimateSurface(GrowingSurface):
     """A growing surface that reads the volumes of its last ``ihacres`` flows, which the day's
     ``Land.run`` has left in ``evaporation`` and ``precipitation`` (``land.py:1029-1044``): an
-    :class:`IrrigationSurface` (``:2352``) and a :class:`GardenSurface` (``:2411``). They are
+    `IrrigationSurface` (``:2352``) and a `GardenSurface` (``:2411``). They are
     carried (``surface_climate``, D5, state key ``"wsimod.surface_climate"``), because the
     reader runs before ``Land.run``, or wherever the orchestration puts it, and then reads the
     previous day's flows (0 on day 0). Not a WSIMOD class and not registered."""
@@ -1569,7 +1572,7 @@ class ClimateSurface(GrowingSurface):
 
     @classmethod
     def state_fields(cls, *, nutrients: bool) -> tuple[str, ...]:
-        """:meth:`GrowingSurface.state_fields` and the carried climate (D5)."""
+        """`GrowingSurface.state_fields` and the carried climate (D5)."""
         return (*super().state_fields(nutrients=nutrients), "surface_climate")
 
     @property
@@ -1595,7 +1598,7 @@ class IrrigationSurface(ClimateSurface):
     proportion of the area irrigated times the proportion of the demand met; it is a driver,
     ``"wsimod.IrrigationSurface.irrigation_coefficient"``, read in quantity-only runs too, so it
     is never listed as ignored (Y72). The surface's climate (the volumes of its last ``ihacres``
-    flows) is carried (``surface_climate``, D5, :class:`ClimateSurface`):
+    flows) is carried (``surface_climate``, D5, `ClimateSurface`):
     ``Land.apply_irrigation`` runs wherever the orchestration puts it, and before ``Land.run`` it
     reads the previous day's flows (0 on day 0).
 
@@ -1615,7 +1618,7 @@ class IrrigationSurface(ClimateSurface):
         above ``FLOAT_ACCURACY`` (``demand``) it is set to 0 where the soil's moisture deficit
         ``get_excess / area`` is at most ``FLOAT_ACCURACY`` (``saturated``, ``:2357``), and the
         parent pulls it (a zero-volume pull is still made, ``:2363``) from its in-arcs of
-        :data:`IRRIGATION_TYPES`. The supply is forced into the tank (``:2369``), where the
+        `IRRIGATION_TYPES`. The supply is forced into the tank (``:2369``), where the
         irrigation water arrives through the ``Land``'s in-arcs (3a's balance counts it, and
         ``irrigate``'s return is never summed, ``:197-198``).
 
@@ -1736,7 +1739,7 @@ class VariableAreaSurface(GrowingSurface):
     the ``Land``'s. The surface is smooth in ``current_surface_area``.
 
     It adds no decision site and no mass-balance part: ``get_climate`` is called from
-    :meth:`~noodl.apps.wsimod.land.PerviousSurface.ihacres`, which is already the ``ihacres``
+    `noodl.apps.wsimod.land.PerviousSurface.ihacres`, which is already the ``ihacres``
     part (Y57)."""
 
     surface_class: ClassVar[str] = "VariableAreaSurface"
@@ -1749,16 +1752,16 @@ class VariableAreaSurface(GrowingSurface):
     def validate_spec(
         cls, surface: SurfaceSpec, network: WsimodNetwork, where: str, *, pollutants: bool
     ) -> list[str]:
-        """:meth:`GrowingSurface.validate_spec`, and with ``nitrate`` a pollutant a negative
-        ``current_surface_area`` is refused (:func:`_check_area_share`)."""
+        """`GrowingSurface.validate_spec`, and with ``nitrate`` a pollutant a negative
+        ``current_surface_area`` is refused (`_check_area_share`)."""
         ignored = super().validate_spec(surface, network, where, pollutants=pollutants)
         if "nitrate" in network.pollutants.names:
             _check_area_share({**cls.parameter_defaults, **surface.parameters}, where)
         return ignored
 
     def bind(self, parameters: Mapping[str, Tensor]) -> None:
-        """:meth:`GrowingSurface.bind`, refusing a negative ``current_surface_area`` on any
-        instance when the pool runs (:func:`_check_area_share`)."""
+        """`GrowingSurface.bind`, refusing a negative ``current_surface_area`` on any
+        instance when the pool runs (`_check_area_share`)."""
         if self.nutrient_pool is not None:
             _check_area_share({**self.defaults, **parameters}, self.site)
         super().bind(parameters)

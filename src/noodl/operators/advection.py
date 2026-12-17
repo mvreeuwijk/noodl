@@ -125,6 +125,7 @@ class AdvectionOperator:
         # (b,) index arrays, so the cache holds no memory beyond those arrays either way.
         self._upwind_cache: dict[torch.dtype, tuple[torch.Tensor, torch.Tensor]] = {}
         self._bcast_cache: dict[tuple, torch.Tensor] = {}
+        self._out_weight_cache: dict[tuple[torch.dtype, torch.device], torch.Tensor] = {}
         # Lazily built COO index pattern for `assemble_sparse` (row, col, the positions to
         # keep from the raw per-family value concatenation, and the node-index arrays used
         # to gather capacity per entry): built on first use, since topology is fixed but not
@@ -187,6 +188,22 @@ class AdvectionOperator:
             self._bcast_cache[key] = cached
         return cached
 
+    def _out_weight(self, dtype: torch.dtype, device: torch.device) -> torch.Tensor:
+        """Per-node total outflow weight `(*flow_batch, n)` (1 species, independent of K),
+        cached per `(dtype, device)` when `flow` does not require grad."""
+        if not self.flow.requires_grad:
+            key = (dtype, device)
+            cached = self._out_weight_cache.get(key)
+            if cached is not None:
+                return cached
+        up, _ = self._upwind(dtype)
+        w = self.flow.to(dtype).abs()
+        out_w = torch.zeros(w.shape[:-1] + (self._n,), dtype=dtype, device=device)
+        out_w.scatter_add_(-1, up.to(device=device), w.to(device=device))
+        if not self.flow.requires_grad:
+            self._out_weight_cache[(dtype, device)] = out_w
+        return out_w
+
     def _raw_action(self, v: torch.Tensor, *, transpose: bool) -> torch.Tensor:
         dtype = v.dtype
         flow = self.flow.to(dtype)
@@ -217,11 +234,8 @@ class AdvectionOperator:
         in_action = torch.zeros(*batch_shape, K, self._n, dtype=dtype, device=v.device)
         in_action.scatter_add_(-1, scatter_idx_b, in_val)
 
-        up_b = self._expanded(("up", dtype), up, batch_shape, K)
-        w_b = w.unsqueeze(-2).expand(*batch_shape, K, self._n_edges)
-        out_weight = torch.zeros(*batch_shape, K, self._n, dtype=dtype, device=v.device)
-        out_weight.scatter_add_(-1, up_b, w_b)
-        out_action = out_weight * v_b
+        out_weight = self._out_weight(dtype, v.device)
+        out_action = out_weight.unsqueeze(-2) * v_b
 
         if self.conduction is None:
             return in_action - out_action
@@ -329,13 +343,7 @@ class AdvectionOperator:
         flow = self.flow.to(dtype)
         w = flow.abs()
         batch_shape = self.batch_shape
-        w_b = w.unsqueeze(-2).expand(*batch_shape, K, self._n_edges)
-
-        up = torch.where(flow >= 0, self._src, self._tgt)
-        up_b = _bcast_index(up, batch_shape, K) if up.dim() == 1 \
-            else up.unsqueeze(-2).expand(*batch_shape, K, up.shape[-1])
-        out_diag_full = torch.zeros(*batch_shape, K, self._n, dtype=dtype, device=w.device)
-        out_diag_full.scatter_add_(-1, up_b, w_b)
+        out_diag_full = self._out_weight(dtype, w.device).unsqueeze(-2)
 
         self_loop = (self._src == self._tgt)
         weight = self.transmission.to(dtype) * w.unsqueeze(-2)
@@ -452,8 +460,9 @@ class AdvectionOperator:
         if self.conduction is not None:
             csrc, ctgt, g = self.conduction
             A_c = torch.zeros(n, csrc.shape[-1], dtype=dtype, device=flow.device)
-            A_c[csrc, torch.arange(csrc.shape[-1])] += 1
-            A_c[ctgt, torch.arange(ctgt.shape[-1])] -= 1
+            edge_idx = torch.arange(csrc.shape[-1], device=A_c.device)
+            A_c[csrc, edge_idx] += 1
+            A_c[ctgt, edge_idx] -= 1
             L = torch.einsum("nc,...c,mc->...nm", A_c, g.to(dtype), A_c)
         G = In - Out.unsqueeze(-3) - L.unsqueeze(-3) if L.dim() > 2 else \
             In - Out.unsqueeze(-3) - L.expand(n, n).unsqueeze(-3)

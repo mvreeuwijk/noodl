@@ -62,7 +62,9 @@ class _BoundaryStorageMixin:
                     f"scheme='forward_euler' takes one storage entry per node"
                 )
             seen.update(nodes)
-            cols.append(torch.tensor([column[i] for i in nodes], dtype=torch.long))
+            cols.append(
+                torch.tensor([column[i] for i in nodes], dtype=torch.long, device=net.device)
+            )
         return cols
 
     def _held_nodes(self) -> torch.Tensor:
@@ -156,8 +158,9 @@ class _BoundaryStorageMixin:
             )
         nodes, moved, offset = [], [], 0
         for st in self._boundary_storage:
-            n = st.nodes.numel()
-            start = phi[..., st.nodes]
+            st_nodes = st.nodes.to(phi.device)
+            n = st_nodes.numel()
+            start = phi[..., st_nodes]
             flow = storage_flow[..., offset:offset + n]
             if st.linear:
                 moved.append(start + dt * flow / st.capacity(start, start, drivers))
@@ -170,7 +173,7 @@ class _BoundaryStorageMixin:
                         f"potential_of returned None; scheme='forward_euler' moves it to "
                         f"potential_of(amount + dt * inflow), which must be a tensor")
                 moved.append(target)
-            nodes.append(st.nodes)
+            nodes.append(st_nodes)
             offset += n
         batch = broadcast_shapes(phi.shape[:-1], *(m.shape[:-1] for m in moved))
         value = torch.cat([m.expand(batch + m.shape[-1:]) for m in moved], dim=-1)

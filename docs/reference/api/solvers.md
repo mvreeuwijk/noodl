@@ -33,11 +33,22 @@ Linear operators, the Newton and implicit-differentiation solvers and the iterat
       members:
         - SparseOperator
 
+::: noodl.operators.shifted
+    options:
+      members:
+        - ShiftedOperator
+
 ## Solvers
 
 ::: noodl.solvers
     options:
       members:
+        - ConvergenceError
+        - GroundingError
+        - LinearSolveError
+        - SingularSystemError
+        - differentiate_fixed_point
+        - solve_monotone
 
 ::: noodl.solvers.select
     options:

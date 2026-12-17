@@ -26,18 +26,20 @@ Add the paths of your application (the same table drives CI's `branch` job, in
 | water | `tests/apps/water`, `tests/apps/inp`, and the water parity, network and quality verification files |
 | wsimod | `tests/apps/wsimod` and the allocation and WSIMOD verification files |
 | street air quality | `tests/apps/street_aq` and the MUNICH and SIRANE verification files |
-| electrical | `tests/apps/electrical`, the MNA layer, model and operator tests, and the power-flow and Modelica electrical verification files |
-| coupling | `tests/verification/test_coupling_*.py`, `tests/verification/test_composed_*.py` |
+| electrical | `tests/apps/electrical`, the MNA layer, model and operator tests, the power-flow and Modelica electrical verification files, and the MNA benchmark smoke tests |
+| coupling | `tests/verification/test_coupling_*.py`, `tests/verification/test_composed_*.py`, `tests/benchmarks` |
 
 For example, for the sewer application:
 
 ```bash
-python -m pytest -q -n 4 --no-cov tests/test_*.py tests/layers tests/solvers tests/operators \
+python -m pytest -q -n 4 tests/test_*.py tests/layers tests/solvers tests/operators \
   tests/elements tests/components tests/apps/test_*.py tests/apps/sewer tests/apps/inp \
   tests/verification/test_sewer_*.py tests/benchmarks/test_swmm_corpus.py
 ```
 
-- Pass `--no-cov` on a subset: the 90 % coverage threshold applies to the whole suite only.
+- Coverage is off by default so local subsets run cleanly; the 90 % coverage threshold applies to
+  the whole suite (`pytest --cov=noodl --cov-report=term-missing --cov-fail-under=90`, run by
+  CI's `test` job).
 - Tests marked `slow` (full reference-model runs) are deselected by default; select them with
   `-m slow` when you change what they compare.
 - Tests needing an external engine carry the `external` marker and skip themselves when the
@@ -73,7 +75,7 @@ horizons run under `-m slow`.
 | `branch` | every push to a branch other than `main` | `ruff check .`, the core tests and the tests of each application the branch changed; no coverage |
 | `test` | pull requests, pushes to `main` | `ruff check .` and the full default suite with coverage |
 | `minimum-versions` | pull requests, pushes to `main` | the core tests on the oldest supported Python, torch and NumPy |
-| `wheel-smoke` | pull requests, pushes to `main` | builds the wheel and imports every application from a clean install |
+| `wheel-smoke` | pull requests, pushes to `main` | builds the wheel and sdist, imports every application and runs a minimal solve from a clean install |
 | `windows`, `macos` | pull requests, pushes to `main` | the core tests; on Windows also the CONTAM comparisons, which need the Windows-only `contamxpy` wheel |
 | `slow` | weekly, manually, and on pull requests labelled `run-slow` | `pytest -m slow` over all tests |
 

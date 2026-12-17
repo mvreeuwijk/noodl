@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import numbers
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import torch
 
@@ -115,7 +115,7 @@ class VoltageSource:
     p: str
     n: str
     V: float
-    waveform: _Waveform = Constant()
+    waveform: _Waveform = field(default_factory=Constant)
     offset: float = 0.0
 
 
@@ -129,7 +129,7 @@ class CurrentSource:
     p: str
     n: str
     I: float  # noqa: E741 - the MSL and textbook name of a source current
-    waveform: _Waveform = Constant()
+    waveform: _Waveform = field(default_factory=Constant)
     offset: float = 0.0
 
 
@@ -165,8 +165,8 @@ class Switch:
 
 @dataclass(frozen=True)
 class IdealTransformer:
-    """An ideal transformer `v1 = n v2`, `i2 = -n i1` (turns ratio `n`). MSL
-    `Ideal.IdealTransformer` without magnetisation."""
+    """An ideal transformer `v1 = n v2` (V), `i2 = -n i1` (A) with dimensionless turns ratio
+    `n`. MSL `Ideal.IdealTransformer` without magnetisation."""
 
     name: str
     p1: str

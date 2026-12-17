@@ -141,3 +141,16 @@ class ShiftedOperator:
         if certify is None or bool((self.shift < 0).any()):
             return None
         return certify(self.shift)
+
+    def spd_diagnosis(self) -> list[dict]:
+        """Forward the base operator's SPD diagnosis (accounting for `shift`'s grounding),
+        or `[]` when this shifted operator does not certify via the base."""
+        if self.scale is not None or not torch.is_tensor(self.shift):
+            return []
+        if bool((self.shift < 0).any()):
+            return []
+        diagnose = getattr(self.base, "spd_diagnosis_with_shift", None)
+        if diagnose is not None:
+            return diagnose(self.shift)
+        diagnose = getattr(self.base, "spd_diagnosis", None)
+        return [] if diagnose is None else diagnose()

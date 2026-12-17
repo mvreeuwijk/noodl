@@ -273,7 +273,7 @@ def _refuse_partial_wtw(where: str, parameters: dict, pollutants: Pollutants) ->
     """A configured ``process_parameters`` or ``liquor_multiplier`` must name every additive
     pollutant, ``process_parameters`` with its ``constant`` and ``exponent``: WSIMOD reads them
     all (``wtw.py:188-201``, ``KeyError`` otherwise). An empty one is filled by
-    :func:`_fill_wtw_defaults`. Overrides may be partial (they merge)."""
+    `_fill_wtw_defaults`. Overrides may be partial (they merge)."""
     process = parameters.get("process_parameters") or {}
     liquor = parameters.get("liquor_multiplier") or {}
     for name in pollutants.additive if process else ():

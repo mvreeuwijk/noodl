@@ -50,13 +50,13 @@ __all__ = [
 class Arc:
     """``Arc`` (``arcs.py:18-270``): one capacity-limited link from ``in_port`` to ``out_port``.
 
-    ``capacity`` and ``preference`` start at the configured values; :meth:`bind` replaces them
+    ``capacity`` and ``preference`` start at the configured values; `bind` replaces them
     with the day's (batched) values. ``in_type`` and ``out_type`` are the ends' WSIMOD class
     names after the renames, the keys of the nodes' ``in_arcs_type``/``out_arcs_type``.
     """
 
     ctx: Ctx
-    # the stores carried from one day to the next (the keys of :meth:`stores`)
+    # the stores carried from one day to the next (the keys of `stores`)
     carried_paths: tuple[str, ...] = ()
     # the mass-balance terms the arc records (``Ctx.term``) with their side, ``"in"`` or
     # ``"out"``, as ``Node.mass_balance`` (D11); ``run._balance`` collects both
@@ -87,8 +87,8 @@ class Arc:
     def bind_decay(self, constant: Tensor, exponent: Tensor) -> None:
         """This day's ``decays.constant`` and ``decays.exponent`` ``(..., K)`` of a ``Decay*``
         arc (D15): a non-inert entry at a key its ``decays`` does not list is refused, naming the
-        arc (:func:`~noodl.apps.wsimod.decay.check_inert`), then its
-        :class:`~noodl.apps.wsimod.decay.Decay` is bound at the temperature of the node it reads
+        arc (`noodl.apps.wsimod.decay.check_inert`), then its
+        `noodl.apps.wsimod.decay.Decay` is bound at the temperature of the node it reads
         (``core.py:464-470``): its ``parent``, else its ``in_port``. ``WsimodDay._bind`` calls it
         after every node is bound, so that temperature is the same day's. A quantity-only run
         decays nothing (``K = 0``); an arc without a ``decay`` attribute is refused."""
@@ -152,6 +152,13 @@ class Arc:
         """
         p = self.p
         call = self.ctx.call(self.site, "send_push_request")
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(
+            active.any() if isinstance(active, Tensor) else active
+        ):
+            if not force:
+                self.get_excess("push", vqip, active=active, tag=tag)
+            self.out_port.push_set(self.ctx.empty(), tag, active=active)
+            return self.ctx.empty()
         if force:
             not_pushed = torch.zeros_like(vqip)
         else:
@@ -180,6 +187,12 @@ class Arc:
         volume and the caller's other entries.
         """
         call = self.ctx.call(self.site, "send_pull_request")
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(
+            active.any() if isinstance(active, Tensor) else active
+        ):
+            self.get_excess("pull", vqip, active=active, tag=tag)
+            self.in_port.pull_set(self.ctx.empty(), tag, active=active)
+            return self.ctx.empty()
         volume = vqip[..., 0]
         excess_in = self.get_excess("pull", vqip, active=active, tag=tag)[..., 0]
         not_pulled = dmax(
@@ -218,6 +231,14 @@ class Arc:
         if direction not in ("push", "pull"):
             raise ValueError(f"arc {self.name!r}: direction {direction!r} is not push or pull")
         call = self.ctx.call(self.site, f"get_excess/{direction}")
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(
+            active.any() if isinstance(active, Tensor) else active
+        ):
+            if direction == "push":
+                self.out_port.push_check(vqip, tag, active=active)
+            else:
+                self.in_port.pull_check(vqip, tag, active=active)
+            return self.ctx.empty()
         pipe_excess = self.capacity - self.flow_in
         if direction == "push":
             node_excess = self.out_port.push_check(vqip, tag, active=active)
@@ -255,7 +276,7 @@ def _temperature_source(arc: Arc):
 
 
 def _arc_decay(arc: Arc, spec: ArcSpec, pollutants: Pollutants) -> Decay | None:
-    """A user ``Decay*`` arc's :class:`Decay` and its ``decays.*`` driver defaults, dense over the
+    """A user ``Decay*`` arc's `Decay` and its ``decays.*`` driver defaults, dense over the
     ``K`` pollutants (inert ``(0, 1)`` where ``decays`` lists none, X9, X34). A quantity-only run
     decays nothing: the keys outside its pollutants are dropped, as ``Storage._decay_spec`` does.
     ``None`` when nothing decays; ``make_decay`` still reads the temperature then."""
@@ -419,6 +440,17 @@ class AltQueueArc(Arc):
                 "the structure declared"
             )
         call = ctx.call(self.site, "send_push_request")
+        if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(active.any()):
+            if not force:
+                self.get_excess("push", vqip, active=active, tag=tag)
+            self._on_idle_entry()
+            self.update_queue(active=active)
+            if (
+                "more_backflow_than_vqip" not in ctx.events
+                or self.owner not in ctx.events["more_backflow_than_vqip"]
+            ):
+                ctx.event("more_backflow_than_vqip", self.owner, active)
+            return ctx.empty()
         tiny = ctx.decide(
             f"{self.site}/send_push_request/below_fa",
             vqip[..., 0],
@@ -466,11 +498,17 @@ class AltQueueArc(Arc):
         """The request as it enters the queue, after ``enter_arc``: unchanged here."""
         return entered
 
+    def _on_idle_entry(self) -> None:
+        """Register any term keys that `_on_entry` would touch on an inactive call."""
+
     def update_queue(self, *, active: Tensor) -> Tensor:
         """``arcs.py:603-638``: push slot 0 to the out-port without a tag; the rejected part is
         the backflow (``backflow_enabled`` is always true here) and slot 0 is emptied."""
         p = self.p
         active = torch.as_tensor(active, dtype=torch.bool)
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not bool(active.any()):
+            self.out_port.push_set(self.ctx.empty(), active=active)
+            return self.ctx.empty()
         total_removed = self.register[..., 0, :]
         backflow = self.out_port.push_set(total_removed, active=active)
         self.register = _put_row(self.register, 0, torch.zeros_like(total_removed), active)
@@ -493,19 +531,19 @@ class AltQueueArc(Arc):
 
 
 class DecayArcAlt(AltQueueArc):
-    """``DecayArcAlt`` (``arcs.py:731-805``): an :class:`AltQueueArc` whose queued water decays
+    """``DecayArcAlt`` (``arcs.py:731-805``): an `AltQueueArc` whose queued water decays
     on entry and at every end of day. It is a ``DecayQueueTank``'s internal arc
     (``tanks.py:663-669``, built with ``parent`` the owning node) and a user arc class.
 
     - **Entry** (``enter_queue``, ``:752-778``): ``enter_arc`` counts the request **before**
       decay in ``vqip_in`` and ``flow_in`` (``:766``), then ``make_decay`` (``:769``), then the
-      decayed request goes into the register as in :class:`AltQueueArc`.
+      decayed request goes into the register as in `AltQueueArc`.
     - **End of day** (``_end_timestep``, ``:780-805``): the accumulators and ``total_decayed``
       are reset (``:787-791``); for ``i = 0 ... L - 1`` where key ``i + 1`` exists,
       ``queue[i] = make_decay(old[i + 1])`` and ``queue[i + 1]`` is emptied (``:798-803``); then
       ``queue[0] = sum_vqip(queue[0], make_decay(old[0]))`` (``:805``). The merge is
       therefore ``sum_vqip(decay(old[1]), decay(old[0]))``, the other order from
-      :meth:`AltQueueArc.end_timestep`'s ``sum_vqip(old[0], old[1])`` (``:660``; X13). The blend
+      `AltQueueArc.end_timestep`'s ``sum_vqip(old[0], old[1])`` (``:660``; X13). The blend
       is symmetric, so the order shows only where both slots hold no water: ``sum_vqip`` then
       keeps its first argument's non-additive values (``core.py:109``).
 
@@ -517,9 +555,9 @@ class DecayArcAlt(AltQueueArc):
     (``tanks.py:694``).
 
     A **user** ``DecayArcAlt`` (no ``parent``) reads its ``in_port``'s temperature
-    (``core.py:464-470``) and builds its own :class:`~noodl.apps.wsimod.decay.Decay` from its
+    (``core.py:464-470``) and builds its own `noodl.apps.wsimod.decay.Decay` from its
     ``decays`` (``ArcSpec.decays``; the drivers ``"wsimod.DecayArcAlt.decays.*"``, bound by
-    :meth:`Arc.bind_decay`). Its ``total_decayed`` feeds only its own balance (``:750``), so it is
+    `Arc.bind_decay`). Its ``total_decayed`` feeds only its own balance (``:750``), so it is
     not carried: ``WsimodDay`` resets it when a day starts, and its value after an end of day is
     WSIMOD's. Every ``diff`` is also the ``"out"`` term ``"DecayArcAlt.decayed"``, in the order
     above (entries, then the end of day); an internal arc records none, as its tank's
@@ -559,7 +597,7 @@ class DecayArcAlt(AltQueueArc):
 
     @classmethod
     def validate(cls, spec: ArcSpec, network: WsimodNetwork) -> None:
-        """:meth:`AltQueueArc.validate`, and the ``in_port``'s temperature on every date."""
+        """`AltQueueArc.validate`, and the ``in_port``'s temperature on every date."""
         super().validate(spec, network)
         _validate_decay_arc(spec, network)
 
@@ -587,6 +625,10 @@ class DecayArcAlt(AltQueueArc):
         if self.user:
             self.ctx.term("DecayArcAlt.decayed", diff, run)
         return decayed
+
+    def _on_idle_entry(self) -> None:
+        if self.user and "DecayArcAlt.decayed" not in self.ctx.terms:
+            self.ctx.terms["DecayArcAlt.decayed"] = self.ctx.empty()
 
     def end_timestep(self) -> None:
         """``arcs.py:780-805`` (see the class text): reset, decay and shift, swapped merge."""
@@ -635,9 +677,9 @@ class QueueArc(Arc):
     absent.
 
     ``calls`` (D2) holds each direction's static per-day call labels, indexed by ``j``: the
-    enclosing distribute-loop frames (:meth:`Ctx.frame`, which name the site and the round)
-    and the tag. The first day that calls the arc records them, or :meth:`begin_tracing` and
-    :meth:`end_tracing` bracket a tracing day; every later day must make the same calls in the
+    enclosing distribute-loop frames (`Ctx.frame`, which name the site and the round)
+    and the tag. The first day that calls the arc records them, or `begin_tracing` and
+    `end_tracing` bracket a tracing day; every later day must make the same calls in the
     same order, or the call raises (an internal error: noodl's call structure is static).
     ``J`` grows while the labels are recorded and is fixed afterwards. It is the larger of
     the two directions' counts, so the other direction's surplus rows stay empty.
@@ -733,7 +775,7 @@ class QueueArc(Arc):
         self._seen = dict.fromkeys(_DIRECTIONS, 0)
 
     def end_tracing(self) -> dict[str, list[str]]:
-        """Fix the labels recorded since :meth:`begin_tracing` (and so ``J``); returns them."""
+        """Fix the labels recorded since `begin_tracing` (and so ``J``); returns them."""
         self._frozen = True
         return {d: list(labels) for d, labels in self.calls.items()}
 
@@ -805,6 +847,16 @@ class QueueArc(Arc):
         that is removal by identity."""
         p, ctx = self.p, self.ctx
         n = self.number_of_timesteps
+        if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(active.any()):
+            if direction == "push":
+                tags = self._tags[direction]
+                idle = ctx.empty()
+                for _ in range(n):
+                    for jj in range(self.rows.shape[-2]):
+                        row_tag = tags[jj] if jj < len(tags) else "default"
+                        self.out_port.push_set(idle, row_tag, active=active)
+                self.out_port.push_set(idle, tag, active=active)
+            return ctx.empty()
         d = _DIRECTIONS.index(direction)
         where = f"{self.site}/update_queue/{direction}"
         total = {"removed": ctx.empty(), "backflow": ctx.empty()}
@@ -874,6 +926,17 @@ class QueueArc(Arc):
         active = torch.as_tensor(active, dtype=torch.bool)
         j = self._enter("push", tag)
         call = ctx.call(self.site, "send_push_request")
+        if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(active.any()):
+            if not force:
+                self.get_excess("push", vqip, active=active, tag=tag)
+            self._on_idle_entry()
+            self._update_queue("push", ctx.empty(), j, tag, active=active, call=call)
+            if (
+                "more_backflow_than_vqip" not in ctx.events
+                or self.in_port.name not in ctx.events["more_backflow_than_vqip"]
+            ):
+                ctx.event("more_backflow_than_vqip", self.in_port.name, active)
+            return ctx.empty()
         tiny = ctx.decide(
             f"{self.site}/send_push_request/below_fa",
             vqip[..., 0],
@@ -948,9 +1011,12 @@ class QueueArc(Arc):
         """The request as it joins the list, after ``enter_arc``: unchanged here."""
         return entered
 
+    def _on_idle_entry(self) -> None:
+        """Register any term keys that `_on_entry` would touch on an inactive call."""
+
 
 class DecayArc(QueueArc):
-    """``DecayArc`` (``arcs.py:668-728``): a :class:`QueueArc` whose requests decay on entry and
+    """``DecayArc`` (``arcs.py:668-728``): a `QueueArc` whose requests decay on entry and
     at every end of day, at the ``in_port``'s temperature (``core.py:464-470``; a WSIMOD TODO,
     ``:700-702``, notes it is not the water's own).
 
@@ -962,7 +1028,7 @@ class DecayArc(QueueArc):
       ``number_of_timesteps = 0`` a request decays once, on entry, and is delivered at once.
     - **End of the day** (``end_timestep``, ``:710-728``): every waiting request, in list order
       and both directions, decays in place (``:726-727``), then ``since`` advances as in
-      :class:`QueueArc` (``time = max(time - 1, 0)``, ``:728``).
+      `QueueArc` (``time = max(time - 1, 0)``, ``:728``).
 
     Every ``diff`` is the ``"out"`` term ``"DecayArc.decayed"`` (``total_decayed``, ``:684``),
     added one at a time from empty: the day's entries in call order, then the end of the day in
@@ -995,7 +1061,7 @@ class DecayArc(QueueArc):
 
     @classmethod
     def validate(cls, spec: ArcSpec, network: WsimodNetwork) -> None:
-        """:meth:`QueueArc.validate`, and the ``in_port``'s temperature on every date."""
+        """`QueueArc.validate`, and the ``in_port``'s temperature on every date."""
         super().validate(spec, network)
         _validate_decay_arc(spec, network)
 
@@ -1005,7 +1071,7 @@ class DecayArc(QueueArc):
         self._merged = 0
 
     def _enter(self, direction: str, tag: Tag) -> int:
-        """:meth:`QueueArc._enter`; while the labels are recorded, the call's place in the
+        """`QueueArc._enter`; while the labels are recorded, the call's place in the
         merged sequence of both directions is recorded too. Once they are fixed, every later
         day must interleave the two directions as the traced day did, or the call raises (D2:
         the term's order of addition relies on ``entry_rank``)."""
@@ -1032,9 +1098,13 @@ class DecayArc(QueueArc):
         self.ctx.term("DecayArc.decayed", diff, run)
         return decayed
 
+    def _on_idle_entry(self) -> None:
+        if "DecayArc.decayed" not in self.ctx.terms:
+            self.ctx.terms["DecayArc.decayed"] = self.ctx.empty()
+
     def end_timestep(self) -> None:
         """``arcs.py:710-728``: decay every present row in place, add the ``diff``s to the term
-        in WSIMOD's list order, record the event of D21, then :meth:`QueueArc.end_timestep`
+        in WSIMOD's list order, record the event of D21, then `QueueArc.end_timestep`
         (the reset and ``since``, which is read here before it advances)."""
         n, rows = self.number_of_timesteps, self.rows
         width = rows.shape[-2]

@@ -2150,8 +2150,8 @@ class _AmplifiedBoundary:
     point c / (1 + gain), pass Jacobian -gain. The relaxation feeds pass k+1 the mean of
     the outputs of passes k-1 and k, so its error obeys e'' + (gain/2) e' + gain/2 = 0 per
     pass, growing by sqrt(gain/2) = 1.22 per pass at gain 3; Newton is exact in one step.
-    (Gain 4 is avoided on purpose: there passes 4 and 5 are fed the same state and the
-    consecutive-output test stops on a state that is not a fixed point.)"""
+    At gain 4, passes 4 and 5 are fed the same non-fixed-point state (phi_a = 1 -> output -3),
+    which tests that plain relaxation rejects a non-zero fixed-point residual."""
 
     def __init__(self, c, gain=3.0):
         self.c = c
@@ -2187,6 +2187,60 @@ def test_a_diverging_relaxation_says_so_and_names_newton():
             r"measured contraction per pass 1\.[12]\d*\b.*DIVERGE or cycle.*"
             r"iterate_acceleration='newton'")):
         model.steady(state, drivers, diagnostics=diag, atol=1e-14, rtol=1e-14)
+
+
+def test_plain_relaxation_rejects_non_fixed_point_when_consecutive_outputs_match():
+    """At gain 4, passes 4 and 5 of 0.5-relaxed substitution are fed the same state
+    (phi_a = 1) and both output -3. Checking only consecutive outputs would falsely declare
+    convergence at -3; judging the fixed-point residual |new - z| rejects it."""
+    model, state, drivers = _amplified(c=1.0, gain=4.0, iterate_max=10)
+    with pytest.raises(RuntimeError, match="did not converge within 10 passes"):
+        model.steady(state, drivers, atol=1e-14, rtol=1e-14)
+
+
+def test_plain_relaxation_small_weight_checks_true_fixed_point_residual():
+    """With small `iterate_relaxation`, consecutive pass outputs move slowly (~w * residual)
+    even far from the fixed point. Convergence must still require the true fixed-point
+    residual |G(z) - z| <= tol, for both Kirchhoff and transport layers."""
+    tol = 1e-6
+
+    # Kirchhoff layer: G(phi) = 1.0 + 0.5 * phi, fixed point 2.0, residual = |G(phi) - phi|.
+    km, ks, kd = _amplified(c=1.0, gain=-0.5, iterate_tol={"toy": tol}, iterate_max=500,
+                            iterate_relaxation=0.05)
+    kdiag: dict = {}
+    kout = km.steady(ks, kd, diagnostics=kdiag, atol=1e-14, rtol=1e-14)
+    assert bool(kdiag["converged"].all())
+    assert float(km.residuals(kout, kd)["toy"].abs().max()) <= tol
+    knext, _, _ = km._pass(kout, kd, None, {"atol": 1e-14, "rtol": 1e-14}, step_from=ks, t=None,
+                           boundary_transfers=None, warm_start=True)
+    assert float((knext["toy.phi"] - kout["toy.phi"]).abs().max()) <= tol
+
+    # Transport layer: G(x) = 1.0 + 0.5 * x, fixed point 2.0, residual = |G(x) - x|.
+    net = Network(dtype=F64)
+    net.add_node("a")
+    net.add_node("b")
+    net.add_node("c")
+    net.add_edge("b", "a", kind="flow")
+    net.add_edge("a", "c", kind="flow")
+    tr = TransportLayer(net, "gas", capacity=torch.tensor([1.0], dtype=F64),
+                        flow_kind="flow", boundary=["b", "c"])
+
+    def x_feedback(state, drivers):
+        xb = 1.0 + 0.5 * state["gas.x"][..., 0:1]
+        return {"gas.x_boundary": torch.cat([xb, torch.zeros_like(xb)], dim=-1)}
+
+    tm = Model(net, {"gas": tr}, closures=[x_feedback], coupling="iterate",
+               iterate_tol={"gas": tol}, iterate_max=500, iterate_relaxation=0.05)
+    ts = {"gas.x": torch.zeros(1, dtype=F64)}
+    td = {"gas.q": torch.tensor([1.0, 1.0], dtype=F64),
+          "gas.sources": torch.zeros(3, dtype=F64)}
+    tdiag: dict = {}
+    tout = tm.steady(ts, td, diagnostics=tdiag)
+    assert bool(tdiag["converged"].all())
+    assert float(tm.residuals(tout, td)["gas"].abs().max()) <= tol
+    tnext, _, _ = tm._pass(tout, td, None, {}, step_from=ts, t=None,
+                           boundary_transfers=None, warm_start=True)
+    assert float((tnext["gas.x"] - tout["gas.x"]).abs().max()) <= tol
 
 
 def test_the_contraction_of_a_converging_iteration_is_reported():

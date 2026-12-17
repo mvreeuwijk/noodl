@@ -67,12 +67,13 @@ _GROUND = "ground"
 
 @dataclass(frozen=True)
 class PowerFlowIndex:
-    """How a `PowerNetwork` maps onto a power-flow model.
+    """How a `PowerNetwork` maps onto a power-flow model (`base_mva` in MVA,
+    `fixed_generation` in p.u.).
 
     `bus_ids` in table order; `slack_bus`; `pv_buses`, the voltage-controlled buses with
     in-service generation (table order); `gen_buses`, the buses with at least one in-service
     generator (table order); `branch_rows`, the positions in `net.branches` of the
-    in-service branches; `base_mva`; `fixed_generation`, the summed in-service generation
+    in-service branches; `base_mva` (MVA); `fixed_generation`, the summed in-service generation
     (p.u.) of every bus solved as PQ that has some; `load_buses` and `shunt_buses`, the
     buses carrying a load and a shunt edge (table order).
     """

@@ -111,3 +111,55 @@ def test_the_building_reader_row_lookup_equals_the_all_pairs_argmin():
         times = torch.randint(0, 40, (7,), generator=gen).to(F64) * 0.5
         old = (grid.unsqueeze(0) - times.unsqueeze(1)).abs().argmin(dim=1)
         assert torch.equal(_rows(grid, times), old)
+
+
+@pytest.mark.parametrize(
+    ("grid", "times"),
+    [
+        (_t(2.0), _t(-1.0, 2.0, 5.0)),
+        (_t(0.0, 1.0, 2.0, 3.0), _t(-0.5, 0.0, 0.5, 1.5, 2.5, 3.0, 4.0)),
+        (_t(0.0, 1.0, 1.0, 1.0, 3.0), _t(0.5, 1.0, 2.0, 2.5)),
+        (_t(2.0, 2.0, 2.0), _t(0.0, 2.0, 4.0)),
+        (_t(3.0, 1.0, 1.0, 0.0, 2.0), _t(-1.0, 0.5, 1.0, 1.5, 2.5, 4.0)),
+    ],
+    ids=["single", "sorted_ties", "sorted_duplicates", "all_equal", "unsorted_duplicates"],
+)
+def test_nearest_matches_brute_force_on_sorted_and_unsorted_grids(grid, times):
+    from noodl.modelica.timeline import _nearest
+
+    diff = (times.unsqueeze(1) - grid.unsqueeze(0)).abs()
+    ref_idx = diff.argmin(dim=1)
+    ref_dist = diff.gather(1, ref_idx.unsqueeze(1)).squeeze(1)
+
+    idx, dist = _nearest(grid, times)
+    assert torch.equal(idx, ref_idx)
+    torch.testing.assert_close(dist, ref_dist, rtol=0.0, atol=0.0)
+
+    # Non-contiguous `times` slice exercises `.contiguous()` before `searchsorted`.
+    sub_times = times[::2]
+    sub_diff = (sub_times.unsqueeze(1) - grid.unsqueeze(0)).abs()
+    sub_ref_idx = sub_diff.argmin(dim=1)
+    sub_ref_dist = sub_diff.gather(1, sub_ref_idx.unsqueeze(1)).squeeze(1)
+    s_idx, s_dist = _nearest(grid, sub_times)
+    assert torch.equal(s_idx, sub_ref_idx)
+    torch.testing.assert_close(s_dist, sub_ref_dist, rtol=0.0, atol=0.0)
+
+
+def test_nearest_sorted_fast_path_matches_brute_force_on_random_grids():
+    from noodl.modelica.timeline import _nearest
+
+    gen = torch.Generator().manual_seed(19)
+    for _ in range(200):
+        m = int(torch.randint(1, 15, (1,), generator=gen))
+        n = int(torch.randint(0, 12, (1,), generator=gen))
+        grid = torch.sort(torch.randint(-4, 12, (m,), generator=gen).to(F64) * 0.5).values
+        times = torch.randint(-6, 16, (n,), generator=gen).to(F64) * 0.25
+        idx, dist = _nearest(grid, times)
+        if n == 0:
+            assert idx.numel() == 0 and dist.numel() == 0
+            continue
+        diff = (times.unsqueeze(1) - grid.unsqueeze(0)).abs()
+        ref_idx = diff.argmin(dim=1)
+        ref_dist = diff.gather(1, ref_idx.unsqueeze(1)).squeeze(1)
+        assert torch.equal(idx, ref_idx)
+        torch.testing.assert_close(dist, ref_dist, rtol=0.0, atol=0.0)

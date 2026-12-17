@@ -1,6 +1,6 @@
 """WSIMOD 0.8.1's ``Sewer`` (``wsimod/nodes/sewer.py:14-247``), batched.
 
-A sewer is a node around one :class:`~noodl.apps.wsimod.tanks.QueueTank` under the attribute
+A sewer is a node around one `noodl.apps.wsimod.tanks.QueueTank` under the attribute
 ``sewer_tank`` (``number_of_timesteps = 0``, ``sewer.py:108-113``). Water pushed with the tags
 ``"default"`` and ``"Sewer"`` waits ``pipe_time`` days; water pushed with ``"Land"`` and
 ``"Demand"`` is spread over the time-area diagram ``pipe_timearea`` (``:96-99``, ``:163-199``).
@@ -10,7 +10,7 @@ push). ``make_discharge`` (``:201-239``) is the one orchestration method.
 
 The arithmetic is WSIMOD's ``+ - * /`` and ``min``/``max`` in WSIMOD's order, so every value is
 bitwise WSIMOD's (``replay_bound = 0``). Every method takes the caller's ``active`` mask and
-writes state only where it holds (D3); data branches are :meth:`Ctx.decide` (D12).
+writes state only where it holds (D3); data branches are `Ctx.decide` (D12).
 """
 
 from __future__ import annotations
@@ -55,10 +55,10 @@ def sewer_derived(spec: NodeSpec) -> dict[str, float]:
 
 
 class Sewer(Node):
-    """``Sewer`` (``sewer.py:14-247``): a :class:`QueueTank` with a pipe time and a time-area
+    """``Sewer`` (``sewer.py:14-247``): a `QueueTank` with a pipe time and a time-area
     diagram.
 
-    Parameters (:meth:`bind`): ``capacity``, ``chamber_area`` and ``chamber_floor`` reach the tank.
+    Parameters (`bind`): ``capacity``, ``chamber_area`` and ``chamber_floor`` reach the tank.
     ``pipe_time`` and the keys of ``pipe_timearea`` are structure: they fix the tank's register
     length (W50), so they are read once from the configuration. The fractions of
     ``pipe_timearea`` are a parameter, ``"pipe_timearea"`` ``(..., L+1)`` by travel time (W70).

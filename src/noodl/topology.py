@@ -1,6 +1,6 @@
 """Typed network topology with the operators of algebraic graph theory.
 
-A :class:`Network` is a directed multigraph whose edges carry a ``kind``
+A `Network` is a directed multigraph whose edges carry a ``kind``
 (``"airpath"``, ``"conduction"``, ``"hydronic"``, ``"storage"``, ...). It exposes,
 as PyTorch tensors:
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import torch
+from torch.autograd.function import once_differentiable
 
 Tensor = torch.Tensor
 
@@ -63,8 +64,12 @@ class _SolveMonotone(torch.autograd.Function):
             # just once) because it must reflect the *final* lo_c/hi_c when the loop exits,
             # whether by `break` or by exhausting max_iter.
             at_floor = torch.zeros_like(x, dtype=torch.bool)
+            params_d = tuple(p.detach() for p in params)
             for _ in range(max_iter):
-                fx = f(x, *params)
+                x_leaf = x.detach().requires_grad_(True)
+                with torch.enable_grad():
+                    fx_g = f(x_leaf, *params_d)
+                fx = fx_g.detach()
                 above = torch.where(increasing, fx > 0, fx < 0)
                 hi_c = torch.where(above, x, hi_c)
                 lo_c = torch.where(above, lo_c, x)
@@ -85,11 +90,11 @@ class _SolveMonotone(torch.autograd.Function):
                 if torch.all(done | at_floor):
                     break
 
-                x_leaf = x.detach().clone()
-                x_leaf.requires_grad_(True)
-                with torch.enable_grad():
-                    fx_g = f(x_leaf, *params)
-                    (dfx,) = torch.autograd.grad(fx_g.sum(), x_leaf)
+                if fx_g.requires_grad:
+                    with torch.enable_grad():
+                        (dfx,) = torch.autograd.grad(fx_g.sum(), x_leaf)
+                else:
+                    dfx = torch.zeros_like(x)
                 newton_x = torch.where(dfx != 0, x - fx / dfx, mid)
                 inside = (newton_x > lo_c) & (newton_x < hi_c) & torch.isfinite(newton_x)
                 x = torch.where(inside, newton_x, mid)
@@ -117,18 +122,24 @@ class _SolveMonotone(torch.autograd.Function):
         return x
 
     @staticmethod
+    @once_differentiable
     def backward(ctx, grad_output):
         x, *params = ctx.saved_tensors
         f = ctx.f
 
-        x_req = x.detach().clone()
-        x_req.requires_grad_(True)
-        params_req = tuple(p.detach().clone().requires_grad_(True) for p in params)
+        params_req = tuple(p.detach().requires_grad_(p.requires_grad) for p in params)
+        needs_grad = [p for p in params_req if p.requires_grad]
+        if not needs_grad:
+            return (None, None, None, None, None, *([None] * len(params)))
+
+        x_req = x.detach().requires_grad_(True)
         with torch.enable_grad():
             fx = f(x_req, *params_req)
-            (f_x,) = torch.autograd.grad(fx.sum(), x_req, create_graph=True, retain_graph=True)
+            (f_x,) = torch.autograd.grad(fx.sum(), x_req, retain_graph=True)
             weight = -grad_output / f_x
-            param_grads = torch.autograd.grad(
-                fx, params_req, grad_outputs=weight, allow_unused=True
+            grads = torch.autograd.grad(
+                fx, needs_grad, grad_outputs=weight, allow_unused=True
             )
+        it = iter(grads)
+        param_grads = [next(it) if p.requires_grad else None for p in params_req]
         return (None, None, None, None, None, *param_grads)

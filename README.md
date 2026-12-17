@@ -32,8 +32,9 @@ pip install noodl-physics
 
 Python 3.11 or newer; PyTorch, NetworkX and NumPy are the only hard dependencies. The optional
 extras are genuinely optional — `[sparse]` (sparse-direct linear solver), `[street_aq]` (the
-street air quality application's NetCDF I/O), `[contam]` (ContamX parity, Windows
-x86-64 only), `[test]` (the core test suite), `[reference]` (SWMM, EPANET and WSIMOD for the parity
+street air quality application's NetCDF I/O), `[wsimod]` (PyYAML for reading WSIMOD `config.yml`
+files), `[contam]` (ContamX parity, Windows x86-64 only), `[docs]` (MkDocs documentation build),
+`[test]` (the core test suite), `[reference]` (SWMM, EPANET and WSIMOD for the parity
 tests) and `[dev]` (both: everything the full test suite needs). For a checkout:
 
 ```
@@ -96,10 +97,13 @@ exactly like one built by hand.
 
 | Format | Reader | What it describes | Produces a model for |
 |---|---|---|---|
-| CONTAM `.prj` / `.wth` | `read_prj`, `project_to_model`, `simulate_project`, `read_wth`, `read_ctm` | Multi-zone building airflow, contaminants and occupants; weather; ambient concentrations | Building physics |
+| CONTAM `.prj` / `.wth` / `.ctm` | `read_prj`, `project_to_model`, `simulate_project`, `read_wth`, `read_ctm` | Multi-zone building airflow, contaminants and occupants; weather; ambient concentrations | Building physics |
+| EnergyPlus `.epw` | `read_epw` | Weather files for building simulations (also writes `.wth` via `write_wth`) | Building physics |
 | Modelica Buildings Library (JSON + CSV export) | `read_modelica` | Multi-zone airflow models built from MBL components | Building physics |
+| MUNICH / SIRANE cases | `read_case`, `write_case` | Street-canyon networks, meteorology, emissions and background concentrations | Street air quality |
 | SWMM `.inp` | `read_swmm_inp` | Gravity sewer and drainage networks | Sewers |
 | EPANET `.inp` | `read_epanet_inp` | Pressurised water distribution | Water distribution |
+| WSIMOD `config.yml` + CSV forcing | `read_wsimod_config` | Urban water-cycle models: land, groundwater, rivers, sewers, treatment and demand | WSIMOD / Water resources |
 | Modelica Standard Library and Buildings Library circuits (JSON + CSV export) | `read_modelica_circuit` | Lumped electrical circuits | Electrical circuits |
 | MATPOWER `.m` | `read_matpower` | Balanced power networks: buses, lines, transformers, loads, shunts, generators | Electrical power flow |
 

@@ -399,7 +399,7 @@ class SewerNetwork:
     routing: str = "kinematic_wave"
     notes: dict[str, str] = field(default_factory=dict)
     geometry: str = "analytic"
-    dynamic_wave: DynamicWaveOptions = DynamicWaveOptions()
+    dynamic_wave: DynamicWaveOptions = field(default_factory=DynamicWaveOptions)
     orifices: tuple[Orifice, ...] = ()
     weirs: tuple[Weir, ...] = ()
     outlets: tuple[Outlet, ...] = ()
@@ -1300,14 +1300,14 @@ def initial_drivers(model: Model, *, values: Mapping | None = None) -> Drivers:
 
 
 def sewer_steady(
-    model: Model, state: State, drivers: Drivers, *, reaction=None,
+    model: Model, state: State, drivers: Drivers, *,
     dt: float = 60.0, max_iter: int = 500, tol: float = 1e-12,
 ) -> State:
     """The explicit fixed point of transport PLUS reactions (the `street_steady` pattern).
 
     `Model.steady` never applies reactions (framework behaviour, stated at `Model.steady`),
     so a sewer whose sulfide balance has a source term needs its own fixed point: step until
-    every transport state stops changing.
+    every transport state stops changing (each step is `model.step(current, drivers, dt)`).
     """
     return model.fixed_point(
         lambda current: model.step(current, drivers, dt), state,

@@ -24,9 +24,9 @@ Descriptions of the physical objects a network is built from.
 | Name | What it does |
 |---|---|
 | [`Action`](../api/water.md#noodl.apps.water.controls.Action) | A `THEN`/`ELSE` action: set `attribute` (`"STATUS"`: a status code, or `"SETTING"`: a number, in SI) of `link` to `value`. |
-| [`Control`](../api/water.md#noodl.apps.water.controls.Control) | One line of `[CONTROLS]`: set `link` to `status` (`CLOSED`, `OPEN`, `ACTIVE`) or to a numeric `setting` (exactly one of the two is not `None`) when the trigger holds. |
+| [`Control`](../api/water.md#noodl.apps.water.controls.Control) | One line of `[CONTROLS]`: set `link` to `status` (`CLOSED`, `OPEN`, `ACTIVE`) or to a numeric `setting` (SI: dimensionless speed for a pump, m for a PRV/PSV/PBV, m3/s for an FCV, dimensionless minor-loss coefficient for a TCV; exactly one of `status` and `setting` is not `None`) when the trigger holds. |
 | [`Emitter`](../api/water.md#noodl.apps.water.network.Emitter) | An emitter at junction `node`: the outflow is `coefficient * p^n` with `p` the pressure head (m) and `n` `WaterOptions.emitter_exponent`; `coefficient` is in m3/s per m^n. |
-| [`EnergyOptions`](../api/water.md#noodl.apps.water.network.EnergyOptions) | `[ENERGY]` defaults: `global_efficiency` (percent), `global_price` ($/kWh) with an optional `global_pattern` and the monthly `demand_charge` ($/kW). |
+| [`EnergyOptions`](../api/water.md#noodl.apps.water.network.EnergyOptions) | `[ENERGY]` defaults: `global_efficiency` (%), `global_price` (currency/kWh) with an optional dimensionless `global_pattern`, and monthly `demand_charge` (currency/kW). |
 | [`Junction`](../api/water.md#noodl.apps.water.network.Junction) | A junction: `elevation` (m) and base `demand` (m3/s, withdrawn), optionally scaled by a time `pattern`. |
 | [`LinkData`](../api/water.md#noodl.apps.water.tanks.LinkData) | Every link of the network as `TankLevels` carries it, each field one value per link in `names` order (`model.link_names`). |
 | [`Premise`](../api/water.md#noodl.apps.water.controls.Premise) | One `IF`/`AND`/`OR` clause of a rule: `object id attribute relation value`. |

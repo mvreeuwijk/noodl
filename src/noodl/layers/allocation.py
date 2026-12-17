@@ -12,6 +12,8 @@ which is what a later reader needs.
 """
 from __future__ import annotations
 
+import math
+
 import torch
 
 from noodl import layout
@@ -21,12 +23,6 @@ from noodl.topology import Network
 
 F64 = torch.float64
 _MODES = ("hard", "smooth", "projection")
-# Fixed iteration count for `_clip_projection`'s own inner box-projection solve --
-# deliberately SEPARATE from `n_passes` (the outer sharing loop's round count, a different
-# algorithm with a different convergence question). A separable box QP's projected-gradient
-# step (unit step size) reaches its exact optimum in a single iteration (see
-# `_clip_projection`'s docstring), so 3 is generous headroom, not a tuned tolerance.
-_PROJECTION_ITERS = 3
 # Guards `_share_via_qp`'s third degeneracy (see its docstring):
 # a node's `free_headroom` can shrink to ~1e-12 from accumulated floating-point cancellation
 # in a LATER `n_passes` round once its headroom is already fully consumed, comparable to the
@@ -97,6 +93,12 @@ class AllocatedFlowLayer(TopologyGuard):
                 f"AllocatedFlowLayer {name!r}: c_arc has trailing size "
                 f"{c_arc.shape[-1]}, expected {n_edges} (edge kind {kind!r})"
             )
+        if not bool((c_arc >= 0).all()):
+            bad = (~(c_arc >= 0)).nonzero().tolist()
+            raise ValueError(
+                f"AllocatedFlowLayer {name!r}: c_arc must be >= 0 everywhere (and not NaN); "
+                f"entries {bad} are not"
+            )
         if s_max.shape[-1] != net.n:
             raise ValueError(
                 f"AllocatedFlowLayer {name!r}: s_max has trailing size "
@@ -140,6 +142,9 @@ class AllocatedFlowLayer(TopologyGuard):
         self.quantity, self.unit, self.flow_unit = quantity, unit, flow_unit
         self._src = src
         self._tgt = tgt
+        self._in_degree = torch.zeros(net.n, dtype=s_max.dtype, device=tgt.device).index_add(
+            0, tgt, torch.ones(n_edges, dtype=s_max.dtype, device=tgt.device)
+        )
         self.s_max = s_max
         self.c_arc = c_arc
         self.preference = torch.ones_like(c_arc) if preference is None else preference
@@ -257,11 +262,7 @@ class AllocatedFlowLayer(TopologyGuard):
         """
         bound = headroom_per_edge if c_arc is None else torch.minimum(c_arc, headroom_per_edge)
         zero = torch.zeros_like(r)
-        f = torch.clamp(r, zero, bound)
-        for _ in range(_PROJECTION_ITERS):
-            grad = f - r
-            f = torch.clamp(f - grad, zero, bound)
-        return f
+        return torch.clamp(r, zero, bound)
 
     def _share_via_qp(self, remaining, avail_e, free_headroom, node_oversubscribed, preference):
         """The REAL coupled per-node QP at the sharing site --
@@ -410,9 +411,9 @@ class AllocatedFlowLayer(TopologyGuard):
         of `avail_i` values. It has not been observed in the randomised sweeps or any fixture
         in this test suite; it is flagged here rather than silently assumed away.
         """
-        in_degree = torch.zeros_like(free_headroom).index_add(
-            -1, self._tgt, torch.ones_like(remaining)
-        )
+        in_degree = self._in_degree.to(
+            dtype=free_headroom.dtype, device=free_headroom.device
+        ).expand_as(free_headroom)
         node_oversubscribed = node_oversubscribed & (free_headroom > _OVERSUBSCRIBED_FLOOR)
         edge_oversubscribed = node_oversubscribed.index_select(-1, self._tgt)
         # Dummy pair is strictly interior (1.0 lies between 0 and 2.0) so the residual's
@@ -483,6 +484,11 @@ class AllocatedFlowLayer(TopologyGuard):
         approximation of a different algorithm).
         """
         self._require_current_topology()
+        dt_f = float(dt)
+        if not (math.isfinite(dt_f) and dt_f > 0.0):
+            raise ValueError(
+                f"AllocatedFlowLayer {self.name!r}: dt must be finite and positive, got {dt!r}"
+            )
         key = f"{self.name}.requests"
         r = drivers.get(key)
         if r is None:

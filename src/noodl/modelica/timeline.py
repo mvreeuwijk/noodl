@@ -111,8 +111,17 @@ def _nearest(grid: Tensor, times: Tensor) -> tuple[Tensor, Tensor]:
     time and O(n) memory where all pairwise differences would be O(n m) (86,401 x 86,401
     float64 is about 60 GB). Ties go to the lower index (of equal grid entries, the first),
     as `argmin` over the pairwise differences would."""
-    sorted_grid, order = torch.sort(grid, stable=True)
     m = grid.numel()
+    if m <= 1 or bool((grid[1:] >= grid[:-1]).all()):
+        pos = torch.searchsorted(grid, times.contiguous())
+        hi = pos.clamp(max=m - 1)
+        lo = (pos - 1).clamp(min=0)
+        lo = torch.searchsorted(grid, grid[lo])                        # first of equal entries
+        d_hi = (times - grid[hi]).abs()
+        d_lo = (times - grid[lo]).abs()
+        pick_lo = (d_lo < d_hi) | ((d_lo == d_hi) & (lo < hi))
+        return torch.where(pick_lo, lo, hi), torch.where(pick_lo, d_lo, d_hi)
+    sorted_grid, order = torch.sort(grid, stable=True)
     pos = torch.searchsorted(sorted_grid, times.contiguous())
     hi = pos.clamp(max=m - 1)
     lo = (pos - 1).clamp(min=0)
@@ -149,14 +158,17 @@ def step_drivers(drivers: Mapping[str, Tensor], grid: Tensor, t: float) -> dict[
     if not series:
         return out
     grid = torch.as_tensor(grid, dtype=F64)
-    match = torch.isclose(grid, torch.tensor(float(t), dtype=F64), rtol=0.0,
-                          atol=1e-9 * max(1.0, abs(float(t))))
-    if not bool(match.any()):
-        raise ValueError(
-            f"simulate: time {t!r} is not on the experiment grid the driver series were "
-            f"evaluated on ({float(grid[0])} to {float(grid[-1])}, {grid.numel()} points)"
-        )
-    k = int(match.nonzero()[0])
+    t_f = float(t)
+    tol = 1e-9 * max(1.0, abs(t_f))
+    k = int(torch.searchsorted(grid, torch.tensor(t_f - tol, dtype=F64)))
+    if not (k < grid.numel() and abs(float(grid[k]) - t_f) <= tol):
+        match = torch.isclose(grid, torch.tensor(t_f, dtype=F64), rtol=0.0, atol=tol)
+        if not bool(match.any()):
+            raise ValueError(
+                f"simulate: time {t!r} is not on the experiment grid the driver series were "
+                f"evaluated on ({float(grid[0])} to {float(grid[-1])}, {grid.numel()} points)"
+            )
+        k = int(match.nonzero()[0])
     for key, value in series.items():
         out[key] = value[k]
     return out

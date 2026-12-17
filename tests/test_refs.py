@@ -387,3 +387,44 @@ def test_model_to_updates_cached_refs_fields_dtype():
     model.to(dtype=F64)
     assert all(f.dtype == F64 for f in refs.fields().values())
     assert refs.thermal.sources.build({"A": 100.0}).dtype == F64
+
+
+def test_closure_carrying_layer_driver_in_state_keys_preserves_driver_field():
+    """C5: a closure carrying `"<layer>.sources"` or `"<layer>.q"` in `state_keys` must not
+    clobber the layer's own driver `Field` in `LayerRefs.fields()`, while still allowing that
+    key in `state_from`."""
+    from noodl.layers.transport import TransportLayer
+
+    net = Network(dtype=F64)
+    net.add_node("ambient")
+    net.add_node("A")
+    net.add_edge("ambient", "A", kind="pipe")
+    layer = TransportLayer(
+        net, "c", capacity=torch.tensor([2.0], dtype=F64), flow_kind="pipe",
+        boundary=["ambient"], scheme="trapezoidal",
+    )
+
+    class CarriesBoth:
+        state_keys = ("c.sources", "c.q")
+        integrates = False
+
+        def __call__(self, state, drivers):
+            return {"c.sources": drivers.get("c.sources", torch.zeros(net.n, dtype=F64)),
+                    "c.q": torch.tensor([0.1], dtype=F64)}
+
+    model = Model(net, {"c": layer}, closures=[CarriesBoth()])
+    fields = model.refs.fields()
+    assert isinstance(fields["c.sources"], Field) and fields["c.sources"].role == "driver"
+    assert isinstance(fields["c.q"], Field) and fields["c.q"].role == "driver"
+    assert fields["c.sources"] is model.refs.c.sources
+    assert fields["c.q"] is model.refs.c.flows
+
+    # Both drivers_from (by label) and state_from (for the closure-carried keys) work.
+    drv = model.drivers_from({"c.x_boundary": {"ambient": 1.0}, "c.sources": {"A": 5.0}})
+    assert float(drv["c.sources"][net.node_index("A")]) == 5.0
+    st = model.state_from({
+        "c": {"A": 1.0},
+        "c.sources": {"A": 0.0},
+        "c.q": {("ambient", "A"): 0.1},
+    })
+    assert set(st) == {"c.x", "c.sources", "c.q"}

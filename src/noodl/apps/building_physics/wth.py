@@ -94,6 +94,17 @@ class Weather:
     start_day: int = 1
     day_types: dict[int, int] = field(default_factory=dict)
     humidity_ratio: torch.Tensor | None = None    # kg/kg
+    _wd_cache: tuple[torch.Tensor, int, np.ndarray] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
+    def _wd_unwrapped(self) -> np.ndarray:
+        cache = self._wd_cache
+        if cache is None or cache[0] is not self.Wd or cache[1] != self.Wd._version:
+            wd = np.unwrap(np.deg2rad(self.Wd.numpy()))
+            self._wd_cache = (self.Wd, self.Wd._version, wd)
+            return wd
+        return cache[2]
 
     def at(self, t: float) -> dict[str, float]:
         """Linear interpolation between listed times (CONTAM interpolates the same way);
@@ -103,8 +114,7 @@ class Weather:
             name: float(np.interp(t, tt, getattr(self, name).numpy()))
             for name in ("Ta", "Pb", "Ws")
         }
-        wd = np.unwrap(np.deg2rad(self.Wd.numpy()))
-        out["Wd"] = float(np.rad2deg(np.interp(t, tt, wd)) % 360.0)
+        out["Wd"] = float(np.rad2deg(np.interp(t, tt, self._wd_unwrapped())) % 360.0)
         return out
 
     def drivers_at(self, t: float, *, thermal: str = "thermal") -> dict[str, torch.Tensor]:
@@ -172,7 +182,7 @@ class _WeatherSignal:
         self._t = weather.t.tolist()
         column = getattr(weather, name)
         self._column = (
-            torch.as_tensor(np.unwrap(np.deg2rad(column.numpy())), dtype=torch.float64)
+            torch.as_tensor(weather._wd_unwrapped(), dtype=torch.float64)
             if name == "Wd" else column
         )
 

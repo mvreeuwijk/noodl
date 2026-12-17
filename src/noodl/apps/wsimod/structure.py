@@ -2,17 +2,17 @@
 
 Everything here depends only on the configuration (``WsimodNetwork``) and on ``pollutants=``,
 never on a day's values, so ``build_model`` runs it once (D7): the reader refuses keys,
-classes and formats; :func:`check_network` refuses the rest by name, through each class's
+classes and formats; `check_network` refuses the rest by name, through each class's
 ``validate`` and the structural checks below.
 
-- :func:`recursion_cycles`: WSIMOD's checks recurse depth-first, and only some handlers
+- `recursion_cycles`: WSIMOD's checks recurse depth-first, and only some handlers
   recurse (``check_recurses`` per class; spec, Approach). A cycle of recursing handlers that a
   check can reach makes WSIMOD's ``query_handler`` retry at every level and hang
   (``nodes.py:335-343``); it is refused, naming the cycle.
-- :func:`river_order`: the rivers that ``distribute`` after the orchestration
+- `river_order`: the rivers that ``distribute`` after the orchestration
   (``model.py:697-735``, ``:780-807``).
-- :func:`orchestration_plan`: each slot of the orchestration with the nodes it runs.
-- :func:`forcing_readers`: which nodes read which forcing variable (spec, Forcing checks).
+- `orchestration_plan`: each slot of the orchestration with the nodes it runs.
+- `forcing_readers`: which nodes read which forcing variable (spec, Forcing checks).
 """
 
 from __future__ import annotations
@@ -68,9 +68,9 @@ def check_network(network: WsimodNetwork, *, pollutants: bool) -> list[str]:
 
     In order: each arc's and each node's ``validate`` (travel times, preferences, neutral
     processes, ``decays``, porosity, leakage, forcing on every date, ...); a cycle in the check
-    recursion (:func:`recursion_cycles`); river arcs without a ``Waste``
-    (:func:`river_order`); an orchestration slot that names nodes lacking the method
-    (:func:`orchestration_plan`). A configuration without dates is refused too: there is no
+    recursion (`recursion_cycles`); river arcs without a ``Waste``
+    (`river_order`); an orchestration slot that names nodes lacking the method
+    (`orchestration_plan`). A configuration without dates is refused too: there is no
     day to run.
 
     The ignored parameters are ``"<node>.<parameter>"`` and

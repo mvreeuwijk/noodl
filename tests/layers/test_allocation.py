@@ -632,3 +632,22 @@ def test_clip_projection_matches_box_clamp():
     out = layer._clip_projection(r, headroom, c_arc3)
     expected = torch.clamp(r, torch.zeros_like(r), torch.minimum(c_arc3, headroom))
     assert torch.allclose(out, expected, atol=1e-9)
+
+
+def test_allocation_rejects_negative_or_nan_c_arc_and_bad_dt():
+    net = _chain_net()
+    s_max = torch.full((net.n,), 10.0, dtype=F64)
+    with pytest.raises(ValueError, match="c_arc must be >= 0"):
+        AllocatedFlowLayer(net, "cap", "link", s_max=s_max,
+                           c_arc=torch.tensor([-1.0, 2.0], dtype=F64))
+    with pytest.raises(ValueError, match="c_arc must be >= 0"):
+        AllocatedFlowLayer(net, "cap", "link", s_max=s_max,
+                           c_arc=torch.tensor([float("nan"), 2.0], dtype=F64))
+
+    layer = AllocatedFlowLayer(net, "cap", "link", s_max=s_max,
+                               c_arc=torch.tensor([2.0, 2.0], dtype=F64))
+    s0 = torch.zeros(net.n, dtype=F64)
+    drv = {"cap.requests": torch.tensor([1.0, 1.0], dtype=F64)}
+    for bad_dt in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="dt must be finite and positive"):
+            layer.step(s0, drv, dt=bad_dt)

@@ -741,6 +741,12 @@ class ControlNetwork:
         read = {b.key for b in self.blocks if isinstance(b, DriverValue)}
         read |= {r.key for r in self._readings() if isinstance(r, DriverReading)}
         self.inputs = tuple(sorted(read))
+        self._preset_has_tensor = any(isinstance(b.preset_output, Tensor) for b in self.blocks)
+        self._preset: Tensor | None = (
+            None
+            if self._preset_has_tensor
+            else _stack([b.preset_output for b in self.blocks])
+        )
 
     def resolve(self, net, layers: Mapping, drivers: Sequence[str] = ()) -> None:
         """Resolve every sensor's `NamedReading` against `net`, the model's `layers` (by
@@ -800,6 +806,9 @@ class ControlNetwork:
     def _stored(self, state: State) -> tuple[Tensor, Tensor, Tensor]:
         """The outputs, memory and evaluated flag in `state`, the initial ones where it has
         none."""
+        k0, k1, k2 = self.state_keys
+        if k0 in state and k1 in state and k2 in state:
+            return state[k0], state[k1], state[k2]
         init = self.initial_state()
         return tuple(state[k] if k in state else init[k] for k in self.state_keys)
 
@@ -812,7 +821,11 @@ class ControlNetwork:
         `evaluate`)."""
         ev = Evaluation(state, drivers, dt)
         stored, _, evaluated = self._stored(state)
-        preset = _stack([b.preset_output for b in self.blocks])
+        preset = (
+            self._preset
+            if self._preset is not None
+            else _stack([b.preset_output for b in self.blocks])
+        )
         seen = torch.where((evaluated > 0).unsqueeze(-1), stored, preset)
         out = list(seen.unbind(-1))
         mem, extra = [], []

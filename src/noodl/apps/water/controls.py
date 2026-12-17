@@ -31,12 +31,14 @@ Tensor = torch.Tensor
 @dataclass(frozen=True)
 class Control:
     """One line of `[CONTROLS]`: set `link` to `status` (`CLOSED`, `OPEN`, `ACTIVE`) or to a
-    numeric `setting` (exactly one of the two is not `None`) when the trigger holds.
+    numeric `setting` (SI: dimensionless speed for a pump, m for a PRV/PSV/PBV, m3/s for an
+    FCV, dimensionless minor-loss coefficient for a TCV; exactly one of `status` and `setting`
+    is not `None`) when the trigger holds.
 
-    `trigger` is `"time"` (`AT TIME t`, `value` in seconds of simulation time),
-    `"clocktime"` (`AT CLOCKTIME t`, `value` in seconds after midnight) or `"node"`
+    `trigger` is `"time"` (`AT TIME t`, `value` in s of simulation time),
+    `"clocktime"` (`AT CLOCKTIME t`, `value` in s after midnight) or `"node"`
     (`IF NODE n ABOVE|BELOW v`: `node` names it, `above` is True for ABOVE, `value` is in
-    metres: the LEVEL of a tank, the PRESSURE head of a junction, the HEAD of a reservoir,
+    m: the LEVEL of a tank, the PRESSURE head of a junction, the HEAD of a reservoir,
     as EPANET reads it).
     """
 

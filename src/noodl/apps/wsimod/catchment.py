@@ -31,7 +31,7 @@ ROUTE_TYPES = ("Node", "River", "Waste")
 class Catchment(Node):
     """``Catchment``: forcing in, abstraction pulls out of it, ``route`` pushes the remainder.
 
-    :meth:`bind` takes ``"flow"`` ``(...)`` and ``"concentration"`` ``(..., K)``, the day's
+    `bind` takes ``"flow"`` ``(...)`` and ``"concentration"`` ``(..., K)``, the day's
     forcing in the pollutant order. ``unrouted_water`` accumulates over the day's ``route``
     calls and resets at ``end_timestep`` (``:136-138``).
 

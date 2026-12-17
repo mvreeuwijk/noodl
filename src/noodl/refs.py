@@ -906,7 +906,11 @@ class LayerRefs(Mapping[str, LayerRef]):
         for ref in self._refs.values():
             for f in ref.fields.values():
                 out[str(f)] = f
-        out.update(self.closure_state)
+        # Keep a layer's own Field ahead of a closure-carried entry for the same key
+        # (e.g. a closure carrying "<layer>.sources" or "<layer>.q" in `state_keys`):
+        # driver validation and `drivers_from` still need the layer's driver Field.
+        for key, f in self.closure_state.items():
+            out.setdefault(key, f)
         for key, f in self.inputs.items():
             out.setdefault(key, f)
         return out
@@ -972,8 +976,10 @@ def _assemble(model: Model, values: Mapping, base: Mapping | None, role: str) ->
     out: dict[str, Tensor] = dict(base or {})
     for key, value in values.items():
         k = str(key)
-        f = refs.field(k)
-        if f is not None and f.role != role and not k.endswith(".capacity"):
+        cs = refs.closure_state.get(k) if role == "state" else None
+        f = cs if isinstance(cs, Field) else refs.field(k)
+        both_roles = k.endswith(".capacity") or (role == "state" and k in model.closure_state_keys)
+        if f is not None and f.role != role and not both_roles:
             raise KeyError(
                 f"{k!r} is a {f.role} key of layer {f.layer!r}, not a {role} key; put it in "
                 f"the {f.role} dictionary"

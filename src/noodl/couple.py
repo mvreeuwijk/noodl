@@ -201,11 +201,11 @@ class ValueLink:
 
     @property
     def from_layer(self) -> str:
-        return self.from_key.split(".")[0]
+        return self.from_key.rpartition(".")[0]
 
     @property
     def to_layer(self) -> str:
-        return self.to_key.split(".")[0]
+        return self.to_key.rpartition(".")[0]
 
 
 @dataclass(frozen=True)
@@ -283,9 +283,25 @@ class CoupledModel:
         self.aliases = list(aliases)
         self.substeps = {tag: int(k) for tag, k in substeps.items()}
         self.relaxation = float(relaxation)
+        if not (0.0 < self.relaxation <= 1.0):
+            raise ValueError(
+                f"CoupledModel: relaxation must be in (0, 1], got {relaxation!r}"
+            )
         self.iterate_rtol, self.iterate_atol = float(iterate_rtol), float(iterate_atol)
+        if not (math.isfinite(self.iterate_rtol) and self.iterate_rtol >= 0.0):
+            raise ValueError(
+                f"CoupledModel: iterate_rtol must be finite and >= 0, got {iterate_rtol!r}"
+            )
+        if not (math.isfinite(self.iterate_atol) and self.iterate_atol >= 0.0):
+            raise ValueError(
+                f"CoupledModel: iterate_atol must be finite and >= 0, got {iterate_atol!r}"
+            )
         self.iterate_max = int(iterate_max)
         self.adjoint_rtol = float(adjoint_rtol)
+        if not (math.isfinite(self.adjoint_rtol) and self.adjoint_rtol > 0.0):
+            raise ValueError(
+                f"CoupledModel: adjoint_rtol must be finite and > 0, got {adjoint_rtol!r}"
+            )
         for tag, k in self.substeps.items():
             if tag not in self.models or k < 1:
                 raise ValueError(
@@ -317,11 +333,32 @@ class CoupledModel:
                 )
             from_layer = self._layer(link.from_model, link.from_layer)
             to_layer = self._layer(link.to_model, link.to_layer)
+            if not (0 <= link.from_index < from_layer.n_i):
+                raise ValueError(
+                    f"CoupledModel: link {self._link_key(link)} has from_index={link.from_index} "
+                    f"out of bounds for {link.from_model}:{link.from_layer} (n_i={from_layer.n_i})"
+                )
+            if not (0 <= link.to_index < to_layer.n_b):
+                raise ValueError(
+                    f"CoupledModel: link {self._link_key(link)} has to_index={link.to_index} "
+                    f"out of bounds for {link.to_model}:{link.to_layer} (n_b={to_layer.n_b})"
+                )
             self._check_units(link, from_layer, to_layer)
             if link.two_way:
                 self._check_two_way_scope(link, from_layer, to_layer)
         for alias in self.aliases:
-            for _model, _key, name in alias.targets:
+            src_model, _src_key = alias.source
+            if src_model not in self.models:
+                raise KeyError(
+                    f"CoupledModel: alias source {alias.source!r} names unknown model "
+                    f"{src_model!r} (models: {sorted(self.models)})"
+                )
+            for tgt_model, _key, name in alias.targets:
+                if tgt_model not in self.models:
+                    raise KeyError(
+                        f"CoupledModel: alias of {alias.source} targets unknown model "
+                        f"{tgt_model!r} (models: {sorted(self.models)})"
+                    )
                 if name is not None and name not in _CONVERSIONS:
                     raise KeyError(
                         f"CoupledModel: alias of {alias.source} names conversion {name!r}; "
@@ -549,6 +586,9 @@ class CoupledModel:
         state. Without `t` a model's time-dependent law or integrating closure sees no clock
         (`None`), exactly as `Model.step` without one.
         """
+        dt_f = float(dt)
+        if not (math.isfinite(dt_f) and dt_f > 0.0):
+            raise ValueError(f"CoupledModel: dt must be finite and positive, got {dt!r}")
         start = {tag: dict(s) for tag, s in state.items()}
         drivers = {tag: dict(d) for tag, d in drivers.items()}
         self._apply_aliases(drivers)
@@ -924,8 +964,18 @@ def union(
     model_map = {tag: m for tag, (m, _s, _d) in models.items()}
     state_map = {tag: dict(s) for tag, (_m, s, _d) in models.items()}
     drivers_map = {tag: dict(d) for tag, (_m, _s, d) in models.items()}
-    links = [item for item in shared if isinstance(item, ValueLink)]
-    aliases = [item for item in shared if isinstance(item, DriverAlias)]
+    links: list[ValueLink] = []
+    aliases: list[DriverAlias] = []
+    for item in shared:
+        if isinstance(item, ValueLink):
+            links.append(item)
+        elif isinstance(item, DriverAlias):
+            aliases.append(item)
+        else:
+            raise TypeError(
+                f"union: shared items must be ValueLink or DriverAlias, got "
+                f"{type(item).__name__}: {item!r}"
+            )
     coupled_model = CoupledModel(
         model_map, links, aliases, substeps or {}, relaxation=relaxation,
         iterate_rtol=iterate_rtol, iterate_atol=iterate_atol, iterate_max=iterate_max,

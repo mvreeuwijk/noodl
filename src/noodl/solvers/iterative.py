@@ -47,6 +47,11 @@ def _result(
     )
 
 
+def _jacobi_inv(diag: Tensor) -> Tensor:
+    """`1 / diag`, falling back to `1` on any zero entry to avoid `inf`/`nan`."""
+    return 1.0 / torch.where(diag != 0, diag, torch.ones_like(diag))
+
+
 def pcg(
     op,
     b: Tensor,
@@ -82,7 +87,7 @@ def pcg(
 
     if preconditioner == "jacobi":
         diag = op.diagonal().expand(batch_shape + (m,))
-        m_inv = 1.0 / diag
+        m_inv = _jacobi_inv(diag)
     elif preconditioner is None:
         m_inv = torch.ones(batch_shape + (m,), dtype=dtype, device=device)
     else:
@@ -167,12 +172,60 @@ def _gmres_jacobi_preconditioner(op, batch_shape: torch.Size, m: int) -> Callabl
     Arnoldi step as an elementwise product (no dependence on `k`).
     """
     diag = op.diagonal().expand(*batch_shape, m)
-    m_inv_flat = (1.0 / diag).reshape(-1, m)
+    m_inv_flat = _jacobi_inv(diag).reshape(-1, m)
 
     def apply(v_flat: Tensor) -> Tensor:
         return m_inv_flat * v_flat
 
     return apply
+
+
+def _csc_batch_iter(row_np, col_np, values_np, m: int, scipy_sparse):
+    """Yield `m x m` canonical SciPy `csc_matrix` instances for each row of `values_np`
+    `(B, nnz)` sharing `(row_np, col_np)`. When `B > 1`, sorts and builds `(indptr, indices)`
+    once and reduces duplicates across the batch instead of re-sorting per instance."""
+    n_flat = values_np.shape[0]
+    if m <= 0 or n_flat <= 0:
+        return
+    if n_flat == 1:
+        yield scipy_sparse.csc_matrix((values_np[0], (row_np, col_np)), shape=(m, m))
+        return
+    import numpy as np
+
+    nnz = len(row_np)
+    if nnz == 0:
+        indptr = np.zeros(m + 1, dtype=np.int32)
+        indices = np.empty(0, dtype=np.int32)
+        empty = np.empty(0, dtype=values_np.dtype)
+        for _ in range(n_flat):
+            mat = scipy_sparse.csc_matrix((empty, indices, indptr), shape=(m, m), copy=False)
+            mat.has_sorted_indices = True
+            mat.has_canonical_format = True
+            yield mat
+        return
+
+    order = np.lexsort((row_np, col_np))
+    r_sorted = row_np[order]
+    c_sorted = col_np[order]
+    is_new = np.empty(nnz, dtype=bool)
+    is_new[0] = True
+    is_new[1:] = (c_sorted[1:] != c_sorted[:-1]) | (r_sorted[1:] != r_sorted[:-1])
+    starts = np.flatnonzero(is_new)
+    idx_dtype = np.int32 if max(m, len(starts)) < 2**31 else np.int64
+    indices = r_sorted[starts].astype(idx_dtype, copy=False)
+    counts = np.bincount(c_sorted[starts], minlength=m)
+    indptr = np.empty(m + 1, dtype=idx_dtype)
+    indptr[0] = 0
+    np.cumsum(counts, out=indptr[1:])
+    sorted_vals = np.take(values_np, order, axis=1)
+    csc_vals = np.ascontiguousarray(
+        np.add.reduceat(sorted_vals, starts, axis=1) if len(starts) < nnz else sorted_vals
+    )
+    for i in range(n_flat):
+        mat = scipy_sparse.csc_matrix((csc_vals[i], indices, indptr), shape=(m, m), copy=False)
+        mat.has_sorted_indices = True
+        mat.has_canonical_format = True
+        yield mat
 
 
 def _gmres_ilu_preconditioner(
@@ -230,10 +283,10 @@ def _gmres_ilu_preconditioner(
     # back, mirroring `_sparse_direct`'s handling of the same constraint.
     values_np = values_flat.detach().cpu().to(torch.float64).numpy()
 
-    lus = []
-    for i in range(B if m > 0 else 0):
-        A_i = scipy.sparse.csc_matrix((values_np[i], (row_np, col_np)), shape=(m, m))
-        lus.append(scipy.sparse.linalg.spilu(A_i, drop_tol=0, fill_factor=1))
+    lus = [
+        scipy.sparse.linalg.spilu(A_i, drop_tol=0, fill_factor=1)
+        for A_i in _csc_batch_iter(row_np, col_np, values_np, m, scipy.sparse)
+    ]
 
     def apply(v_flat: Tensor) -> Tensor:
         v_np = v_flat.detach().cpu().to(torch.float64).numpy()
@@ -318,13 +371,10 @@ def gmres(
     can overshoot the true step (by up to `restart - 1`) but is guaranteed to never
     undershoot it, unlike the in-cycle estimate.
 
-    `"jacobi"` divides by `op.diagonal()` unguarded: a zero diagonal entry produces `inf`
-    then `nan` in that entry of `M^-1 r`, which fails safe through the true-residual gate
-    (an instance whose Arnoldi state has gone non-finite will not satisfy `beta <= tol` and
-    so is reported MAX_ITER, never a wrong CONVERGED) but silently -- there is no explicit
-    check or message, matching pcg's own pre-existing Jacobi. A caller with a zero (or
-    near-zero) diagonal entry should treat `"jacobi"` as unusable for that operator and use
-    `None`, `"ilu"` or a callable instead.
+    `"jacobi"` guards zero diagonal entries by falling back to unit scaling (`1.0`) on those
+    rows, avoiding silent `inf`/`nan` values in `M^-1 r` (matching `pcg`'s Jacobi). A caller
+    with zero diagonal entries can still expect better conditioning from `None`, `"ilu"` or a
+    custom callable.
     """
     if restart < 1:
         raise ValueError(f"gmres: restart must be >= 1, got {restart!r}")

@@ -10,7 +10,7 @@ copyright: Copyright &copy; 2026 Maarten van Reeuwijk, John Craske and Imperial 
 
 validation:
   nav:
-    omitted_files: info
+    omitted_files: warn
   links:
     not_found: warn
     anchors: warn

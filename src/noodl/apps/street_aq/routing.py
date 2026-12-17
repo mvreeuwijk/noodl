@@ -397,11 +397,12 @@ def order_slots(angle: Tensor, active: Tensor, *, descending: bool) -> Tensor:
 
 @dataclass(frozen=True)
 class StreetGeometry:
-    """Everything `StreetFlows` needs about the streets, as plain tensors.
+    """Everything `StreetFlows` needs about the streets, as plain tensors: `length`, `width`,
+    `height` and building roughness `z0_b` (m), and `azimuth` (rad, counter-clockwise from
+    east, pointing `u -> v`).
 
     Kept here rather than in `network.py` so that `routing` never imports `network`:
-    `network` builds one of these from its `StreetNetwork` and hands it over. `azimuth` is
-    radians counter-clockwise from east, pointing `u -> v`.
+    `network` builds one of these from its `StreetNetwork` and hands it over.
     """
 
     names: list[str]

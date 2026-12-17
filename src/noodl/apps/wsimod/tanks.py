@@ -1,7 +1,7 @@
 """WSIMOD 0.8.1's tanks (``wsimod/nodes/tanks.py``), batched.
 
 A tank is not a node: a node owns it under an attribute (``tank``, ``sewer_tank``, ...) and
-gives it the day's :class:`~noodl.apps.wsimod.engine.Ctx`. Its decision sites are the owner's,
+gives it the day's `noodl.apps.wsimod.engine.Ctx`. Its decision sites are the owner's,
 ``"node:<owner>/<path>/<WSIMOD method>/<branch>"`` (engine.py, Decision records), and its call
 counts are kept under the owner's element ``"node:<owner>"`` with method ``"<path>/<method>"``.
 
@@ -9,10 +9,10 @@ Every method takes the caller's ``active`` mask and writes its state only where 
 The arithmetic is WSIMOD's ``+ - * /`` and ``min``/``max`` in WSIMOD's order, so every value is
 bitwise WSIMOD's.
 
-``storage`` is a VQIP ``(..., 1 + K)``; a :class:`QueueTank` adds ``active_storage`` and the
-shift register of its internal :class:`~noodl.apps.wsimod.arcs.AltQueueArc` (a
-:class:`DecayQueueTank`'s is a :class:`~noodl.apps.wsimod.arcs.DecayArcAlt`, which adds
-``total_decayed``). :meth:`Tank.stores` names them by WSIMOD attribute path, relative to the
+``storage`` is a VQIP ``(..., 1 + K)``; a `QueueTank` adds ``active_storage`` and the
+shift register of its internal `noodl.apps.wsimod.arcs.AltQueueArc` (a
+`DecayQueueTank`'s is a `noodl.apps.wsimod.arcs.DecayArcAlt`, which adds
+``total_decayed``). `Tank.stores` names them by WSIMOD attribute path, relative to the
 tank (``storage``, ``active_storage``, ``internal_arc.register``, ``internal_arc.present``).
 ``storage_`` and the other lagged copies serve only WSIMOD's mass balance and are not ported
 (spec, State).
@@ -144,7 +144,7 @@ class Tank:
     # --- WSIMOD's methods -------------------------------------------------------------------
     def pull_ponded(self, *, active: Tensor) -> Tensor:
         """``tanks.py:78-100``: pull ``max(V - capacity, 0)`` through ``self.pull_storage``
-        (a :class:`QueueTank`'s own, so limited to ``active_storage``)."""
+        (a `QueueTank`'s own, so limited to ``active_storage``)."""
         call = self._call("pull_ponded")
         ponded = dmax(
             self.ctx,
@@ -270,7 +270,7 @@ class Tank:
     def evaporate(self, evap: Tensor, *, active: Tensor) -> Tensor:
         """``tanks.py:303-317``: ``min(evap, avail)`` leaves by ``v_distill_vqip`` (the
         pollutants stay); returns that volume. ``avail`` is ``self.get_avail()``, a
-        :class:`QueueTank`'s ``active_storage``."""
+        `QueueTank`'s ``active_storage``."""
         active = torch.as_tensor(active, dtype=torch.bool)
         avail = self.get_avail(active=active)[..., 0]
         evap = dmin(
@@ -349,7 +349,7 @@ class QueueTank(Tank):
     it joins ``active_storage``, the only water that can be pulled.
 
     ``push_times`` are the ``time`` arguments the owner's structure can pass to
-    :meth:`push_storage` (a ``Sewer``'s ``pipe_time`` or time-area keys, a
+    `push_storage` (a ``Sewer``'s ``pipe_time`` or time-area keys, a
     ``QueueGroundwater``'s time-area keys); with ``number_of_timesteps`` they fix the register
     length ``L = max(1, number_of_timesteps + max(push_times))``.
 
@@ -529,17 +529,17 @@ class QueueTank(Tank):
 
 
 class DecayQueueTank(QueueTank):
-    """``DecayQueueTank`` (``tanks.py:645-696``): a :class:`QueueTank` whose internal arc is a
-    :class:`~noodl.apps.wsimod.arcs.DecayArcAlt` with ``parent`` the owning node
+    """``DecayQueueTank`` (``tanks.py:645-696``): a `QueueTank` whose internal arc is a
+    `noodl.apps.wsimod.arcs.DecayArcAlt` with ``parent`` the owning node
     (``:663-669``), so the queued water decays on entry and at every end of day.
 
     ``number_of_timesteps`` defaults to **1** (``:648``), against the class's docstring
     ("Defaults to 0", ``:656-658``) and ``QueueTank``'s 0 (``:463``); a decaying
     ``QueueGroundwater`` passes none (``storage.py:308-315``), so every entry waits a day longer
-    than in a non-decaying one (X12). Pushes and pulls are :class:`QueueTank`'s: ``storage``
+    than in a non-decaying one (X12). Pushes and pulls are `QueueTank`'s: ``storage``
     gains the **undecayed** accepted part (``:536-538``) and the pulls read ``active_storage``.
 
-    :meth:`end_timestep` (``_end_timestep``, ``:689-696``) is transcribed as written (X13):
+    `end_timestep` (``_end_timestep``, ``:689-696``) is transcribed as written (X13):
 
     - ``storage`` loses the internal arc's ``total_decayed`` **before** the arc's own end of
       day resets it (``:694``): that day's entry decay plus the previous end of day's decay, so
@@ -573,7 +573,7 @@ class DecayQueueTank(QueueTank):
 
     @property
     def decay(self):
-        """The internal arc's :class:`~noodl.apps.wsimod.decay.Decay` (the owner binds it)."""
+        """The internal arc's `noodl.apps.wsimod.decay.Decay` (the owner binds it)."""
         return self.internal_arc.decay
 
     def end_timestep(self) -> None:

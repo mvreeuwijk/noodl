@@ -258,6 +258,7 @@ def project_measured(
     A = net.incidence(kind)
     n, b = A.shape
     dtype = target.dtype
+    device = target.device
     labels = net.island_labels(kind)
     n_islands = net.n_islands_of(kind)
 
@@ -265,15 +266,15 @@ def project_measured(
     for c in range(n_islands):
         node_idx = torch.nonzero(labels == c, as_tuple=False).flatten()
         keep_rows.extend(node_idx[1:].tolist())
-    keep_rows_t = torch.tensor(sorted(keep_rows), dtype=torch.long)
-    A_reduced = A[keep_rows_t].to(dtype)
+    keep_rows_t = torch.tensor(sorted(keep_rows), dtype=torch.long, device=device)
+    A_reduced = A[keep_rows_t.to(A.device)].to(dtype=dtype, device=device)
 
     if sources is None:
-        sources = torch.zeros(n, dtype=dtype)
-    measured_idx = torch.nonzero(mask, as_tuple=False).flatten()
+        sources = torch.zeros(n, dtype=dtype, device=device)
+    measured_idx = torch.nonzero(mask.to(device=device), as_tuple=False).flatten()
     m = measured_idx.numel()
-    E = torch.zeros(m, b, dtype=dtype)
-    E[torch.arange(m), measured_idx] = 1.0
+    E = torch.zeros(m, b, dtype=dtype, device=device)
+    E[torch.arange(m, device=device), measured_idx] = 1.0
 
     C = torch.cat([A_reduced, E], dim=0)  # (k, b)
     k = C.shape[0]
@@ -285,8 +286,8 @@ def project_measured(
     lower = torch.cat([sources_reduced, measured_b], dim=-1)  # (..., k)
     rhs = torch.cat([target_b, lower], dim=-1)  # (..., b + k)
 
-    top = torch.cat([torch.eye(b, dtype=dtype), C.T], dim=1)
-    bottom = torch.cat([C, torch.zeros(k, k, dtype=dtype)], dim=1)
+    top = torch.cat([torch.eye(b, dtype=dtype, device=device), C.T], dim=1)
+    bottom = torch.cat([C, torch.zeros(k, k, dtype=dtype, device=device)], dim=1)
     K = torch.cat([top, bottom], dim=0)  # (b + k, b + k)
 
     try:

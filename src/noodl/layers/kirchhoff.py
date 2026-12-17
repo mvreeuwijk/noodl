@@ -40,7 +40,7 @@ from noodl.layers._held import _HeldMixin
 from noodl.layers._solve_policy import resolve
 from noodl.layers._step import _Step, _StepMixin, _StorageStep, check_scheme
 from noodl.layers._topology import TopologyGuard
-from noodl.operators.graph import GraphLaplacianOperator
+from noodl.operators.graph import GraphLaplacianOperator, _LaplacianTopology
 from noodl.operators.shifted import ShiftedOperator
 from noodl.operators.sparse import SparseOperator
 from noodl.solvers.errors import (
@@ -385,17 +385,17 @@ class KirchhoffLayer(
                 raise KeyError(f"unknown boundary node {b!r} in layer {name!r}")
         boundary = net.canonical(boundary)
 
-        touched = torch.zeros(net.n, dtype=torch.bool)
+        touched = torch.zeros(net.n, dtype=torch.bool, device=net.device)
         touched[self._src] = True
         touched[self._tgt] = True
         # A node a withdrawal acts at is active too: its row is the source alone (a
         # junction no conduit reaches still has its storage, `sewer.dynwave.JunctionStorage`).
         for ns in withdrawals:
             if isinstance(ns, NodeWithdrawal):
-                touched[ns.nodes] = True
+                touched[ns.nodes.to(net.device)] = True
         # A storage node is active too, for the same reason.
         for st in self._storage:
-            touched[st.nodes] = True
+            touched[st.nodes.to(net.device)] = True
         all_interior = net.interior_index(boundary)
         # A node no edge of this layer's kinds touches is INACTIVE for this
         # layer -- not an unknown, and not a singular row. A wall-mass node in a building
@@ -419,12 +419,15 @@ class KirchhoffLayer(
         # (n,) and consumed by GraphLaplacianOperator's constructor and by
         # solvers.grounding; computing them once here, at construction time, avoids
         # rebuilding them on every solve() call.
-        self._interior_of_node = torch.full((net.n,), -1, dtype=torch.long)
+        self._interior_of_node = torch.full((net.n,), -1, dtype=torch.long, device=net.device)
         self._interior_of_node[self.interior] = torch.arange(
-            len(self.interior), dtype=torch.long
+            len(self.interior), dtype=torch.long, device=net.device
         )
-        self._boundary_mask = torch.zeros(net.n, dtype=torch.bool)
+        self._boundary_mask = torch.zeros(net.n, dtype=torch.bool, device=net.device)
         self._boundary_mask[self.bound] = True
+        self._laplacian_topology = _LaplacianTopology(
+            self._src, self._tgt, len(self.interior), self._interior_of_node, self._boundary_mask
+        )
 
         # POTENTIAL-DEPENDENT NODAL SOURCES. Empty by default, so every
         # existing layer is unchanged. Each source's nodes must be INTERIOR unknowns of
@@ -441,7 +444,7 @@ class KirchhoffLayer(
                     f"KirchhoffLayer {name!r}: withdrawals entry "
                     f"{type(ns).__name__} is not a NodeWithdrawal"
                 )
-            pos = self._interior_of_node[ns.nodes]
+            pos = self._interior_of_node[ns.nodes.to(net.device)]
             if bool((pos < 0).any()):
                 bad = [
                     net.nodes[int(i)]
@@ -462,7 +465,7 @@ class KirchhoffLayer(
         self._storage_slices: list[tuple[int, int]] = []
         offset = 0
         for st in self._storage:
-            pos = self._interior_of_node[st.nodes]
+            pos = self._interior_of_node[st.nodes.to(net.device)]
             if bool((pos < 0).any()):
                 bad = [
                     net.nodes[int(i)]
@@ -482,7 +485,7 @@ class KirchhoffLayer(
         offset += sum(int(cols.numel()) for cols in self._boundary_storage_cols)
         # The boundary columns `phi_boundary` gives (every one but the boundary storage's,
         # which the solve reads from `history`), and the boundary storage's own.
-        held = torch.zeros(len(self.bound), dtype=torch.bool)
+        held = torch.zeros(len(self.bound), dtype=torch.bool, device=net.device)
         for cols in self._boundary_storage_cols:
             held[cols] = True
         self._held_cols = held.nonzero().flatten()
@@ -491,9 +494,11 @@ class KirchhoffLayer(
 
         # The edges of the laws that store (dynamic), and whether a step has anything to
         # take: a dynamic law, a storage or a law that reads the step's context.
-        dyn = [torch.arange(s, e) for el, (s, e) in
+        dyn = [torch.arange(s, e, device=net.device) for el, (s, e) in
                zip(self._laws, self._law_slices, strict=True) if el.dynamic]
-        self._dynamic_edges = torch.cat(dyn) if dyn else torch.zeros(0, dtype=torch.long)
+        self._dynamic_edges = (
+            torch.cat(dyn) if dyn else torch.zeros(0, dtype=torch.long, device=net.device)
+        )
         self._takes_step = bool(dyn) or bool(self._storage) or any(
             el._takes_ctx for el in self._laws)
         # whether a law reads the step-start potential differences and flows of its edges
@@ -577,7 +582,7 @@ class KirchhoffLayer(
         flow is an unknown of the layer (the edges of implicit and multi-port laws); empty
         on a layer without flow unknowns."""
         if self._unknowns is None:
-            return torch.zeros(0, dtype=torch.long)
+            return torch.zeros(0, dtype=torch.long, device=self.net.device)
         return self._unknowns.edges
 
     @property
@@ -896,6 +901,7 @@ class KirchhoffLayer(
             len(self.interior),
             self._interior_of_node,
             boundary_mask=self._boundary_mask,
+            _topology=getattr(self, "_laplacian_topology", None),
         )
         if node_slopes is None:
             return op
@@ -1336,7 +1342,7 @@ class KirchhoffLayer(
             return phi_boundary, sources, phi0, q0
         dtype = cdtype(self)
         phi_boundary, sources, phi0, q0 = (
-            None if v is None else torch.as_tensor(v).to(dtype)
+            None if v is None else torch.as_tensor(v, device=self.net.device).to(dtype)
             for v in (phi_boundary, sources, phi0, q0))
         check_frequency(self, drivers, [
             v.shape[:-1] for v in (phi_boundary, sources, phi0, q0) if v is not None])
@@ -1682,9 +1688,11 @@ class KirchhoffLayer(
         withdrawal from being reported ungrounded.
         """
         extra_grounded = self._extra_grounded(node_slopes)
+        topo = getattr(self, "_laplacian_topology", None)
         certified = spd_certificate(
             self._src, self._tgt, slopes, self._interior_of_node, self._boundary_mask,
             atol=0.0, extra_grounded=extra_grounded,
+            structurally_grounded=False if topo is None else topo.structurally_grounded,
         )
         if bool(torch.all(certified)):
             return
@@ -2068,28 +2076,46 @@ class KirchhoffLayer(
             # the threaded residual and operator of the fast path
             residual_fn = fn.residual_fn
             reuse_start = fn.layer_slopes and start is not None
+            start_box = [(x0, start)] if reuse_start else None
 
             def operator_fn(x, *params):
                 # At the starting point the grounding check's slopes are the first
                 # operator's, as on the primal path, where they are the same slopes
                 # (`layer_slopes`).
-                if x is x0 and reuse_start and not torch.is_grad_enabled():
-                    return self._operator_at(*start)
+                if start_box and not torch.is_grad_enabled():
+                    cached_x0, cached_start = start_box[0]
+                    if x is cached_x0:
+                        return self._operator_at(*cached_start)
                 return fn.operator_fn(x, *params)
         else:
+            start_box = None
+            track_last = [True]
+
             def residual_fn(x, *params):
                 r = fn.residual_fn(x, *params)
-                remember(r)
+                if track_last[0]:
+                    remember(r)
                 return r
 
             def operator_fn(x, *params):
-                last["op"] = fn.operator_fn(x, *params)
-                return last["op"]
+                op = fn.operator_fn(x, *params)
+                if track_last[0]:
+                    last["op"] = op
+                return op
 
-        x = self._newton_differentiable(fn, residual_fn, operator_fn, x0,
-                                        newton_kwargs, diagnostics, on_fail,
-                                        requested=requested)
-        parts = fn.root_parts(x)
+        try:
+            x = self._newton_differentiable(fn, residual_fn, operator_fn, x0,
+                                            newton_kwargs, diagnostics, on_fail,
+                                            requested=requested)
+            parts = fn.root_parts(x)
+        finally:
+            if start_box is not None:
+                start_box.clear()
+            if last is not None:
+                track_last[0] = False
+                last.clear()
+            fn.last = None
+            fn._rebuilt.clear()
         if parts is not None:
             return parts
         return self._output(x, phi_boundary, drivers, step, module_call)
@@ -2290,24 +2316,27 @@ class KirchhoffLayer(
                                            detach=False)
 
         try:
-            x = implicit_solve(residual, operator_fn, x0, all_params,
-                               diagnostics=diagnostics, **newton_kwargs)
-            if diagnostics is not None:
-                # `implicit_solve` writes the outcome; the method requested goes here
-                diagnostics["method"] = requested
-        except RuntimeError as exc:
-            if on_fail is not None:
-                on_fail(exc)
-            raise
-        # The adjoint linearises at the root, so the threading check must hold there: a law
-        # may read an un-threaded tensor only on a branch the starting guess did not reach.
-        # Newton's last residual is normally at the root it returns, and was checked.
-        root = x.detach()
-        last = fn.last
-        if not (last is not None and last[0].shape == root.shape
-                and torch.equal(last[0], root)):
-            self._require_threaded(lambda *params: residual_fn(root, *params), all_params)
-        return x
+            try:
+                x = implicit_solve(residual, operator_fn, x0, all_params,
+                                   diagnostics=diagnostics, **newton_kwargs)
+                if diagnostics is not None:
+                    # `implicit_solve` writes the outcome; the method requested goes here
+                    diagnostics["method"] = requested
+            except RuntimeError as exc:
+                if on_fail is not None:
+                    on_fail(exc)
+                raise
+            # The adjoint linearises at the root, so the threading check must hold there: a law
+            # may read an un-threaded tensor only on a branch the starting guess did not reach.
+            # Newton's last residual is normally at the root it returns, and was checked.
+            root = x.detach()
+            last = fn.last
+            if not (last is not None and last[0].shape == root.shape
+                    and torch.equal(last[0], root)):
+                self._require_threaded(lambda *params: residual_fn(root, *params), all_params)
+            return x
+        finally:
+            detached.clear()
 
     def adjoint(self, phi_interior, phi_boundary, drivers, grad_phi_interior, *, q=None,
                 dt=None, t=None, scheme=None, history=None, storage_flow=None):
@@ -2395,21 +2424,21 @@ class KirchhoffLayer(
                 f"unknown(s){', each a (Re, Im) pair: the real view' if u.w == 2 else ''}); "
                 f"got {got}")
 
-    def power_residual(self, phi, q, drivers, sources=None):
+    def power_residual(self, phi, q, drivers, sources=None, storage_flow=None):
         """Tellegen's power identity, zero at a converged solution.
 
         (dp*conj(q)).sum() - (head*conj(q)).sum() - (phi_bound * conj(A_bound @ q)).sum()
-        - (phi_interior * conj(sources_interior)).sum()
+        - (phi_interior * conj(sources_interior - withdrawals - storage)).sum()
 
         The conjugates change nothing on a real layer; on a phasor layer the identity is the
         complex power balance (real and imaginary parts both zero).
 
-        Derivation: dp = A^T phi + head, so dp^T q = phi^T (A q) + head^T q. Splitting
-        phi^T (A q) into interior and boundary parts and using A_I q = sources_I at a
-        converged solution (`residual` is exactly this equation) gives
-        dp^T q - head^T q - phi_bound.(A_bound q) - phi_interior.sources_I == 0.
-        `sources=None` (the default) means zero interior sources, matching `residual` and
-        `linear_init`.
+        Derivation: dp = A^T phi + head, so dp^T conj(q) = phi^T conj(A q) + head^T conj(q).
+        Splitting phi^T conj(A q) into interior and boundary parts and using
+        `A_I q - sources_I + withdrawals + storage = 0` at a converged solution (`balance` is
+        exactly this equation) gives the identity above. `sources=None` (the default) means
+        zero interior sources, matching `balance`, `residual` and `linear_init`; `storage_flow`
+        matches `balance` (`None` leaves storage out, a steady state).
         """
         drivers = drivers or {}
         d = self.dp(phi, drivers)
@@ -2418,9 +2447,14 @@ class KirchhoffLayer(
         phi_b = phi[..., self.bound]
         phi_i = phi[..., self.interior]
         s_I = self._source_interior(sources, phi_i)
+        w = self._node_withdrawal(phi, drivers, call=self._module_call())
+        if storage_flow is not None and self._storage:
+            w = self._add(w, self._scatter_storage(
+                lambda j, st: storage_flow[..., slice(*self._storage_slices[j])]))
+        net_s = s_I if w is None else s_I - w
         return (
             (d * q.conj()).sum(-1)
             - (head_only * q.conj()).sum(-1)
             - (phi_b * boundary_flow.conj()).sum(-1)
-            - (phi_i * s_I.conj()).sum(-1)
+            - (phi_i * net_s.conj()).sum(-1)
         )

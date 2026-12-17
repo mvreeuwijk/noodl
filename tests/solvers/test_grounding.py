@@ -263,3 +263,105 @@ def test_negative_slope_instance_is_diagnosed_as_negative_slope_not_ungrounded()
     assert out[0]["reason"] == "negative_slope"
     assert out[0]["edges"] == [2]
     assert out[0]["nodes"] == []  # every interior node IS grounded; the slope is the defect
+
+
+# ---------------------------------------------------- structurally_grounded fast path
+
+
+@pytest.mark.parametrize("atol", [-1e-3, 0.0, 1e-3])
+def test_structurally_grounded_fast_path_matches_slow_path_on_mixed_batches(atol):
+    """Covers `atol < 0`, `atol == 0`, `atol > 0`, all-active early return, negative-only
+    rejection (`need.any()` False), and mixed batches with partial fallback and
+    `extra_grounded`."""
+    src, tgt, interior_of_node, boundary_mask = _chain_with_parallel_edge()
+    # 0: all active (> max(0, atol))
+    # 1: parallel edge zero -> still grounded via edge 1
+    # 2: edge 0 zero -> ungrounded (unless rescued by extra_grounded)
+    # 3: slightly negative slope (-5e-4 > -1e-3 when atol < 0, but still non-SPD!)
+    # 4: sub-atol positive slope (5e-4: active for atol <= 0, inactive for atol = 1e-3)
+    slopes = torch.tensor(
+        [
+            [1.0, 1.0, 1.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+            [1.0, 1.0, -5e-4],
+            [5e-4, 1.0, 1.0],
+        ],
+        dtype=torch.float64,
+    )
+    # All-active batch (hits early return)
+    all_active = slopes[:1].expand(3, 3).clone()
+    ref_all = spd_certificate(
+        src, tgt, all_active, interior_of_node, boundary_mask,
+        atol=atol, structurally_grounded=False,
+    )
+    fast_all = spd_certificate(
+        src, tgt, all_active, interior_of_node, boundary_mask,
+        atol=atol, structurally_grounded=True,
+    )
+    assert torch.equal(fast_all, ref_all) and bool(fast_all.all())
+
+    # Active + negative only (need.any() is False, no fallback propagation)
+    no_need = slopes[[0, 3]]
+    ref_nn = spd_certificate(
+        src, tgt, no_need, interior_of_node, boundary_mask,
+        atol=atol, structurally_grounded=False,
+    )
+    fast_nn = spd_certificate(
+        src, tgt, no_need, interior_of_node, boundary_mask,
+        atol=atol, structurally_grounded=True,
+    )
+    assert torch.equal(fast_nn, ref_nn)
+    assert fast_nn.tolist() == [True, False]
+
+    # Full mixed batch (2D batch shape) without and with extra_grounded
+    slopes_2d = torch.stack([slopes, slopes.flip(0)], dim=0)
+    extra_bcast = torch.tensor([False, True, False])
+    extra_per = torch.zeros(2, 5, 3, dtype=torch.bool)
+    extra_per[0, 2, 1] = True  # rescues instance (0, 2) via node 1 -> edge 1 -> node 2
+    for extra in (None, extra_bcast, extra_per):
+        ref = spd_certificate(
+            src, tgt, slopes_2d, interior_of_node, boundary_mask,
+            atol=atol, extra_grounded=extra, structurally_grounded=False,
+        )
+        fast = spd_certificate(
+            src, tgt, slopes_2d, interior_of_node, boundary_mask,
+            atol=atol, extra_grounded=extra, structurally_grounded=True,
+        )
+        assert torch.equal(fast, ref), (atol, extra is not None)
+
+
+@pytest.mark.parametrize("atol", [-1e-3, 0.0, 1e-3])
+def test_structurally_grounded_matches_slow_path_on_random_graphs(atol):
+    gen = torch.Generator().manual_seed(42)
+    palette = torch.tensor([-1.0, -5e-4, 0.0, 5e-4, 1.0], dtype=torch.float64)
+    for _ in range(60):
+        n = int(torch.randint(2, 9, (1,), generator=gen))
+        n_bnd = int(torch.randint(1, n, (1,), generator=gen))
+        boundary_mask = torch.zeros(n, dtype=torch.bool)
+        boundary_mask[:n_bnd] = True
+        interior_of_node = torch.full((n,), -1, dtype=torch.long)
+        interior_of_node[n_bnd:] = torch.arange(n - n_bnd)
+        # Spanning tree from node 0 guarantees structural grounding, plus extra random edges
+        s_list, t_list = [], []
+        for u in range(1, n):
+            parent = int(torch.randint(0, u, (1,), generator=gen))
+            s_list.append(parent)
+            t_list.append(u)
+        extra_e = int(torch.randint(0, n, (1,), generator=gen))
+        for _ in range(extra_e):
+            s_list.append(int(torch.randint(0, n, (1,), generator=gen)))
+            t_list.append(int(torch.randint(0, n, (1,), generator=gen)))
+        src = torch.tensor(s_list, dtype=torch.long)
+        tgt = torch.tensor(t_list, dtype=torch.long)
+        slopes = palette[torch.randint(0, len(palette), (6, len(s_list)), generator=gen)]
+        extra_g = torch.rand((6, n), generator=gen) < 0.15
+        ref = spd_certificate(
+            src, tgt, slopes, interior_of_node, boundary_mask,
+            atol=atol, extra_grounded=extra_g, structurally_grounded=False,
+        )
+        fast = spd_certificate(
+            src, tgt, slopes, interior_of_node, boundary_mask,
+            atol=atol, extra_grounded=extra_g, structurally_grounded=True,
+        )
+        assert torch.equal(fast, ref)

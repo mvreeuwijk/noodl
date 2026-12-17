@@ -8,6 +8,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 # A newer push to the same branch or pull request cancels the run still in progress; main
 # finishes every run.
 concurrency:
@@ -17,6 +19,7 @@ jobs:
   branch:
     if: github.event_name == 'push' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,6 +27,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[dev]"
@@ -39,7 +44,7 @@ jobs:
           echo "paths=$paths" >> "$GITHUB_OUTPUT"
           echo "Testing: $paths" >> "$GITHUB_STEP_SUMMARY"
       # The paths are left unquoted on purpose: the shell expands their globs.
-      - run: pytest -q -rs --no-cov -n auto --junitxml=junit.xml ${{ steps.select.outputs.paths }}
+      - run: pytest -q -rs -n auto --junitxml=junit.xml ${{ steps.select.outputs.paths }}
       - name: Skip summary
         if: always()
         run: python .github/scripts/junit_summary.py junit.xml "branch tests (ubuntu, Python 3.12)" >> "$GITHUB_STEP_SUMMARY"
@@ -47,6 +52,7 @@ jobs:
   test:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       matrix:
         python-version: ["3.12"]
@@ -55,6 +61,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[dev]"
@@ -70,7 +78,7 @@ jobs:
       # NOODL_GOLDEN_EXACT is deliberately NOT set here: the golden file was recorded on another
       # machine and the Linux runner differs from it in the last ulp (PR #24 CI run), so every
       # job compares golden floats to rtol 1e-12 (see tests/test_golden_orchestration.py).
-      - run: pytest -q -rs -n auto --junitxml=junit.xml
+      - run: pytest -q -rs -n auto --cov=noodl --cov-report=term-missing --cov-fail-under=90 --junitxml=junit.xml
       - name: Skip summary
         if: always()
         run: python .github/scripts/junit_summary.py junit.xml "tests (ubuntu, Python 3.12)" >> "$GITHUB_STEP_SUMMARY"
@@ -81,41 +89,87 @@ jobs:
   minimum-versions:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: pip install "numpy==1.26.*" "torch==2.2.*" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
       - run: pip install -e ".[test]" "numpy==1.26.*" "torch==2.2.*"
       - run: >
-          pytest -q -rs --no-cov -n 2
+          pytest -q -rs -n 2 --junitxml=junit.xml
           tests/test_*.py tests/layers tests/solvers tests/operators tests/elements
           tests/components tests/apps/test_*.py
+      - name: Skip summary
+        if: always()
+        run: python .github/scripts/junit_summary.py junit.xml "minimum-versions (ubuntu, Python 3.11)" >> "$GITHUB_STEP_SUMMARY"
 
-  # Build the wheel and import it from a clean environment, outside the source tree,
+  # Build the wheel and sdist and import them from clean environments, outside the source tree,
   # so a missing package file or undeclared dependency fails here rather than for users.
   wheel-smoke:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip build
-      - run: python -m build --wheel --outdir dist
+      - run: python -m build --outdir dist
       - run: python -m venv /tmp/smoke
       - run: /tmp/smoke/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: /tmp/smoke/bin/pip install dist/*.whl
-      - run: cd /tmp && /tmp/smoke/bin/python -c "import noodl, noodl.apps.water, noodl.apps.sewer, noodl.apps.building_physics, noodl.apps.street_aq, noodl.apps.electrical; print(noodl.__name__, 'imports')"
+      - name: Verify wheel imports and minimal Kirchhoff solve
+        run: |
+          cd /tmp && /tmp/smoke/bin/python - <<'EOF'
+          import torch
+          import noodl
+          import noodl.apps.building_physics
+          import noodl.apps.electrical
+          import noodl.apps.inpfile
+          import noodl.apps.sewer
+          import noodl.apps.street_aq
+          import noodl.apps.water
+          import noodl.apps.wsimod
+          import noodl.modelica
+          from noodl.elements.powerlaw import PowerLaw
+          from noodl.layers.kirchhoff import KirchhoffLayer
+          from noodl.topology import Network
+
+          net = Network(dtype=torch.float64)
+          net.add_node("ambient")
+          net.add_node("room")
+          net.add_edge("room", "ambient", kind="airpath")
+          leak = PowerLaw(C=torch.tensor(0.01), n=torch.tensor(0.65))
+          layer = KirchhoffLayer(net, "air", [leak], boundary=["ambient"])
+          phi, q = layer.solve(
+              torch.zeros(1, dtype=torch.float64),
+              sources=torch.tensor([0.0, 0.05], dtype=torch.float64),
+              differentiable=False,
+          )
+          assert torch.isfinite(phi).all() and abs(float(q[0]) - 0.05) < 1e-6
+          print(noodl.__name__, noodl.__version__, "wheel smoke ok")
+          EOF
+      - name: Verify sdist install and import
+        run: |
+          python -m venv /tmp/smoke-sdist
+          /tmp/smoke-sdist/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+          /tmp/smoke-sdist/bin/pip install dist/*.tar.gz
+          cd /tmp && /tmp/smoke-sdist/bin/python -c "import noodl; print(noodl.__name__, noodl.__version__, 'sdist ok')"
 
   # Platform checks: the core subset of AGENTS.md on Windows and macOS. The applications
   # and the heavy reference comparisons stay on Linux (main job) to keep these affordable.
   windows:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -124,19 +178,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       # contamxpy (NIST ContamX) only has a Windows x86-64 wheel: this is the one job where
       # the CONTAM parity tests run rather than skip.
       - run: pip install -e ".[dev,contam]"
       - run: >
-          python -m pytest -q -rs --no-cov -n 2 --junitxml=junit.xml
+          python -m pytest -q -rs -n 2 --junitxml=junit.xml
           tests/test_*.py tests/layers tests/solvers tests/operators tests/elements
           tests/components tests/apps/test_*.py
       # Every CONTAM comparison, `slow` ones included (`-m ""`): the weekly slow workflow runs
       # on Linux, where contamxpy is not installable, so this is the only place they run.
       - run: >
-          python -m pytest -q -rs --no-cov -n 2 -m "" --junitxml=junit-contam.xml
+          python -m pytest -q -rs -n 2 -m "" --junitxml=junit-contam.xml
           tests/verification/test_contam_parity.py
       - name: Skip summary
         if: always()
@@ -147,17 +203,20 @@ jobs:
   macos:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       # macOS wheels are on PyPI; the CPU index only serves Linux and Windows builds.
       - run: pip install torch
       - run: pip install -e ".[dev]"
       - run: >
-          python -m pytest -q -rs --no-cov -n 2 --junitxml=junit.xml
+          python -m pytest -q -rs -n 2 --junitxml=junit.xml
           tests/test_*.py tests/layers tests/solvers tests/operators tests/elements
           tests/components tests/apps/test_*.py
       - name: Skip summary
