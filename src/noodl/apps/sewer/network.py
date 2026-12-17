@@ -40,8 +40,8 @@ from noodl.apps.sewer.xsect_spec import UNMODELLED_KINDS, Xsect
 from noodl.contracts import closure_spec
 from noodl.layers.transport import TransportLayer, active_interior
 from noodl.model import Model
+from noodl.refs import _clone_drivers, state_from
 from noodl.refs import initial_drivers as refs_initial_drivers
-from noodl.refs import state_from
 from noodl.topology import Network
 
 #: SWMM `FLOW_ROUTING` keywords -> the physical routing names.
@@ -1390,7 +1390,7 @@ def build_model(
                 ),
             )
     model.input_specs = {k: v for k, v in specs.items() if k in drivers}
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     model.inflow_schedule = net.inflows
     return model, state, drivers
 

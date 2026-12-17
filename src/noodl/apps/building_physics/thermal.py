@@ -24,7 +24,7 @@ from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.layers.transport import TransportLayer, active_interior
 from noodl.layout import broadcast_batch, per_instance
 from noodl.model import Drivers, Model, State
-from noodl.refs import drivers_from, state_from
+from noodl.refs import _clone_drivers, drivers_from, state_from
 from noodl.topology import Network
 
 if TYPE_CHECKING:
@@ -572,7 +572,7 @@ def build_model(
         state = initial_state(model)
         if controls is not None:
             state.update(controls.initial_state())
-        drivers = {k: v.clone() if isinstance(v, torch.Tensor) else v for k, v in template.items()}
+        drivers = _clone_drivers(template)
         return model, state, drivers
     return model
 

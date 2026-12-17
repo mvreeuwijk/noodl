@@ -305,24 +305,44 @@ def test_structurally_grounded_fast_path_matches_slow_path_on_mixed_batches(atol
     # All-active batch (hits early return)
     all_active = slopes[:1].expand(3, 3).clone()
     ref_all = spd_certificate(
-        src, tgt, all_active, interior_of_node, boundary_mask,
-        atol=atol, structurally_grounded=False,
+        src,
+        tgt,
+        all_active,
+        interior_of_node,
+        boundary_mask,
+        atol=atol,
+        structurally_grounded=False,
     )
     fast_all = spd_certificate(
-        src, tgt, all_active, interior_of_node, boundary_mask,
-        atol=atol, structurally_grounded=True,
+        src,
+        tgt,
+        all_active,
+        interior_of_node,
+        boundary_mask,
+        atol=atol,
+        structurally_grounded=True,
     )
     assert torch.equal(fast_all, ref_all) and bool(fast_all.all())
 
     # Active + negative only (need.any() is False, no fallback propagation)
     no_need = slopes[[0, 3]]
     ref_nn = spd_certificate(
-        src, tgt, no_need, interior_of_node, boundary_mask,
-        atol=atol, structurally_grounded=False,
+        src,
+        tgt,
+        no_need,
+        interior_of_node,
+        boundary_mask,
+        atol=atol,
+        structurally_grounded=False,
     )
     fast_nn = spd_certificate(
-        src, tgt, no_need, interior_of_node, boundary_mask,
-        atol=atol, structurally_grounded=True,
+        src,
+        tgt,
+        no_need,
+        interior_of_node,
+        boundary_mask,
+        atol=atol,
+        structurally_grounded=True,
     )
     assert torch.equal(fast_nn, ref_nn)
     assert fast_nn.tolist() == [True, False]
@@ -334,12 +354,24 @@ def test_structurally_grounded_fast_path_matches_slow_path_on_mixed_batches(atol
     extra_per[0, 2, 1] = True  # rescues instance (0, 2) via node 1 -> edge 1 -> node 2
     for extra in (None, extra_bcast, extra_per):
         ref = spd_certificate(
-            src, tgt, slopes_2d, interior_of_node, boundary_mask,
-            atol=atol, extra_grounded=extra, structurally_grounded=False,
+            src,
+            tgt,
+            slopes_2d,
+            interior_of_node,
+            boundary_mask,
+            atol=atol,
+            extra_grounded=extra,
+            structurally_grounded=False,
         )
         fast = spd_certificate(
-            src, tgt, slopes_2d, interior_of_node, boundary_mask,
-            atol=atol, extra_grounded=extra, structurally_grounded=True,
+            src,
+            tgt,
+            slopes_2d,
+            interior_of_node,
+            boundary_mask,
+            atol=atol,
+            extra_grounded=extra,
+            structurally_grounded=True,
         )
         assert torch.equal(fast, ref), (atol, extra is not None)
 
@@ -370,11 +402,23 @@ def test_structurally_grounded_matches_slow_path_on_random_graphs(atol):
         slopes = palette[torch.randint(0, len(palette), (6, len(s_list)), generator=gen)]
         extra_g = torch.rand((6, n), generator=gen) < 0.15
         ref = spd_certificate(
-            src, tgt, slopes, interior_of_node, boundary_mask,
-            atol=atol, extra_grounded=extra_g, structurally_grounded=False,
+            src,
+            tgt,
+            slopes,
+            interior_of_node,
+            boundary_mask,
+            atol=atol,
+            extra_grounded=extra_g,
+            structurally_grounded=False,
         )
         fast = spd_certificate(
-            src, tgt, slopes, interior_of_node, boundary_mask,
-            atol=atol, extra_grounded=extra_g, structurally_grounded=True,
+            src,
+            tgt,
+            slopes,
+            interior_of_node,
+            boundary_mask,
+            atol=atol,
+            extra_grounded=extra_g,
+            structurally_grounded=True,
         )
         assert torch.equal(fast, ref)

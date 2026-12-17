@@ -304,3 +304,43 @@ def test_direct_check_setup_catches_attributes_changed():
     net.graph.nodes["A"]["volume"] = 999.0
     report = check_setup(model, state, drivers)
     assert any(i.code == "attributes-changed" for i in report.errors)
+
+
+def test_unknown_layer_key_levels_on_closure_outputs_and_drivers():
+    """Closure-declared outputs under a layer prefix:
+    - skipped when the key is in `known` (e.g. a closure-carried state key or declared input);
+    - `warning` when it is a near-miss of a layer driver key;
+    - `info` when it has no close match (e.g. a reporting key owned by the closure).
+    Caller-supplied `drivers` keys under a layer prefix stay `warning` even without a close match.
+    """
+    net, base, state, drivers = _setup()
+
+    class MixedOutputs:
+        state_keys = ("thermal.carried_metric",)
+        integrates = False
+        outputs = (
+            "thermal.carried_metric",  # in `known` via closure_state -> skipped
+            "thermal.source",  # near-miss of `thermal.sources` -> warning
+            "thermal.diagnostic_metric",  # unrelated reporting key -> info
+        )
+
+        def __call__(self, st, drv):
+            z = torch.zeros(1, dtype=F64)
+            return dict.fromkeys(self.outputs, z)
+
+    model = Model(net, base.layers, closures=[*base.closures, MixedOutputs()])
+    st = {**state, "thermal.carried_metric": torch.zeros(1, dtype=F64)}
+    drv = {**drivers, "thermal.zzzz_unrelated": torch.zeros(1, dtype=F64)}
+    report = model.check(st, drv)
+
+    by_key = {i.key: i for i in report.issues if i.code == "unknown-layer-key"}
+    assert "thermal.carried_metric" not in by_key
+
+    assert by_key["thermal.source"].level == "warning"
+    assert "did you mean 'thermal.sources'" in by_key["thermal.source"].message
+
+    assert by_key["thermal.diagnostic_metric"].level == "info"
+    assert not any(i.key == "thermal.diagnostic_metric" for i in report.warnings)
+
+    # Caller-supplied driver key with no close match remains a warning.
+    assert by_key["thermal.zzzz_unrelated"].level == "warning"

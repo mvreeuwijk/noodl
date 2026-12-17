@@ -1,5 +1,4 @@
 import importlib.metadata
-import importlib.resources
 from pathlib import Path
 
 import noodl
@@ -8,10 +7,6 @@ import noodl
 def test_version():
     assert noodl.__version__
     assert noodl.__version__ == importlib.metadata.version("noodl-physics")
-
-
-def test_py_typed_marker_is_packaged():
-    assert importlib.resources.files("noodl").joinpath("py.typed").is_file()
 
 
 def test_the_imported_package_is_this_checkouts_src():

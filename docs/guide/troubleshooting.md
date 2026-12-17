@@ -99,7 +99,8 @@ ensembles on a GPU once the answer is validated against float64.
 | `two-flow-sources` | error | A transport layer's flows were given as a driver, but a potential layer already provides them. Remove the driver. |
 | `attributes-changed` | error | A node or edge attribute was edited after the layer was built; the layer copied the old values. Rebuild the laws, layers and model. |
 | `probe-needs-inputs`, `probe-failed` | error | `probe=True` needs both state and drivers, or the probe step itself raised; the message gives the exception. |
-| `unknown-layer-key`, `unknown-layer-prefix` | warning | A key with a layer's prefix but no such input, or a near-miss of a layer name. Usually a typo; the message suggests the name. |
+| `unknown-layer-key` | warning, info or error | A key with a layer's prefix that is not a driver/state key of that layer (`<layer>.q` on a conduction-only layer is an error). Always a warning on caller-supplied `state`/`drivers` and on near-miss closure outputs (suggesting the likely name); `info` on an unrelated closure-declared output (e.g. a reporting key like `street.u_canyon`). Skipped for known closure state or declared input keys. |
+| `unknown-layer-prefix` | warning | A key whose prefix is a near-miss of a layer name. Usually a typo; the message suggests the name. |
 | `unused-edge-kind` | warning or info | No layer uses an edge kind. A warning when it is a near-miss of a kind a layer uses (`"airpth"`), else information (a closure may work on it). |
 | `value-range` | warning | A temperature below 150 K: a Celsius value where kelvin is expected. |
 | `overwritten-output` | warning | A closure replaces what an earlier closure wrote without declaring it among its `inputs`. |

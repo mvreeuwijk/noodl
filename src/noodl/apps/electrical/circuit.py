@@ -42,6 +42,7 @@ from noodl.apps.electrical.waveforms import Constant, _Waveform
 from noodl.elements import Conductance, ConstitutiveLaw
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.model import Model
+from noodl.refs import _clone_drivers
 from noodl.storage import LinearStorage
 from noodl.topology import Network
 
@@ -575,7 +576,7 @@ def build_model(
     drivers: Drivers = {f"{LAYER}.phi_boundary": torch.zeros(1, dtype=dtype)}
     if phasor:
         drivers[layer.frequency_key] = torch.as_tensor(frequency, dtype=F64)
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     return model, {}, drivers
 
 

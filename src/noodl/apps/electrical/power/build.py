@@ -51,6 +51,7 @@ from noodl.apps.electrical.power.laws import PiBranch, Shunt, VoltageControlledG
 from noodl.apps.electrical.power.network import PowerNetwork
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.model import Model
+from noodl.refs import _clone_drivers
 from noodl.topology import Network
 
 Tensor = torch.Tensor
@@ -347,7 +348,7 @@ def build_power_flow(
         f"{POWER_LAYER}.phi_boundary": boundary,
         layer.frequency_key: torch.tensor(float(frequency), dtype=F64),
     }
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     return model, state, drivers
 
 

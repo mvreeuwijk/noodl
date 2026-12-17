@@ -338,3 +338,65 @@ def test_newly_declared_closures_pass_model_check():
     }
     rep = et.check(et_state, et_drivers, dt=1.0, probe=True)
     assert rep.ok and not rep.warnings, str(rep)
+
+
+def test_mutating_returned_drivers_in_place_does_not_rewrite_driver_template():
+    """Every builder clones its tensors into `model.driver_template` so an in-place edit on
+    the returned `drivers` never silently mutates the template or later `initial_drivers`."""
+    import dataclasses
+
+    from noodl.apps import building_physics, electrical
+    from noodl.apps.electrical import power
+    from noodl.apps.electrical.circuit import Circuit, Resistor, VoltageSource
+    from noodl.refs import initial_drivers as refs_initial_drivers
+    from tests._power_cases import four_bus
+
+    circuit = Circuit([VoltageSource("V1", "a", "0", 10.0), Resistor("R1", "a", "0", 2.0)])
+    power_net = four_bus()
+    bp_net = Network(dtype=F64)
+    bp_net.add_node("ambient", T0=285.0)
+    bp_net.add_node("room", volume=50.0, T0=293.15)
+    bp_net.add_edge("ambient", "room", kind="airpath", area=0.1, Cd=0.6, n=0.5, z_path=1.0)
+    bp_law = building_physics.orifice_law_from_edges(bp_net, "airpath")
+    dw_net = dataclasses.replace(sewer.tree_steady(), routing="dynamic_wave", geometry="tabulated")
+
+    cases = [
+        ("electrical.circuit", electrical.build_model(circuit), "electrical.phi_boundary"),
+        (
+            "electrical.power.ac",
+            power.build_power_flow(power_net),
+            f"{power.POWER_LAYER}.phi_boundary",
+        ),
+        (
+            "electrical.power.dc",
+            power.dc_power_flow(power_net),
+            f"{power.DC_LAYER}.phi_boundary",
+        ),
+        (
+            "building_physics.thermal",
+            building_physics.build_model(bp_net, air_laws=[bp_law], heads=[], return_inputs=True),
+            "thermal.x_boundary",
+        ),
+        (
+            "building_physics.prj",
+            building_physics.project_to_model(
+                building_physics.read_prj(DATA / "contam" / "duct_three_zone.prj")
+            ),
+            "air.phi_boundary",
+        ),
+        ("sewer.steady", sewer.build_model(sewer.tree_steady()), "water_quality.x_boundary"),
+        (
+            "sewer.dynwave",
+            sewer.build_dynamic_wave_model(dw_net),
+            "water.phi_boundary",
+        ),
+        ("street_aq", street_aq.build_model(_streets()), "street.sources"),
+        ("water", water.build_model(water.twoloop()), "water.sources"),
+    ]
+    for label, (model, _, drivers), key in cases:
+        before = drivers[key].clone()
+        drivers[key].fill_(999.0)
+        assert torch.equal(model.driver_template[key], before), label
+        fresh = refs_initial_drivers(model)
+        assert torch.equal(fresh[key], before), label
+        assert fresh[key] is not model.driver_template[key], label

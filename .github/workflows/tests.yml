@@ -131,6 +131,7 @@ jobs:
       - name: Verify wheel imports and minimal Kirchhoff solve
         run: |
           cd /tmp && /tmp/smoke/bin/python - <<'EOF'
+          import importlib.resources
           import torch
           import noodl
           import noodl.apps.building_physics
@@ -144,6 +145,10 @@ jobs:
           from noodl.elements.powerlaw import PowerLaw
           from noodl.layers.kirchhoff import KirchhoffLayer
           from noodl.topology import Network
+
+          assert importlib.resources.files("noodl").joinpath("py.typed").is_file(), (
+              "py.typed marker missing from built wheel"
+          )
 
           net = Network(dtype=torch.float64)
           net.add_node("ambient")
@@ -164,7 +169,7 @@ jobs:
           python -m venv /tmp/smoke-sdist
           /tmp/smoke-sdist/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
           /tmp/smoke-sdist/bin/pip install dist/*.tar.gz
-          cd /tmp && /tmp/smoke-sdist/bin/python -c "import noodl; print(noodl.__name__, noodl.__version__, 'sdist ok')"
+          cd /tmp && /tmp/smoke-sdist/bin/python -c "import importlib.resources, noodl; assert importlib.resources.files('noodl').joinpath('py.typed').is_file(); print(noodl.__name__, noodl.__version__, 'sdist ok')"
 
   # Platform checks: the core subset of AGENTS.md on Windows and macOS. The applications
   # and the heavy reference comparisons stay on Linux (main job) to keep these affordable.

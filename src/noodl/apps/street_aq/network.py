@@ -23,8 +23,8 @@ from noodl.layers.reaction import Reaction
 from noodl.layers.transport import TransportLayer, active_interior
 from noodl.layout import as_stacked
 from noodl.model import Drivers, Model, State
+from noodl.refs import _clone_drivers, state_from
 from noodl.refs import initial_drivers as refs_initial_drivers
-from noodl.refs import state_from
 from noodl.topology import Network
 
 if TYPE_CHECKING:
@@ -566,7 +566,7 @@ def build_model(
             (graph.n,) if n_species == 1 else (graph.n, n_species), dtype=_DTYPE
         ),
     }
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     return model, state, drivers
 
 

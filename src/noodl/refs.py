@@ -1252,11 +1252,17 @@ def state_from(model: Model, values: Mapping, *, base: Mapping | None = None) ->
     return state
 
 
+def _clone_drivers(drivers: Mapping) -> dict:
+    """Shallow copy of a driver mapping with every `Tensor` value cloned so callers
+    mutating returned drivers in place cannot rewrite a stored `model.driver_template`."""
+    return {k: v.clone() if isinstance(v, Tensor) else v for k, v in drivers.items()}
+
+
 def initial_drivers(model: Model, *, values: Mapping | None = None) -> dict[str, Tensor]:
     """A copy of the model's driver template (`model.driver_template`, which an
     application's `build_model` records), then `values` (see `drivers_from`)."""
     template = getattr(model, "driver_template", None) or {}
-    base = {k: v.clone() if isinstance(v, Tensor) else v for k, v in template.items()}
+    base = _clone_drivers(template)
     return drivers_from(model, values or {}, base=base)
 
 

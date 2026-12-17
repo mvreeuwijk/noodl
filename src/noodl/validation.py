@@ -372,6 +372,9 @@ def check_setup(
                 ref = model.refs[head]
                 suffixes = {str(ref.fields[o]).rpartition(".")[2] for o in ref.inputs}
                 if tail not in suffixes:
+                    # Mirror `unused-edge-kind` above: a near-miss of a layer driver key is
+                    # likely a typo (`warning`), whereas an unrelated `<layer>.<extra>` output
+                    # (e.g. a reporting key like `street.u_canyon`) is noted as `info`.
                     hint = difflib.get_close_matches(tail, sorted(suffixes), 1, 0.6)
                     add(
                         Issue(

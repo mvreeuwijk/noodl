@@ -58,6 +58,7 @@ from noodl.apps.sewer.xsect_tables import LCF, QCF
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.layers.transport import TransportLayer, active_interior
 from noodl.model import Model
+from noodl.refs import _clone_drivers
 from noodl.topology import Network
 
 if TYPE_CHECKING:
@@ -427,7 +428,7 @@ def build_dynamic_wave_model(
             unit="m",
             over=list(closure.outfall_names),
         )
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     model.inflow_schedule = net.inflows
     return model, state, drivers
 

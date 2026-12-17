@@ -383,6 +383,7 @@ from noodl.heads import DriverHead, EdgeHeads, Stack, Wind, WindProfile
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.layers.transport import UndefinedSteadyState, active_interior
 from noodl.model import Model
+from noodl.refs import _clone_drivers
 from noodl.topology import Network
 
 for _public in (
@@ -1590,7 +1591,7 @@ def project_to_model(
         rho_now = density(state, drivers)
         drivers["rho"], drivers["rho_amb"] = rho_now["rho"], rho_now["rho_amb"]
     state.update(model.initial_capacities(state, drivers))
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     return model, state, drivers
 
 

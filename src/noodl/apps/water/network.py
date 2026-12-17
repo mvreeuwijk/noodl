@@ -83,7 +83,7 @@ from noodl.elements.duct import Duct
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.layers.transport import TransportLayer, UndefinedSteadyState
 from noodl.model import Model
-from noodl.refs import drivers_from, state_from
+from noodl.refs import _clone_drivers, drivers_from, state_from
 from noodl.refs import initial_drivers as refs_initial_drivers
 from noodl.storage import LinearStorage
 from noodl.topology import Network
@@ -1608,7 +1608,7 @@ def build_model(
     model.tank_scheme = tank_scheme
     model.head_scale = scale
     model.water_network = net
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     return model, state, drivers
 
 

@@ -57,8 +57,11 @@ sparse = ["scipy>=1.11"]
 # restates `sparse`'s requirement (scipy) rather than referencing the extra recursively, because
 # the suite exercises the sparse-direct backend directly and a plain pin is one fewer resolver
 # feature to depend on. Keep the two in step.
+# `ruff` is pinned to one minor release (`~=0.16.9`) because CI gates on `ruff format --check .`
+# and `RUF` lint rules, whose formatting style and rule set can change across minor releases;
+# bump it deliberately alongside a re-format / lint pass.
 test = [
-    "pytest>=8", "pytest-xdist>=3", "ruff>=0.5", "hypothesis>=6", "pytest-cov", "scipy>=1.11",
+    "pytest>=8", "pytest-xdist>=3", "ruff~=0.16.9", "hypothesis>=6", "pytest-cov", "scipy>=1.11",
     "pyyaml>=6",
 ]
 # `reference` holds the third-party engines the comparison tests run against. It is separate
@@ -83,7 +86,7 @@ reference = ["pyswmm>=2.1", "wntr>=1.5", "six", "wsimod==0.8.1"]
 # `dev` = `test` + `reference` (restated for the same reason as above): everything the full
 # suite needs, and what `pip install -e ".[dev]"` installs.
 dev = [
-    "pytest>=8", "pytest-xdist>=3", "ruff>=0.5", "hypothesis>=6", "pytest-cov", "scipy>=1.11",
+    "pytest>=8", "pytest-xdist>=3", "ruff~=0.16.9", "hypothesis>=6", "pytest-cov", "scipy>=1.11",
     "pyswmm>=2.1", "wntr>=1.5", "six", "wsimod==0.8.1", "pyyaml>=6",
 ]
 # ContamX parity: NIST's `contamxpy` ships a Windows x86-64 wheel that

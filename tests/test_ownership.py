@@ -787,11 +787,7 @@ def test_core_allocations_follow_explicit_device_not_default_device():
         from noodl.layers._folding import _to_device
 
         moved_plan = _to_device(tl_fold._fold_plan, torch.device("meta"))
-        assert all(
-            t.device.type == "meta"
-            for t in moved_plan[:-1]
-            if isinstance(t, torch.Tensor)
-        )
+        assert all(t.device.type == "meta" for t in moved_plan[:-1] if isinstance(t, torch.Tensor))
         assert all(
             t.device.type == "meta"
             for b in moved_plan.buckets

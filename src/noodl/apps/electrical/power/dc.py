@@ -43,6 +43,7 @@ from noodl.apps.electrical.power.network import PowerNetwork
 from noodl.elements.conductance import Conductance
 from noodl.layers.kirchhoff import KirchhoffLayer
 from noodl.model import Model
+from noodl.refs import _clone_drivers
 from noodl.topology import Network
 
 Tensor = torch.Tensor
@@ -141,7 +142,7 @@ def dc_power_flow(net: PowerNetwork, *, learnable: bool = False) -> tuple[Model,
         f"{DC_LAYER}.sources": _f64(injection[b.id] / base for b in net.buses),
         f"{DC_LAYER}.edge_head": _f64(-math.radians(br.shift_deg) for br in branches),
     }
-    model.driver_template = dict(drivers)
+    model.driver_template = _clone_drivers(drivers)
     return model, {}, drivers
 
 
