@@ -212,10 +212,10 @@ drivers = initial_drivers(
     model, values={th.boundary_temperature: {"ambient": 283.15}, th.sources: {"door.a": 1000.0}}
 )
 model.check(state, drivers, names=names).raise_for_errors(strict=True)
-state = model.step(state, drivers, dt=60.0)
+state = model.step(state, drivers, dt=60.0, layer_options={"air": {"atol": 1e-13}})
 print(rooms)
 print(sorted(th.temperature.named(state[th.temperature])))
-print(abs(float(names.boundary_flows("B", "airpath", state[air.flow]))) < 1e-7)
+print(abs(float(names.boundary_flows("B", "airpath", state[air.flow]))) < 1e-9)
 ```
 
 ```text
