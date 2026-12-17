@@ -91,3 +91,24 @@ def test_gradient_matches_the_implicit_function_rule():
     x = solve_monotone(_cube_minus_c, lo, hi, c)
     (grad_c,) = torch.autograd.grad(x, c)
     torch.testing.assert_close(grad_c, torch.tensor(1.0 / (3.0 * 2.0**2), dtype=torch.float64))
+
+
+def test_f_and_df_matches_autograd_path_and_preserves_gradients():
+    def cube_and_df(x, c):
+        return x**3 - c, 3.0 * x**2
+
+    c_val = torch.tensor([1.0, -8.0, 27.0], dtype=torch.float64)
+    lo = torch.full((3,), -5.0, dtype=torch.float64)
+    hi = torch.full((3,), 5.0, dtype=torch.float64)
+
+    ref = solve_monotone(_cube_minus_c, lo, hi, c_val)
+    got = solve_monotone(_cube_minus_c, lo, hi, c_val, f_and_df=cube_and_df)
+    torch.testing.assert_close(got, ref, rtol=1e-12, atol=1e-12)
+
+    c_grad = c_val.clone().requires_grad_(True)
+    assert torch.autograd.gradcheck(
+        lambda c_: solve_monotone(_cube_minus_c, lo, hi, c_, f_and_df=cube_and_df),
+        (c_grad,),
+        eps=1e-6,
+        atol=1e-6,
+    )

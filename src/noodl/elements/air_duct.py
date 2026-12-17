@@ -79,9 +79,40 @@ def _friction(Re: Tensor, rel: Tensor, f_3500: Tensor | None = None) -> tuple[Te
     slope_mid = (f_3500 - f_edge) / (TURBULENT_RE - LAMINAR_RE)
     Re_mid = Re.clamp(min=LAMINAR_RE, max=TURBULENT_RE)
     f_mid = f_edge + (Re_mid - LAMINAR_RE) * slope_mid
-    f_turb, df_turb = _colebrook(Re.clamp(min=TURBULENT_RE), rel)
     turbulent = Re >= TURBULENT_RE
+    if not torch.is_grad_enabled() and not bool(turbulent.any()):
+        return f_mid, slope_mid.expand_as(f_mid)
+    f_turb, df_turb = _colebrook(Re.clamp(min=TURBULENT_RE), rel)
     return torch.where(turbulent, f_turb, f_mid), torch.where(turbulent, df_turb, slope_mid)
+
+
+def _duct_loss_and_slope(
+    F: Tensor,
+    rho: Tensor,
+    mu: Tensor,
+    L: Tensor,
+    D: Tensor,
+    eps: Tensor,
+    C: Tensor,
+    A: Tensor,
+    f_3500: Tensor | None = None,
+) -> tuple[Tensor, Tensor]:
+    """`(dp, d dp / d F)` of a duct carrying `F >= 0` kg/s in a single `_friction` pass."""
+    Re = F * D / (mu * A)
+    laminar_r = _laminar_resistance(rho, mu, L, D, A)
+    per_flow = F / (rho * A * A)
+    dynamic = 0.5 * F * per_flow
+    laminar = Re <= LAMINAR_RE
+    if not torch.is_grad_enabled() and bool(laminar.all()):
+        return laminar_r * F + C * dynamic, laminar_r + C * per_flow
+    f, df = _friction(Re, eps / D, f_3500=f_3500)
+    lo_dp = laminar_r * F
+    hi_dp = f * (L / D) * dynamic
+    hi_slope = (L / D) * (f * per_flow + 0.5 * F * per_flow * df * D / (mu * A))
+    return (
+        torch.where(laminar, lo_dp, hi_dp) + C * dynamic,
+        torch.where(laminar, laminar_r, hi_slope) + C * per_flow,
+    )
 
 
 def _duct_loss(
@@ -104,11 +135,19 @@ def _duct_loss(
 
 
 def _duct_loss_slope(
-    F: Tensor, rho: Tensor, mu: Tensor, L: Tensor, D: Tensor, eps: Tensor, C: Tensor, A: Tensor
+    F: Tensor,
+    rho: Tensor,
+    mu: Tensor,
+    L: Tensor,
+    D: Tensor,
+    eps: Tensor,
+    C: Tensor,
+    A: Tensor,
+    f_3500: Tensor | None = None,
 ) -> Tensor:
     """d dp / d F of `_duct_loss` at F >= 0, in closed form."""
     Re = F * D / (mu * A)
-    f, df = _friction(Re, eps / D)
+    f, df = _friction(Re, eps / D, f_3500=f_3500)
     per_flow = F / (rho * A * A)
     laminar = _laminar_resistance(rho, mu, L, D, A)
     turbulent = L / D * (f * per_flow + 0.5 * F * per_flow * df * D / (mu * A))
@@ -132,6 +171,11 @@ def _least_quadratic_loss(rho, L, D, eps, C, A) -> Tensor:
 
 def _scaled_residual(x, scale, target, rho, mu, L, D, eps, C, A, f_3500):
     return _duct_loss(scale * x, rho, mu, L, D, eps, C, A, f_3500=f_3500) - target
+
+
+def _scaled_residual_and_deriv(x, scale, target, rho, mu, L, D, eps, C, A, f_3500):
+    dp, slope = _duct_loss_and_slope(scale * x, rho, mu, L, D, eps, C, A, f_3500=f_3500)
+    return dp - target, scale * slope
 
 
 class _UpstreamAir(ConstitutiveLaw):
@@ -293,6 +337,7 @@ class AirDuct(_UpstreamAir):
             A,
             f_3500,
             tol=4.0 * torch.finfo(dp.dtype).eps,
+            f_and_df=_scaled_residual_and_deriv,
         )
         F = scale * x
         return torch.where(forward, F, -F)

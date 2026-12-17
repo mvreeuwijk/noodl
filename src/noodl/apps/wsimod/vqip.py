@@ -17,12 +17,26 @@ from torch.autograd.function import once_differentiable
 
 from noodl._broadcast import broadcast_shapes
 
+_ZERO_F64 = torch.tensor(0.0, dtype=torch.float64)
+_ONE_F64 = torch.tensor(1.0, dtype=torch.float64)
+
 
 def _f64(x) -> Tensor:
     """Coerce `x` to a float64 tensor (keeping an existing float64 tensor as-is)."""
-    if isinstance(x, Tensor) and x.dtype == torch.float64:
-        return x
+    if isinstance(x, Tensor):
+        return x if x.dtype == torch.float64 else x.to(torch.float64)
+    if x == 0.0:
+        return _ZERO_F64
+    if x == 1.0:
+        return _ONE_F64
     return torch.as_tensor(x, dtype=torch.float64)
+
+
+def _any_bool(mask) -> bool:
+    """`bool(mask.any())` without launching a reduction kernel on 0-d scalar masks."""
+    if not isinstance(mask, Tensor):
+        return bool(mask)
+    return bool(mask) if mask.ndim == 0 else bool(mask.any())
 
 
 @dataclass(frozen=True)
@@ -36,6 +50,7 @@ class Pollutants:
     additive_mask: Tensor = field(init=False, compare=False, repr=False)
     non_additive_mask: Tensor = field(init=False, compare=False, repr=False)
     volume_or_additive_mask: Tensor = field(init=False, compare=False, repr=False)
+    non_additive_indices: tuple[int, ...] = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         names = tuple(self.names)
@@ -61,6 +76,11 @@ class Pollutants:
         object.__setattr__(self, "non_additive_mask", non)
         object.__setattr__(
             self, "volume_or_additive_mask", add | torch.tensor([True] + [False] * len(names))
+        )
+        object.__setattr__(
+            self,
+            "non_additive_indices",
+            tuple(1 + i for i, n in enumerate(names) if n in self.non_additive),
         )
 
     def column(self, name: str) -> int:
@@ -101,15 +121,27 @@ def safe_den(den: Tensor) -> Tensor:
     return torch.where(den != 0, den, 1.0)
 
 
+def _scalar(x: Tensor) -> float:
+    return x.detach().item() if x.requires_grad else x.item()
+
+
 def tmin(a: Tensor, b: Tensor) -> Tensor:
     """Python's ``min(a, b)``: ``a`` unless ``b < a``; detached comparison, gradient to the pick."""
-    a, b = torch.as_tensor(a, dtype=torch.float64), torch.as_tensor(b, dtype=torch.float64)
+    a, b = _f64(a), _f64(b)
+    if a.ndim == 0 and b.ndim == 0:
+        pick_b = _scalar(b) < _scalar(a)
+        if not torch.is_grad_enabled() or not (a.requires_grad if pick_b else b.requires_grad):
+            return b if pick_b else a
     return torch.where((b < a).detach(), b, a)
 
 
 def tmax(a: Tensor, b: Tensor) -> Tensor:
     """Python's ``max(a, b)``: ``a`` unless ``b > a``; detached comparison, gradient to the pick."""
-    a, b = torch.as_tensor(a, dtype=torch.float64), torch.as_tensor(b, dtype=torch.float64)
+    a, b = _f64(a), _f64(b)
+    if a.ndim == 0 and b.ndim == 0:
+        pick_b = _scalar(b) > _scalar(a)
+        if not torch.is_grad_enabled() or not (a.requires_grad if pick_b else b.requires_grad):
+            return b if pick_b else a
     return torch.where((b > a).detach(), b, a)
 
 
@@ -124,6 +156,17 @@ def write(active: Tensor, new: Tensor, old: Tensor) -> Tensor:
         new = torch.as_tensor(new)
     if not isinstance(old, Tensor):
         old = torch.as_tensor(old)
+    if (
+        isinstance(active, Tensor)
+        and active.ndim == 0
+        and new.shape == old.shape
+        and new.dtype == old.dtype
+    ):
+        take_new = bool(active)
+        if not torch.is_grad_enabled() or not (
+            old.requires_grad if take_new else new.requires_grad
+        ):
+            return new if take_new else old
     if max(new.ndim, old.ndim) > active.ndim:
         active = active[..., None]
     return torch.where(active, new, old)
@@ -134,6 +177,26 @@ def sum_vqip(p: Pollutants, t1: Tensor, t2: Tensor) -> Tensor:
     ``(t2·V2 + t1·V1)/V`` when ``V > 0``, otherwise keep ``t1``."""
     if not p.non_additive:
         return t1 + t2
+    if t1.ndim == 1 and t2.ndim == 1:
+        if not torch.is_grad_enabled():
+            out = t1 + t2
+            vol = out[0].item()
+            if vol > 0.0:
+                v1 = t1[0].item()
+                v2 = t2[0].item()
+                for idx in p.non_additive_indices:
+                    out[idx] = (t2[idx].item() * v2 + t1[idx].item() * v1) / vol
+            else:
+                for idx in p.non_additive_indices:
+                    out[idx] = t1[idx]
+            return out
+        v1, v2 = t1[0], t2[0]
+        vol = v1 + v2
+        summed = t1 + t2
+        if _scalar(vol) > 0.0:
+            blended = (t2 * v2 + t1 * v1) / vol
+            return torch.where(p.volume_or_additive_mask, summed, blended)
+        return torch.where(p.volume_or_additive_mask, summed, t1)
     vol = t1[..., :1] + t2[..., :1]
     summed = t1 + t2
     pos = vol > 0
@@ -174,6 +237,32 @@ def v_distill_vqip(t: Tensor, v: Tensor) -> Tensor:
 def v_change_vqip(p: Pollutants, t: Tensor, v: Tensor) -> Tensor:
     """core.py:251-284. ``V > 0``: ``ratio = v/V``, volume ``V·ratio``, additive columns
     times ``ratio``; otherwise volume ``v`` and pollutants unchanged."""
+    if t.ndim == 1:
+        if not isinstance(v, Tensor):
+            v = _f64(v)
+        elif v.dtype != torch.float64:
+            v = v.to(torch.float64)
+        if v.ndim == 0:
+            if not torch.is_grad_enabled():
+                vol = t[0].item()
+                if vol > 0.0:
+                    out = t * (v.item() / vol)
+                    for idx in p.non_additive_indices:
+                        out[idx] = t[idx]
+                    return out
+                out = t.clone()
+                out[0] = v
+                return out
+            vol = t[0]
+            if _scalar(vol) > 0.0:
+                scaled = t * (v / vol)
+                return (
+                    scaled
+                    if not p.non_additive
+                    else torch.where(p.volume_or_additive_mask, scaled, t)
+                )
+            v1 = v.unsqueeze(0)
+            return v1 if p.K == 0 else torch.cat([v1, t[1:]], dim=0)
     t, v = _broadcast(t, v)
     v = v[..., None]
     vol = t[..., :1]

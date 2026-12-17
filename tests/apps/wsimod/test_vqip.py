@@ -254,3 +254,44 @@ def test_gradcheck_on_the_python_math_helpers(helper):
     x = (0.5 + torch.rand(5, generator=torch.Generator().manual_seed(3), dtype=torch.float64)) * 2
     x.requires_grad_(True)
     assert torch.autograd.gradcheck(helper, (x,))
+
+
+def test_no_grad_unbatched_sum_and_v_change_are_bitwise_identical_to_batched():
+    """The unbatched ``no_grad`` fast paths in `sum_vqip` and `v_change_vqip` must be
+    bitwise identical to the general batched/grad-enabled path across positive volumes,
+    zero volumes, and both additive and non-additive pollutants (D1)."""
+    p_mix = Pollutants(
+        ("temperature", "nitrate", "ph", "do"),
+        ("nitrate", "do"),
+        ("temperature", "ph"),
+    )
+    p_add = Pollutants(("nitrate", "do"), ("nitrate", "do"), ())
+    for p in (p_mix, p_add):
+        width = p.K + 1
+        t1_pos = torch.tensor([3.25, 14.5, 0.7, 7.2, 2.1][:width], dtype=torch.float64)
+        t2_pos = torch.tensor([1.75, 18.25, 0.4, 6.8, 0.9][:width], dtype=torch.float64)
+        t_zero = torch.tensor([0.0, 11.0, 0.0, 7.0, 0.0][:width], dtype=torch.float64)
+
+        for a, b in ((t1_pos, t2_pos), (t1_pos, t_zero), (t_zero, t2_pos), (t_zero, t_zero)):
+            with torch.no_grad():
+                fast = sum_vqip(p, a, b)
+            with torch.enable_grad():
+                grad_1d = sum_vqip(
+                    p, a.clone().requires_grad_(True), b.clone().requires_grad_(True)
+                )
+                batched = sum_vqip(p, a.unsqueeze(0), b.unsqueeze(0))[0]
+            assert torch.equal(fast, grad_1d.detach())
+            assert torch.equal(fast, batched)
+
+        for src in (t1_pos, t_zero):
+            for v_new in (0.0, 2.5, 5.75):
+                v_t = torch.tensor(v_new, dtype=torch.float64)
+                with torch.no_grad():
+                    fast = v_change_vqip(p, src, v_t)
+                with torch.enable_grad():
+                    grad_1d = v_change_vqip(
+                        p, src.clone().requires_grad_(True), v_t.clone().requires_grad_(True)
+                    )
+                    batched = v_change_vqip(p, src.unsqueeze(0), v_t.unsqueeze(0))[0]
+                assert torch.equal(fast, grad_1d.detach())
+                assert torch.equal(fast, batched)

@@ -52,14 +52,11 @@ Tensor = torch.Tensor
 # The largest FLAT batch (product of the leading dims of `b`) for which `method="auto"` still
 # routes a certified-SPD, sparse-capable operator to sparse-direct. Above it, `auto` uses PCG.
 #
-# WHY THERE IS A THRESHOLD AT ALL. `_sparse_direct` factorises instance by instance in a
-# PYTHON LOOP (SuperLU has no batched entry point), so its cost is linear in the ensemble
-# size; PCG's cost is sub-linear, because its arithmetic is batched torch. The two therefore
-# cross. 32 is the last measured batch at which the factorisation is clearly ahead and 64 is
-# the tie; the whole 32-64 band is within 1.0-1.5x, so choosing 32 rather than 64 costs
-# little. It is a CPU + SciPy measurement at one problem size, and is the thing to re-measure
-# when either changes. Data: see docs/project/design/solvers.md#the-ensemble-threshold.
-_SPARSE_DIRECT_MAX_BATCH = 32
+# Re-measured after adding shared-pattern CSC construction (`_csc_batch_iter`) and symmetric
+# SPD ordering (`permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0`): on CPU the composed
+# Kirchhoff benchmark (1028 unknowns) stays ~2x faster under sparse-direct all the way past
+# B=250.
+_SPARSE_DIRECT_MAX_BATCH = 256
 
 # Set once, the first time `auto` falls back to PCG for the ONE reason that is an environment
 # fault rather than a modelling fact: a certified-SPD operator offered a sparse form, the
@@ -342,7 +339,7 @@ def _transport_auto_sparse_direct_ok(op, rhs: Tensor | None, layer_name: str) ->
     return True
 
 
-def _sparse_direct(op, b: Tensor, where: str, triplet=None) -> SolveResult:
+def _sparse_direct(op, b: Tensor, where: str, triplet=None, *, spd: bool = False) -> SolveResult:
     """SciPy sparse LU (SuperLU) of `op.assemble_sparse()`, PER INSTANCE, with per-instance
     singularity status -- the sparse-direct reference path.
 
@@ -386,18 +383,28 @@ def _sparse_direct(op, b: Tensor, where: str, triplet=None) -> SolveResult:
             f"use method='auto', 'cg', 'gmres' or 'direct'."
         ) from exc
 
+    k_shared = 1
     if triplet is None:
-        # Not pre-fetched by the "auto" branch, so this is an EXPLICIT method="sparse_direct":
-        # an operator with no sparse form is a caller error here, not a reason to fall back.
-        assemble_sparse = getattr(op, "assemble_sparse", None)
-        triplet = _sparse_triplet(op)
-        if triplet is None:
-            raise ValueError(
-                f"{where}: method='sparse_direct' requires op.assemble_sparse() to return a "
-                f"(row, col, values) COO triplet, but this operator "
-                f"{'returned None' if assemble_sparse is not None else 'has no assemble_sparse'}"
-            )
-    row, col, values = triplet
+        shared_fn = getattr(op, "assemble_sparse_shared", None)
+        shared = shared_fn() if shared_fn is not None else None
+        if shared is not None:
+            row, col, values, k_shared = shared
+        else:
+            # Not pre-fetched by the "auto" branch, so this is an EXPLICIT method="sparse_direct":
+            # an operator with no sparse form is a caller error here, not a reason to fall back.
+            assemble_sparse = getattr(op, "assemble_sparse", None)
+            triplet = _sparse_triplet(op)
+            if triplet is None:
+                reason = (
+                    "returned None" if assemble_sparse is not None else "has no assemble_sparse"
+                )
+                raise ValueError(
+                    f"{where}: method='sparse_direct' requires op.assemble_sparse() to return a "
+                    f"(row, col, values) COO triplet, but this operator {reason}"
+                )
+            row, col, values = triplet
+    else:
+        row, col, values = triplet
     if torch.is_grad_enabled() and (b.requires_grad or values.requires_grad):
         raise RuntimeError(
             f"{where}: method='sparse_direct' is not differentiable (the factorisation and "
@@ -408,6 +415,7 @@ def _sparse_direct(op, b: Tensor, where: str, triplet=None) -> SolveResult:
 
     out_dtype = torch.result_type(values, b)
     m = int(b.shape[-1])
+    m_block = m // k_shared
     nnz = int(row.shape[-1])
     batch = broadcast_shapes(values.shape[:-1], b.shape[:-1])
     # The flat instance count is computed, never inferred with a -1: a system with zero
@@ -428,20 +436,44 @@ def _sparse_direct(op, b: Tensor, where: str, triplet=None) -> SolveResult:
     b_np = b_flat.detach().cpu().to(work_dtype).numpy()
     x_np = b_np.copy()
     singular_flat = torch.zeros(n_flat, dtype=torch.bool)
-    # `m == 0` is a system with no unknowns: already solved, and SuperLU has nothing to
-    # factorise. The empty `x_np` below IS the unique solution, and the residual machinery
-    # that follows reports it as converged with a zero residual, exactly as pcg did.
-    for i, A_i in enumerate(_csc_batch_iter(row_np, col_np, values_np, m, scipy.sparse)):
+
+    use_spd_ordering = spd and m_block >= 16
+
+    def _factor_and_solve(A_i, rhs_i):
         try:
-            lu = scipy.sparse.linalg.splu(A_i)
+            if use_spd_ordering:
+                # Certified SPD matrices need no partial pivoting and get ~2.2x less fill-in
+                # under symmetric minimum-degree ordering (`MMD_AT_PLUS_A`). Skip for tiny
+                # systems (`m_block < 16`) where fill-in is negligible and default ordering
+                # has lower overhead. Fall back to default pivoting if SuperLU hits a
+                # near-singular pivot before declaring singularity.
+                try:
+                    lu = scipy.sparse.linalg.splu(
+                        A_i, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0
+                    )
+                except RuntimeError:
+                    lu = scipy.sparse.linalg.splu(A_i)
+            else:
+                lu = scipy.sparse.linalg.splu(A_i)
         except RuntimeError:
             # SuperLU reports an exactly singular factor by raising, for THIS instance only;
             # its siblings are independent matrices and are still solved (per-instance
             # status, never a whole-batch abort).
+            return None
+        if k_shared > 1:
+            return lu.solve(rhs_i.reshape(k_shared, m_block).T).T.reshape(m)
+        return lu.solve(rhs_i)
+
+    # `m == 0` is a system with no unknowns: already solved, and SuperLU has nothing to
+    # factorise. The empty `x_np` below IS the unique solution, and the residual machinery
+    # that follows reports it as converged with a zero residual, exactly as pcg did.
+    for i, A_i in enumerate(_csc_batch_iter(row_np, col_np, values_np, m_block, scipy.sparse)):
+        sol = _factor_and_solve(A_i, b_np[i])
+        if sol is None:
             singular_flat[i] = True
             x_np[i] = 0.0
-            continue
-        x_np[i] = lu.solve(b_np[i])
+        else:
+            x_np[i] = sol
 
     x = torch.from_numpy(x_np).to(device=b.device, dtype=out_dtype).reshape(*batch, m)
     singular = singular_flat.to(b.device).reshape(batch)
@@ -610,7 +642,7 @@ def solve(
             triplet = _auto_sparse_triplet(op, b)
             if triplet is not None:
                 backend = "sparse_direct"
-                result = _sparse_direct(op, b, where, triplet)
+                result = _sparse_direct(op, b, where, triplet, spd=True)
             else:
                 backend = "pcg"
                 result = pcg(

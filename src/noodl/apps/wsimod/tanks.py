@@ -191,7 +191,8 @@ class Tank:
         """``tanks.py:160-205``: returns what was rejected. ``force`` adds everything; otherwise
         ``max(V_in - excess, 0)`` is rejected and the rest enters."""
         p = self.p
-        active = torch.as_tensor(active, dtype=torch.bool)
+        if not isinstance(active, Tensor) or active.dtype != torch.bool:
+            active = torch.as_tensor(active, dtype=torch.bool)
         if force:
             self.storage = write(active, sum_vqip(p, self.storage, vqip), self.storage)
             return self.ctx.empty()
@@ -428,7 +429,8 @@ class QueueTank(Tank):
         (spec, Nodes, QueueTank). The arc does not record it as dropped (W49): the tank's storage
         holds it and the mass balance counts it there."""
         p = self.p
-        active = torch.as_tensor(active, dtype=torch.bool)
+        if not isinstance(active, Tensor) or active.dtype != torch.bool:
+            active = torch.as_tensor(active, dtype=torch.bool)
         if force:
             self.storage = write(active, sum_vqip(p, self.storage, vqip), self.storage)
             self.active_storage = write(
@@ -446,7 +448,8 @@ class QueueTank(Tank):
         """``tanks.py:541-564``: ``min(request, active V)`` at ``active_storage``'s
         concentration, out of ``active_storage`` and ``storage``. No ``V == 0`` test."""
         p = self.p
-        active = torch.as_tensor(active, dtype=torch.bool)
+        if not isinstance(active, Tensor) or active.dtype != torch.bool:
+            active = torch.as_tensor(active, dtype=torch.bool)
         volume = dmin(
             self.ctx,
             f"{self.site}/pull_storage/clip",

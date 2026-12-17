@@ -928,15 +928,19 @@ def test_auto_takes_sparse_direct_for_an_unbatched_solve(monkeypatch):
 
 
 def test_the_batch_threshold_counts_every_leading_dimension(monkeypatch):
-    """The threshold is on the FLAT batch size, so a (6, 6) batch is 36 instances and is
-    above a threshold of 32 even though neither leading dimension is.
+    """The threshold is on the FLAT batch size, so a `(side, side)` batch exceeds
+    `_SPARSE_DIRECT_MAX_BATCH` even though neither leading dimension does.
     """
+    import math
+
     import noodl.solvers.select as select_module
 
+    side = math.isqrt(select_module._SPARSE_DIRECT_MAX_BATCH) + 1
+    assert side <= select_module._SPARSE_DIRECT_MAX_BATCH < side * side
     pcg_calls = _spy(monkeypatch, select_module, "pcg")
     splu_calls = _spy_splu(monkeypatch)
-    op = _chain_op(torch.ones(6, 6, 2))
-    solve(op, torch.ones(6, 6, 2))
+    op = _chain_op(torch.ones(side, side, 2))
+    solve(op, torch.ones(side, side, 2))
     assert pcg_calls["count"] == 1
     assert splu_calls["count"] == 0
 
@@ -1170,3 +1174,26 @@ def test_direct_and_sparse_direct_promote_mixed_dtypes():
     assert res_sparse.x.dtype == torch.float64
     ref = torch.linalg.solve(op64.assemble(), b32.to(torch.float64))
     torch.testing.assert_close(res_sparse.x, ref, rtol=1e-12, atol=1e-14)
+
+
+def test_sparse_direct_spd_ordering_matches_dense_solve():
+    """SPD `permc_spec='MMD_AT_PLUS_A'` + `diag_pivot_thresh=0.0` in `_sparse_direct`
+    agree with dense `torch.linalg.solve` to machine precision across all instances."""
+    from noodl.operators.graph import GraphLaplacianOperator
+
+    m = 72
+    B = 12
+    src = torch.arange(m, dtype=torch.long)
+    tgt = torch.arange(1, m + 1, dtype=torch.long)
+    interior_of_node = torch.cat([torch.arange(m, dtype=torch.long), torch.tensor([-1])])
+    boundary_mask = torch.cat([torch.zeros(m, dtype=torch.bool), torch.tensor([True])])
+    gen = torch.Generator().manual_seed(11)
+    slopes = 0.5 + torch.rand(B, m, dtype=torch.float64, generator=gen)
+    b = torch.randn(B, m, dtype=torch.float64, generator=gen)
+
+    op = GraphLaplacianOperator(src, tgt, slopes, m, interior_of_node, boundary_mask=boundary_mask)
+    res_auto = solve(op, b, method="auto")
+    res_explicit = solve(op, b, method="sparse_direct")
+    ref = torch.linalg.solve(op.assemble(), b)
+    torch.testing.assert_close(res_auto.x, ref, rtol=1e-11, atol=1e-12)
+    torch.testing.assert_close(res_explicit.x, ref, rtol=1e-11, atol=1e-12)

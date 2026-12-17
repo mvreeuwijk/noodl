@@ -49,6 +49,12 @@ def _fan_residual(q: Tensor, dp: Tensor, coeffs: Tensor) -> Tensor:
     return c0 + c1 * q + c2 * q**2 + c3 * q**3 + dp
 
 
+def _fan_residual_and_deriv(q: Tensor, dp: Tensor, coeffs: Tensor) -> tuple[Tensor, Tensor]:
+    c0, c1, c2, c3 = coeffs[..., 0], coeffs[..., 1], coeffs[..., 2], coeffs[..., 3]
+    q2 = q * q
+    return c0 + c1 * q + c2 * q2 + c3 * q2 * q + dp, c1 + 2.0 * c2 * q + 3.0 * c3 * q2
+
+
 class FanCurve(ConstitutiveLaw):
     """Cubic pressure-flow curve inverted for q given dp on [0, q_max]: `coeffs` are
     (a0, a1, a2, a3) of P(q) = a0 + a1 q + a2 q^2 + a3 q^3 in Pa for q in the flow unit, and
@@ -86,7 +92,16 @@ class FanCurve(ConstitutiveLaw):
 
     def flow(self, dp: Tensor, drivers=None) -> Tensor:
         shape, dp_solve, lo, hi, shut, stalled = self._bracket(dp)
-        q = solve_monotone(_fan_residual, lo, hi, dp_solve, self.coeffs, tol=1e-12, max_iter=100)
+        q = solve_monotone(
+            _fan_residual,
+            lo,
+            hi,
+            dp_solve,
+            self.coeffs,
+            tol=1e-12,
+            max_iter=100,
+            f_and_df=_fan_residual_and_deriv,
+        )
         q = torch.where(shut, torch.zeros_like(q), q)
         q = torch.where(stalled, torch.broadcast_to(self.q_max, shape), q)
         return q

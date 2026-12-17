@@ -723,6 +723,8 @@ class TransportLayer(TopologyGuard):
         self._interior_of_node[self.interior_idx] = torch.arange(
             self.n_i, dtype=torch.long, device=net.device
         )
+        self._advection_coo_cache: dict = {}
+        self._advection_shared_coo_cache: dict = {}
         self._plan_folding(scheme)
 
     def _storage_free_mask(
@@ -1461,6 +1463,16 @@ class TransportLayer(TopologyGuard):
             ),
             1,
         )
+        coo_map = self._advection_coo_cache
+        shared_map = self._advection_shared_coo_cache
+        coo_key = (
+            self.n_species,
+            conduction is not None,
+            removal is not None,
+            kinetics is not None,
+            q.device,
+        )
+        shared_key = (conduction is not None, removal is not None, q.device)
         return AdvectionOperator(
             src,
             tgt,
@@ -1477,6 +1489,8 @@ class TransportLayer(TopologyGuard):
             # is not interior and is not a boundary value either, and the operator would
             # otherwise expect an `x_boundary` entry for it.
             boundary_idx=self.boundary_idx,
+            _coo_cache=coo_map.setdefault(coo_key, {}),
+            _shared_coo_cache=shared_map.setdefault(shared_key, {}),
         )
 
     def net_inflow(self, q: torch.Tensor) -> torch.Tensor:
@@ -2519,6 +2533,8 @@ class _KeptNodes(TransportLayer):
         self.__dict__.update(structure)
         self._layer = layer
         self._kept_pos = kept
+        self._advection_coo_cache: dict = {}
+        self._advection_shared_coo_cache: dict = {}
 
     def __getattr__(self, name: str):
         # Called only for a name this view does not hold itself. Python's own protocol

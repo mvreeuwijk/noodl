@@ -155,6 +155,15 @@ def bessel_shape_residual(c: Tensor, ratio: Tensor) -> Tensor:
     )
 
 
+def _bessel_shape_residual_and_deriv(c: Tensor, ratio: Tensor) -> tuple[Tensor, Tensor]:
+    """`(f(c), df/dc)` using the Bessel Wronskian `J1(c) Y1'(c) - Y1(c) J1'(c) = 2 / (pi c)`,
+    so `d/dc [(pi/2) Y1(c)/J1(c)] = 1 / (c J1(c)^2)` with no extra Bessel evaluations."""
+    j1 = torch.special.bessel_j1(c)
+    y1 = torch.special.bessel_y1(c)
+    exp_term = torch.exp((math.pi / 2.0) * y1 / j1 - EULER_GAMMA_TRUNCATED)
+    return 0.5 * ratio * c - exp_term, 0.5 * ratio - exp_term / (c * j1 * j1)
+
+
 soulhac_residual = bessel_shape_residual  # alias, the Soulhac (SIRANE) name
 
 
@@ -190,7 +199,15 @@ def bessel_shape_parameter(ratio: Tensor) -> Tensor:
         )
     lo = torch.full_like(ratio, C_BRACKET_LO)
     hi = torch.full_like(ratio, C_BRACKET_HI)
-    return solve_monotone(bessel_shape_residual, lo, hi, ratio, tol=1e-14, max_iter=200)
+    return solve_monotone(
+        bessel_shape_residual,
+        lo,
+        hi,
+        ratio,
+        tol=1e-14,
+        max_iter=200,
+        f_and_df=_bessel_shape_residual_and_deriv,
+    )
 
 
 soulhac_shape = bessel_shape_parameter  # alias, the Soulhac (SIRANE) name

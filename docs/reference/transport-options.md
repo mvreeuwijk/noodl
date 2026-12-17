@@ -205,8 +205,9 @@ attributes say which. Step such a model through time instead, or give the nodes 
 step (`"exact"` has none). `linear_solver` names it: `"auto"` (the default), `"gmres"`,
 `"gmres_jacobi"`, `"gmres_ilu"`, `"sparse_direct"` or `"direct"`, resolved fresh on every solve
 (unlike `KirchhoffLayer.linear_solver`, which is fixed for the layer's lifetime). `"auto"`
-picks `"sparse_direct"` (SciPy's sparse LU, one exact factor-and-solve, no outer iteration) at or
-under a batch cap of 32 instances, and plain `"gmres"` above it — chosen on an interleaved
+picks `"sparse_direct"` (SciPy's sparse LU, one exact factor-and-solve, no outer iteration;
+uncoupled multi-species systems share one factorisation across all species) at or under a batch
+cap of 256 instances, and plain `"gmres"` above it — chosen on an interleaved
 forward/backward benchmark across the whole family (`gmres`, `gmres_jacobi`, `gmres_ilu`,
 `sparse_direct`), not on iteration counts alone.
 `"auto"` never picks

@@ -27,6 +27,7 @@ from noodl.apps.wsimod.constants import MAXITER, UNBOUNDED_CAPACITY
 from noodl.apps.wsimod.engine import Ctx, dmin
 from noodl.apps.wsimod.vqip import (
     Pollutants,
+    _any_bool,
     extract_vqip,
     safe_den,
     sum_vqip,
@@ -258,11 +259,7 @@ class Node:
         ctx = self.ctx
         call = ctx.call(f"node:{self.name}", f"get_connected/{direction}")
         f, arcs = self.get_direction_arcs(direction, of_type)
-        if (
-            not ctx.record_decisions
-            and not torch.is_grad_enabled()
-            and not bool(active.any() if isinstance(active, Tensor) else active)
-        ):
+        if not ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             for arc in arcs:
                 getattr(arc, f)(tag=tag, active=active)
             z = ctx.zeros()
@@ -345,11 +342,7 @@ class Node:
         running = torch.as_tensor(active, dtype=torch.bool)
         for r in range(1, MAXITER + 1):
             entering = running
-            if (
-                not ctx.record_decisions
-                and not torch.is_grad_enabled()
-                and not bool(entering.any())
-            ):
+            if not ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(entering):
                 self._ensure_zero_priority_event(running)
                 idle = ctx.empty()
                 with ctx.frame(f"{where}#{call}/round {r}"):
@@ -372,7 +365,7 @@ class Node:
                     round=r,
                 )
             )
-            if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(running.any()):
+            if not ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(running):
                 self._ensure_zero_priority_event(running)
                 idle = ctx.empty()
                 with ctx.frame(f"{where}#{call}/round {r}"):
@@ -435,11 +428,7 @@ class Node:
         running = torch.as_tensor(active, dtype=torch.bool)
         for r in range(1, MAXITER + 1):
             entering = running
-            if (
-                not ctx.record_decisions
-                and not torch.is_grad_enabled()
-                and not bool(entering.any())
-            ):
+            if not ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(entering):
                 self._ensure_zero_priority_event(running)
                 idle = ctx.empty()
                 with ctx.frame(f"{where}#{call}/round {r}"):
@@ -468,7 +457,7 @@ class Node:
                     round=r,
                 )
             )
-            if not ctx.record_decisions and not torch.is_grad_enabled() and not bool(running.any()):
+            if not ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(running):
                 self._ensure_zero_priority_event(running)
                 idle = ctx.empty()
                 with ctx.frame(f"{where}#{call}/round {r}"):
@@ -512,11 +501,7 @@ class Node:
         forced push is summed as it is."""
         call = self.ctx.call(f"node:{self.name}", f"check_basic/{direction}")
         f, arcs = self.get_direction_arcs(direction, of_type)
-        if (
-            not self.ctx.record_decisions
-            and not torch.is_grad_enabled()
-            and not bool(active.any() if isinstance(active, Tensor) else active)
-        ):
+        if not self.ctx.record_decisions and not torch.is_grad_enabled() and not _any_bool(active):
             for arc in arcs:
                 getattr(arc, f)(tag=tag, active=active)
             return self.ctx.empty()
